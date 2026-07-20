@@ -54,7 +54,10 @@ export default async function AdsPage() {
   }
 
   return (
+    // key theo project → đổi job (router.refresh mềm) remount AdsClient để chips/
+    // preset/data reset đúng config project đang chọn (không giữ state project cũ).
     <AdsClient
+      key={project.id}
       projectId={project.id}
       projectName={project.name}
       defaultCampaignIds={cfg?.campaignIds ?? ""}
