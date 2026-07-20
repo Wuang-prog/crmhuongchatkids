@@ -73,7 +73,8 @@ export default async function OverviewPage() {
       .select({
         pid: leads.projectId,
         n: count(),
-        revenue: sql<number>`coalesce(sum(${leads.realValue}), 0)::bigint`,
+        // coalesce(real_value, value): chốt bỏ trống → lấy value gốc (khớp CAPI)
+        revenue: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})), 0)::bigint`,
       })
       .from(leads)
       .where(

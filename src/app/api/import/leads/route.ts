@@ -4,7 +4,12 @@ import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { leadActivities, leads, projects } from "@/db/schema";
 import { getMemberProjectIds, jsonError, requireApiUser } from "@/lib/api";
-import { transformRow, type CrmField, type MappedLead } from "@/lib/import-map";
+import {
+  isStatusKnown,
+  transformRow,
+  type CrmField,
+  type MappedLead,
+} from "@/lib/import-map";
 
 const MAX_ROWS = 20000;
 
@@ -57,13 +62,23 @@ export async function POST(req: NextRequest) {
 
     const map = mapping as Record<CrmField, string>;
 
-    // Chuẩn hóa từng dòng
+    // Chuẩn hóa từng dòng + bắt cảnh báo (ngày không đọc được → sẽ dùng giờ import;
+    // status không map → bị hạ về cho_chia, có thể là đơn đã chốt).
     let invalid = 0;
+    let dateParseFail = 0;
+    const unmappedStatuses = new Set<string>();
     const valid: MappedLead[] = [];
     for (const row of rows) {
       const r = transformRow(row, map);
-      if (r.ok) valid.push(r.lead);
-      else invalid++;
+      if (!r.ok) {
+        invalid++;
+        continue;
+      }
+      valid.push(r.lead);
+      const rawTs = map.timestamp ? String(row[map.timestamp] ?? "").trim() : "";
+      if (rawTs && !r.lead.createdAt) dateParseFail++;
+      const rawStatus = map.status ? String(row[map.status] ?? "").trim() : "";
+      if (rawStatus && !isStatusKnown(rawStatus)) unmappedStatuses.add(rawStatus);
     }
 
     // Dedupe trong FILE theo phone (giữ dòng đầu)
@@ -97,6 +112,9 @@ export async function POST(req: NextRequest) {
       dupInFile,
       dupInDb,
       willImport: toImport.length,
+      // Cảnh báo cho admin duyệt TRƯỚC khi ghi thật
+      dateParseFail,
+      unmappedStatuses: [...unmappedStatuses].slice(0, 20),
       sample: toImport.slice(0, 10).map((l) => ({
         name: l.name,
         phone: l.phone,

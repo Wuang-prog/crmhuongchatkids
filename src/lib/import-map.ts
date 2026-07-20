@@ -100,6 +100,14 @@ export function mapStatus(raw: string): ImportStatus {
   return STATUS_MAP[key] ?? STATUS_MAP[raw?.toLowerCase?.().trim()] ?? "cho_chia";
 }
 
+/** Raw status có nằm trong STATUS_MAP không (rỗng = cố ý cho_chia, coi là biết).
+ *  Dùng cho dry-run cảnh báo status KHÔNG map (lead đã chốt có thể bị hạ hàng chờ). */
+export function isStatusKnown(raw: string): boolean {
+  const t = (raw || "").trim();
+  if (!t) return true;
+  return normalizeHeader(t) in STATUS_MAP || t.toLowerCase() in STATUS_MAP;
+}
+
 const INT4_MAX = 2_147_483_647;
 
 /**
@@ -111,10 +119,39 @@ const INT4_MAX = 2_147_483_647;
 export function parseSheetDate(raw: string): string | null {
   const s = (raw || "").trim();
   if (!s) return null;
-  const hasTz = /[zZ]$|[+-]\d{2}:?\d{2}$/.test(s);
-  const iso = hasTz ? s : `${s.replace(" ", "T")}+07:00`;
-  const d = new Date(iso);
-  return isNaN(d.getTime()) ? null : d.toISOString();
+
+  // Đã có nhãn tz (Z / ±HH:MM) → tin theo nhãn.
+  if (/[zZ]$|[+-]\d{2}:?\d{2}$/.test(s)) {
+    const d = new Date(s);
+    return isNaN(d.getTime()) ? null : d.toISOString();
+  }
+
+  const mk = (
+    y: string,
+    mo: string,
+    d: string,
+    h = "0",
+    mi = "0",
+    se = "0",
+  ): string | null => {
+    const iso = `${y}-${mo.padStart(2, "0")}-${d.padStart(2, "0")}T${h.padStart(2, "0")}:${mi.padStart(2, "0")}:${se.padStart(2, "0")}+07:00`;
+    const dt = new Date(iso);
+    return isNaN(dt.getTime()) ? null : dt.toISOString();
+  };
+
+  // dd/mm/yyyy hoặc dd-mm-yyyy [ HH:mm[:ss]] — định dạng VN phổ biến (Google Form/Sheet).
+  const dmy = s.match(
+    /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/,
+  );
+  if (dmy) return mk(dmy[3], dmy[2], dmy[1], dmy[4], dmy[5], dmy[6]);
+
+  // yyyy-mm-dd [ HH:mm[:ss]] trần (kể cả ngày-only) → coi là +07:00.
+  const ymd = s.match(
+    /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/,
+  );
+  if (ymd) return mk(ymd[1], ymd[2], ymd[3], ymd[4], ymd[5], ymd[6]);
+
+  return null;
 }
 
 export function parseIntLoose(

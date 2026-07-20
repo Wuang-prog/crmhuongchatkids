@@ -67,6 +67,7 @@ export type InsightsResult =
       ok: true;
       currency: string;
       accountName: string;
+      timezone: string;
       campaigns: Record<string, CampaignInsight>;
     }
   | { ok: false; error: string };
@@ -110,7 +111,7 @@ export async function fetchCampaignInsights(
     `&access_token=${encodeURIComponent(token)}`;
   const accountUrl =
     `https://graph.facebook.com/${GRAPH_VERSION}/${acct}` +
-    `?fields=name,currency&access_token=${encodeURIComponent(token)}`;
+    `?fields=name,currency,timezone_name&access_token=${encodeURIComponent(token)}`;
 
   const mergeToday = PRESETS_MERGE_TODAY.has(preset);
   try {
@@ -158,17 +159,22 @@ export async function fetchCampaignInsights(
 
     let currency = "VND";
     let accountName = acct;
+    let timezone = "";
     if (acctRes) {
-      const aj: { name?: string; currency?: string; error?: unknown } = await acctRes
-        .json()
-        .catch(() => ({}));
+      const aj: {
+        name?: string;
+        currency?: string;
+        timezone_name?: string;
+        error?: unknown;
+      } = await acctRes.json().catch(() => ({}));
       if (acctRes.ok && !aj.error) {
         currency = aj.currency || "VND";
         accountName = aj.name || acct;
+        timezone = aj.timezone_name || "";
       }
     }
 
-    return { ok: true, currency, accountName, campaigns };
+    return { ok: true, currency, accountName, timezone, campaigns };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Không gọi được Meta API." };
   }

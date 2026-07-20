@@ -41,6 +41,7 @@ export function LeadActions({
   status,
   henLaiAt,
   realValue,
+  leadValue,
   isManager,
   assignedTo,
   telesales,
@@ -52,6 +53,7 @@ export function LeadActions({
   status: LeadStatusValue;
   henLaiAt: string | null;
   realValue: number | null;
+  leadValue: number | null;
   isManager: boolean;
   assignedTo: number | null;
   telesales: { id: number; displayName: string }[];
@@ -62,7 +64,15 @@ export function LeadActions({
   const [pending, startTransition] = useTransition();
   const [targetStatus, setTargetStatus] = useState<LeadStatusValue>(status);
   const [henLai, setHenLai] = useState(toLocalInput(henLaiAt));
-  const [value, setValue] = useState(realValue !== null ? String(realValue) : "");
+  // Prefill "Giá trị thật" = real_value nếu có, else value gốc (khách chốt ở giá
+  // đã báo) → sale chỉ sửa khi khác; tránh chốt bỏ trống làm doanh thu về 0.
+  const defaultRealValue =
+    realValue !== null
+      ? String(realValue)
+      : leadValue != null
+        ? String(leadValue)
+        : "";
+  const [value, setValue] = useState(defaultRealValue);
   const [note, setNote] = useState("");
   // B2: sửa tên/địa chỉ giao khi chốt (khách đổi lúc gọi)
   const [name, setName] = useState(leadName);
@@ -75,13 +85,15 @@ export function LeadActions({
     note.trim() !== "" ||
     (showHenLai && henLai !== toLocalInput(henLaiAt)) ||
     (showValue &&
-      (value !== (realValue !== null ? String(realValue) : "") ||
+      (value !== defaultRealValue ||
         name.trim() !== leadName ||
         address.trim() !== leadAddress));
 
   function logCall() {
-    // fire-and-forget — không chặn tel: link
-    fetch(`/api/leads/${leadId}/call`, { method: "POST" }).catch(() => {});
+    // fire-and-forget — không chặn tel: link (nhưng log lỗi, không nuốt im lặng)
+    fetch(`/api/leads/${leadId}/call`, { method: "POST" }).catch((e) =>
+      console.error("logCall failed:", e),
+    );
   }
 
   function save() {

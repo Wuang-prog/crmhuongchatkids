@@ -10,9 +10,18 @@ export type SessionPayload = {
   role: "admin" | "ql" | "sale";
 };
 
+let warnedWeakSecret = false;
 function getSecret(): Uint8Array {
   const secret = process.env.SESSION_SECRET;
   if (!secret) throw new Error("Thiếu biến môi trường SESSION_SECRET");
+  // JWT HS256: secret yếu → dễ brute-force chữ ký. Cảnh báo (KHÔNG throw — tránh
+  // sập prod nếu secret hiện tại ngắn); khuyến nghị random 32+ byte.
+  if (secret.length < 32 && !warnedWeakSecret) {
+    warnedWeakSecret = true;
+    console.error(
+      `[session] SESSION_SECRET chỉ ${secret.length} ký tự — YẾU. Nên đặt ≥32 ký tự ngẫu nhiên (openssl rand -base64 48).`,
+    );
+  }
   return new TextEncoder().encode(secret);
 }
 

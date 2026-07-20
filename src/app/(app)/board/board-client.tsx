@@ -127,7 +127,7 @@ function Column({
     <div
       ref={setNodeRef}
       className={cn(
-        "bg-muted/40 border-border flex w-64 shrink-0 flex-col rounded-lg border",
+        "bg-muted/40 border-border flex min-w-[160px] flex-1 flex-col rounded-lg border",
         isOver && "border-primary bg-primary/5",
       )}
     >
@@ -139,13 +139,13 @@ function Column({
         }}
       >
         <meta.Icon
-          className="size-3.5"
+          className="size-3.5 shrink-0"
           style={{ color: `var(${meta.cssVar})` }}
           aria-hidden
         />
-        <span className="text-sm font-medium">{meta.label}</span>
+        <span className="min-w-0 truncate text-sm font-medium">{meta.label}</span>
         <span
-          className="ml-auto rounded-md px-1.5 py-0.5 font-mono text-xs font-medium tabular-nums"
+          className="ml-auto shrink-0 rounded-md px-1.5 py-0.5 font-mono text-xs font-medium tabular-nums"
           style={{
             color: `var(${meta.cssVar})`,
             backgroundColor: `color-mix(in oklab, var(${meta.cssVar}) 16%, transparent)`,
@@ -221,7 +221,7 @@ export function BoardClient({
   return (
     <DndContext sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd}>
       <div className="-mx-3 overflow-x-auto px-3 pb-2 md:-mx-6 md:px-6">
-        <div className="flex min-h-[60dvh] gap-3">
+        <div className="flex min-h-[60dvh] min-w-full gap-3">
           {LEAD_STATUSES.map((s) => (
             <Column
               key={s}

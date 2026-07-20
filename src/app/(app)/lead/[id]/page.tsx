@@ -192,6 +192,7 @@ export default async function LeadDetailPage({
                 status={lead.status}
                 henLaiAt={lead.henLaiAt?.toISOString() ?? null}
                 realValue={lead.realValue}
+                leadValue={lead.value}
                 isManager={isManager}
                 assignedTo={lead.assignee?.id ?? null}
                 telesales={telesales}

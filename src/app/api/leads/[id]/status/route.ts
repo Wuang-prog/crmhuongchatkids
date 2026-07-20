@@ -110,6 +110,21 @@ export async function PATCH(
         type: "doi_trang_thai",
         content: `${lead.status} → ${status}`,
       });
+
+      // Cảnh báo nếu đổi giá trị thật SAU khi đã bắn CAPI: Meta giữ giá cũ (event_id
+      // deterministic → dedup, không tự sửa được) nên báo cáo sẽ lệch Meta.
+      if (
+        realValue !== undefined &&
+        lead.capiPurchaseSent &&
+        realValue !== lead.realValue
+      ) {
+        await tx.insert(leadActivities).values({
+          leadId: lead.id,
+          userId: user.id,
+          type: "note",
+          content: `CẢNH BÁO: đổi giá trị thật ${lead.realValue ?? 0} → ${realValue ?? 0}₫ SAU khi đã bắn Purchase CAPI. Meta giữ giá cũ (dedup) — số Meta không khớp báo cáo CRM.`,
+        });
+      }
       if (typeof note === "string" && note.trim()) {
         await tx.insert(leadActivities).values({
           leadId: lead.id,

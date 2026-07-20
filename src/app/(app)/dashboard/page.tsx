@@ -102,7 +102,9 @@ export default async function DashboardPage() {
     db
       .select({
         n: count(),
-        revenue: sql<number>`coalesce(sum(${leads.realValue}), 0)::bigint`,
+        // coalesce(real_value, value): chốt bỏ trống giá trị thật → lấy value gốc
+        // (khớp đúng số CAPI đã bắn = real_value ?? value).
+        revenue: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})), 0)::bigint`,
       })
       .from(leads)
       .where(and(inProj, isNotNull(leads.closedAt), gte(leads.closedAt, monthStart))),

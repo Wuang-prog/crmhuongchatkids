@@ -3,7 +3,13 @@
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Papa from "papaparse";
-import { CheckCircle2, FileUp, LoaderCircle, Upload } from "lucide-react";
+import {
+  CheckCircle2,
+  FileUp,
+  LoaderCircle,
+  TriangleAlert,
+  Upload,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -31,6 +37,8 @@ type Summary = {
   dupInFile: number;
   dupInDb: number;
   willImport: number;
+  dateParseFail?: number;
+  unmappedStatuses?: string[];
   imported?: number;
   sample: { name: string; phone: string; product: string | null; value: number | null; status: string }[];
 };
@@ -313,6 +321,31 @@ export function ImportClient({ projects }: { projects: ProjectOpt[] }) {
                   <li>⏭️ Bỏ qua — trùng trong file: {preview.dupInFile}</li>
                   <li>⏭️ Bỏ qua — SĐT đã có trong job: {preview.dupInDb}</li>
                 </ul>
+                {(preview.dateParseFail ||
+                  preview.unmappedStatuses?.length) && (
+                  <div className="border-accent-warm/40 bg-accent-warm/10 text-accent-warm mt-2 space-y-1 rounded-md border p-2.5 text-xs">
+                    {preview.dateParseFail ? (
+                      <p className="flex items-start gap-1.5">
+                        <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
+                        <span>
+                          <b>{preview.dateParseFail}</b> dòng KHÔNG đọc được ngày →
+                          sẽ lấy giờ import (sai báo cáo hồi quy). Kiểm định dạng cột
+                          ngày trước khi import thật.
+                        </span>
+                      </p>
+                    ) : null}
+                    {preview.unmappedStatuses?.length ? (
+                      <p className="flex items-start gap-1.5">
+                        <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
+                        <span>
+                          Status không nhận diện (→ hạ về hàng chờ):{" "}
+                          <b>{preview.unmappedStatuses.join(", ")}</b>. Nếu là đơn đã
+                          chốt, báo để bổ sung mapping trước khi import.
+                        </span>
+                      </p>
+                    ) : null}
+                  </div>
+                )}
                 {preview.willImport > 0 && (
                   <p className="text-muted-foreground mt-2 text-xs">
                     Bấm &quot;Import thật&quot; để ghi {preview.willImport} lead vào job.

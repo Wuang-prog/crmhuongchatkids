@@ -80,6 +80,7 @@ type ApiResp = {
   error?: string;
   account?: { name: string; currency: string };
   currencyWarning?: string | null;
+  timezoneWarning?: string | null;
   rows?: Row[];
   totals?: Totals;
   cached?: boolean;
@@ -198,6 +199,14 @@ export function AdsClient({
           <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
           Tài khoản dùng đơn vị {data.currencyWarning} (không phải VND) — số tiền
           hiển thị theo {data.currencyWarning}, không quy đổi.
+        </p>
+      )}
+
+      {data?.timezoneWarning && (
+        <p className="text-accent-warm border-accent-warm/30 bg-accent-warm/5 flex items-start gap-2 rounded-lg border px-3 py-2 text-sm">
+          <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+          Tài khoản ads ở múi giờ {data.timezoneWarning} (không phải giờ VN) — chi
+          tiêu Meta và lead CRM có thể lệch ở biên ngày (nhất là "Hôm nay").
         </p>
       )}
 

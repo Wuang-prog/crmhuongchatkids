@@ -73,46 +73,57 @@ export async function POST(req: NextRequest) {
     const ids = pending.map((l) => l.id);
     const now = new Date();
 
+    // Guard status TRONG DB (atomic): chỉ thu hồi lead CÒN treo. Nếu sale vừa chốt
+    // 1 lead giữa lúc đọc `pending` và transaction, guard này bỏ qua nó → KHÔNG đè
+    // mất bản chốt. .returning() cho biết lead nào thực sự bị thu hồi để ghi activity.
+    let recalledIds: number[] = [];
     await db.transaction(async (tx) => {
-      if (toUser) {
-        await tx
-          .update(leads)
-          .set({ assignedTo: toUser.id, assignedAt: now, updatedAt: now })
-          .where(inArray(leads.id, ids));
-      } else {
-        await tx
-          .update(leads)
-          .set({
-            assignedTo: null,
-            assignedAt: null,
-            status: "cho_chia",
-            updatedAt: now,
-          })
-          .where(inArray(leads.id, ids));
-      }
-      await tx.insert(leadActivities).values(
-        ids.flatMap((id) => [
-          {
-            leadId: id,
-            userId: user.id,
-            type: "thu_hoi" as const,
-            content: `Thu hồi từ ${fromUser.displayName} (${fromUser.username})`,
-          },
-          ...(toUser
-            ? [
-                {
-                  leadId: id,
-                  userId: user.id,
-                  type: "chia" as const,
-                  content: `Chia lại cho ${toUser.displayName} (${toUser.username})`,
-                },
-              ]
-            : []),
-        ]),
+      const guard = and(
+        inArray(leads.id, ids),
+        inArray(leads.status, [...PENDING_STATUSES]),
       );
+      const updated = toUser
+        ? await tx
+            .update(leads)
+            .set({ assignedTo: toUser.id, assignedAt: now, updatedAt: now })
+            .where(guard)
+            .returning({ id: leads.id })
+        : await tx
+            .update(leads)
+            .set({
+              assignedTo: null,
+              assignedAt: null,
+              status: "cho_chia",
+              updatedAt: now,
+            })
+            .where(guard)
+            .returning({ id: leads.id });
+      recalledIds = updated.map((r) => r.id);
+      if (recalledIds.length > 0) {
+        await tx.insert(leadActivities).values(
+          recalledIds.flatMap((id) => [
+            {
+              leadId: id,
+              userId: user.id,
+              type: "thu_hoi" as const,
+              content: `Thu hồi từ ${fromUser.displayName} (${fromUser.username})`,
+            },
+            ...(toUser
+              ? [
+                  {
+                    leadId: id,
+                    userId: user.id,
+                    type: "chia" as const,
+                    content: `Chia lại cho ${toUser.displayName} (${toUser.username})`,
+                  },
+                ]
+              : []),
+          ]),
+        );
+      }
     });
 
-    return NextResponse.json({ ok: true, recalled: ids.length });
+    return NextResponse.json({ ok: true, recalled: recalledIds.length });
   } catch (e) {
     console.error("recall error:", e);
     return jsonError(500, "internal_error");

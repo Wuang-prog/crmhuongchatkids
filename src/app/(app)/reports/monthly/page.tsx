@@ -58,7 +58,7 @@ export default async function MonthlyReportPage({
         month: sql<string>`to_char(date_trunc('month', ${leads.createdAt} at time zone 'Asia/Ho_Chi_Minh'), 'YYYY-MM')`,
         received: count(),
         closed: sql<number>`count(*) filter (where ${leads.closedAt} is not null)::int`,
-        revenue: sql<number>`coalesce(sum(${leads.realValue}) filter (where ${leads.closedAt} is not null), 0)::bigint`,
+        revenue: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})) filter (where ${leads.closedAt} is not null), 0)::bigint`,
       })
       .from(leads)
       .where(and(...conds))

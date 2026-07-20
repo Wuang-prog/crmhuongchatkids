@@ -90,7 +90,7 @@ export async function GET(req: NextRequest) {
       cid: cidExpr,
       leads: sql<number>`count(*)::int`,
       closed: sql<number>`count(*) filter (where ${closedStatuses})::int`,
-      revenue: sql<number>`coalesce(sum(${leads.realValue}) filter (where ${closedStatuses}), 0)::bigint`,
+      revenue: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})) filter (where ${closedStatuses}), 0)::bigint`,
     })
     .from(leads)
     .where(and(...conds))
@@ -150,7 +150,7 @@ export async function GET(req: NextRequest) {
   const [fullAgg] = await db
     .select({
       closed: sql<number>`count(*) filter (where ${closedStatuses})::int`,
-      revenue: sql<number>`coalesce(sum(${leads.realValue}) filter (where ${closedStatuses}), 0)::bigint`,
+      revenue: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})) filter (where ${closedStatuses}), 0)::bigint`,
     })
     .from(leads)
     .where(and(...baseConds));
@@ -160,6 +160,11 @@ export async function GET(req: NextRequest) {
     preset,
     account: { name: meta.accountName, currency: meta.currency },
     currencyWarning: meta.currency.toUpperCase() !== "VND" ? meta.currency : null,
+    // TK ads khác múi giờ VN → khung ngày Meta lệch khung lọc CRM (biên ngày).
+    timezoneWarning:
+      meta.timezone && meta.timezone !== "Asia/Ho_Chi_Minh"
+        ? meta.timezone
+        : null,
     rows,
     totals: {
       ...totals,
