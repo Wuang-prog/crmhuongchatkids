@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { hashPassword, requireUser, verifyPassword } from "@/lib/auth";
+import { clearFails, isRateLimited, recordFail } from "@/lib/rate-limit";
 
 type Result = { ok: true } | { ok: false; error: string };
 
@@ -14,25 +15,38 @@ export async function changeMyPassword(input: {
 }): Promise<Result> {
   const user = await requireUser();
 
-  if (!input.currentPassword || !input.newPassword) {
+  // Type-guard runtime: server action có thể bị gọi với arg dị dạng
+  const currentPassword =
+    typeof input?.currentPassword === "string" ? input.currentPassword : "";
+  const newPassword =
+    typeof input?.newPassword === "string" ? input.newPassword : "";
+
+  if (!currentPassword || !newPassword) {
     return { ok: false, error: "Nhập đủ mật khẩu cũ và mới." };
   }
-  if (input.newPassword.length < 6) {
-    return { ok: false, error: "Mật khẩu mới tối thiểu 6 ký tự." };
+  if (newPassword.length < 6 || newPassword.length > 200) {
+    return { ok: false, error: "Mật khẩu mới cần 6–200 ký tự." };
   }
-  if (input.newPassword === input.currentPassword) {
+  if (newPassword === currentPassword) {
     return { ok: false, error: "Mật khẩu mới phải khác mật khẩu cũ." };
   }
 
-  // Đối chiếu mật khẩu cũ với hash trong DB (đọc lại tươi, không tin session)
-  const fresh = await db.query.users.findFirst({ where: eq(users.id, user.id) });
-  if (!fresh || !verifyPassword(input.currentPassword, fresh.passwordHash)) {
+  // Chống dò mật khẩu cũ (dù đã đăng nhập): 5 lần sai / 15 phút theo user.id
+  const rateKey = `pw:${user.id}`;
+  if (isRateLimited(rateKey)) {
+    return { ok: false, error: "Thử sai quá nhiều lần. Đợi 15 phút." };
+  }
+
+  // requireUser() đã đọc tươi từ DB (getCurrentUser) nên user.passwordHash là mới nhất
+  if (!verifyPassword(currentPassword, user.passwordHash)) {
+    recordFail(rateKey);
     return { ok: false, error: "Mật khẩu cũ không đúng." };
   }
+  clearFails(rateKey);
 
   await db
     .update(users)
-    .set({ passwordHash: hashPassword(input.newPassword) })
+    .set({ passwordHash: hashPassword(newPassword) })
     .where(eq(users.id, user.id));
 
   return { ok: true };
