@@ -1,4 +1,4 @@
-import { asc, inArray } from "drizzle-orm";
+import { and, asc, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { projectMembers, users } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
@@ -34,15 +34,20 @@ export default async function UsersPage() {
     ).filter((u) => u.role !== "admin");
   }
 
+  // Chỉ lấy membership TRONG các project actor được xem (admin = mọi project nên
+  // vô hại; QL không rò project_id ngoài phạm vi quản lý).
   const memberships =
-    list.length > 0
+    list.length > 0 && projectIds.length > 0
       ? await db
           .select()
           .from(projectMembers)
           .where(
-            inArray(
-              projectMembers.userId,
-              list.map((u) => u.id),
+            and(
+              inArray(
+                projectMembers.userId,
+                list.map((u) => u.id),
+              ),
+              inArray(projectMembers.projectId, projectIds),
             ),
           )
       : [];

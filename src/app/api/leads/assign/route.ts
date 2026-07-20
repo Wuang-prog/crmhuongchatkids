@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, notInArray } from "drizzle-orm";
 import { db } from "@/db";
 import { leadActivities, leads, users } from "@/db/schema";
 import { getMemberProjectIds, jsonError, requireApiUser } from "@/lib/api";
@@ -43,6 +43,12 @@ export async function POST(req: NextRequest) {
       return jsonError(400, "some_leads_not_found");
     }
 
+    // Không gán lại lead ĐÃ CHỐT/LÊN ĐƠN: chốt tự set resale_user_id = người chốt;
+    // đổi assigned_to sẽ tách lệch assigned_to vs resale_user_id (cùng họ lỗi recall).
+    if (targetLeads.some((l) => l.status === "chot" || l.status === "len_don")) {
+      return jsonError(400, "cannot_assign_closed_lead");
+    }
+
     const projectIds = [...new Set(targetLeads.map((l) => l.projectId))];
 
     // QL chỉ thao tác trong project mình là member
@@ -63,7 +69,13 @@ export async function POST(req: NextRequest) {
       await tx
         .update(leads)
         .set({ assignedTo: telesale.id, assignedAt: now, updatedAt: now })
-        .where(inArray(leads.id, leadIds));
+        // guard status trong DB: nếu lead vừa bị chốt song song thì KHÔNG gán (atomic)
+        .where(
+          and(
+            inArray(leads.id, leadIds),
+            notInArray(leads.status, ["chot", "len_don"]),
+          ),
+        );
       // Chỉ lead đang nằm hàng chờ mới sang 'moi' — điều kiện chạy trong DB,
       // không dùng status đã đọc trước đó (tránh ghi đè thay đổi song song)
       await tx

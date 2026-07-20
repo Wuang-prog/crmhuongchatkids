@@ -4,6 +4,7 @@
 //
 // KHUNG: shape payload cần đối chiếu lại tài liệu Nhanh (mục Đơn hàng/webhook)
 // khi go-live. Hiện đọc orderId + trạng thái ở các vị trí phổ biến.
+import { timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
@@ -18,17 +19,21 @@ export async function POST(req: NextRequest) {
     if (!body || typeof body !== "object") return jsonError(400, "invalid_json");
     const b = body as Record<string, unknown>;
 
-    // Xác thực token. BẮT BUỘC cấu hình NHANH_WEBHOOK_TOKEN trước khi go-live —
-    // nếu không, endpoint công khai này có thể bị giả mạo trạng thái giao.
+    // Xác thực token — FAIL-CLOSED. Endpoint này công khai (proxy bỏ qua /api/webhook/*),
+    // nên KHÔNG có token là từ chối luôn (503), tuyệt đối không chạy tiếp — chống giả
+    // mạo trạng thái giao + deliveredAt. So sánh timing-safe.
     const expected = process.env.NHANH_WEBHOOK_TOKEN;
-    if (expected) {
-      const given = String(b.webhooksVerifyToken ?? "");
-      if (given !== expected) return jsonError(401, "invalid_token");
-    } else {
-      console.warn(
-        "[nhanh webhook] NHANH_WEBHOOK_TOKEN chưa cấu hình — endpoint đang KHÔNG xác thực (chỉ chấp nhận ở dev/mock).",
+    if (!expected) {
+      console.error(
+        "[nhanh webhook] NHANH_WEBHOOK_TOKEN chưa cấu hình — từ chối (fail-closed).",
       );
+      return jsonError(503, "webhook_not_configured");
     }
+    const given = String(b.webhooksVerifyToken ?? "");
+    const ok =
+      given.length === expected.length &&
+      timingSafeEqual(Buffer.from(given), Buffer.from(expected));
+    if (!ok) return jsonError(401, "invalid_token");
 
     // orderId Nhanh có thể nằm ở b.orderId hoặc b.data.orderId
     const data = (b.data ?? b) as Record<string, unknown>;

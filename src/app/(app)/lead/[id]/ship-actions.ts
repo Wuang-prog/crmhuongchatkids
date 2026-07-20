@@ -39,6 +39,11 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
       }
     }
   } else if (user.role === "sale") {
+    // Bị gỡ khỏi project = mất quyền thao tác lead project đó (kể cả lead cũ của mình)
+    const memberIds = await getMemberProjectIds(user.id);
+    if (!memberIds.includes(lead.projectId)) {
+      return { ok: false, error: "Bạn không còn thuộc job của lead này." };
+    }
     const mine = lead.assignedTo === user.id || lead.resaleUserId === user.id;
     if (!mine) return { ok: false, error: "Chỉ lên đơn cho lead của bạn." };
   } else {
