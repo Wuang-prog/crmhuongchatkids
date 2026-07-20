@@ -6,6 +6,7 @@ import Link from "next/link";
 import {
   DndContext,
   DragOverlay,
+  KeyboardSensor,
   PointerSensor,
   useDraggable,
   useDroppable,
@@ -77,7 +78,7 @@ function BoardCard({
         <button
           type="button"
           {...handleProps}
-          className="text-muted-foreground/50 hover:text-muted-foreground -m-1 shrink-0 cursor-grab touch-none rounded p-1"
+          className="text-muted-foreground/50 hover:text-muted-foreground -m-1 flex shrink-0 cursor-grab touch-none items-center justify-center rounded p-1 pointer-coarse:m-0 pointer-coarse:size-11"
           aria-label={`Kéo ${lead.name} sang cột khác`}
         >
           <GripVertical className="size-4" aria-hidden />
@@ -180,6 +181,9 @@ export function BoardClient({
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    // A11y: kéo bằng bàn phím (Space chọn, mũi tên di chuyển, Space thả) — đúng lời
+    // hứa aria-label trên nút kéo.
+    useSensor(KeyboardSensor),
   );
 
   function onDragStart(e: DragStartEvent) {

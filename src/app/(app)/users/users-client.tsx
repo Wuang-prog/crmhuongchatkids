@@ -326,7 +326,59 @@ export function UsersClient({
         <CreateDialog actorRole={actorRole} projects={projects} />
       </div>
 
-      <div className="border-border overflow-x-auto rounded-lg border">
+      {/* Mobile: card dọc — không cuộn ngang */}
+      <ul className="space-y-2 md:hidden">
+        {users.map((u) => {
+          const editable =
+            actorRole === "admin"
+              ? u.role !== "admin" || u.id === actorId
+              : u.role === "sale";
+          const projectNames =
+            u.projectIds
+              .map((id) => projects.find((p) => p.id === id)?.name)
+              .filter(Boolean)
+              .join(", ") || "—";
+          return (
+            <li key={u.id} className="border-border rounded-lg border p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex min-w-0 items-center gap-2">
+                  <UserAvatar name={u.displayName} className="size-8 shrink-0" />
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium">
+                      {u.displayName}
+                    </span>
+                    <span className="text-muted-foreground block truncate font-mono text-xs">
+                      {u.username}
+                    </span>
+                  </span>
+                </span>
+                <Switch
+                  checked={u.active}
+                  disabled={u.id === actorId || (!editable && u.role !== "admin")}
+                  onCheckedChange={(c: boolean) => toggleActive(u, c)}
+                  aria-label={`Active ${u.displayName}`}
+                />
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="bg-primary/10 text-primary rounded px-1.5 py-0.5 font-mono text-[10px] tracking-[0.05em] uppercase">
+                  {ROLE_LABEL[u.role]}
+                </span>
+                <span className="text-muted-foreground min-w-0 truncate text-sm">
+                  {projectNames}
+                </span>
+              </div>
+              {editable && u.role !== "admin" && (
+                <div className="border-border mt-2 flex items-center gap-1 border-t pt-2">
+                  <EditDialog user={u} projects={projects} />
+                  {u.id !== actorId && <DeleteButton user={u} />}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+
+      <div className="border-border hidden overflow-x-auto rounded-lg border md:block">
         <Table className="min-w-[640px]">
           <TableHeader>
             <TableRow>

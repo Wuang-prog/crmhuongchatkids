@@ -12,7 +12,7 @@ export function ThemeToggle() {
     <Button
       variant="ghost"
       size="icon"
-      className="size-9"
+      className="size-9 pointer-coarse:size-11"
       aria-label="Đổi giao diện sáng/tối"
       onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
     >

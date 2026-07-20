@@ -5,6 +5,9 @@
 @import "./tokens.css";
 
 @custom-variant dark (&:is(.dark *));
+/* Touch target: chỉ áp cho thiết bị con trỏ THÔ (mobile/tablet cảm ứng) — desktop
+ * giữ nguyên mật độ. Dùng: pointer-coarse:h-11 / pointer-coarse:size-11 … */
+@custom-variant pointer-coarse (@media (pointer: coarse));
 
 @theme inline {
   --font-sans: var(--font-body-src), ui-sans-serif, system-ui, sans-serif;
@@ -77,5 +80,18 @@
   h4 {
     @apply font-heading;
     font-style: normal;
+  }
+  /* Tôn trọng prefers-reduced-motion: gần như tắt mọi animation/transition
+   * (overlay animate-in/out, Skeleton pulse, switch/checkbox…) cho người nhạy
+   * chuyển động. Giữ tức thời, không giật. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }

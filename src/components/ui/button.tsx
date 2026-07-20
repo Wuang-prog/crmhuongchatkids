@@ -32,6 +32,10 @@ const buttonVariants = cva(
         "icon-sm":
           "size-7 rounded-[min(var(--radius-md),12px)] in-data-[slot=button-group]:rounded-lg",
         "icon-lg": "size-9",
+        // Touch: desktop như default (h-8), thiết bị cảm ứng → 44px. Cho CTA chính trên mobile.
+        touch:
+          "h-8 gap-1.5 px-2.5 pointer-coarse:h-11 pointer-coarse:px-3.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
+        "icon-touch": "size-8 pointer-coarse:size-11",
       },
     },
     defaultVariants: {

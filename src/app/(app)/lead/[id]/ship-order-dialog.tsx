@@ -72,7 +72,7 @@ export function ShipOrderDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant={reship ? "outline" : "default"} className="w-full">
+        <Button variant={reship ? "outline" : "default"} className="h-11 w-full">
           <Truck />
           {reship ? "Lên đơn lại" : "Lên đơn Nhanh.vn"}
         </Button>
@@ -145,7 +145,7 @@ export function ShipOrderDialog({
               placeholder="vd: giao giờ hành chính, gọi trước khi giao…"
             />
           </div>
-          <Button onClick={submit} disabled={pending || !mobile.trim()} className="w-full">
+          <Button onClick={submit} disabled={pending || !mobile.trim()} className="h-11 w-full">
             {pending && <LoaderCircle className="animate-spin" />}
             {isMock ? "Tạo đơn thử" : "Đẩy đơn sang Nhanh.vn"}
           </Button>

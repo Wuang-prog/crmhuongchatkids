@@ -99,6 +99,7 @@ export function LoginForm({ next }: { next: string }) {
                 autoCapitalize="none"
                 autoFocus
                 required
+                className="pointer-coarse:h-11"
               />
             </div>
 
@@ -110,6 +111,7 @@ export function LoginForm({ next }: { next: string }) {
                 type="password"
                 autoComplete="current-password"
                 required
+                className="pointer-coarse:h-11"
               />
             </div>
 

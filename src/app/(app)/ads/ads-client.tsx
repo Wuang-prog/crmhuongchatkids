@@ -265,8 +265,50 @@ export function AdsClient({
         </div>
       )}
 
-      {/* Bảng campaign */}
-      <div className="border-border overflow-x-auto rounded-lg border">
+      {/* Mobile: card dọc — không cuộn ngang */}
+      <ul className="space-y-2 md:hidden">
+        {loading && rows.length === 0 && (
+          <li className="text-muted-foreground flex h-24 items-center justify-center rounded-lg border border-dashed">
+            <LoaderCircle className="size-5 animate-spin" />
+          </li>
+        )}
+        {!loading && rows.length === 0 && !error && (
+          <li className="text-muted-foreground rounded-lg border border-dashed px-4 py-10 text-center text-sm">
+            Không có dữ liệu trong khoảng này.
+          </li>
+        )}
+        {rows.map((r) => (
+          <li key={r.campaignId} className="border-border rounded-lg border p-3">
+            <div className="min-w-0">
+              <div className="truncate font-medium">
+                {r.campaignName || "(không tên)"}
+              </div>
+              <div className="text-muted-foreground truncate font-mono text-xs">
+                {r.campaignId}
+              </div>
+            </div>
+            <dl className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
+              {[
+                ["Chi tiêu", r.spend > 0 ? money(r.spend) : "—", ""],
+                ["Lead pixel", r.leadPixel, "text-muted-foreground"],
+                ["Lead thật", r.crmLeads, "font-medium"],
+                ["Chốt", r.crmClosed, "text-status-chot"],
+                ["CPL thật", money(r.cpl), ""],
+                ["CPA thật", money(r.cpa), "text-accent-warm font-medium"],
+                ["ROAS", r.roas != null ? `${r.roas.toFixed(2)}x` : "—", ""],
+              ].map(([label, val, cls]) => (
+                <div key={label as string} className="flex justify-between gap-2">
+                  <dt className="text-muted-foreground">{label}</dt>
+                  <dd className={`tabular-nums ${cls}`}>{val}</dd>
+                </div>
+              ))}
+            </dl>
+          </li>
+        ))}
+      </ul>
+
+      {/* Desktop: bảng */}
+      <div className="border-border hidden overflow-x-auto rounded-lg border md:block">
         <Table className="min-w-[880px]">
           <TableHeader>
             <TableRow>

@@ -188,7 +188,10 @@ export function LeadsTable({
               </TableRow>
             )}
             {rows.map((l) => (
-              <TableRow key={l.id} data-selected={selected.has(l.id)}>
+              <TableRow
+                key={l.id}
+                data-state={selected.has(l.id) ? "selected" : undefined}
+              >
                 {isAdmin && (
                   <TableCell>
                     <Checkbox

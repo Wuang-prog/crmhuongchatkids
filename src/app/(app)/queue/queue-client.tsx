@@ -122,7 +122,11 @@ export function QueueClient({
         </label>
         <div className="ml-auto flex items-center gap-2">
           <Select value={telesaleId} onValueChange={setTelesaleId}>
-            <SelectTrigger size="sm" className="min-w-36" aria-label="Chọn sale">
+            <SelectTrigger
+              size="sm"
+              className="min-w-36 pointer-coarse:h-11"
+              aria-label="Chọn sale"
+            >
               <SelectValue placeholder="Chọn sale" />
             </SelectTrigger>
             <SelectContent>
@@ -135,6 +139,7 @@ export function QueueClient({
           </Select>
           <Button
             size="sm"
+            className="pointer-coarse:h-11"
             onClick={assign}
             disabled={pending || selected.size === 0 || !telesaleId}
           >

@@ -86,6 +86,7 @@ export function ResaleAssignClient({
           </Select>
           <Button
             size="sm"
+            className="pointer-coarse:h-11"
             onClick={assign}
             disabled={pending || selected.size === 0 || !staffId}
           >

@@ -38,7 +38,7 @@ export function Topbar({
             <Button
               variant="ghost"
               size="icon"
-              className="size-9 md:hidden"
+              className="size-9 pointer-coarse:size-11 md:hidden"
               aria-label="Mở menu"
             >
               <Menu />

@@ -38,7 +38,11 @@ export function ProjectSwitcher({
         })
       }
     >
-      <SelectTrigger className={className} size="sm" aria-label="Chọn project">
+      <SelectTrigger
+        className={`${className ?? ""} pointer-coarse:h-11`}
+        size="sm"
+        aria-label="Chọn project"
+      >
         <SelectValue placeholder="Chọn project" />
       </SelectTrigger>
       <SelectContent>

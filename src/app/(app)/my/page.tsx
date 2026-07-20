@@ -129,7 +129,7 @@ export default async function MyLeadsPage() {
       </div>
 
       <Tabs defaultValue="need">
-        <TabsList className="w-full">
+        <TabsList className="w-full pointer-coarse:h-11">
           <TabsTrigger value="need" className="flex-1">
             Cần gọi ({needCall.length})
           </TabsTrigger>
