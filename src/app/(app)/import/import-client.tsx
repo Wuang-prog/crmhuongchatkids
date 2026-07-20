@@ -1,0 +1,305 @@
+"use client";
+
+import { useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import Papa from "papaparse";
+import { CheckCircle2, FileUp, LoaderCircle, Upload } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  autoDetectMapping,
+  CRM_FIELDS,
+  FIELD_LABELS,
+  REQUIRED_FIELDS,
+  type CrmField,
+} from "@/lib/import-map";
+
+type ProjectOpt = { id: number; name: string; slug: string };
+type Summary = {
+  totalRows: number;
+  invalid: number;
+  dupInFile: number;
+  dupInDb: number;
+  willImport: number;
+  imported?: number;
+  sample: { name: string; phone: string; product: string | null; value: number | null; status: string }[];
+};
+
+export function ImportClient({ projects }: { projects: ProjectOpt[] }) {
+  const router = useRouter();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [fileName, setFileName] = useState("");
+  const [csvText, setCsvText] = useState("");
+  const [headers, setHeaders] = useState<string[]>([]);
+  const [rows, setRows] = useState<Record<string, string>[]>([]);
+  const [mapping, setMapping] = useState<Record<CrmField, string>>(
+    {} as Record<CrmField, string>,
+  );
+  const [projectId, setProjectId] = useState<string>(
+    projects.length === 1 ? String(projects[0].id) : "",
+  );
+  const [preview, setPreview] = useState<Summary | null>(null);
+  const [done, setDone] = useState<Summary | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  function onFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setFileName(file.name);
+    setPreview(null);
+    setDone(null);
+    file.text().then((text) => {
+      setCsvText(text);
+      const res = Papa.parse<Record<string, string>>(text, {
+        header: true,
+        skipEmptyLines: "greedy",
+        transformHeader: (h) => h.trim(),
+      });
+      const hdrs = res.meta.fields ?? [];
+      setHeaders(hdrs);
+      setRows(res.data);
+      setMapping(autoDetectMapping(hdrs));
+    });
+  }
+
+  const missingRequired = REQUIRED_FIELDS.filter((f) => !mapping[f]);
+  const canRun = csvText && projectId && missingRequired.length === 0;
+
+  async function callImport(dryRun: boolean) {
+    const res = await fetch("/api/import/leads", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ csvText, mapping, projectId: Number(projectId), dryRun }),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data?.ok) {
+      toast.error(`Lỗi: ${data?.error ?? res.status}`);
+      return null;
+    }
+    return data as Summary & { dryRun: boolean };
+  }
+
+  function runDryRun() {
+    startTransition(async () => {
+      const data = await callImport(true);
+      if (data) {
+        setPreview(data);
+        setDone(null);
+      }
+    });
+  }
+
+  function runImport() {
+    startTransition(async () => {
+      const data = await callImport(false);
+      if (data) {
+        setDone(data);
+        setPreview(null);
+        toast.success(`Đã import ${data.imported ?? 0} lead`);
+        router.refresh();
+      }
+    });
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* Bước 1: chọn file + project */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="font-heading text-sm">1. Chọn file &amp; job</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".csv,text/csv"
+              onChange={onFile}
+              className="hidden"
+            />
+            <Button variant="outline" onClick={() => fileRef.current?.click()}>
+              <FileUp />
+              Chọn file CSV
+            </Button>
+            {fileName && (
+              <span className="text-muted-foreground text-sm">
+                {fileName} · {rows.length} dòng
+              </span>
+            )}
+          </div>
+          <div className="max-w-xs">
+            <Label htmlFor="imp-project" className="mb-1.5">
+              Import vào job
+            </Label>
+            <select
+              id="imp-project"
+              value={projectId}
+              onChange={(e) => setProjectId(e.target.value)}
+              className="border-input bg-background h-9 w-full rounded-md border px-2 text-sm"
+            >
+              <option value="">— chọn job —</option>
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} (/{p.slug})
+                </option>
+              ))}
+            </select>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Bước 2: mapping cột */}
+      {headers.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="font-heading text-sm">
+              2. Mapping cột (tự nhận diện, sửa được)
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {CRM_FIELDS.map((field) => (
+                <div key={field} className="flex items-center gap-2">
+                  <Label className="w-40 shrink-0 text-sm">
+                    {FIELD_LABELS[field]}
+                    {REQUIRED_FIELDS.includes(field) && (
+                      <span className="text-destructive"> *</span>
+                    )}
+                  </Label>
+                  <select
+                    value={mapping[field] ?? ""}
+                    onChange={(e) =>
+                      setMapping((m) => ({ ...m, [field]: e.target.value }))
+                    }
+                    className="border-input bg-background h-9 min-w-0 flex-1 rounded-md border px-2 text-sm"
+                  >
+                    <option value="">— không map —</option>
+                    {headers.map((h) => (
+                      <option key={h} value={h}>
+                        {h}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ))}
+            </div>
+            <p className="text-muted-foreground mt-3 text-xs">
+              Cột không map (fbclid/utm/ad_id/campaign…) sẽ được gộp nguyên khối vào
+              tracking (source_meta), không mất dữ liệu. Trạng thái cũ: new→Chưa
+              chia, tu_choi→Bỏ, giữ nguyên hen_lai/chot/bo.
+            </p>
+            {missingRequired.length > 0 && (
+              <p className="text-destructive mt-2 text-sm">
+                Cần map: {missingRequired.map((f) => FIELD_LABELS[f]).join(", ")}
+              </p>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Bước 3: preview 10 dòng */}
+      {rows.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="font-heading text-sm">
+              3. Xem trước 10 dòng đầu
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="overflow-x-auto">
+            <Table className="min-w-[600px]">
+              <TableHeader>
+                <TableRow>
+                  {CRM_FIELDS.filter((f) => mapping[f]).map((f) => (
+                    <TableHead key={f}>{FIELD_LABELS[f]}</TableHead>
+                  ))}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.slice(0, 10).map((row, i) => (
+                  <TableRow key={i}>
+                    {CRM_FIELDS.filter((f) => mapping[f]).map((f) => (
+                      <TableCell key={f} className="max-w-40 truncate">
+                        {row[mapping[f]] ?? ""}
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Bước 4: dry-run + import */}
+      {headers.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="font-heading text-sm">4. Import</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={runDryRun} disabled={!canRun || pending}>
+                {pending && !done ? <LoaderCircle className="animate-spin" /> : <Upload />}
+                Xem trước (dry-run)
+              </Button>
+              <Button
+                onClick={runImport}
+                disabled={!preview || pending || preview.willImport === 0}
+              >
+                {pending && preview ? (
+                  <LoaderCircle className="animate-spin" />
+                ) : (
+                  <CheckCircle2 />
+                )}
+                Import thật {preview ? `(${preview.willImport})` : ""}
+              </Button>
+            </div>
+
+            {preview && (
+              <div className="bg-muted rounded-lg p-3 text-sm">
+                <p className="font-medium">Kết quả xem trước:</p>
+                <ul className="text-muted-foreground mt-1 space-y-0.5">
+                  <li>Tổng dòng: {preview.totalRows}</li>
+                  <li className="text-foreground">
+                    ✅ Sẽ import: <b>{preview.willImport}</b>
+                  </li>
+                  <li>⏭️ Bỏ qua — thiếu tên/SĐT: {preview.invalid}</li>
+                  <li>⏭️ Bỏ qua — trùng trong file: {preview.dupInFile}</li>
+                  <li>⏭️ Bỏ qua — SĐT đã có trong job: {preview.dupInDb}</li>
+                </ul>
+                {preview.willImport > 0 && (
+                  <p className="text-muted-foreground mt-2 text-xs">
+                    Bấm &quot;Import thật&quot; để ghi {preview.willImport} lead vào job.
+                  </p>
+                )}
+              </div>
+            )}
+
+            {done && (
+              <div className="border-status-chot/40 bg-status-chot/10 rounded-lg border p-3 text-sm">
+                <p className="text-status-chot flex items-center gap-1.5 font-medium">
+                  <CheckCircle2 className="size-4" /> Đã import {done.imported} lead
+                  vào job.
+                </p>
+                <p className="text-muted-foreground mt-1 text-xs">
+                  Bỏ qua {done.invalid + done.dupInFile + done.dupInDb} dòng (thiếu
+                  dữ liệu / trùng). Lead đã vào hàng chờ — QL vào chia cho sale.
+                </p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}

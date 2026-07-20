@@ -1,0 +1,162 @@
+import { NextRequest, NextResponse } from "next/server";
+import Papa from "papaparse";
+import { and, eq, inArray } from "drizzle-orm";
+import { db } from "@/db";
+import { leadActivities, leads, projects } from "@/db/schema";
+import { getMemberProjectIds, jsonError, requireApiUser } from "@/lib/api";
+import { transformRow, type CrmField, type MappedLead } from "@/lib/import-map";
+
+const MAX_ROWS = 20000;
+
+/**
+ * Import lead từ CSV (Google Sheet cũ). Chỉ admin.
+ * Body: { csvText, mapping, projectId, dryRun }
+ * - dryRun=true: chỉ đếm sẽ import / skip (trùng), KHÔNG ghi DB.
+ * - dryRun=false: ghi thật, mỗi lead 1 activity 'tao' "Import từ Sheet".
+ * Dedupe theo phone + project (trùng trong DB hoặc trùng trong file -> skip).
+ */
+export async function POST(req: NextRequest) {
+  try {
+    const { user, error } = await requireApiUser("admin");
+    if (error) return error;
+
+    const body = await req.json().catch(() => null);
+    const csvText: unknown = body?.csvText;
+    const mapping: unknown = body?.mapping;
+    const projectId: unknown = body?.projectId;
+    const dryRun: boolean = body?.dryRun !== false;
+
+    if (typeof csvText !== "string" || !csvText.trim()) {
+      return jsonError(400, "csv_empty");
+    }
+    if (!mapping || typeof mapping !== "object") {
+      return jsonError(400, "mapping_required");
+    }
+    if (!Number.isInteger(projectId)) return jsonError(400, "project_required");
+
+    const project = await db.query.projects.findFirst({
+      where: eq(projects.id, projectId as number),
+    });
+    if (!project) return jsonError(404, "project_not_found");
+    // Admin toàn quyền; giữ membership-check phòng khi mở cho ql sau này
+    if (user.role !== "admin") {
+      const memberIds = await getMemberProjectIds(user.id);
+      if (!memberIds.includes(project.id)) return jsonError(403, "forbidden");
+    }
+
+    const parsed = Papa.parse<Record<string, string>>(csvText, {
+      header: true,
+      skipEmptyLines: "greedy",
+      transformHeader: (h) => h.trim(),
+    });
+    const rows = parsed.data;
+    if (rows.length === 0) return jsonError(400, "no_rows");
+    if (rows.length > MAX_ROWS) {
+      return jsonError(400, `too_many_rows_max_${MAX_ROWS}`);
+    }
+
+    const map = mapping as Record<CrmField, string>;
+
+    // Chuẩn hóa từng dòng
+    let invalid = 0;
+    const valid: MappedLead[] = [];
+    for (const row of rows) {
+      const r = transformRow(row, map);
+      if (r.ok) valid.push(r.lead);
+      else invalid++;
+    }
+
+    // Dedupe trong FILE theo phone (giữ dòng đầu)
+    const seenInFile = new Set<string>();
+    let dupInFile = 0;
+    const afterFileDedupe = valid.filter((l) => {
+      if (seenInFile.has(l.phone)) {
+        dupInFile++;
+        return false;
+      }
+      seenInFile.add(l.phone);
+      return true;
+    });
+
+    // Dedupe với DB: phone đã tồn tại trong project này
+    const phones = afterFileDedupe.map((l) => l.phone);
+    const existing =
+      phones.length > 0
+        ? await db
+            .select({ phone: leads.phone })
+            .from(leads)
+            .where(and(eq(leads.projectId, project.id), inArray(leads.phone, phones)))
+        : [];
+    const existingSet = new Set(existing.map((e) => e.phone));
+    const toImport = afterFileDedupe.filter((l) => !existingSet.has(l.phone));
+    const dupInDb = afterFileDedupe.length - toImport.length;
+
+    const summary = {
+      totalRows: rows.length,
+      invalid,
+      dupInFile,
+      dupInDb,
+      willImport: toImport.length,
+      sample: toImport.slice(0, 10).map((l) => ({
+        name: l.name,
+        phone: l.phone,
+        product: l.product,
+        value: l.value,
+        status: l.status,
+      })),
+    };
+
+    if (dryRun) {
+      return NextResponse.json({ ok: true, dryRun: true, ...summary });
+    }
+
+    // Ghi thật theo lô (transaction)
+    let imported = 0;
+    const CHUNK = 500;
+    for (let i = 0; i < toImport.length; i += CHUNK) {
+      const chunk = toImport.slice(i, i + CHUNK);
+      await db.transaction(async (tx) => {
+        const inserted = await tx
+          .insert(leads)
+          .values(
+            chunk.map((l) => {
+              const createdAt = l.createdAt ? new Date(l.createdAt) : new Date();
+              const isClosed = l.status === "chot" || l.status === "len_don";
+              return {
+                projectId: project.id,
+                name: l.name,
+                phone: l.phone,
+                address: l.address,
+                product: l.product,
+                qty: l.qty,
+                value: l.value,
+                status: l.status,
+                realValue: l.realValue,
+                note: l.note,
+                sourceMeta: l.sourceMeta,
+                closedAt: isClosed ? createdAt : null,
+                createdAt,
+                updatedAt: createdAt,
+              };
+            }),
+          )
+          .returning({ id: leads.id });
+
+        await tx.insert(leadActivities).values(
+          inserted.map((row) => ({
+            leadId: row.id,
+            userId: user.id,
+            type: "tao" as const,
+            content: "Import từ Sheet",
+          })),
+        );
+        imported += inserted.length;
+      });
+    }
+
+    return NextResponse.json({ ok: true, dryRun: false, ...summary, imported });
+  } catch (e) {
+    console.error("import error:", e);
+    return jsonError(500, "internal_error");
+  }
+}

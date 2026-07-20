@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   ChartColumn,
+  FileUp,
   HeartHandshake,
   Inbox,
   LayoutDashboard,
@@ -30,6 +31,7 @@ const NAV_BY_ROLE: Record<string, NavItem[]> = {
     { href: "/reports/overview", label: "Tổng quan job", Icon: LayoutDashboard },
     { href: "/users", label: "Người dùng", Icon: UsersRound },
     { href: "/projects", label: "Project & webhook", Icon: Webhook },
+    { href: "/import", label: "Import CSV", Icon: FileUp },
   ],
   ql: [
     { href: "/queue", label: "Hàng chờ chưa chia", Icon: Inbox },
