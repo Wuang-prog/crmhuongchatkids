@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { leadActivities, leads, users } from "@/db/schema";
 import { getMemberProjectIds, jsonError, requireApiUser } from "@/lib/api";
@@ -67,10 +67,16 @@ export async function POST(req: NextRequest) {
 
     const now = new Date();
     await db.transaction(async (tx) => {
+      // Điều kiện chot/len_don lặp lại trong WHERE — chặn race lead vừa bị đổi trạng thái
       await tx
         .update(leads)
         .set({ resaleUserId: resaleUser.id, updatedAt: now })
-        .where(inArray(leads.id, leadIds));
+        .where(
+          and(
+            inArray(leads.id, leadIds),
+            inArray(leads.status, ["chot", "len_don"]),
+          ),
+        );
       await tx.insert(leadActivities).values(
         leadIds.map((id) => ({
           leadId: id,

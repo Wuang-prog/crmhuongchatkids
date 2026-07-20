@@ -45,7 +45,7 @@ export function parseDateField(
 /**
  * Parse số nguyên tùy chọn từ body (qty/value/realValue).
  * ""/null/undefined → null (bỏ trống ≠ số 0 — tránh lưu đơn 0 ₫);
- * chỉ nhận number/chuỗi số NGUYÊN trong giới hạn an toàn; sai → "invalid".
+ * chỉ nhận số NGUYÊN KHÔNG ÂM (tiền/số lượng) trong giới hạn; sai → "invalid".
  */
 export function parseOptionalInt(
   value: unknown,
@@ -55,7 +55,8 @@ export function parseOptionalInt(
   if (typeof value !== "number" && typeof value !== "string") return "invalid";
   const s = String(value).trim();
   if (s === "") return null;
+  if (typeof value === "string" && !/^\d+$/.test(s)) return "invalid";
   const n = Number(s);
-  if (!Number.isInteger(n) || Math.abs(n) > max) return "invalid";
+  if (!Number.isInteger(n) || n < 0 || n > max) return "invalid";
   return n;
 }

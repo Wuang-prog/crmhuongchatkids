@@ -22,78 +22,80 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-  const { user, error } = await requireApiUser("admin", "ql", "telesale");
-  if (error) return error;
+    const { user, error } = await requireApiUser("admin", "ql", "telesale");
+    if (error) return error;
 
-  const { id } = await params;
-  const leadId = Number(id);
-  if (!Number.isInteger(leadId)) return jsonError(400, "invalid_lead_id");
+    const { id } = await params;
+    const leadId = Number(id);
+    if (!Number.isInteger(leadId)) return jsonError(400, "invalid_lead_id");
 
-  const lead = await db.query.leads.findFirst({ where: eq(leads.id, leadId) });
-  if (!lead) return jsonError(404, "lead_not_found");
-
-  if (user.role === "telesale" && lead.assignedTo !== user.id) {
-    return jsonError(403, "not_your_lead");
-  }
-  if (user.role === "ql") {
-    const memberIds = await getMemberProjectIds(user.id);
-    if (!memberIds.includes(lead.projectId)) {
-      return jsonError(403, "not_member_of_project");
-    }
-  }
-
-  const body = await req.json().catch(() => null);
-  const status: unknown = body?.status;
-  if (
-    typeof status !== "string" ||
-    !(SETTABLE as string[]).includes(status)
-  ) {
-    return jsonError(400, "invalid_status");
-  }
-
-  const henLaiAt = parseDateField(body?.henLaiAt);
-  if (henLaiAt === "invalid") return jsonError(400, "invalid_henLaiAt");
-
-  // "" / null → xóa (null), không bao giờ thành 0 ₫; số không nguyên/quá lớn → 400
-  let realValue: number | null | undefined = undefined;
-  if (body?.realValue !== undefined) {
-    const parsed = parseOptionalInt(body.realValue);
-    if (parsed === "invalid") return jsonError(400, "invalid_realValue");
-    realValue = parsed;
-  }
-
-  const note: unknown = body?.note;
-  const now = new Date();
-
-  await db.transaction(async (tx) => {
-    await tx
-      .update(leads)
-      .set({
-        status: status as (typeof SETTABLE)[number],
-        ...(henLaiAt !== undefined && { henLaiAt }),
-        ...(realValue !== undefined && { realValue }),
-        ...(typeof note === "string" && note.trim() && { note: note.trim() }),
-        updatedAt: now,
-      })
-      .where(eq(leads.id, lead.id));
-
-    await tx.insert(leadActivities).values({
-      leadId: lead.id,
-      userId: user.id,
-      type: "doi_trang_thai",
-      content: `${lead.status} → ${status}`,
+    const lead = await db.query.leads.findFirst({
+      where: eq(leads.id, leadId),
     });
-    if (typeof note === "string" && note.trim()) {
+    if (!lead) return jsonError(404, "lead_not_found");
+
+    if (user.role === "telesale" && lead.assignedTo !== user.id) {
+      return jsonError(403, "not_your_lead");
+    }
+    if (user.role === "ql") {
+      const memberIds = await getMemberProjectIds(user.id);
+      if (!memberIds.includes(lead.projectId)) {
+        return jsonError(403, "not_member_of_project");
+      }
+    }
+
+    const body = await req.json().catch(() => null);
+    const status: unknown = body?.status;
+    if (
+      typeof status !== "string" ||
+      !(SETTABLE as string[]).includes(status)
+    ) {
+      return jsonError(400, "invalid_status");
+    }
+
+    const henLaiAt = parseDateField(body?.henLaiAt);
+    if (henLaiAt === "invalid") return jsonError(400, "invalid_henLaiAt");
+
+    // "" / null → xóa (null), không bao giờ thành 0 ₫; số không nguyên/quá lớn → 400
+    let realValue: number | null | undefined = undefined;
+    if (body?.realValue !== undefined) {
+      const parsed = parseOptionalInt(body.realValue);
+      if (parsed === "invalid") return jsonError(400, "invalid_realValue");
+      realValue = parsed;
+    }
+
+    const note: unknown = body?.note;
+    const now = new Date();
+
+    await db.transaction(async (tx) => {
+      await tx
+        .update(leads)
+        .set({
+          status: status as (typeof SETTABLE)[number],
+          ...(henLaiAt !== undefined && { henLaiAt }),
+          ...(realValue !== undefined && { realValue }),
+          ...(typeof note === "string" && note.trim() && { note: note.trim() }),
+          updatedAt: now,
+        })
+        .where(eq(leads.id, lead.id));
+
       await tx.insert(leadActivities).values({
         leadId: lead.id,
         userId: user.id,
-        type: "note",
-        content: note.trim(),
+        type: "doi_trang_thai",
+        content: `${lead.status} → ${status}`,
       });
-    }
-  });
+      if (typeof note === "string" && note.trim()) {
+        await tx.insert(leadActivities).values({
+          leadId: lead.id,
+          userId: user.id,
+          type: "note",
+          content: note.trim(),
+        });
+      }
+    });
 
-  return NextResponse.json({ ok: true, leadId: lead.id, status });
+    return NextResponse.json({ ok: true, leadId: lead.id, status });
   } catch (e) {
     console.error("status error:", e);
     return jsonError(500, "internal_error");
