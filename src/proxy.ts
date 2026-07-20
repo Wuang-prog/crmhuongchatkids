@@ -29,6 +29,6 @@ export const config = {
      * - /api/webhook/* (xác thực bằng x-webhook-secret riêng)
      * - file tĩnh của Next, favicon, manifest, icons
      */
-    "/((?!login|api/webhook|_next/static|_next/image|favicon\\.ico|manifest\\.webmanifest|icons).*)",
+    "/((?!login(?:/|$)|api/webhook/|_next/static|_next/image|favicon\\.ico|manifest\\.webmanifest|icons/).*)",
   ],
 };
