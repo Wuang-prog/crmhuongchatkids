@@ -8,7 +8,7 @@ import { requireUser } from "@/lib/auth";
 import { getMemberProjectIds } from "@/lib/api";
 import { canViewLead, getProjectStaff } from "@/lib/scope";
 import { formatDateTime, formatMoney } from "@/lib/format";
-import { StatusBadge } from "@/lib/status-meta";
+import { STATUS_META, StatusBadge } from "@/lib/status-meta";
 import { ShippingBadge } from "@/lib/shipping-meta";
 import { isNhanhMock } from "@/lib/nhanh";
 import { ReturningBadge } from "@/app/(app)/queue/queue-client";
@@ -17,6 +17,7 @@ import { LeadActions } from "./lead-actions";
 import { ResaleForm } from "./resale-form";
 import { ShipOrderDialog } from "./ship-order-dialog";
 import { CapiStatus } from "./capi-status";
+import { DeleteLeadButton } from "./delete-lead-button";
 import { Timeline } from "./timeline";
 
 export const metadata = { title: "Chi tiết lead · HC CRM" };
@@ -100,16 +101,28 @@ export default async function LeadDetailPage({
 
   return (
     <div className="mx-auto max-w-5xl space-y-4">
-      <div>
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="font-heading text-xl font-semibold">{lead.name}</h1>
-          <StatusBadge status={lead.status} />
-          {returning && <ReturningBadge />}
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="font-heading text-xl font-semibold">{lead.name}</h1>
+            <StatusBadge status={lead.status} />
+            {returning && <ReturningBadge />}
+          </div>
+          <p className="text-muted-foreground mt-0.5 text-sm">
+            {lead.project.name} · tạo {formatDateTime(lead.createdAt)}
+            {lead.assignee && ` · gán cho ${lead.assignee.displayName}`}
+          </p>
         </div>
-        <p className="text-muted-foreground mt-0.5 text-sm">
-          {lead.project.name} · tạo {formatDateTime(lead.createdAt)}
-          {lead.assignee && ` · gán cho ${lead.assignee.displayName}`}
-        </p>
+        {user.role === "admin" && (
+          <DeleteLeadButton
+            leadId={lead.id}
+            name={lead.name}
+            phone={lead.phone}
+            statusLabel={STATUS_META[lead.status].label}
+            capiSent={lead.capiPurchaseSent}
+            hasShipping={shipOrders.length > 0}
+          />
+        )}
       </div>
 
       {/* Mobile: 1 cột theo thứ tự thao tác. Desktop: thông tin/nhật ký bên trái,

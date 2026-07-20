@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { asc, count, desc } from "drizzle-orm";
+import { asc, count, desc, inArray } from "drizzle-orm";
 import { Download } from "lucide-react";
 import { db } from "@/db";
-import { leads } from "@/db/schema";
+import { leads, shippingOrders } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import {
   andAll,
@@ -10,25 +10,15 @@ import {
   filtersToQueryString,
   type LeadFilters,
 } from "@/lib/lead-filters";
-import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
 import {
   getProjectStaff,
   getSelectedProject,
   requireRolePage,
 } from "@/lib/scope";
-import { LEAD_STATUSES, STATUS_META, StatusBadge } from "@/lib/status-meta";
-import { ReturningBadge } from "@/app/(app)/queue/queue-client";
-import { UserAvatar } from "@/components/user-avatar";
+import { LEAD_STATUSES, STATUS_META } from "@/lib/status-meta";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { LeadsTable, type LeadRow } from "./leads-table";
 
 export const metadata = { title: "Danh sách lead · HC CRM" };
 
@@ -70,6 +60,33 @@ export default async function LeadsPage({
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const qs = filtersToQueryString(f);
+
+  // Đơn giao của các lead trên trang — để cảnh báo khi admin xóa (không kéo cột
+  // này vào query nóng; chỉ hỏi shipping cho đúng ~20 lead đang hiển thị).
+  const leadIds = rows.map((r) => r.id);
+  const shipRows = leadIds.length
+    ? await db
+        .selectDistinct({ leadId: shippingOrders.leadId })
+        .from(shippingOrders)
+        .where(inArray(shippingOrders.leadId, leadIds))
+    : [];
+  const shipSet = new Set(shipRows.map((s) => s.leadId));
+  const tableRows: LeadRow[] = rows.map((l) => ({
+    id: l.id,
+    name: l.name,
+    phone: l.phone,
+    product: l.product ?? null,
+    value: l.value ?? null,
+    status: l.status,
+    assigneeName: l.assignee?.displayName ?? null,
+    createdAt: l.createdAt.toISOString(),
+    deliveredAt: l.deliveredAt ? l.deliveredAt.toISOString() : null,
+    returning: Boolean(
+      (l.sourceMeta as Record<string, unknown> | null)?.returning,
+    ),
+    capiSent: l.capiPurchaseSent,
+    hasShipping: shipSet.has(l.id),
+  }));
 
   return (
     <div>
@@ -161,129 +178,7 @@ export default async function LeadsPage({
         </div>
       </form>
 
-      {/* Mobile: mỗi lead là 1 card dọc — không cuộn ngang, thao tác 1 tay */}
-      <ul className="space-y-2 md:hidden">
-        {rows.length === 0 && (
-          <li className="border-border text-muted-foreground rounded-lg border border-dashed px-4 py-10 text-center text-sm">
-            Không có lead nào khớp bộ lọc.
-          </li>
-        )}
-        {rows.map((l) => {
-          const returning = Boolean(
-            (l.sourceMeta as Record<string, unknown> | null)?.returning,
-          );
-          return (
-            <li key={l.id}>
-              <Link
-                href={`/lead/${l.id}`}
-                className="bg-card border-border hover:border-primary/40 block rounded-lg border p-3 transition-colors"
-                style={{
-                  borderLeftColor: `var(${STATUS_META[l.status].cssVar})`,
-                  borderLeftWidth: 3,
-                }}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="font-medium">{l.name}</span>
-                    {returning && <ReturningBadge />}
-                  </div>
-                  <StatusBadge status={l.status} />
-                </div>
-                <p className="text-muted-foreground mt-1 font-mono text-sm">
-                  {l.phone}
-                </p>
-                <div className="mt-1.5 flex items-center justify-between gap-2">
-                  <span className="text-muted-foreground min-w-0 truncate text-sm">
-                    {l.product ?? "—"}
-                  </span>
-                  <span className="shrink-0 text-sm font-semibold tabular-nums">
-                    {formatMoney(l.value)}
-                  </span>
-                </div>
-                <div className="text-muted-foreground mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
-                  <span>
-                    {l.assignee?.displayName
-                      ? `Gán: ${l.assignee.displayName}`
-                      : "Chưa gán"}
-                  </span>
-                  <span>Tạo {formatDateTime(l.createdAt)}</span>
-                  {l.deliveredAt && <span>Giao {formatDate(l.deliveredAt)}</span>}
-                </div>
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-
-      <div className="border-border hidden overflow-x-auto rounded-lg border md:block">
-        <Table className="min-w-[860px]">
-          <TableHeader>
-            <TableRow>
-              <TableHead>Khách</TableHead>
-              <TableHead>SĐT</TableHead>
-              <TableHead>Sản phẩm</TableHead>
-              <TableHead className="text-right">Giá trị</TableHead>
-              <TableHead>Trạng thái</TableHead>
-              <TableHead>Người gán</TableHead>
-              <TableHead>Tạo lúc</TableHead>
-              <TableHead>Ngày giao</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={8} className="text-muted-foreground h-24 text-center">
-                  Không có lead nào khớp bộ lọc.
-                </TableCell>
-              </TableRow>
-            )}
-            {rows.map((l) => (
-              <TableRow key={l.id}>
-                <TableCell>
-                  <Link
-                    href={`/lead/${l.id}`}
-                    className="font-medium underline-offset-2 hover:underline"
-                  >
-                    {l.name}
-                  </Link>{" "}
-                  {Boolean(
-                    (l.sourceMeta as Record<string, unknown> | null)?.returning,
-                  ) && <ReturningBadge />}
-                </TableCell>
-                <TableCell className="font-mono">{l.phone}</TableCell>
-                <TableCell className="max-w-40 truncate">
-                  {l.product ?? "—"}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {formatMoney(l.value)}
-                </TableCell>
-                <TableCell>
-                  <StatusBadge status={l.status} />
-                </TableCell>
-                <TableCell>
-                  {l.assignee?.displayName ? (
-                    <span className="flex items-center gap-1.5">
-                      <UserAvatar
-                        name={l.assignee.displayName}
-                        className="size-5 text-[10px]"
-                      />
-                      <span className="truncate">{l.assignee.displayName}</span>
-                    </span>
-                  ) : (
-                    <span className="text-muted-foreground">—</span>
-                  )}
-                </TableCell>
-                <TableCell className="text-muted-foreground text-sm">
-                  {formatDateTime(l.createdAt)}
-                </TableCell>
-                <TableCell className="text-muted-foreground text-sm">
-                  {formatDate(l.deliveredAt)}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+      <LeadsTable rows={tableRows} isAdmin={user.role === "admin"} />
 
       {totalPages > 1 && (
         <div className="mt-4 flex items-center justify-center gap-1">

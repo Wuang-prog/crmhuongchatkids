@@ -43,6 +43,13 @@
       "when": 1784565831557,
       "tag": "0005_capi_purchase",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1784572254247,
+      "tag": "0006_worried_squadron_supreme",
+      "breakpoints": true
     }
   ]
 }

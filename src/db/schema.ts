@@ -286,9 +286,29 @@ export const leadActivitiesRelations = relations(leadActivities, ({ one }) => ({
   }),
 }));
 
+// Nhật ký thao tác admin không hồi phục được (xóa cứng lead...). Append-only,
+// KHÔNG FK cascade tới đối tượng bị xóa — detail giữ snapshot để tra sau khi mất bản gốc.
+export const adminAudit = pgTable(
+  "admin_audit",
+  {
+    id: serial("id").primaryKey(),
+    actorUserId: integer("actor_user_id").references(() => users.id),
+    action: text("action").notNull(), // vd 'delete_lead'
+    targetType: text("target_type").notNull().default("lead"),
+    targetId: integer("target_id"),
+    // snapshot đối tượng lúc xóa: {name, phone, status, projectId, realValue, capiPurchaseSent, shippingCount, activityCount}
+    detail: jsonb("detail"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index("admin_audit_created_idx").on(t.createdAt.desc())],
+);
+
 export type User = typeof users.$inferSelect;
 export type Project = typeof projects.$inferSelect;
 export type Lead = typeof leads.$inferSelect;
 export type LeadActivity = typeof leadActivities.$inferSelect;
 export type ShippingOrder = typeof shippingOrders.$inferSelect;
 export type ProjectAdConfig = typeof projectAdConfigs.$inferSelect;
+export type AdminAudit = typeof adminAudit.$inferSelect;
