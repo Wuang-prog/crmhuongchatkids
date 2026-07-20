@@ -91,6 +91,18 @@ export async function updateUser(input: {
   if (actor.role === "ql" && (target.role === "admin" || target.role === "ql")) {
     return { ok: false, error: "QL không được sửa tài khoản admin/QL." };
   }
+  // QL chỉ sửa được user có chung ít nhất 1 project với mình — không tin UI
+  if (actor.role === "ql") {
+    const targetMemberships = await db
+      .select({ projectId: projectMembers.projectId })
+      .from(projectMembers)
+      .where(eq(projectMembers.userId, target.id));
+    if (
+      !targetMemberships.some((m) => allowedProjects.includes(m.projectId))
+    ) {
+      return { ok: false, error: "User ngoài phạm vi project của bạn." };
+    }
+  }
   if (target.id === actor.id && input.active === false) {
     return { ok: false, error: "Không thể tự khóa chính mình." };
   }

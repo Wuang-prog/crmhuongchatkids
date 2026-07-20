@@ -6,7 +6,12 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { verifyPassword } from "@/lib/auth";
-import { clearFails, isRateLimited, recordFail } from "@/lib/rate-limit";
+import {
+  clearFails,
+  isRateLimited,
+  MAX_FAILS_PER_USERNAME,
+  recordFail,
+} from "@/lib/rate-limit";
 import {
   SESSION_COOKIE,
   sessionCookieOptions,
@@ -32,8 +37,12 @@ export async function login(
   const ip =
     headerStore.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
   const rateKey = `${username}|${ip}`;
-  if (isRateLimited(rateKey)) {
-    return { error: "Sai quá 5 lần. Thử lại sau 15 phút." };
+  const userKey = `u:${username}`;
+  if (
+    isRateLimited(rateKey) ||
+    isRateLimited(userKey, MAX_FAILS_PER_USERNAME)
+  ) {
+    return { error: "Sai quá nhiều lần. Thử lại sau 15 phút." };
   }
 
   const user = await db.query.users.findFirst({
@@ -42,10 +51,12 @@ export async function login(
 
   if (!user || !user.active || !verifyPassword(password, user.passwordHash)) {
     recordFail(rateKey);
+    recordFail(userKey);
     return { error: "Sai tên đăng nhập hoặc mật khẩu." };
   }
 
   clearFails(rateKey);
+  clearFails(userKey);
 
   const token = await signSession({
     userId: user.id,

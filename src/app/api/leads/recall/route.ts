@@ -41,7 +41,9 @@ export async function POST(req: NextRequest) {
     const fromUser = await db.query.users.findFirst({
       where: eq(users.id, fromUserId as number),
     });
-    if (!fromUser) return jsonError(400, "from_user_not_found");
+    if (!fromUser || fromUser.role !== "telesale") {
+      return jsonError(400, "from_user_not_telesale");
+    }
 
     let toUser = null;
     if (toUserId !== null) {

@@ -8,7 +8,9 @@ import { STATUS_META } from "@/lib/status-meta";
 
 function csvCell(v: unknown): string {
   if (v === null || v === undefined) return "";
-  const s = String(v);
+  let s = String(v);
+  // Chống CSV formula injection: name/note đến từ webhook không kiểm soát
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
