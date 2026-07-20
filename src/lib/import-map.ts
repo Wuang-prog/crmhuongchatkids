@@ -100,12 +100,17 @@ export function mapStatus(raw: string): ImportStatus {
   return STATUS_MAP[key] ?? STATUS_MAP[raw?.toLowerCase?.().trim()] ?? "cho_chia";
 }
 
-export function parseIntLoose(v: unknown): number | null {
+const INT4_MAX = 2_147_483_647;
+
+export function parseIntLoose(
+  v: unknown,
+  max = Number.MAX_SAFE_INTEGER,
+): number | null {
   if (v === null || v === undefined) return null;
   const digits = String(v).replace(/[^\d]/g, "");
   if (!digits) return null;
   const n = Number(digits);
-  return Number.isSafeInteger(n) ? n : null;
+  return Number.isSafeInteger(n) && n <= max ? n : null;
 }
 
 export type MappedLead = {
@@ -162,7 +167,7 @@ export function transformRow(
       phone,
       address: get("address") || null,
       product: get("product") || null,
-      qty: parseIntLoose(get("qty")),
+      qty: parseIntLoose(get("qty"), INT4_MAX),
       value: parseIntLoose(get("value")),
       status: mapStatus(get("status")),
       realValue: parseIntLoose(get("realValue")),
