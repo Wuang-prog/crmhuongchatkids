@@ -2,15 +2,24 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  BadgeCheck,
   CircleAlert,
+  Coins,
+  CreditCard,
   LoaderCircle,
   Plus,
   RefreshCw,
+  Tag,
+  Target,
+  TrendingUp,
+  Users,
+  Wallet,
   X,
 } from "lucide-react";
 import { formatMoney, formatMoneyCompact } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { StatTile } from "@/components/stat-tile";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -253,18 +262,23 @@ export function AdsClient({
       {/* Card tổng */}
       {t && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Stat label="Chi tiêu" value={moneyCompact(t.spend)} />
-          <Stat label="Lead pixel (Meta)" value={String(t.leadPixel)} />
-          <Stat label="Lead thật (CRM)" value={String(t.crmLeads)} />
-          <Stat label="Đơn chốt (CRM)" value={String(t.crmClosed)} />
-          <Stat label="CPL thật" value={money(t.cpl)} />
-          <Stat label="CPA thật" value={money(t.cpa)} accent />
-          <Stat
+          <StatTile icon={CreditCard} label="Chi tiêu" value={moneyCompact(t.spend)} />
+          <StatTile icon={Target} tone="muted" label="Lead pixel (Meta)" value={String(t.leadPixel)} />
+          <StatTile icon={Users} label="Lead thật (CRM)" value={String(t.crmLeads)} />
+          <StatTile icon={BadgeCheck} tone="green" label="Đơn chốt (CRM)" value={String(t.crmClosed)} />
+          <StatTile icon={Tag} label="CPL thật" value={money(t.cpl)} />
+          <StatTile icon={Coins} tone="amber" accent label="CPA thật" value={money(t.cpa)} />
+          <StatTile
+            icon={TrendingUp}
+            tone="amber"
+            accent
             label="ROAS thật"
             value={t.roas != null ? `${t.roas.toFixed(2)}x` : "—"}
-            accent
           />
-          <Stat
+          <StatTile
+            icon={Wallet}
+            tone="amber"
+            accent
             label="Doanh thu CRM"
             value={moneyCompact(t.fullRevenue)}
             sub={
@@ -403,39 +417,6 @@ export function AdsClient({
         Lead pixel = Meta báo · Lead thật/Chốt/Doanh thu = từ DB CRM
         (source_meta.campaign_id) · CPL/CPA/ROAS tính trên số CRM thật · cache 60s.
       </p>
-    </div>
-  );
-}
-
-function Stat({
-  label,
-  value,
-  accent,
-  sub,
-}: {
-  label: string;
-  value: string;
-  accent?: boolean;
-  sub?: string;
-}) {
-  return (
-    <div className="bg-card border-border rounded-lg border p-3">
-      <p className="text-muted-foreground font-mono text-[10px] tracking-[0.06em] uppercase">
-        {label}
-      </p>
-      <p
-        className={
-          "mt-0.5 text-lg font-semibold tabular-nums" +
-          (accent ? " text-accent-warm" : "")
-        }
-      >
-        {value}
-      </p>
-      {sub && (
-        <p className="text-muted-foreground mt-0.5 text-[11px] leading-snug tabular-nums">
-          {sub}
-        </p>
-      )}
     </div>
   );
 }

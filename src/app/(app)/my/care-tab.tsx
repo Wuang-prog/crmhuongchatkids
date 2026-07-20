@@ -30,7 +30,7 @@ function CareRow({ lead, highlight }: { lead: CareLead; highlight?: boolean }) {
   return (
     <Link
       href={`/lead/${lead.id}`}
-      className="bg-card border-border hover:border-primary/40 block rounded-lg border p-3 transition-colors"
+      className="bg-card border-border hover:border-primary/40 block rounded-lg border p-3 shadow-xs transition-colors"
       style={{
         borderLeftColor: `var(${STATUS_META[lead.status].cssVar})`,
         borderLeftWidth: 3,

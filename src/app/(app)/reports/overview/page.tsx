@@ -10,8 +10,10 @@ import {
 } from "@/lib/format";
 import { getProjectsForUser, requireRolePage } from "@/lib/scope";
 import { identitySolid } from "@/lib/identity-colors";
+import { BadgeCheck, CalendarDays, Inbox, Wallet } from "lucide-react";
 import { Daily30Chart } from "@/components/charts";
 import { ProjectDot } from "@/components/project-badge";
+import { StatTile } from "@/components/stat-tile";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export const metadata = { title: "Tổng quan job · HC CRM" };
@@ -112,6 +114,16 @@ export default async function OverviewPage() {
     days.push(row);
   }
 
+  const totalToday = today.reduce((s, r) => s + r.n, 0);
+  const totalCreated = monthCreated.reduce((s, r) => s + r.n, 0);
+  const totalClosed = monthClosed.reduce((s, r) => s + Number(r.n), 0);
+  const totalRevenue = monthClosed.reduce(
+    (s, r) => s + Number(r.revenue ?? 0),
+    0,
+  );
+  const closeRate =
+    totalCreated > 0 ? Math.round((totalClosed / totalCreated) * 100) : 0;
+
   return (
     <div className="mx-auto max-w-6xl space-y-4">
       <div>
@@ -122,8 +134,37 @@ export default async function OverviewPage() {
         </p>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {projects.map((p) => {
+      {/* Hàng KPI tổng — dày, đủ bề ngang (thay 1 card lẻ) */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <StatTile
+          icon={CalendarDays}
+          label="Lead hôm nay"
+          value={String(totalToday)}
+        />
+        <StatTile
+          icon={Inbox}
+          label="Lead tháng này"
+          value={String(totalCreated)}
+        />
+        <StatTile
+          icon={BadgeCheck}
+          tone="green"
+          label="Đơn chốt tháng"
+          value={String(totalClosed)}
+          sub={totalCreated > 0 ? `tỉ lệ chốt ${closeRate}%` : undefined}
+        />
+        <StatTile
+          icon={Wallet}
+          tone="amber"
+          accent
+          label="Doanh số tháng"
+          value={formatMoneyCompact(totalRevenue)}
+        />
+      </div>
+
+      {projects.length > 1 && (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {projects.map((p) => {
           const created = stat(monthCreated, p.id);
           const closedRow = monthClosed.find((r) => r.pid === p.id);
           const closed = closedRow?.n ?? 0;
@@ -167,7 +208,8 @@ export default async function OverviewPage() {
             </Card>
           );
         })}
-      </div>
+        </div>
+      )}
 
       <Card>
         <CardHeader>

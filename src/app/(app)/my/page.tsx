@@ -21,7 +21,7 @@ function LeadCard({ lead, due }: { lead: Lead; due?: boolean }) {
   );
   return (
     <div
-      className="bg-card border-border flex items-center gap-3 rounded-lg border p-3"
+      className="bg-card border-border hover:border-primary/40 flex items-center gap-3 rounded-lg border p-3 shadow-xs transition-colors"
       style={{
         borderLeftColor: `var(${STATUS_META[lead.status].cssVar})`,
         borderLeftWidth: 3,

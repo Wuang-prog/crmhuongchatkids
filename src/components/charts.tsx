@@ -1,12 +1,12 @@
 "use client";
 
 import {
+  Area,
+  AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
   Legend,
-  Line,
-  LineChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -137,7 +137,25 @@ export function Daily30Chart({
 }) {
   return (
     <ResponsiveContainer width="100%" height={240}>
-      <LineChart data={data} margin={{ top: 4, right: 4, left: -18, bottom: 0 }}>
+      <AreaChart data={data} margin={{ top: 4, right: 6, left: -18, bottom: 0 }}>
+        <defs>
+          {series.map((s) => {
+            const c = `var(${identityVar(s.key.replace(/^p/, ""))})`;
+            return (
+              <linearGradient
+                key={s.key}
+                id={`fill-${s.key}`}
+                x1="0"
+                y1="0"
+                x2="0"
+                y2="1"
+              >
+                <stop offset="0%" stopColor={c} stopOpacity={0.35} />
+                <stop offset="95%" stopColor={c} stopOpacity={0.02} />
+              </linearGradient>
+            );
+          })}
+        </defs>
         <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
         <XAxis dataKey="label" {...AXIS} interval="preserveStartEnd" minTickGap={24} />
         <YAxis allowDecimals={false} {...AXIS} />
@@ -149,20 +167,24 @@ export function Daily30Chart({
             )}
           />
         )}
-        {series.map((s) => (
-          <Line
-            key={s.key}
-            type="monotone"
-            dataKey={s.key}
-            name={s.name}
-            stroke={`var(${identityVar(s.key.replace(/^p/, ""))})`}
-            strokeWidth={2}
-            dot={false}
-            activeDot={{ r: 4 }}
-            isAnimationActive={false}
-          />
-        ))}
-      </LineChart>
+        {series.map((s) => {
+          const c = `var(${identityVar(s.key.replace(/^p/, ""))})`;
+          return (
+            <Area
+              key={s.key}
+              type="monotone"
+              dataKey={s.key}
+              name={s.name}
+              stroke={c}
+              strokeWidth={2}
+              fill={`url(#fill-${s.key})`}
+              dot={false}
+              activeDot={{ r: 4, strokeWidth: 0 }}
+              isAnimationActive={false}
+            />
+          );
+        })}
+      </AreaChart>
     </ResponsiveContainer>
   );
 }

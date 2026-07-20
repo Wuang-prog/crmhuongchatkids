@@ -4,6 +4,7 @@ import { leads } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import {
   formatMoney,
+  formatMoneyCompact,
   vnMonthStartAgo,
 } from "@/lib/format";
 import {
@@ -11,7 +12,9 @@ import {
   getSelectedProject,
   requireRolePage,
 } from "@/lib/scope";
+import { BadgeCheck, Inbox, Percent, Wallet } from "lucide-react";
 import { MonthlyLeadsChart, MonthlyRevenueChart } from "@/components/charts";
+import { StatTile } from "@/components/stat-tile";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -130,8 +133,39 @@ export default async function MonthlyReportPage({
         </form>
       </div>
 
+      {/* KPI tổng 12 tháng */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <StatTile
+          icon={Inbox}
+          label="Lead nhận · 12 tháng"
+          value={String(totals.received)}
+        />
+        <StatTile
+          icon={BadgeCheck}
+          tone="green"
+          label="Đơn chốt"
+          value={String(totals.closed)}
+        />
+        <StatTile
+          icon={Percent}
+          label="Tỉ lệ chốt"
+          value={
+            totals.received > 0
+              ? `${Math.round((totals.closed / totals.received) * 100)}%`
+              : "—"
+          }
+        />
+        <StatTile
+          icon={Wallet}
+          tone="amber"
+          accent
+          label="Doanh số · 12 tháng"
+          value={formatMoneyCompact(totals.revenue)}
+        />
+      </div>
+
       {totals.received === 0 && (
-        <p className="border-border text-muted-foreground rounded-lg border border-dashed px-4 py-3 text-center text-sm">
+        <p className="border-border text-muted-foreground rounded-lg border border-dashed px-6 py-14 text-center text-sm">
           Chưa có lead nào trong 12 tháng gần nhất — biểu đồ và bảng sẽ có số khi
           lead bắt đầu về.
         </p>

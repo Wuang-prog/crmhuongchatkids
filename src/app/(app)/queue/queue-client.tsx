@@ -157,7 +157,7 @@ export function QueueClient({
         {leads.map((l) => (
           <li key={l.id}>
             <label
-              className="bg-card border-border hover:border-primary/40 flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors"
+              className="bg-card border-border hover:border-primary/40 flex cursor-pointer items-start gap-3 rounded-lg border p-3 shadow-xs transition-colors"
               style={{
                 borderLeftColor: "var(--status-cho-chia)",
                 borderLeftWidth: 3,
