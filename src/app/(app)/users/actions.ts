@@ -1,9 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, eq, inArray, notInArray } from "drizzle-orm";
+import { and, eq, inArray, notInArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { projectMembers, users } from "@/db/schema";
+import { leadActivities, leads, projectMembers, users } from "@/db/schema";
 import { hashPassword, requireUser } from "@/lib/auth";
 import { getProjectsForUser } from "@/lib/scope";
 
@@ -150,6 +150,64 @@ export async function updateUser(input: {
           .onConflictDoNothing();
       }
     }
+  });
+
+  revalidatePath("/users");
+  return { ok: true };
+}
+
+/**
+ * Xóa CỨNG user. Chỉ cho phép khi user CHƯA có lịch sử (không lead nào gán
+ * assigned_to/resale_user_id, không hoạt động nào user_id trỏ tới) — để giữ
+ * nhật ký append-only. User đã có lịch sử → dùng Khóa (active=false) thay vì xóa.
+ */
+export async function deleteUser(input: { userId: number }): Promise<Result> {
+  const { actor, allowedProjects, error } = await getActorScope();
+  if (error || !allowedProjects) return { ok: false, error: error! };
+
+  const target = await db.query.users.findFirst({
+    where: eq(users.id, input.userId),
+  });
+  if (!target) return { ok: false, error: "Không tìm thấy user." };
+  if (target.id === actor.id) return { ok: false, error: "Không thể tự xóa mình." };
+  if (target.role === "admin") {
+    return { ok: false, error: "Không xóa được tài khoản admin." };
+  }
+  if (actor.role === "ql" && target.role === "ql") {
+    return { ok: false, error: "QL không xóa được tài khoản QL." };
+  }
+  if (actor.role === "ql") {
+    const targetMemberships = await db
+      .select({ projectId: projectMembers.projectId })
+      .from(projectMembers)
+      .where(eq(projectMembers.userId, target.id));
+    if (!targetMemberships.some((m) => allowedProjects.includes(m.projectId))) {
+      return { ok: false, error: "User ngoài phạm vi project của bạn." };
+    }
+  }
+
+  // Chặn xóa nếu đã có lịch sử (giữ toàn vẹn nhật ký)
+  const [{ n: leadRefs }] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(leads)
+    .where(
+      or(eq(leads.assignedTo, target.id), eq(leads.resaleUserId, target.id)),
+    );
+  const [{ n: actRefs }] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(leadActivities)
+    .where(eq(leadActivities.userId, target.id));
+  if (Number(leadRefs) > 0 || Number(actRefs) > 0) {
+    return {
+      ok: false,
+      error:
+        "User đã có lịch sử (lead/hoạt động) — không xóa được. Hãy Khóa (tắt active) để giữ nhật ký.",
+    };
+  }
+
+  await db.transaction(async (tx) => {
+    await tx.delete(projectMembers).where(eq(projectMembers.userId, target.id));
+    await tx.delete(users).where(eq(users.id, target.id));
   });
 
   revalidatePath("/users");

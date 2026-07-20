@@ -2,13 +2,15 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { LoaderCircle, Pencil, UserRoundPlus } from "lucide-react";
+import { LoaderCircle, Pencil, Trash2, UserRoundPlus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -25,7 +27,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ROLE_LABEL } from "@/lib/format";
-import { createUser, updateUser } from "./actions";
+import { createUser, deleteUser, updateUser } from "./actions";
 
 type UserRow = {
   id: number;
@@ -234,6 +236,58 @@ function EditDialog({
   );
 }
 
+function DeleteButton({ user }: { user: UserRow }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [pending, startTransition] = useTransition();
+
+  function confirmDelete() {
+    startTransition(async () => {
+      const res = await deleteUser({ userId: user.id });
+      if (res.ok) {
+        toast.success(`Đã xóa ${user.displayName}`);
+        setOpen(false);
+        router.refresh();
+      } else {
+        toast.error(res.error);
+      }
+    });
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="text-destructive hover:text-destructive size-8"
+          aria-label={`Xóa ${user.displayName}`}
+        >
+          <Trash2 />
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-w-sm">
+        <DialogHeader>
+          <DialogTitle className="font-heading">Xóa tài khoản?</DialogTitle>
+          <DialogDescription>
+            Xóa vĩnh viễn <b>{user.displayName}</b> ({user.username}). Chỉ xóa được
+            khi user chưa có lead/hoạt động nào — nếu đã có, hãy Khóa thay vì xóa.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setOpen(false)}>
+            Hủy
+          </Button>
+          <Button variant="destructive" onClick={confirmDelete} disabled={pending}>
+            {pending && <LoaderCircle className="animate-spin" />}
+            Xóa
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function UsersClient({
   actorId,
   actorRole,
@@ -314,7 +368,13 @@ export function UsersClient({
                     />
                   </TableCell>
                   <TableCell>
-                    {editable && u.role !== "admin" && (
+                    {editable && u.role !== "admin" && u.id !== actorId && (
+                      <div className="flex items-center gap-0.5">
+                        <EditDialog user={u} projects={projects} />
+                        <DeleteButton user={u} />
+                      </div>
+                    )}
+                    {editable && u.role !== "admin" && u.id === actorId && (
                       <EditDialog user={u} projects={projects} />
                     )}
                   </TableCell>
