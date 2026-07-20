@@ -1,0 +1,93 @@
+import { NextRequest, NextResponse } from "next/server";
+import { eq } from "drizzle-orm";
+import { db } from "@/db";
+import { leadActivities, leads } from "@/db/schema";
+import {
+  getMemberProjectIds,
+  jsonError,
+  parseDateField,
+  requireApiUser,
+} from "@/lib/api";
+
+/**
+ * Resale cập nhật chăm sóc sau bán. Body: { deliveredAt?, resaleNote?, resaleNextAt? }
+ * - resale: chỉ lead có resale_user_id là mình
+ * - ql: lead thuộc project mình là member; admin: mọi lead
+ */
+export async function PATCH(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const { user, error } = await requireApiUser("admin", "ql", "resale");
+  if (error) return error;
+
+  const { id } = await params;
+  const leadId = Number(id);
+  if (!Number.isInteger(leadId)) return jsonError(400, "invalid_lead_id");
+
+  const lead = await db.query.leads.findFirst({ where: eq(leads.id, leadId) });
+  if (!lead) return jsonError(404, "lead_not_found");
+
+  if (user.role === "resale" && lead.resaleUserId !== user.id) {
+    return jsonError(403, "not_your_lead");
+  }
+  if (user.role === "ql") {
+    const memberIds = await getMemberProjectIds(user.id);
+    if (!memberIds.includes(lead.projectId)) {
+      return jsonError(403, "not_member_of_project");
+    }
+  }
+
+  const body = await req.json().catch(() => null);
+  if (!body || typeof body !== "object") return jsonError(400, "invalid_json");
+
+  const deliveredAt = parseDateField(body.deliveredAt);
+  if (deliveredAt === "invalid") return jsonError(400, "invalid_deliveredAt");
+  const resaleNextAt = parseDateField(body.resaleNextAt);
+  if (resaleNextAt === "invalid") return jsonError(400, "invalid_resaleNextAt");
+  const resaleNote: unknown = body.resaleNote;
+  if (resaleNote !== undefined && typeof resaleNote !== "string") {
+    return jsonError(400, "invalid_resaleNote");
+  }
+
+  if (
+    deliveredAt === undefined &&
+    resaleNextAt === undefined &&
+    resaleNote === undefined
+  ) {
+    return jsonError(400, "nothing_to_update");
+  }
+
+  const now = new Date();
+  const changes: string[] = [];
+  if (deliveredAt !== undefined)
+    changes.push(
+      `ngày giao: ${deliveredAt ? deliveredAt.toISOString() : "xóa"}`,
+    );
+  if (resaleNextAt !== undefined)
+    changes.push(
+      `hẹn chăm sóc: ${resaleNextAt ? resaleNextAt.toISOString() : "xóa"}`,
+    );
+  if (resaleNote !== undefined) changes.push(`note: ${resaleNote}`);
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(leads)
+      .set({
+        ...(deliveredAt !== undefined && { deliveredAt }),
+        ...(resaleNextAt !== undefined && { resaleNextAt }),
+        ...(resaleNote !== undefined && { resaleNote }),
+        updatedAt: now,
+      })
+      .where(eq(leads.id, lead.id));
+
+    await tx.insert(leadActivities).values({
+      leadId: lead.id,
+      userId: user.id,
+      type: "cham_soc",
+      content: changes.join(" · "),
+    });
+  });
+
+  return NextResponse.json({ ok: true, leadId: lead.id });
+}
