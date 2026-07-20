@@ -11,8 +11,8 @@ CRM quản lý lead telesale, multi-project (job đầu: `hck`). Next.js 16 App 
 ## Luồng nghiệp vụ (ĐÃ CHỐT với quản lý — không tự ý đổi)
 
 - Webhook tạo lead → status `cho_chia` (hàng chờ), **KHÔNG chia tự động**. QL chia TAY: chọn nhiều lead → gán 1 telesale 1 lệnh.
-- Lead `chot`/`len_don` → tự đổ hàng chờ resale của project; QL/admin gán `resale_user_id` tay; resale ghi `delivered_at`, `resale_note`, `resale_next_at`.
-- Role: `admin` (toàn quyền) · `ql` (thấy toàn bộ lead project mình là member) · `telesale` (chỉ lead `assigned_to` mình) · `resale` (chỉ lead đã chốt có `resale_user_id` mình). Enforce ở tầng query, không tin client.
+- Lead `chot`/`len_don` → **tự set `resale_user_id = assigned_to`** (sale đã chốt tự chăm khách mình); QL/admin gán lại `resale_user_id` người khác được. Chăm sóc: `delivered_at`, `resale_note`, `resale_next_at`.
+- **3 role** (gộp telesale+resale, migration 0002): `admin` (toàn quyền) · `ql` (leader, thấy toàn bộ lead project mình là member; tạo/sửa/khóa/xóa user role `sale` trong project mình — KHÔNG tạo admin/ql) · `sale` (gọi lead `assigned_to` mình + chăm khách `resale_user_id` mình). Enforce tầng query + whitelist role ở server action, không tin client. Sale: UI `/my` 3 tab (Cần gọi / Tất cả / Chăm sóc); `/resale` chỉ admin/ql (giao số chăm sóc).
 - 7 status: `cho_chia → moi → dang_goi → hen_lai → chot → len_don | bo`. Mọi thao tác ghi `lead_activities` (append-only).
 - Báo cáo là tính năng chính (1C): hồi quy theo tháng (lead nhận/chốt/tỉ lệ/real_value) + tổng quan mọi job 1 màn hình.
 
@@ -23,6 +23,7 @@ CRM quản lý lead telesale, multi-project (job đầu: `hck`). Next.js 16 App 
 - Route công khai duy nhất: `/login`, `/api/webhook/*` (xác thực header `x-webhook-secret` theo project).
 - `src/lib/auth-hash.ts` tách riêng để seed script (tsx, ngoài Next) không đụng `server-only`.
 - `leads.source_meta` (jsonb) giữ NGUYÊN khối tracking từ landing — không parse/chuẩn hóa. Tiền VND = bigint mode number.
+- **Múi giờ — 1 nguyên tắc**: DB toàn bộ `timestamptz` (lưu UTC). Ghi vào: chuỗi có nhãn Z/offset theo nhãn; chuỗi TRẦN từ Sheet = `Asia/Ho_Chi_Minh` (`parseSheetDate` trong `import-map.ts`). Đọc ra: MỌI chỗ hiển thị/CSV/báo cáo render VN qua helper tập trung ở `src/lib/format.ts` (`formatDateTime`/`formatCsvDateTime`/`vnDayStart`/`vnEndOfToday`/`vnMonthStartAgo`); báo cáo group bằng `... at time zone 'Asia/Ho_Chi_Minh'` (lead 23h VN rơi đúng ngày/tháng VN). KHÔNG dùng `new Date()`+`setHours` (giờ server) hay `toISOString()` để hiển thị.
 
 ## UI — Hallmark (skill tại `.agents/skills/hallmark`)
 
