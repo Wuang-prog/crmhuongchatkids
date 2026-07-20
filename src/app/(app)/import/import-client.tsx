@@ -52,9 +52,14 @@ export function ImportClient({ projects }: { projects: ProjectOpt[] }) {
   const [done, setDone] = useState<Summary | null>(null);
   const [pending, startTransition] = useTransition();
 
-  function onFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
+  const [dragOver, setDragOver] = useState(false);
+
+  function processFile(file: File) {
     if (!file) return;
+    if (!/\.csv$/i.test(file.name) && file.type && !file.type.includes("csv")) {
+      toast.error("Cần file .csv (export từ Google Sheet)");
+      return;
+    }
     setFileName(file.name);
     setPreview(null);
     setDone(null);
@@ -70,6 +75,13 @@ export function ImportClient({ projects }: { projects: ProjectOpt[] }) {
       setRows(res.data);
       setMapping(autoDetectMapping(hdrs));
     });
+  }
+
+  function onFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (file) processFile(file);
+    // cho phép chọn LẠI cùng 1 file (onChange không bắn nếu value không đổi)
+    e.target.value = "";
   }
 
   const missingRequired = REQUIRED_FIELDS.filter((f) => !mapping[f]);
@@ -119,24 +131,48 @@ export function ImportClient({ projects }: { projects: ProjectOpt[] }) {
           <CardTitle className="font-heading text-sm">1. Chọn file &amp; job</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <input
-              ref={fileRef}
-              type="file"
-              accept=".csv,text/csv"
-              onChange={onFile}
-              className="hidden"
-            />
-            <Button variant="outline" onClick={() => fileRef.current?.click()}>
-              <FileUp />
-              Chọn file CSV
-            </Button>
+          {/* input file ẩn kiểu sr-only (KHÔNG display:none — mobile mở picker ổn),
+              label htmlFor mở hộp thoại NATIVE, không phụ thuộc JS .click() */}
+          <input
+            ref={fileRef}
+            id="csv-file-input"
+            type="file"
+            accept=".csv,text/csv"
+            onChange={onFile}
+            className="sr-only"
+          />
+          <label
+            htmlFor="csv-file-input"
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragOver(true);
+            }}
+            onDragLeave={() => setDragOver(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragOver(false);
+              const f = e.dataTransfer.files?.[0];
+              if (f) processFile(f);
+            }}
+            className={
+              "border-input hover:border-primary/50 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-4 py-8 text-center transition-colors" +
+              (dragOver ? " border-primary bg-primary/5" : "")
+            }
+          >
+            <FileUp className="text-muted-foreground size-6" aria-hidden />
+            <span className="text-sm font-medium">
+              Bấm để chọn file CSV
+              <span className="text-muted-foreground font-normal">
+                {" "}
+                (hoặc kéo-thả vào đây)
+              </span>
+            </span>
             {fileName && (
-              <span className="text-muted-foreground text-sm">
-                {fileName} · {rows.length} dòng
+              <span className="text-primary text-sm">
+                ✓ {fileName} · {rows.length} dòng
               </span>
             )}
-          </div>
+          </label>
           <div className="max-w-xs">
             <Label htmlFor="imp-project" className="mb-1.5">
               Import vào job
