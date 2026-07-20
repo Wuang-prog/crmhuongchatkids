@@ -5,7 +5,7 @@ CRM quản lý lead telesale, multi-project (job đầu: `hck`). Next.js 16 App 
 ## Lệnh
 
 - Dev DB local: `docker start hc-crm-pg` (postgres:16, port **5433**, db `hc_crm`, user/pass `postgres`)
-- `npm run db:generate` → sinh migration từ `src/db/schema.ts`; `npm run db:migrate` → apply; `npm run db:seed` → seed idempotent (admin/admin123, ql1 + ts1-3 + rs1 /123456, project hck)
+- `npm run db:generate` → sinh migration từ `src/db/schema.ts`; `npm run db:migrate` → apply; `npm run db:seed` → seed idempotent (admin/admin123, ql1 + ts1-3 + rs1 /123456, project hck). **Deploy public: `SEED_RANDOM_PW=1 npm run db:seed`** (mật khẩu random in console). `npm run db:seed-demo` → 18 lead giả đủ trạng thái (idempotent theo source_meta.demo)
 - `npm run build` phải pass trước khi báo xong bất kỳ phase nào.
 
 ## Luồng nghiệp vụ (ĐÃ CHỐT với quản lý — không tự ý đổi)
@@ -29,6 +29,12 @@ CRM quản lý lead telesale, multi-project (job đầu: `hck`). Next.js 16 App 
 - Theme **Cobalt** (genre modern-minimal), token tại `src/app/tokens.css` map vào biến shadcn. Font: Be Vietnam Pro (heading) + Inter (body) + IBM Plex Mono (mono) — **KHÔNG đổi sang font thiếu subset vietnamese** (Space Grotesk/JetBrains Mono/Geist đều thiếu).
 - Dark+light qua next-themes (class `.dark`). Màu 7 status: token `--status-*` (badge luôn kèm icon lucide + label, không chỉ màu). Icon lucide-react, không emoji, không gradient chữ.
 - App shell 1C: macrostructure Workbench, sidebar N3 side-rail. Mobile: thao tác 1 tay, card dọc. Chạy slop-test Hallmark trước khi chốt UI. Log chọn theme: `.hallmark/log.json`.
+
+## Deploy
+
+- Vercel: team `hccrm` (account tueccbsn-7738), project `hc-crm`, URL **https://hc-crm-eta.vercel.app**. Deploy: `npx vercel deploy --prod --yes`. Chưa gắn domain riêng (quyết sau).
+- DB prod: Neon qua Vercel Marketplace (resource `neon-cinereous-diamond`, region us-east-1 — cùng region function iad1; cân nhắc Singapore khi lên chính thức). Env tự inject; migrate/seed từ local: lấy `DATABASE_URL_UNPOOLED` trong `.env.local` (`vercel env pull`).
+- Mật khẩu prod đã seed random (không có trong repo). Webhook secret prod xem trong app: Project & webhook.
 
 ## Ngoài phạm vi hiện tại
 
