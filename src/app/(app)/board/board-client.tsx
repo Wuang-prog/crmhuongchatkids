@@ -47,12 +47,17 @@ function BoardCard({
   dragging?: boolean;
   handleProps?: React.HTMLAttributes<HTMLButtonElement>;
 }) {
+  const meta = STATUS_META[lead.status];
   return (
     <div
       className={cn(
         "bg-card border-border rounded-lg border p-2.5 shadow-sm transition-colors",
         dragging && "ring-primary shadow-md ring-2",
       )}
+      style={{
+        borderLeftColor: `var(${meta.cssVar})`,
+        borderLeftWidth: 3,
+      }}
     >
       <div className="flex items-start gap-1.5">
         <div className="min-w-0 flex-1">
@@ -125,14 +130,26 @@ function Column({
         isOver && "border-primary bg-primary/5",
       )}
     >
-      <div className="flex items-center gap-1.5 px-2.5 pt-2.5 pb-1.5">
+      <div
+        className="flex items-center gap-1.5 rounded-t-lg border-b px-2.5 pt-2.5 pb-2"
+        style={{
+          backgroundColor: `color-mix(in oklab, var(${meta.cssVar}) 10%, transparent)`,
+          borderBottomColor: `color-mix(in oklab, var(${meta.cssVar}) 28%, transparent)`,
+        }}
+      >
         <meta.Icon
           className="size-3.5"
           style={{ color: `var(${meta.cssVar})` }}
           aria-hidden
         />
         <span className="text-sm font-medium">{meta.label}</span>
-        <span className="text-muted-foreground ml-auto font-mono text-xs tabular-nums">
+        <span
+          className="ml-auto rounded-md px-1.5 py-0.5 font-mono text-xs font-medium tabular-nums"
+          style={{
+            color: `var(${meta.cssVar})`,
+            backgroundColor: `color-mix(in oklab, var(${meta.cssVar}) 16%, transparent)`,
+          }}
+        >
           {leads.length}
           {total > 0 && ` · ${formatMoneyCompact(total)}`}
         </span>

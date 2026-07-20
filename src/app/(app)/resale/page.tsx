@@ -15,7 +15,7 @@ import {
   formatMoney,
   vnEndOfToday,
 } from "@/lib/format";
-import { StatusBadge } from "@/lib/status-meta";
+import { STATUS_META, StatusBadge } from "@/lib/status-meta";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ResaleAssignClient } from "./resale-assign-client";
@@ -39,10 +39,17 @@ function ResaleRow({ lead, highlight }: { lead: Lead; highlight?: boolean }) {
   return (
     <Link
       href={`/lead/${lead.id}`}
-      className={
-        "bg-card border-border hover:border-primary/40 block rounded-lg border p-3 transition-colors" +
-        (highlight ? " border-status-hen-lai/50" : "")
-      }
+      className="bg-card border-border hover:border-primary/40 block rounded-lg border p-3 transition-colors"
+      style={{
+        borderLeftColor: `var(${STATUS_META[lead.status].cssVar})`,
+        borderLeftWidth: 3,
+        ...(highlight
+          ? {
+              backgroundColor:
+                "color-mix(in oklab, var(--accent-warm) 7%, var(--card))",
+            }
+          : {}),
+      }}
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="font-medium">{lead.name}</span>
@@ -56,9 +63,7 @@ function ResaleRow({ lead, highlight }: { lead: Lead; highlight?: boolean }) {
         <span>Giao: {formatDate(lead.deliveredAt)}</span>
         {lead.resaleNextAt && (
           <span
-            className={
-              highlight ? "text-status-hen-lai font-medium" : undefined
-            }
+            className={highlight ? "text-accent-warm font-medium" : undefined}
           >
             <CalendarClock className="mr-0.5 inline size-3" aria-hidden />
             Chăm: {formatDateTime(lead.resaleNextAt)}
@@ -159,7 +164,7 @@ export default async function ResalePage({
 
       {dueToday.length > 0 && (
         <section>
-          <h2 className="text-status-hen-lai mb-2 flex items-center gap-1.5 text-sm font-semibold">
+          <h2 className="text-accent-warm mb-2 flex items-center gap-1.5 text-sm font-semibold">
             <CalendarClock className="size-4" aria-hidden />
             Hôm nay cần chăm ({dueToday.length})
           </h2>
@@ -182,19 +187,19 @@ export default async function ResalePage({
         >
           <label className="flex flex-col gap-0.5">
             <span className="text-muted-foreground text-[11px]">Tạo từ</span>
-            <Input type="date" name="from" defaultValue={f.from ?? ""} className="h-9" />
+            <Input type="date" lang="vi-VN" name="from" defaultValue={f.from ?? ""} className="h-9" />
           </label>
           <label className="flex flex-col gap-0.5">
             <span className="text-muted-foreground text-[11px]">đến</span>
-            <Input type="date" name="to" defaultValue={f.to ?? ""} className="h-9" />
+            <Input type="date" lang="vi-VN" name="to" defaultValue={f.to ?? ""} className="h-9" />
           </label>
           <label className="flex flex-col gap-0.5">
             <span className="text-muted-foreground text-[11px]">Giao từ</span>
-            <Input type="date" name="dfrom" defaultValue={f.dfrom ?? ""} className="h-9" />
+            <Input type="date" lang="vi-VN" name="dfrom" defaultValue={f.dfrom ?? ""} className="h-9" />
           </label>
           <label className="flex flex-col gap-0.5">
             <span className="text-muted-foreground text-[11px]">đến</span>
-            <Input type="date" name="dto" defaultValue={f.dto ?? ""} className="h-9" />
+            <Input type="date" lang="vi-VN" name="dto" defaultValue={f.dto ?? ""} className="h-9" />
           </label>
           <Button type="submit" size="sm" className="h-9">
             Lọc

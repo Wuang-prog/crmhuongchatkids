@@ -110,3 +110,50 @@ export const ROLE_LABEL: Record<string, string> = {
   ql: "Quản lý",
   sale: "Sale",
 };
+
+/**
+ * Quy đổi preset kiểu Meta (today/last_7d/...) sang khoảng ngày VN "YYYY-MM-DD"
+ * để lọc lead CRM theo cùng khung thời gian đang xem chi tiêu Meta. maximum ->
+ * null (không giới hạn). Kế thừa nghiệp vụ presetToDateRange của dashboard cũ.
+ */
+export function presetToVnRange(
+  preset: string,
+): { from: string; to: string } | null {
+  const today = vnDateString();
+  const shift = (n: number) => {
+    const [y, m, d] = today.split("-").map(Number);
+    const base = new Date(`${today}T00:00:00+07:00`).getTime() + n * 86400_000;
+    void y; void m; void d;
+    return vnDateString(new Date(base));
+  };
+  switch (preset) {
+    case "today":
+      return { from: today, to: today };
+    case "yesterday": {
+      const y = shift(-1);
+      return { from: y, to: y };
+    }
+    case "last_7d":
+      return { from: shift(-6), to: today };
+    case "last_14d":
+      return { from: shift(-13), to: today };
+    case "last_30d":
+      return { from: shift(-29), to: today };
+    case "this_month":
+      return { from: today.slice(0, 8) + "01", to: today };
+    case "last_month": {
+      const [y, m] = today.split("-").map(Number);
+      const total = y * 12 + (m - 1) - 1;
+      const ly = Math.floor(total / 12);
+      const lm = (total % 12) + 1;
+      const lastDay = new Date(Date.UTC(ly, lm, 0)).getUTCDate();
+      const mm = String(lm).padStart(2, "0");
+      return {
+        from: `${ly}-${mm}-01`,
+        to: `${ly}-${mm}-${String(lastDay).padStart(2, "0")}`,
+      };
+    }
+    default:
+      return null; // maximum / không rõ
+  }
+}

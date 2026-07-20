@@ -98,7 +98,7 @@ export default async function MonthlyReportPage({
   const selectedTs = telesales.find((t) => t.id === telesaleId);
 
   return (
-    <div className="mx-auto max-w-4xl space-y-4">
+    <div className="mx-auto max-w-5xl space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h1 className="font-heading text-xl font-semibold">
@@ -115,9 +115,9 @@ export default async function MonthlyReportPage({
             name="ts"
             defaultValue={ts ?? ""}
             className="border-input bg-background h-9 rounded-md border px-2 text-sm"
-            aria-label="Lọc theo telesale"
+            aria-label="Lọc theo sale"
           >
-            <option value="">Mọi telesale</option>
+            <option value="">Mọi sale</option>
             {telesales.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.displayName}
@@ -129,6 +129,13 @@ export default async function MonthlyReportPage({
           </Button>
         </form>
       </div>
+
+      {totals.received === 0 && (
+        <p className="border-border text-muted-foreground rounded-lg border border-dashed px-4 py-3 text-center text-sm">
+          Chưa có lead nào trong 12 tháng gần nhất — biểu đồ và bảng sẽ có số khi
+          lead bắt đầu về.
+        </p>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>

@@ -44,7 +44,7 @@ export default async function RecallPage() {
         </h1>
         <p className="text-muted-foreground mt-0.5 text-sm">
           {project.name} · gom lead treo (Mới / Đang gọi / Hẹn lại) của một
-          telesale rồi chuyển cho người khác hoặc trả về hàng chờ.
+          sale rồi chuyển cho người khác hoặc trả về hàng chờ.
         </p>
       </div>
       <RecallClient projectId={project.id} telesales={withCounts} />

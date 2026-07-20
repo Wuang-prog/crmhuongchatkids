@@ -18,6 +18,7 @@ import {
 } from "@/lib/scope";
 import { LEAD_STATUSES, STATUS_META, StatusBadge } from "@/lib/status-meta";
 import { ReturningBadge } from "@/app/(app)/queue/queue-client";
+import { UserAvatar } from "@/components/user-avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -126,19 +127,19 @@ export default async function LeadsPage({
         </select>
         <label className="col-span-1 flex flex-col gap-0.5">
           <span className="text-muted-foreground text-[11px]">Tạo từ</span>
-          <Input type="date" name="from" defaultValue={f.from ?? ""} className="h-9" />
+          <Input type="date" lang="vi-VN"name="from" defaultValue={f.from ?? ""} className="h-9" />
         </label>
         <label className="col-span-1 flex flex-col gap-0.5">
           <span className="text-muted-foreground text-[11px]">đến</span>
-          <Input type="date" name="to" defaultValue={f.to ?? ""} className="h-9" />
+          <Input type="date" lang="vi-VN"name="to" defaultValue={f.to ?? ""} className="h-9" />
         </label>
         <label className="col-span-1 flex flex-col gap-0.5">
           <span className="text-muted-foreground text-[11px]">Giao từ</span>
-          <Input type="date" name="dfrom" defaultValue={f.dfrom ?? ""} className="h-9" />
+          <Input type="date" lang="vi-VN"name="dfrom" defaultValue={f.dfrom ?? ""} className="h-9" />
         </label>
         <label className="col-span-1 flex flex-col gap-0.5">
           <span className="text-muted-foreground text-[11px]">đến</span>
-          <Input type="date" name="dto" defaultValue={f.dto ?? ""} className="h-9" />
+          <Input type="date" lang="vi-VN"name="dto" defaultValue={f.dto ?? ""} className="h-9" />
         </label>
         <select
           name="sort"
@@ -160,7 +161,61 @@ export default async function LeadsPage({
         </div>
       </form>
 
-      <div className="border-border overflow-x-auto rounded-lg border">
+      {/* Mobile: mỗi lead là 1 card dọc — không cuộn ngang, thao tác 1 tay */}
+      <ul className="space-y-2 md:hidden">
+        {rows.length === 0 && (
+          <li className="border-border text-muted-foreground rounded-lg border border-dashed px-4 py-10 text-center text-sm">
+            Không có lead nào khớp bộ lọc.
+          </li>
+        )}
+        {rows.map((l) => {
+          const returning = Boolean(
+            (l.sourceMeta as Record<string, unknown> | null)?.returning,
+          );
+          return (
+            <li key={l.id}>
+              <Link
+                href={`/lead/${l.id}`}
+                className="bg-card border-border hover:border-primary/40 block rounded-lg border p-3 transition-colors"
+                style={{
+                  borderLeftColor: `var(${STATUS_META[l.status].cssVar})`,
+                  borderLeftWidth: 3,
+                }}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="font-medium">{l.name}</span>
+                    {returning && <ReturningBadge />}
+                  </div>
+                  <StatusBadge status={l.status} />
+                </div>
+                <p className="text-muted-foreground mt-1 font-mono text-sm">
+                  {l.phone}
+                </p>
+                <div className="mt-1.5 flex items-center justify-between gap-2">
+                  <span className="text-muted-foreground min-w-0 truncate text-sm">
+                    {l.product ?? "—"}
+                  </span>
+                  <span className="shrink-0 text-sm font-semibold tabular-nums">
+                    {formatMoney(l.value)}
+                  </span>
+                </div>
+                <div className="text-muted-foreground mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
+                  <span>
+                    {l.assignee?.displayName
+                      ? `Gán: ${l.assignee.displayName}`
+                      : "Chưa gán"}
+                  </span>
+                  <span>Tạo {formatDateTime(l.createdAt)}</span>
+                  {l.deliveredAt && <span>Giao {formatDate(l.deliveredAt)}</span>}
+                </div>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+
+      <div className="border-border hidden overflow-x-auto rounded-lg border md:block">
         <Table className="min-w-[860px]">
           <TableHeader>
             <TableRow>
@@ -205,7 +260,19 @@ export default async function LeadsPage({
                 <TableCell>
                   <StatusBadge status={l.status} />
                 </TableCell>
-                <TableCell>{l.assignee?.displayName ?? "—"}</TableCell>
+                <TableCell>
+                  {l.assignee?.displayName ? (
+                    <span className="flex items-center gap-1.5">
+                      <UserAvatar
+                        name={l.assignee.displayName}
+                        className="size-5 text-[10px]"
+                      />
+                      <span className="truncate">{l.assignee.displayName}</span>
+                    </span>
+                  ) : (
+                    <span className="text-muted-foreground">—</span>
+                  )}
+                </TableCell>
                 <TableCell className="text-muted-foreground text-sm">
                   {formatDateTime(l.createdAt)}
                 </TableCell>

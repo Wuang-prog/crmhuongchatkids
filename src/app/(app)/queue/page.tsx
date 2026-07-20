@@ -30,7 +30,7 @@ export default async function QueuePage() {
   ]);
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="mx-auto max-w-3xl">
       <div className="mb-4">
         <h1 className="font-heading text-xl font-semibold">
           Hàng chờ chưa chia

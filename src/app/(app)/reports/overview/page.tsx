@@ -9,7 +9,9 @@ import {
   vnMonthStart,
 } from "@/lib/format";
 import { getProjectsForUser, requireRolePage } from "@/lib/scope";
+import { identitySolid } from "@/lib/identity-colors";
 import { Daily30Chart } from "@/components/charts";
+import { ProjectDot } from "@/components/project-badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export const metadata = { title: "Tổng quan job · HC CRM" };
@@ -31,7 +33,7 @@ function Stat({
       <p
         className={
           "mt-0.5 text-lg font-semibold tabular-nums" +
-          (accent ? " text-primary" : "")
+          (accent ? " text-accent-warm" : "")
         }
       >
         {value}
@@ -111,7 +113,7 @@ export default async function OverviewPage() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl space-y-4">
+    <div className="mx-auto max-w-6xl space-y-4">
       <div>
         <h1 className="font-heading text-xl font-semibold">Tổng quan mọi job</h1>
         <p className="text-muted-foreground mt-0.5 text-sm">
@@ -120,17 +122,26 @@ export default async function OverviewPage() {
         </p>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {projects.map((p) => {
           const created = stat(monthCreated, p.id);
           const closedRow = monthClosed.find((r) => r.pid === p.id);
           const closed = closedRow?.n ?? 0;
           const revenue = Number(closedRow?.revenue ?? 0);
           return (
-            <Card key={p.id}>
+            <Card
+              key={p.id}
+              style={{
+                borderLeftColor: identitySolid(String(p.id)),
+                borderLeftWidth: 3,
+              }}
+            >
               <CardHeader>
-                <CardTitle className="font-heading flex items-baseline justify-between text-base">
-                  {p.name}
+                <CardTitle className="font-heading flex items-baseline justify-between gap-2 text-base">
+                  <span className="flex items-center gap-2">
+                    <ProjectDot seed={String(p.id)} />
+                    {p.name}
+                  </span>
                   <span className="text-muted-foreground font-mono text-xs">
                     /{p.slug}
                   </span>
@@ -167,13 +178,19 @@ export default async function OverviewPage() {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <Daily30Chart
-            data={days}
-            series={chartProjects.map((p) => ({
-              key: `p${p.id}`,
-              name: p.name,
-            }))}
-          />
+          {daily.length === 0 ? (
+            <p className="text-muted-foreground py-12 text-center text-sm">
+              Chưa có lead nào trong 30 ngày gần nhất.
+            </p>
+          ) : (
+            <Daily30Chart
+              data={days}
+              series={chartProjects.map((p) => ({
+                key: `p${p.id}`,
+                name: p.name,
+              }))}
+            />
+          )}
         </CardContent>
       </Card>
     </div>

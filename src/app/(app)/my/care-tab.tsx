@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { CalendarClock, HeartHandshake } from "lucide-react";
-import { StatusBadge, type LeadStatusValue } from "@/lib/status-meta";
+import { STATUS_META, StatusBadge, type LeadStatusValue } from "@/lib/status-meta";
 import {
   formatDate,
   formatDateTime,
@@ -30,10 +30,17 @@ function CareRow({ lead, highlight }: { lead: CareLead; highlight?: boolean }) {
   return (
     <Link
       href={`/lead/${lead.id}`}
-      className={
-        "bg-card border-border hover:border-primary/40 block rounded-lg border p-3 transition-colors" +
-        (highlight ? " border-status-hen-lai/50" : "")
-      }
+      className="bg-card border-border hover:border-primary/40 block rounded-lg border p-3 transition-colors"
+      style={{
+        borderLeftColor: `var(${STATUS_META[lead.status].cssVar})`,
+        borderLeftWidth: 3,
+        ...(highlight
+          ? {
+              backgroundColor:
+                "color-mix(in oklab, var(--accent-warm) 7%, var(--card))",
+            }
+          : {}),
+      }}
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="font-medium">{lead.name}</span>
@@ -46,7 +53,7 @@ function CareRow({ lead, highlight }: { lead: CareLead; highlight?: boolean }) {
         <span>Chốt: {formatMoney(lead.realValue ?? lead.value)}</span>
         <span>Giao: {formatDate(lead.deliveredAt)}</span>
         {lead.resaleNextAt && (
-          <span className={highlight ? "text-status-hen-lai font-medium" : undefined}>
+          <span className={highlight ? "text-accent-warm font-medium" : undefined}>
             <CalendarClock className="mr-0.5 inline size-3" aria-hidden />
             Chăm: {formatDateTime(lead.resaleNextAt)}
           </span>
@@ -92,7 +99,9 @@ export function CareTab({ careLeads }: { careLeads: CareLead[] }) {
   if (careLeads.length === 0) {
     return (
       <div className="border-border rounded-lg border border-dashed px-6 py-14 text-center">
-        <HeartHandshake className="text-muted-foreground/50 mx-auto size-9" aria-hidden />
+        <span className="bg-accent-warm/10 text-accent-warm mx-auto flex size-14 items-center justify-center rounded-full">
+          <HeartHandshake className="size-7" aria-hidden />
+        </span>
         <p className="mt-3 font-medium">Chưa có khách cần chăm sóc</p>
         <p className="text-muted-foreground mt-1 text-sm">
           Khi bạn chốt một lead, khách đó tự xuất hiện ở đây để chăm sau bán.
@@ -105,7 +114,7 @@ export function CareTab({ careLeads }: { careLeads: CareLead[] }) {
     <div className="space-y-4">
       {dueToday.length > 0 && (
         <section>
-          <h2 className="text-status-hen-lai mb-2 flex items-center gap-1.5 text-sm font-semibold">
+          <h2 className="text-accent-warm mb-2 flex items-center gap-1.5 text-sm font-semibold">
             <CalendarClock className="size-4" aria-hidden />
             Hôm nay cần chăm ({dueToday.length})
           </h2>
@@ -121,19 +130,19 @@ export function CareTab({ careLeads }: { careLeads: CareLead[] }) {
         <div className="bg-card border-border mb-3 grid grid-cols-2 items-end gap-2 rounded-lg border p-3 sm:grid-cols-4">
           <label className="flex flex-col gap-0.5">
             <span className="text-muted-foreground text-[11px]">Tạo từ</span>
-            <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="h-9" />
+            <Input type="date" lang="vi-VN" value={from} onChange={(e) => setFrom(e.target.value)} className="h-9" />
           </label>
           <label className="flex flex-col gap-0.5">
             <span className="text-muted-foreground text-[11px]">đến</span>
-            <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="h-9" />
+            <Input type="date" lang="vi-VN" value={to} onChange={(e) => setTo(e.target.value)} className="h-9" />
           </label>
           <label className="flex flex-col gap-0.5">
             <span className="text-muted-foreground text-[11px]">Giao từ</span>
-            <Input type="date" value={dfrom} onChange={(e) => setDfrom(e.target.value)} className="h-9" />
+            <Input type="date" lang="vi-VN" value={dfrom} onChange={(e) => setDfrom(e.target.value)} className="h-9" />
           </label>
           <label className="flex flex-col gap-0.5">
             <span className="text-muted-foreground text-[11px]">đến</span>
-            <Input type="date" value={dto} onChange={(e) => setDto(e.target.value)} className="h-9" />
+            <Input type="date" lang="vi-VN" value={dto} onChange={(e) => setDto(e.target.value)} className="h-9" />
           </label>
         </div>
         <div className="space-y-2">

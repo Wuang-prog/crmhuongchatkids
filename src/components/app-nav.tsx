@@ -8,6 +8,7 @@ import {
   HeartHandshake,
   Inbox,
   LayoutDashboard,
+  Megaphone,
   PhoneCall,
   SquareKanban,
   TableProperties,
@@ -19,33 +20,71 @@ import {
 import { cn } from "@/lib/utils";
 
 type NavItem = { href: string; label: string; Icon: LucideIcon };
+type NavGroup = { title?: string; items: NavItem[] };
 
-const NAV_BY_ROLE: Record<string, NavItem[]> = {
+const NAV_BY_ROLE: Record<string, NavGroup[]> = {
   admin: [
-    { href: "/queue", label: "Hàng chờ chưa chia", Icon: Inbox },
-    { href: "/board", label: "Kanban", Icon: SquareKanban },
-    { href: "/leads", label: "Danh sách lead", Icon: TableProperties },
-    { href: "/recall", label: "Thu hồi & chia lại", Icon: Undo2 },
-    { href: "/resale", label: "Chăm sóc sau bán", Icon: HeartHandshake },
-    { href: "/reports/monthly", label: "Báo cáo tháng", Icon: ChartColumn },
-    { href: "/reports/overview", label: "Tổng quan job", Icon: LayoutDashboard },
-    { href: "/users", label: "Người dùng", Icon: UsersRound },
-    { href: "/projects", label: "Project & webhook", Icon: Webhook },
-    { href: "/import", label: "Import CSV", Icon: FileUp },
+    {
+      title: "Vận hành",
+      items: [
+        { href: "/queue", label: "Hàng chờ chưa chia", Icon: Inbox },
+        { href: "/board", label: "Kanban", Icon: SquareKanban },
+        { href: "/leads", label: "Danh sách lead", Icon: TableProperties },
+        { href: "/recall", label: "Thu hồi & chia lại", Icon: Undo2 },
+        { href: "/resale", label: "Chăm sóc sau bán", Icon: HeartHandshake },
+      ],
+    },
+    {
+      title: "Báo cáo",
+      items: [
+        { href: "/reports/monthly", label: "Báo cáo tháng", Icon: ChartColumn },
+        { href: "/reports/overview", label: "Tổng quan job", Icon: LayoutDashboard },
+        { href: "/ads", label: "Quảng cáo", Icon: Megaphone },
+      ],
+    },
+    {
+      title: "Quản trị",
+      items: [
+        { href: "/users", label: "Người dùng", Icon: UsersRound },
+        { href: "/projects", label: "Project & webhook", Icon: Webhook },
+        { href: "/import", label: "Import CSV", Icon: FileUp },
+      ],
+    },
   ],
   ql: [
-    { href: "/queue", label: "Hàng chờ chưa chia", Icon: Inbox },
-    { href: "/board", label: "Kanban", Icon: SquareKanban },
-    { href: "/leads", label: "Danh sách lead", Icon: TableProperties },
-    { href: "/recall", label: "Thu hồi & chia lại", Icon: Undo2 },
-    { href: "/resale", label: "Chăm sóc sau bán", Icon: HeartHandshake },
-    { href: "/reports/monthly", label: "Báo cáo tháng", Icon: ChartColumn },
-    { href: "/reports/overview", label: "Tổng quan job", Icon: LayoutDashboard },
-    { href: "/users", label: "Người dùng", Icon: UsersRound },
-    { href: "/projects", label: "Project & webhook", Icon: Webhook },
+    {
+      title: "Vận hành",
+      items: [
+        { href: "/queue", label: "Hàng chờ chưa chia", Icon: Inbox },
+        { href: "/board", label: "Kanban", Icon: SquareKanban },
+        { href: "/leads", label: "Danh sách lead", Icon: TableProperties },
+        { href: "/recall", label: "Thu hồi & chia lại", Icon: Undo2 },
+        { href: "/resale", label: "Chăm sóc sau bán", Icon: HeartHandshake },
+      ],
+    },
+    {
+      title: "Báo cáo",
+      items: [
+        { href: "/reports/monthly", label: "Báo cáo tháng", Icon: ChartColumn },
+        { href: "/reports/overview", label: "Tổng quan job", Icon: LayoutDashboard },
+        { href: "/ads", label: "Quảng cáo", Icon: Megaphone },
+      ],
+    },
+    {
+      title: "Quản trị",
+      items: [
+        { href: "/users", label: "Người dùng", Icon: UsersRound },
+        { href: "/projects", label: "Project & webhook", Icon: Webhook },
+      ],
+    },
   ],
-  sale: [{ href: "/my", label: "Lead của tôi", Icon: PhoneCall }],
+  sale: [{ items: [{ href: "/my", label: "Lead của tôi", Icon: PhoneCall }] }],
 };
+
+/** Tổng số mục nav của 1 role — dùng để quyết định có dựng side-rail hay không. */
+export function navItemCount(role: string): number {
+  return (NAV_BY_ROLE[role] ?? []).reduce((n, g) => n + g.items.length, 0);
+}
 
 export function AppNav({
   role,
@@ -55,30 +94,40 @@ export function AppNav({
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
-  const items = NAV_BY_ROLE[role] ?? [];
+  const groups = NAV_BY_ROLE[role] ?? [];
 
   return (
-    <nav className="flex flex-col gap-0.5">
-      {items.map(({ href, label, Icon }) => {
-        const active =
-          pathname === href || (href !== "/" && pathname.startsWith(href + "/"));
-        return (
-          <Link
-            key={href}
-            href={href}
-            onClick={onNavigate}
-            className={cn(
-              "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors",
-              active
-                ? "bg-sidebar-accent text-sidebar-primary font-medium"
-                : "text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-foreground",
-            )}
-          >
-            <Icon className="size-4 shrink-0" aria-hidden />
-            {label}
-          </Link>
-        );
-      })}
+    <nav className="flex flex-col gap-4">
+      {groups.map((group, gi) => (
+        <div key={group.title ?? gi} className="flex flex-col gap-0.5">
+          {group.title && (
+            <p className="text-muted-foreground/70 px-2.5 pt-1 pb-1 font-mono text-[10px] font-medium tracking-[0.08em] uppercase">
+              {group.title}
+            </p>
+          )}
+          {group.items.map(({ href, label, Icon }) => {
+            const active =
+              pathname === href ||
+              (href !== "/" && pathname.startsWith(href + "/"));
+            return (
+              <Link
+                key={href}
+                href={href}
+                onClick={onNavigate}
+                className={cn(
+                  "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors",
+                  active
+                    ? "bg-sidebar-accent text-sidebar-primary font-medium"
+                    : "text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-foreground",
+                )}
+              >
+                <Icon className="size-4 shrink-0" aria-hidden />
+                {label}
+              </Link>
+            );
+          })}
+        </div>
+      ))}
     </nav>
   );
 }

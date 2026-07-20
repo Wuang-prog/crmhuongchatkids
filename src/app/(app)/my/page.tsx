@@ -7,7 +7,7 @@ import { requireUser } from "@/lib/auth";
 import { getMemberProjectIds } from "@/lib/api";
 import { requireRolePage } from "@/lib/scope";
 import { formatDateTime, formatMoney, timeAgo } from "@/lib/format";
-import { StatusBadge } from "@/lib/status-meta";
+import { STATUS_META, StatusBadge } from "@/lib/status-meta";
 import { ReturningBadge } from "@/app/(app)/queue/queue-client";
 import { CallButton } from "@/components/call-button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -20,7 +20,13 @@ function LeadCard({ lead, due }: { lead: Lead; due?: boolean }) {
     (lead.sourceMeta as Record<string, unknown> | null)?.returning,
   );
   return (
-    <div className="bg-card border-border flex items-center gap-3 rounded-lg border p-3">
+    <div
+      className="bg-card border-border flex items-center gap-3 rounded-lg border p-3"
+      style={{
+        borderLeftColor: `var(${STATUS_META[lead.status].cssVar})`,
+        borderLeftWidth: 3,
+      }}
+    >
       <Link href={`/lead/${lead.id}`} className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="font-medium">{lead.name}</span>
@@ -114,7 +120,7 @@ export default async function MyLeadsPage() {
     });
 
   return (
-    <div className="mx-auto max-w-xl">
+    <div className="mx-auto max-w-2xl">
       <div className="mb-4">
         <h1 className="font-heading text-xl font-semibold">Việc của tôi</h1>
         <p className="text-muted-foreground mt-0.5 text-sm">
@@ -137,7 +143,9 @@ export default async function MyLeadsPage() {
         <TabsContent value="need" className="mt-3 space-y-2">
           {needCall.length === 0 && (
             <div className="border-border rounded-lg border border-dashed px-6 py-14 text-center">
-              <PhoneOff className="text-muted-foreground/50 mx-auto size-9" aria-hidden />
+              <span className="bg-status-chot/10 text-status-chot mx-auto flex size-14 items-center justify-center rounded-full">
+                <PhoneOff className="size-7" aria-hidden />
+              </span>
               <p className="mt-3 font-medium">Không còn lead cần gọi</p>
               <p className="text-muted-foreground mt-1 text-sm">
                 Lead mới được chia hoặc hẹn tới giờ sẽ hiện ở đây.

@@ -15,6 +15,9 @@ export default async function proxy(req: NextRequest) {
       return NextResponse.json({ error: "unauthorized" }, { status: 401 });
     }
     const loginUrl = new URL("/login", req.url);
+    // Nhớ đích để login xong quay lại (deep-link Zalo). Chỉ path nội bộ.
+    const nextPath = req.nextUrl.pathname + req.nextUrl.search;
+    if (nextPath && nextPath !== "/") loginUrl.searchParams.set("next", nextPath);
     return NextResponse.redirect(loginUrl);
   }
 

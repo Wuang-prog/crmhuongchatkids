@@ -87,7 +87,9 @@ export function QueueClient({
   if (leads.length === 0) {
     return (
       <div className="border-border rounded-lg border border-dashed px-6 py-16 text-center">
-        <Inbox className="text-muted-foreground/50 mx-auto size-10" aria-hidden />
+        <span className="bg-primary/10 text-primary mx-auto flex size-14 items-center justify-center rounded-full">
+          <Inbox className="size-7" aria-hidden />
+        </span>
         <p className="mt-3 font-medium">Hàng chờ trống</p>
         <p className="text-muted-foreground mx-auto mt-1 max-w-sm text-sm">
           Lead mới từ landing sẽ tự xuất hiện ở đây. Kiểm tra URL webhook trong
@@ -120,8 +122,8 @@ export function QueueClient({
         </label>
         <div className="ml-auto flex items-center gap-2">
           <Select value={telesaleId} onValueChange={setTelesaleId}>
-            <SelectTrigger size="sm" className="min-w-36" aria-label="Chọn telesale">
-              <SelectValue placeholder="Chọn telesale" />
+            <SelectTrigger size="sm" className="min-w-36" aria-label="Chọn sale">
+              <SelectValue placeholder="Chọn sale" />
             </SelectTrigger>
             <SelectContent>
               {telesales.map((t) => (
@@ -149,7 +151,13 @@ export function QueueClient({
       <ul className="space-y-2">
         {leads.map((l) => (
           <li key={l.id}>
-            <label className="bg-card border-border hover:border-primary/40 flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors">
+            <label
+              className="bg-card border-border hover:border-primary/40 flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors"
+              style={{
+                borderLeftColor: "var(--status-cho-chia)",
+                borderLeftWidth: 3,
+              }}
+            >
               <Checkbox
                 checked={selected.has(l.id)}
                 onCheckedChange={() => toggle(l.id)}

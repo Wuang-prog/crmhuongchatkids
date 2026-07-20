@@ -1,0 +1,368 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  CircleAlert,
+  LoaderCircle,
+  Plus,
+  RefreshCw,
+  X,
+} from "lucide-react";
+import { formatMoney, formatMoneyCompact } from "@/lib/format";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+
+const PRESETS: { value: string; label: string }[] = [
+  { value: "today", label: "Hôm nay" },
+  { value: "yesterday", label: "Hôm qua" },
+  { value: "last_7d", label: "7 ngày qua" },
+  { value: "last_14d", label: "14 ngày qua" },
+  { value: "last_30d", label: "30 ngày qua" },
+  { value: "this_month", label: "Tháng này" },
+  { value: "last_month", label: "Tháng trước" },
+  { value: "maximum", label: "Toàn thời gian" },
+];
+
+type Row = {
+  campaignId: string;
+  campaignName: string;
+  spend: number;
+  impressions: number;
+  clicks: number;
+  leadPixel: number;
+  crmLeads: number;
+  crmClosed: number;
+  crmRevenue: number;
+  cpl: number | null;
+  cpa: number | null;
+  roas: number | null;
+};
+type Totals = {
+  spend: number;
+  leadPixel: number;
+  crmLeads: number;
+  crmClosed: number;
+  crmRevenue: number;
+  cpl: number | null;
+  cpa: number | null;
+  roas: number | null;
+};
+type ApiResp = {
+  ok: boolean;
+  error?: string;
+  account?: { name: string; currency: string };
+  currencyWarning?: string | null;
+  rows?: Row[];
+  totals?: Totals;
+  cached?: boolean;
+};
+
+export function AdsClient({
+  projectId,
+  projectName,
+  defaultCampaignIds,
+}: {
+  projectId: number;
+  projectName: string;
+  defaultCampaignIds: string;
+}) {
+  const [preset, setPreset] = useState("today");
+  const [chips, setChips] = useState<string[]>(
+    defaultCampaignIds.split(",").map((s) => s.trim()).filter(Boolean),
+  );
+  const [chipInput, setChipInput] = useState("");
+  const [data, setData] = useState<ApiResp | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const load = useCallback(
+    async (p: string, ids: string[]) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const qs = new URLSearchParams({ project: String(projectId), preset: p });
+        if (ids.length) qs.set("campaign_ids", ids.join(","));
+        const res = await fetch(`/api/ads?${qs}`);
+        const json: ApiResp = await res.json();
+        if (!res.ok || !json.ok) throw new Error(json.error || "Không tải được dữ liệu ads");
+        setData(json);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Lỗi không xác định");
+        setData(null);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [projectId],
+  );
+
+  useEffect(() => {
+    if (debounce.current) clearTimeout(debounce.current);
+    debounce.current = setTimeout(() => void load(preset, chips), 300);
+    return () => {
+      if (debounce.current) clearTimeout(debounce.current);
+    };
+  }, [preset, chips, load]);
+
+  function addChips(raw: string) {
+    const toAdd = raw.split(",").map((s) => s.trim()).filter(Boolean);
+    if (!toAdd.length) return;
+    setChips((prev) => [...new Set([...prev, ...toAdd])]);
+    setChipInput("");
+  }
+
+  const currency = data?.account?.currency ?? "VND";
+  const money = useMemo(() => {
+    return (n: number | null | undefined) => {
+      if (n === null || n === undefined) return "—";
+      if (currency === "VND") return formatMoney(n);
+      return `${Math.round(n).toLocaleString("vi-VN")} ${currency}`;
+    };
+  }, [currency]);
+  const moneyCompact = useMemo(() => {
+    return (n: number) =>
+      currency === "VND" ? formatMoneyCompact(n) : `${Math.round(n).toLocaleString("vi-VN")} ${currency}`;
+  }, [currency]);
+
+  const t = data?.totals;
+  const rows = data?.rows ?? [];
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h1 className="font-heading text-xl font-semibold">Quảng cáo</h1>
+          <p className="text-muted-foreground mt-0.5 text-sm">
+            {projectName}
+            {data?.account?.name ? ` · ${data.account.name}` : ""} · đối chiếu
+            chi tiêu Meta với lead/đơn thật trong CRM
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Select value={preset} onValueChange={setPreset}>
+            <SelectTrigger size="sm" className="w-40">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {PRESETS.map((p) => (
+                <SelectItem key={p.value} value={p.value}>
+                  {p.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button
+            variant="outline"
+            size="icon"
+            className="size-9"
+            onClick={() => void load(preset, chips)}
+            disabled={loading}
+            aria-label="Tải lại"
+          >
+            <RefreshCw className={loading ? "animate-spin" : ""} />
+          </Button>
+        </div>
+      </div>
+
+      {data?.currencyWarning && (
+        <p className="text-accent-warm border-accent-warm/30 bg-accent-warm/5 flex items-start gap-2 rounded-lg border px-3 py-2 text-sm">
+          <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+          Tài khoản dùng đơn vị {data.currencyWarning} (không phải VND) — số tiền
+          hiển thị theo {data.currencyWarning}, không quy đổi.
+        </p>
+      )}
+
+      {/* Bộ lọc chip campaign — "Đang theo dõi" */}
+      <div className="bg-card border-border rounded-lg border p-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-muted-foreground text-sm">Đang theo dõi:</span>
+          {chips.length === 0 && (
+            <span className="text-muted-foreground text-sm">
+              cả tài khoản (chưa lọc campaign)
+            </span>
+          )}
+          {chips.map((id) => (
+            <span
+              key={id}
+              className="bg-primary/10 text-primary inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-xs"
+            >
+              {id}
+              <button
+                type="button"
+                onClick={() => setChips((prev) => prev.filter((x) => x !== id))}
+                aria-label={`Bỏ ${id}`}
+                className="hover:text-foreground"
+              >
+                <X className="size-3" />
+              </button>
+            </span>
+          ))}
+        </div>
+        <form
+          className="mt-2 flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            addChips(chipInput);
+          }}
+        >
+          <Input
+            value={chipInput}
+            onChange={(e) => setChipInput(e.target.value)}
+            placeholder="Dán campaign_id (Enter hoặc phẩy để thêm nhiều)"
+            className="h-9 font-mono text-xs"
+            autoCapitalize="none"
+          />
+          <Button type="submit" size="sm" variant="outline" disabled={!chipInput.trim()}>
+            <Plus /> Thêm
+          </Button>
+          {chips.length > 0 && (
+            <Button type="button" size="sm" variant="ghost" onClick={() => setChips([])}>
+              Xóa lọc
+            </Button>
+          )}
+        </form>
+      </div>
+
+      {error && (
+        <p className="text-destructive flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm">
+          <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+          {error}
+        </p>
+      )}
+
+      {/* Card tổng */}
+      {t && (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <Stat label="Chi tiêu" value={moneyCompact(t.spend)} />
+          <Stat label="Lead pixel (Meta)" value={String(t.leadPixel)} />
+          <Stat label="Lead thật (CRM)" value={String(t.crmLeads)} />
+          <Stat label="Đơn chốt (CRM)" value={String(t.crmClosed)} />
+          <Stat label="CPL thật" value={money(t.cpl)} />
+          <Stat label="CPA thật" value={money(t.cpa)} accent />
+          <Stat
+            label="ROAS thật"
+            value={t.roas != null ? `${t.roas.toFixed(2)}x` : "—"}
+            accent
+          />
+          <Stat label="Doanh thu CRM" value={moneyCompact(t.crmRevenue)} />
+        </div>
+      )}
+
+      {/* Bảng campaign */}
+      <div className="border-border overflow-x-auto rounded-lg border">
+        <Table className="min-w-[880px]">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Campaign</TableHead>
+              <TableHead className="text-right">Chi tiêu</TableHead>
+              <TableHead className="text-right">Lead pixel</TableHead>
+              <TableHead className="text-right">Lead thật</TableHead>
+              <TableHead className="text-right">Chốt</TableHead>
+              <TableHead className="text-right">CPL thật</TableHead>
+              <TableHead className="text-right">CPA thật</TableHead>
+              <TableHead className="text-right">ROAS</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {loading && rows.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={8} className="text-muted-foreground h-24 text-center">
+                  <LoaderCircle className="mx-auto size-5 animate-spin" />
+                </TableCell>
+              </TableRow>
+            )}
+            {!loading && rows.length === 0 && !error && (
+              <TableRow>
+                <TableCell colSpan={8} className="text-muted-foreground h-24 text-center">
+                  Không có dữ liệu trong khoảng này.
+                </TableCell>
+              </TableRow>
+            )}
+            {rows.map((r) => (
+              <TableRow key={r.campaignId}>
+                <TableCell className="max-w-[220px]">
+                  <div className="truncate font-medium">
+                    {r.campaignName || "(không tên)"}
+                  </div>
+                  <div className="text-muted-foreground truncate font-mono text-xs">
+                    {r.campaignId}
+                  </div>
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {r.spend > 0 ? (
+                    money(r.spend)
+                  ) : (
+                    <span className="text-muted-foreground/60">Chưa có chi phí</span>
+                  )}
+                </TableCell>
+                <TableCell className="text-muted-foreground text-right tabular-nums">
+                  {r.leadPixel}
+                </TableCell>
+                <TableCell className="text-right font-medium tabular-nums">
+                  {r.crmLeads}
+                </TableCell>
+                <TableCell className="text-status-chot text-right tabular-nums">
+                  {r.crmClosed}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">{money(r.cpl)}</TableCell>
+                <TableCell className="text-accent-warm text-right font-medium tabular-nums">
+                  {money(r.cpa)}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {r.roas != null ? `${r.roas.toFixed(2)}x` : "—"}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+      <p className="text-muted-foreground text-xs">
+        Lead pixel = Meta báo · Lead thật/Chốt/Doanh thu = từ DB CRM
+        (source_meta.campaign_id) · CPL/CPA/ROAS tính trên số CRM thật · cache 60s.
+      </p>
+    </div>
+  );
+}
+
+function Stat({
+  label,
+  value,
+  accent,
+}: {
+  label: string;
+  value: string;
+  accent?: boolean;
+}) {
+  return (
+    <div className="bg-card border-border rounded-lg border p-3">
+      <p className="text-muted-foreground font-mono text-[10px] tracking-[0.06em] uppercase">
+        {label}
+      </p>
+      <p
+        className={
+          "mt-0.5 text-lg font-semibold tabular-nums" +
+          (accent ? " text-accent-warm" : "")
+        }
+      >
+        {value}
+      </p>
+    </div>
+  );
+}

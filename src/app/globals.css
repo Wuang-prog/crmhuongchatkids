@@ -49,6 +49,8 @@
   --color-status-chot: var(--status-chot);
   --color-status-len-don: var(--status-len-don);
   --color-status-bo: var(--status-bo);
+  --color-accent-warm: var(--accent-warm);
+  --color-accent-warm-foreground: var(--accent-warm-foreground);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);

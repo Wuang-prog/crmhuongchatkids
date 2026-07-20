@@ -5,12 +5,14 @@ import {
   PenLine,
   Phone,
   Plus,
+  Truck,
   Undo2,
   UserRoundPlus,
   type LucideIcon,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatDateTime } from "@/lib/format";
+import { identityTintStyle } from "@/lib/identity-colors";
 
 const TYPE_META: Record<string, { label: string; Icon: LucideIcon }> = {
   tao: { label: "Tạo", Icon: Plus },
@@ -21,6 +23,7 @@ const TYPE_META: Record<string, { label: string; Icon: LucideIcon }> = {
   thu_hoi: { label: "Thu hồi", Icon: Undo2 },
   giao_resale: { label: "Giao resale", Icon: HeartHandshake },
   cham_soc: { label: "Chăm sóc", Icon: PenLine },
+  len_don: { label: "Lên đơn", Icon: Truck },
 };
 
 export function Timeline({
@@ -45,6 +48,7 @@ export function Timeline({
         <ol className="space-y-0">
           {items.map((a, i) => {
             const meta = TYPE_META[a.type] ?? TYPE_META.note;
+            const isSystem = a.userName === "Hệ thống";
             return (
               <li key={a.id} className="relative flex gap-3 pb-4">
                 {i < items.length - 1 && (
@@ -53,7 +57,13 @@ export function Timeline({
                     aria-hidden
                   />
                 )}
-                <span className="bg-muted text-muted-foreground z-10 flex size-6 shrink-0 items-center justify-center rounded-full">
+                <span
+                  className={
+                    "z-10 flex size-6 shrink-0 items-center justify-center rounded-full" +
+                    (isSystem ? " bg-muted text-muted-foreground" : "")
+                  }
+                  style={isSystem ? undefined : identityTintStyle(a.userName)}
+                >
                   <meta.Icon className="size-3" aria-hidden />
                 </span>
                 <div className="min-w-0 flex-1 pt-0.5">

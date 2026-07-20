@@ -79,7 +79,7 @@ export function RecallClient({
             <p className="text-muted-foreground mb-1 text-sm">Thu hồi từ</p>
             <Select value={fromId} onValueChange={setFromId}>
               <SelectTrigger className="w-full" aria-label="Thu hồi từ">
-                <SelectValue placeholder="Chọn telesale" />
+                <SelectValue placeholder="Chọn sale" />
               </SelectTrigger>
               <SelectContent>
                 {telesales.map((t) => (

@@ -13,6 +13,7 @@ import {
   YAxis,
 } from "recharts";
 import { formatMoneyCompact } from "@/lib/format";
+import { identityVar } from "@/lib/identity-colors";
 
 type TooltipItem = {
   dataKey?: string | number;
@@ -85,13 +86,15 @@ export function MonthlyLeadsChart({
           fill="var(--chart-1)"
           radius={[4, 4, 0, 0]}
           maxBarSize={18}
+          isAnimationActive={false}
         />
         <Bar
           dataKey="closed"
           name="Chốt"
-          fill="var(--chart-2)"
+          fill="var(--status-chot)"
           radius={[4, 4, 0, 0]}
           maxBarSize={18}
+          isAnimationActive={false}
         />
       </BarChart>
     </ResponsiveContainer>
@@ -114,9 +117,10 @@ export function MonthlyRevenueChart({
         <Bar
           dataKey="revenue"
           name="Doanh số"
-          fill="var(--chart-1)"
+          fill="var(--accent-warm)"
           radius={[4, 4, 0, 0]}
           maxBarSize={22}
+          isAnimationActive={false}
         />
       </BarChart>
     </ResponsiveContainer>
@@ -145,16 +149,17 @@ export function Daily30Chart({
             )}
           />
         )}
-        {series.map((s, i) => (
+        {series.map((s) => (
           <Line
             key={s.key}
             type="monotone"
             dataKey={s.key}
             name={s.name}
-            stroke={`var(--chart-${(i % 5) + 1})`}
+            stroke={`var(${identityVar(s.key.replace(/^p/, ""))})`}
             strokeWidth={2}
             dot={false}
             activeDot={{ r: 4 }}
+            isAnimationActive={false}
           />
         ))}
       </LineChart>

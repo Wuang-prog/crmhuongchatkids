@@ -20,6 +20,19 @@ import {
 
 export type LoginState = { error?: string };
 
+/**
+ * Đích redirect sau login. CHỈ chấp nhận path nội bộ tuyệt đối an toàn:
+ * bắt đầu bằng đúng 1 "/" + ký tự không phải "/" hay "\" (chặn "//evil.com"
+ * và "/\evil.com" mà trình duyệt coi là protocol-relative), không chứa "://",
+ * "\", hay khoảng trắng/điều khiển. Không hợp lệ → "/".
+ */
+function safeNext(v: string): string {
+  if (!v || v.length > 512) return "/";
+  if (!/^\/[^/\\]/.test(v)) return "/"; // phải "/x...", không "//", không "/\"
+  if (v.includes("://") || /[\s\\]/.test(v)) return "/";
+  return v;
+}
+
 export async function login(
   _prev: LoginState,
   formData: FormData,
@@ -68,7 +81,7 @@ export async function login(
   const cookieStore = await cookies();
   cookieStore.set(SESSION_COOKIE, token, sessionCookieOptions());
 
-  redirect("/");
+  redirect(safeNext(String(formData.get("next") ?? "")));
 }
 
 export async function logout() {

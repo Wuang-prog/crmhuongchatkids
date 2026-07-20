@@ -18,6 +18,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { UserAvatar } from "@/components/user-avatar";
 import {
   Table,
   TableBody,
@@ -314,7 +315,7 @@ export function UsersClient({
   }
 
   return (
-    <div>
+    <div className="mx-auto max-w-4xl">
       <div className="mb-4 flex items-end justify-between gap-2">
         <div>
           <h1 className="font-heading text-xl font-semibold">Người dùng</h1>
@@ -334,7 +335,7 @@ export function UsersClient({
               <TableHead>Vai trò</TableHead>
               <TableHead>Project</TableHead>
               <TableHead>Active</TableHead>
-              <TableHead />
+              <TableHead className="text-right">Thao tác</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -346,7 +347,12 @@ export function UsersClient({
               return (
                 <TableRow key={u.id}>
                   <TableCell className="font-mono text-sm">{u.username}</TableCell>
-                  <TableCell className="font-medium">{u.displayName}</TableCell>
+                  <TableCell className="font-medium">
+                    <span className="flex items-center gap-2">
+                      <UserAvatar name={u.displayName} className="size-7" />
+                      {u.displayName}
+                    </span>
+                  </TableCell>
                   <TableCell>
                     <span className="bg-primary/10 text-primary rounded px-1.5 py-0.5 font-mono text-[10px] tracking-[0.05em] uppercase">
                       {ROLE_LABEL[u.role]}
@@ -367,15 +373,19 @@ export function UsersClient({
                     />
                   </TableCell>
                   <TableCell>
-                    {editable && u.role !== "admin" && u.id !== actorId && (
-                      <div className="flex items-center gap-0.5">
+                    <div className="flex items-center justify-end gap-0.5">
+                      {editable && u.role !== "admin" && (
                         <EditDialog user={u} projects={projects} />
+                      )}
+                      {editable && u.role !== "admin" && u.id !== actorId && (
                         <DeleteButton user={u} />
-                      </div>
-                    )}
-                    {editable && u.role !== "admin" && u.id === actorId && (
-                      <EditDialog user={u} projects={projects} />
-                    )}
+                      )}
+                      {(!editable || u.role === "admin") && (
+                        <span className="text-muted-foreground/40 pr-2 text-sm">
+                          —
+                        </span>
+                      )}
+                    </div>
                   </TableCell>
                 </TableRow>
               );

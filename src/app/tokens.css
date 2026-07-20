@@ -41,14 +41,31 @@
   --sidebar-ring: oklch(0.58 0.2 256);
   --graphite: oklch(0.22 0.016 260);
 
-  /* 7 trạng thái lead — luôn đi kèm icon + label, không chỉ dựa màu */
-  --status-cho-chia: oklch(0.55 0.03 250); /* xám slate — Inbox (hàng chờ QL chia) */
-  --status-moi: oklch(0.58 0.2 256); /* cobalt — Sparkle */
-  --status-dang-goi: oklch(0.66 0.15 65); /* cam — PhoneCall */
-  --status-hen-lai: oklch(0.58 0.18 300); /* tím — AlarmClock */
-  --status-chot: oklch(0.6 0.15 150); /* xanh lá — BadgeCheck */
-  --status-len-don: oklch(0.6 0.11 205); /* teal — PackageCheck */
-  --status-bo: oklch(0.55 0.08 25); /* đỏ trầm — XCircle */
+  /* 7 trạng thái lead — luôn đi kèm icon + label. L hạ để chữ trên tint đạt WCAG AA. */
+  --status-cho-chia: oklch(0.53 0.03 250); /* xám slate — Inbox (hàng chờ QL chia) */
+  --status-moi: oklch(0.535 0.18 256); /* cobalt — Sparkle */
+  --status-dang-goi: oklch(0.535 0.12 65); /* cam — PhoneCall */
+  --status-hen-lai: oklch(0.55 0.18 300); /* tím — AlarmClock */
+  --status-chot: oklch(0.515 0.142 150); /* xanh lá — BadgeCheck */
+  --status-len-don: oklch(0.52 0.089 205); /* teal — PackageCheck */
+  --status-bo: oklch(0.54 0.08 25); /* đỏ trầm — XCircle */
+
+  /* Accent phụ ẤM (amber) — chỉ 1 màu phá thế đơn sắc cobalt: số nổi bật,
+   * "hôm nay cần chăm", cảnh báo nhẹ. Không rải cầu vồng. */
+  --accent-warm: oklch(0.56 0.145 60); /* amber — đạt AA cho chữ nhỏ trên nền sáng */
+  --accent-warm-foreground: oklch(0.22 0.03 60); /* chữ tối trên nền amber đặc */
+
+  /* Palette ĐỊNH DANH (project + avatar) — 8 hue tách nhau, né vùng cobalt 256.
+   * Tối ưu qua solver: chữ trên tint16 đạt WCAG AA + tách biệt dưới CVD (deuter/protan/tritan).
+   * Light: L~0.43–0.49 (dịu, đủ tương phản chữ). */
+  --id-1: oklch(0.43 0.07 359); /* đỏ trầm */
+  --id-2: oklch(0.46 0.117 53); /* amber */
+  --id-3: oklch(0.49 0.1 104); /* lục ám vàng */
+  --id-4: oklch(0.43 0.07 134); /* olive */
+  --id-5: oklch(0.445 0.076 195); /* teal */
+  --id-6: oklch(0.49 0.089 220); /* sky */
+  --id-7: oklch(0.46 0.16 292); /* violet */
+  --id-8: oklch(0.49 0.115 335); /* fuchsia */
 }
 
 .dark {
@@ -92,4 +109,17 @@
   --status-chot: oklch(0.68 0.14 150);
   --status-len-don: oklch(0.68 0.1 205);
   --status-bo: oklch(0.64 0.09 25);
+
+  /* Dark — chỉnh sáng riêng, KHÔNG tái dùng giá trị light */
+  --accent-warm: oklch(0.78 0.14 68);
+  --accent-warm-foreground: oklch(0.22 0.03 60);
+
+  --id-1: oklch(0.665 0.09 15);
+  --id-2: oklch(0.68 0.15 37);
+  --id-3: oklch(0.74 0.12 100);
+  --id-4: oklch(0.71 0.06 130);
+  --id-5: oklch(0.665 0.09 191);
+  --id-6: oklch(0.695 0.121 212);
+  --id-7: oklch(0.74 0.135 304);
+  --id-8: oklch(0.68 0.12 311);
 }
