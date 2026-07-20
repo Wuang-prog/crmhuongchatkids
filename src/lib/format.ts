@@ -1,4 +1,7 @@
-const moneyFmt = new Intl.NumberFormat("vi-VN");
+// VND không có đơn vị lẻ → LÀM TRÒN về đồng nguyên (mặc định Intl hiện tới 3 số
+// thập phân, gây "347.787,338đ" với giá trị tính toán như CPL/CPA). vi-VN: chấm =
+// nghìn, phẩy = thập phân — nhất quán toàn app qua formatMoney/formatMoneyCompact.
+const moneyFmt = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 0 });
 
 export function formatMoney(v: number | null | undefined): string {
   if (v === null || v === undefined) return "—";
