@@ -22,6 +22,27 @@
       "when": 1784548132341,
       "tag": "0002_large_wendell_vaughn",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1784555423843,
+      "tag": "0003_shipping_orders",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1784558702399,
+      "tag": "0004_project_ad_configs",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1784565831557,
+      "tag": "0005_capi_purchase",
+      "breakpoints": true
     }
   ]
 }

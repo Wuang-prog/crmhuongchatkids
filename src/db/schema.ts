@@ -37,6 +37,17 @@ export const activityType = pgEnum("activity_type", [
   "thu_hoi",
   "giao_resale",
   "cham_soc",
+  "len_don", // tạo đơn giao hàng (Nhanh.vn)
+]);
+
+// Trạng thái đơn giao — map từ mã trạng thái Nhanh.vn về nhóm nội bộ.
+export const shippingStatus = pgEnum("shipping_status", [
+  "cho_xac_nhan", // mới tạo, chờ Nhanh/kho xác nhận
+  "da_xac_nhan", // đã xác nhận, chờ đóng gói/giao vận
+  "dang_giao", // đang vận chuyển
+  "da_giao", // giao thành công
+  "tra_hang", // hoàn/trả
+  "huy", // hủy
 ]);
 
 export const projects = pgTable("projects", {
@@ -104,6 +115,11 @@ export const leads = pgTable(
     // hẹn ngày chăm sóc tiếp theo
     resaleNextAt: timestamp("resale_next_at", { withTimezone: true }),
     note: text("note"),
+    // Purchase CAPI: cờ dedup + event_id (deterministic "purchase-{id}") — bắn 1
+    // lần khi chốt. Import cũ (imported=true) đã bắn từ hệ cũ → không bắn lại.
+    capiPurchaseSent: boolean("capi_purchase_sent").notNull().default(false),
+    capiPurchaseEventId: text("capi_purchase_event_id"),
+    capiPurchaseAt: timestamp("capi_purchase_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -138,6 +154,48 @@ export const leadActivities = pgTable(
   (t) => [index("lead_activities_lead_idx").on(t.leadId, t.createdAt.desc())],
 );
 
+// Đơn giao hàng đẩy sang Nhanh.vn. 1 lead có thể có nhiều đơn (giao lại / đổi trả).
+export const shippingOrders = pgTable(
+  "shipping_orders",
+  {
+    id: serial("id").primaryKey(),
+    leadId: integer("lead_id")
+      .notNull()
+      .references(() => leads.id),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id),
+    // orderId Nhanh trả về (null nếu chưa gọi được API); mock = "MOCK-..."
+    nhanhOrderId: text("nhanh_order_id"),
+    carrier: text("carrier"),
+    status: shippingStatus("status").notNull().default("cho_xac_nhan"),
+    shipFee: bigint("ship_fee", { mode: "number" }),
+    codAmount: bigint("cod_amount", { mode: "number" }),
+    // snapshot thông tin giao tại thời điểm lên đơn (sale sửa được trong dialog)
+    customerName: text("customer_name").notNull(),
+    customerMobile: text("customer_mobile").notNull(),
+    customerAddress: text("customer_address"),
+    note: text("note"),
+    // true = đơn tạo ở chế độ MOCK (chưa cắm key thật) — để lọc/dọn khi go-live
+    isMock: boolean("is_mock").notNull().default(false),
+    rawRequest: jsonb("raw_request"),
+    rawResponse: jsonb("raw_response"),
+    createdBy: integer("created_by").references(() => users.id),
+    shippedAt: timestamp("shipped_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("shipping_orders_lead_idx").on(t.leadId, t.createdAt.desc()),
+    index("shipping_orders_nhanh_idx").on(t.nhanhOrderId),
+    index("shipping_orders_project_status_idx").on(t.projectId, t.status),
+  ],
+);
+
 export const leadsRelations = relations(leads, ({ one, many }) => ({
   project: one(projects, {
     fields: [leads.projectId],
@@ -152,7 +210,70 @@ export const leadsRelations = relations(leads, ({ one, many }) => ({
     references: [users.id],
   }),
   activities: many(leadActivities),
+  shippingOrders: many(shippingOrders),
 }));
+
+export const shippingOrdersRelations = relations(shippingOrders, ({ one }) => ({
+  lead: one(leads, {
+    fields: [shippingOrders.leadId],
+    references: [leads.id],
+  }),
+  project: one(projects, {
+    fields: [shippingOrders.projectId],
+    references: [projects.id],
+  }),
+  creator: one(users, {
+    fields: [shippingOrders.createdBy],
+    references: [users.id],
+  }),
+}));
+
+// Cấu hình tài khoản ads Meta cho mỗi project (1:1). Token LƯU MÃ HÓA
+// (AES-256-GCM, key từ env ADS_TOKEN_SECRET) — không plaintext trong DB.
+// Tách bảng riêng để không kéo token qua luồng query projects nóng (layout/scope).
+export const projectAdConfigs = pgTable("project_ad_configs", {
+  id: serial("id").primaryKey(),
+  projectId: integer("project_id")
+    .notNull()
+    .unique()
+    .references(() => projects.id),
+  fbAdAccountId: text("fb_ad_account_id"),
+  // Chuỗi mã hóa "ivB64.tagB64.ctB64" (xem src/lib/crypto.ts). Null = chưa nhập.
+  fbTokenCipher: text("fb_token_cipher"),
+  // Bộ lọc campaign mặc định (id1,id2) — kế thừa "Đang theo dõi" của dashboard cũ.
+  campaignIds: text("campaign_ids"),
+  enabled: boolean("enabled").notNull().default(false),
+  // Purchase CAPI per-project (pixel + token CONVERSIONS API riêng, khác token ads_read).
+  fbPixelId: text("fb_pixel_id"),
+  fbCapiTokenCipher: text("fb_capi_token_cipher"),
+  capiEnabled: boolean("capi_enabled").notNull().default(false),
+  // Có giá trị → event vào Test Events (Events Manager) thay vì tính thật. Xóa = bật thật.
+  capiTestEventCode: text("capi_test_event_code"),
+  lastTestAt: timestamp("last_test_at", { withTimezone: true }),
+  lastTestOk: boolean("last_test_ok"),
+  lastTestNote: text("last_test_note"),
+  updatedBy: integer("updated_by").references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const projectAdConfigsRelations = relations(
+  projectAdConfigs,
+  ({ one }) => ({
+    project: one(projects, {
+      fields: [projectAdConfigs.projectId],
+      references: [projects.id],
+    }),
+    updater: one(users, {
+      fields: [projectAdConfigs.updatedBy],
+      references: [users.id],
+    }),
+  }),
+);
 
 export const leadActivitiesRelations = relations(leadActivities, ({ one }) => ({
   lead: one(leads, {
@@ -169,3 +290,5 @@ export type User = typeof users.$inferSelect;
 export type Project = typeof projects.$inferSelect;
 export type Lead = typeof leads.$inferSelect;
 export type LeadActivity = typeof leadActivities.$inferSelect;
+export type ShippingOrder = typeof shippingOrders.$inferSelect;
+export type ProjectAdConfig = typeof projectAdConfigs.$inferSelect;
