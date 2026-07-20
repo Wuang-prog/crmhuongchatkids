@@ -9,10 +9,14 @@ import { getMemberProjectIds } from "@/lib/api";
 import { canViewLead, getProjectStaff } from "@/lib/scope";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import { StatusBadge } from "@/lib/status-meta";
+import { ShippingBadge } from "@/lib/shipping-meta";
+import { isNhanhMock } from "@/lib/nhanh";
 import { ReturningBadge } from "@/app/(app)/queue/queue-client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LeadActions } from "./lead-actions";
 import { ResaleForm } from "./resale-form";
+import { ShipOrderDialog } from "./ship-order-dialog";
+import { CapiStatus } from "./capi-status";
 import { Timeline } from "./timeline";
 
 export const metadata = { title: "Chi tiết lead · HC CRM" };
@@ -36,6 +40,10 @@ export default async function LeadDetailPage({
       activities: {
         orderBy: (a, { desc: d }) => d(a.createdAt),
         with: { user: { columns: { displayName: true } } },
+      },
+      shippingOrders: {
+        orderBy: (s, { desc: d }) => d(s.createdAt),
+        with: { creator: { columns: { displayName: true } } },
       },
     },
   });
@@ -72,8 +80,26 @@ export default async function LeadDetailPage({
     .filter((v): v is string => typeof v === "string" && v.length > 0)
     .join(" · ");
 
+  // Lên đơn giao: lead đã chốt/đã lên đơn, sale lead của mình hoặc QL/admin.
+  const canShip =
+    (lead.status === "chot" || lead.status === "len_don") &&
+    (isManager ||
+      (user.role === "sale" &&
+        (lead.assignedTo === user.id || lead.resaleUserId === user.id)));
+  const shipOrders = lead.shippingOrders ?? [];
+  // Ẩn nút "Lên đơn Nhanh.vn" khi CHƯA cấu hình Nhanh thật (chế độ mock) để
+  // không gây rối lúc cutover — chỉ hiện khi đã cắm key thật hoặc đã có đơn.
+  const hasShipping = (canShip && !isNhanhMock()) || shipOrders.length > 0;
+  // CAPI: chỉ hiện cho đơn chốt KHÔNG phải import cũ (import đã bắn từ hệ kia)
+  const showCapi =
+    (lead.status === "chot" || lead.status === "len_don") && meta.imported !== true;
+  const shipCod = lead.realValue ?? lead.value ?? null;
+  const shipProductLabel = `${lead.product ?? "Sản phẩm"}${lead.qty ? ` × ${lead.qty}` : ""}`;
+
+  const hasActionPanel = canWork || canCare || hasShipping;
+
   return (
-    <div className="mx-auto max-w-2xl space-y-4">
+    <div className="mx-auto max-w-5xl space-y-4">
       <div>
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="font-heading text-xl font-semibold">{lead.name}</h1>
@@ -86,8 +112,17 @@ export default async function LeadDetailPage({
         </p>
       </div>
 
-      <Card>
-        <CardContent className="space-y-2.5 pt-0">
+      {/* Mobile: 1 cột theo thứ tự thao tác. Desktop: thông tin/nhật ký bên trái,
+          panel xử lý dính (sticky) bên phải — tận dụng bề ngang. */}
+      <div
+        className={
+          hasActionPanel
+            ? "grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start"
+            : "space-y-4"
+        }
+      >
+        <Card className="lg:col-start-1 lg:row-start-1">
+          <CardContent className="space-y-2.5 pt-0">
           <p className="font-mono text-lg font-semibold tabular-nums">
             {lead.phone}
           </p>
@@ -122,65 +157,133 @@ export default async function LeadDetailPage({
               {lead.note}
             </p>
           )}
+          {showCapi && (
+            <CapiStatus
+              leadId={lead.id}
+              sent={lead.capiPurchaseSent}
+              eventId={lead.capiPurchaseEventId}
+              at={lead.capiPurchaseAt?.toISOString() ?? null}
+              isAdmin={user.role === "admin"}
+            />
+          )}
         </CardContent>
       </Card>
 
-      {priorLeads.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="font-heading text-sm">
-              Lịch sử khách cũ (cùng SĐT)
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-1.5">
-            {priorLeads.map((p) => (
-              <Link
-                key={p.id}
-                href={`/lead/${p.id}`}
-                className="hover:bg-muted flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-sm"
-              >
-                <span>
-                  #{p.id} · {formatDateTime(p.createdAt)}
-                </span>
-                <StatusBadge status={p.status} />
-              </Link>
-            ))}
-          </CardContent>
-        </Card>
-      )}
+        {hasActionPanel && (
+          <div className="space-y-4 lg:col-start-2 lg:row-start-1 lg:sticky lg:top-20">
+            {canWork && (
+              <LeadActions
+                leadId={lead.id}
+                phone={lead.phone}
+                status={lead.status}
+                henLaiAt={lead.henLaiAt?.toISOString() ?? null}
+                realValue={lead.realValue}
+                isManager={isManager}
+                assignedTo={lead.assignee?.id ?? null}
+                telesales={telesales}
+                leadName={lead.name}
+                leadAddress={lead.address ?? ""}
+              />
+            )}
 
-      {canWork && (
-        <LeadActions
-          leadId={lead.id}
-          phone={lead.phone}
-          status={lead.status}
-          henLaiAt={lead.henLaiAt?.toISOString() ?? null}
-          realValue={lead.realValue}
-          isManager={isManager}
-          assignedTo={lead.assignee?.id ?? null}
-          telesales={telesales}
-        />
-      )}
+            {canCare && (
+              <ResaleForm
+                leadId={lead.id}
+                deliveredAt={lead.deliveredAt?.toISOString() ?? null}
+                resaleNote={lead.resaleNote}
+                resaleNextAt={lead.resaleNextAt?.toISOString() ?? null}
+                resaleUserName={lead.resaleUser?.displayName ?? null}
+              />
+            )}
 
-      {canCare && (
-        <ResaleForm
-          leadId={lead.id}
-          deliveredAt={lead.deliveredAt?.toISOString() ?? null}
-          resaleNote={lead.resaleNote}
-          resaleNextAt={lead.resaleNextAt?.toISOString() ?? null}
-          resaleUserName={lead.resaleUser?.displayName ?? null}
-        />
-      )}
+            {hasShipping && (
+              <Card>
+                <CardHeader>
+                  <CardTitle className="font-heading text-sm">
+                    Giao hàng
+                    {isNhanhMock() && (
+                      <span className="text-accent-warm ml-1.5 text-xs font-normal">
+                        · chế độ thử
+                      </span>
+                    )}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {shipOrders.map((o) => (
+                    <div
+                      key={o.id}
+                      className="border-border rounded-md border p-2.5 text-sm"
+                    >
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <ShippingBadge status={o.status} mock={o.isMock} />
+                        <span className="font-mono text-xs">
+                          {o.nhanhOrderId ?? "—"}
+                        </span>
+                      </div>
+                      <div className="text-muted-foreground mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs">
+                        {o.carrier && <span>{o.carrier}</span>}
+                        <span>COD {formatMoney(o.codAmount)}</span>
+                        <span>
+                          {o.creator?.displayName ?? "—"} ·{" "}
+                          {formatDateTime(o.createdAt)}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                  {canShip && (
+                    <ShipOrderDialog
+                      leadId={lead.id}
+                      defaultName={lead.name}
+                      defaultMobile={lead.phone}
+                      defaultAddress={lead.address ?? ""}
+                      defaultCod={shipCod}
+                      productLabel={shipProductLabel}
+                      isMock={isNhanhMock()}
+                      reship={shipOrders.length > 0}
+                    />
+                  )}
+                </CardContent>
+              </Card>
+            )}
+          </div>
+        )}
 
-      <Timeline
-        items={lead.activities.map((a) => ({
-          id: a.id,
-          type: a.type,
-          content: a.content,
-          userName: a.user?.displayName ?? "Hệ thống",
-          createdAt: a.createdAt.toISOString(),
-        }))}
-      />
+        {priorLeads.length > 0 && (
+          <Card className="lg:col-start-1">
+            <CardHeader>
+              <CardTitle className="font-heading text-sm">
+                Lịch sử khách cũ (cùng SĐT)
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-1.5">
+              {priorLeads.map((p) => (
+                <Link
+                  key={p.id}
+                  href={`/lead/${p.id}`}
+                  className="hover:bg-muted flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-sm"
+                >
+                  <span>
+                    #{p.id} · {formatDateTime(p.createdAt)}
+                  </span>
+                  <StatusBadge status={p.status} />
+                </Link>
+              ))}
+            </CardContent>
+          </Card>
+        )}
+
+        <div className="lg:col-start-1">
+          <Timeline
+            items={lead.activities.map((a) => ({
+              id: a.id,
+              type: a.type,
+              content: a.content,
+              userName: a.user?.displayName ?? "Hệ thống",
+              createdAt: a.createdAt.toISOString(),
+            }))}
+          />
+        </div>
+      </div>
     </div>
   );
 }

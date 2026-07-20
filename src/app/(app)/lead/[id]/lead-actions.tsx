@@ -44,6 +44,8 @@ export function LeadActions({
   isManager,
   assignedTo,
   telesales,
+  leadName,
+  leadAddress,
 }: {
   leadId: number;
   phone: string;
@@ -53,6 +55,8 @@ export function LeadActions({
   isManager: boolean;
   assignedTo: number | null;
   telesales: { id: number; displayName: string }[];
+  leadName: string;
+  leadAddress: string;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -60,6 +64,9 @@ export function LeadActions({
   const [henLai, setHenLai] = useState(toLocalInput(henLaiAt));
   const [value, setValue] = useState(realValue !== null ? String(realValue) : "");
   const [note, setNote] = useState("");
+  // B2: sửa tên/địa chỉ giao khi chốt (khách đổi lúc gọi)
+  const [name, setName] = useState(leadName);
+  const [address, setAddress] = useState(leadAddress);
 
   const showHenLai = targetStatus === "hen_lai";
   const showValue = targetStatus === "chot" || targetStatus === "len_don";
@@ -67,7 +74,10 @@ export function LeadActions({
     targetStatus !== status ||
     note.trim() !== "" ||
     (showHenLai && henLai !== toLocalInput(henLaiAt)) ||
-    (showValue && value !== (realValue !== null ? String(realValue) : ""));
+    (showValue &&
+      (value !== (realValue !== null ? String(realValue) : "") ||
+        name.trim() !== leadName ||
+        address.trim() !== leadAddress));
 
   function logCall() {
     // fire-and-forget — không chặn tel: link
@@ -78,7 +88,11 @@ export function LeadActions({
     startTransition(async () => {
       const body: Record<string, unknown> = { status: targetStatus };
       if (showHenLai && henLai) body.henLaiAt = new Date(henLai).toISOString();
-      if (showValue) body.realValue = value.trim() === "" ? null : Number(value);
+      if (showValue) {
+        body.realValue = value.trim() === "" ? null : Number(value);
+        if (name.trim() && name.trim() !== leadName) body.name = name.trim();
+        if (address.trim() !== leadAddress) body.address = address.trim();
+      }
       if (note.trim()) body.note = note.trim();
 
       const res = await fetch(`/api/leads/${leadId}/status`, {
@@ -123,9 +137,9 @@ export function LeadActions({
             value={assignedTo ? String(assignedTo) : undefined}
             onValueChange={assign}
           >
-            <SelectTrigger size="sm" className="w-40" aria-label="Gán telesale">
+            <SelectTrigger size="sm" className="w-40" aria-label="Gán cho sale">
               <UserRoundPlus className="size-3.5" />
-              <SelectValue placeholder="Gán telesale" />
+              <SelectValue placeholder="Gán sale" />
             </SelectTrigger>
             <SelectContent>
               {telesales.map((t) => (
@@ -187,8 +201,30 @@ export function LeadActions({
             <Input
               id="hen-lai"
               type="datetime-local"
+              lang="vi-VN"
               value={henLai}
               onChange={(e) => setHenLai(e.target.value)}
+            />
+          </div>
+        )}
+
+        {showValue && (
+          <div className="space-y-1.5">
+            <Label htmlFor="ship-name-close">Tên người nhận</Label>
+            <Input
+              id="ship-name-close"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+            <Label htmlFor="ship-addr-close" className="pt-1">
+              Địa chỉ giao
+            </Label>
+            <Textarea
+              id="ship-addr-close"
+              rows={2}
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              placeholder="Số nhà, đường, phường/xã, quận/huyện, tỉnh…"
             />
           </div>
         )}

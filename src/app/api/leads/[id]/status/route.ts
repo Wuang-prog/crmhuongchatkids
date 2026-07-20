@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { leadActivities, leads, leadStatus } from "@/db/schema";
@@ -9,6 +9,7 @@ import {
   parseOptionalInt,
   requireApiUser,
 } from "@/lib/api";
+import { firePurchaseForLead } from "@/lib/purchase-capi";
 
 const SETTABLE = leadStatus.enumValues.filter((s) => s !== "cho_chia");
 
@@ -66,6 +67,11 @@ export async function PATCH(
     }
 
     const note: unknown = body?.note;
+    // B2: sale sửa tên/địa chỉ lúc chốt (khách đổi địa chỉ giao khi gọi).
+    const nameIn =
+      typeof body?.name === "string" && body.name.trim() ? body.name.trim() : undefined;
+    const addressIn =
+      typeof body?.address === "string" ? body.address.trim() : undefined;
     const now = new Date();
 
     // closed_at: set khi vào chot/len_don lần đầu; xóa khi rời nhóm chốt (sửa nhầm)
@@ -91,6 +97,8 @@ export async function PATCH(
           ...(setResaleSelf && { resaleUserId: lead.assignedTo }),
           ...(henLaiAt !== undefined && { henLaiAt }),
           ...(realValue !== undefined && { realValue }),
+          ...(nameIn && { name: nameIn }),
+          ...(addressIn !== undefined && { address: addressIn || null }),
           ...(typeof note === "string" && note.trim() && { note: note.trim() }),
           updatedAt: now,
         })
@@ -111,6 +119,19 @@ export async function PATCH(
         });
       }
     });
+
+    // Purchase CAPI: bắn HẬU-COMMIT (after) khi lead LẦN ĐẦU vào trạng thái chốt
+    // — không chặn response để sale thấy tức thì trên mobile. firePurchaseForLead
+    // tự guard (chưa cấu hình / import cũ / đã bắn) nên gọi vô hại nếu không đủ điều kiện.
+    if (isClosed && !wasClosed) {
+      after(async () => {
+        try {
+          await firePurchaseForLead(lead.id);
+        } catch (err) {
+          console.error("[status] firePurchaseForLead lỗi:", err);
+        }
+      });
+    }
 
     return NextResponse.json({ ok: true, leadId: lead.id, status });
   } catch (e) {

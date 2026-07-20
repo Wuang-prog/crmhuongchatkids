@@ -21,12 +21,29 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createProject } from "./actions";
+import { AdConfigForm, type AdConfigView } from "./ad-config-form";
 
 type ProjectRow = {
   id: number;
   name: string;
   slug: string;
   webhookSecret: string;
+};
+
+const EMPTY_AD_CONFIG: AdConfigView = {
+  fbAdAccountId: "",
+  hasToken: false,
+  tokenMasked: "",
+  campaignIds: "",
+  enabled: false,
+  lastTestAt: null,
+  lastTestOk: null,
+  lastTestNote: null,
+  fbPixelId: "",
+  hasCapiToken: false,
+  capiTokenMasked: "",
+  capiEnabled: false,
+  capiTestEventCode: "",
 };
 
 function CopyButton({ value, label }: { value: string; label: string }) {
@@ -49,7 +66,19 @@ function CopyButton({ value, label }: { value: string; label: string }) {
   );
 }
 
-function ProjectCard({ p, baseUrl }: { p: ProjectRow; baseUrl: string }) {
+function ProjectCard({
+  p,
+  baseUrl,
+  isAdmin,
+  cryptoReady,
+  adConfig,
+}: {
+  p: ProjectRow;
+  baseUrl: string;
+  isAdmin: boolean;
+  cryptoReady: boolean;
+  adConfig: AdConfigView;
+}) {
   const [reveal, setReveal] = useState(false);
   const webhookUrl = `${baseUrl}/api/webhook/lead/${p.slug}`;
   const curl = `curl -X POST "${webhookUrl}" \\\n  -H "x-webhook-secret: ${p.webhookSecret}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"name":"Nguyễn Văn A","phone":"0901234567","product":"Combo sữa","qty":1,"value":550000,"source_meta":{"utm_source":"facebook"}}'`;
@@ -109,6 +138,14 @@ function ProjectCard({ p, baseUrl }: { p: ProjectRow; baseUrl: string }) {
             </div>
           </div>
         </details>
+
+        {isAdmin && (
+          <AdConfigForm
+            projectId={p.id}
+            cryptoReady={cryptoReady}
+            initial={adConfig}
+          />
+        )}
       </CardContent>
     </Card>
   );
@@ -116,12 +153,16 @@ function ProjectCard({ p, baseUrl }: { p: ProjectRow; baseUrl: string }) {
 
 export function ProjectsClient({
   isAdmin,
+  cryptoReady,
   baseUrl,
   projects,
+  adConfigs,
 }: {
   isAdmin: boolean;
+  cryptoReady: boolean;
   baseUrl: string;
   projects: ProjectRow[];
+  adConfigs: Record<number, AdConfigView>;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -193,7 +234,14 @@ export function ProjectsClient({
 
       <div className="space-y-3">
         {projects.map((p) => (
-          <ProjectCard key={p.id} p={p} baseUrl={baseUrl} />
+          <ProjectCard
+            key={p.id}
+            p={p}
+            baseUrl={baseUrl}
+            isAdmin={isAdmin}
+            cryptoReady={cryptoReady}
+            adConfig={adConfigs[p.id] ?? EMPTY_AD_CONFIG}
+          />
         ))}
       </div>
     </div>
