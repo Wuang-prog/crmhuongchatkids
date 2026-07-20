@@ -15,6 +15,13 @@
       "when": 1784523985299,
       "tag": "0001_wet_rocket_raccoon",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1784548132341,
+      "tag": "0002_large_wendell_vaughn",
+      "breakpoints": true
     }
   ]
 }

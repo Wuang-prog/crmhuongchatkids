@@ -32,7 +32,7 @@ export async function POST(req: NextRequest) {
     const telesale = await db.query.users.findFirst({
       where: eq(users.id, telesaleId as number),
     });
-    if (!telesale || telesale.role !== "telesale" || !telesale.active) {
+    if (!telesale || telesale.role !== "sale" || !telesale.active) {
       return jsonError(400, "telesale_invalid_or_inactive");
     }
 

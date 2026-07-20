@@ -26,7 +26,7 @@ export default async function QueuePage() {
       orderBy: desc(leads.createdAt),
       limit: 200,
     }),
-    getProjectStaff(project.id, "telesale"),
+    getProjectStaff(project.id),
   ]);
 
   return (

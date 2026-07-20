@@ -24,7 +24,7 @@ export default async function BoardPage() {
       limit: BOARD_LIMIT,
       with: { assignee: { columns: { id: true, displayName: true } } },
     }),
-    getProjectStaff(project.id, "telesale"),
+    getProjectStaff(project.id),
   ]);
 
   const boardLeads: BoardLead[] = rows.map((l) => ({

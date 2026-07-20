@@ -48,15 +48,13 @@ export function requireRolePage(user: User, roles: User["role"][]): void {
 }
 
 export function homePathForRole(role: User["role"]): string {
-  if (role === "telesale") return "/my";
-  if (role === "resale") return "/resale";
+  if (role === "sale") return "/my";
   return "/queue";
 }
 
-/** Nhân sự active của project theo role (telesale/resale) — dùng cho các dropdown gán. */
+/** Nhân sự sale active của project — dùng cho mọi dropdown gán (gọi + chăm sóc). */
 export async function getProjectStaff(
   projectId: number,
-  role: "telesale" | "resale",
 ): Promise<Pick<User, "id" | "displayName" | "username">[]> {
   return db
     .select({
@@ -69,7 +67,7 @@ export async function getProjectStaff(
     .where(
       and(
         eq(projectMembers.projectId, projectId),
-        eq(users.role, role),
+        eq(users.role, "sale"),
         eq(users.active, true),
       ),
     )
@@ -85,6 +83,6 @@ export function canViewLead(
   if (user.role === "admin") return true;
   if (!memberProjectIds.includes(lead.projectId)) return false;
   if (user.role === "ql") return true;
-  if (user.role === "telesale") return lead.assignedTo === user.id;
-  return lead.resaleUserId === user.id;
+  // sale: thấy lead mình gọi (assigned_to) HOẶC lead mình chăm (resale_user_id)
+  return lead.assignedTo === user.id || lead.resaleUserId === user.id;
 }

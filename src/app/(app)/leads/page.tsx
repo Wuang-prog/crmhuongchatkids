@@ -64,7 +64,7 @@ export default async function LeadsPage({
       with: { assignee: { columns: { displayName: true } } },
     }),
     db.select({ total: count() }).from(leads).where(andAll(conds)),
-    getProjectStaff(project.id, "telesale"),
+    getProjectStaff(project.id),
   ]);
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));

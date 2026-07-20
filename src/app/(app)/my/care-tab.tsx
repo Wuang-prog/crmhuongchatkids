@@ -1,0 +1,150 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import { CalendarClock, HeartHandshake } from "lucide-react";
+import { StatusBadge, type LeadStatusValue } from "@/lib/status-meta";
+import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
+import { Input } from "@/components/ui/input";
+
+export type CareLead = {
+  id: number;
+  name: string;
+  phone: string;
+  status: LeadStatusValue;
+  value: number | null;
+  realValue: number | null;
+  closedAt: string | null;
+  deliveredAt: string | null;
+  resaleNextAt: string | null;
+  resaleNote: string | null;
+  createdAt: string;
+};
+
+function CareRow({ lead, highlight }: { lead: CareLead; highlight?: boolean }) {
+  return (
+    <Link
+      href={`/lead/${lead.id}`}
+      className={
+        "bg-card border-border hover:border-primary/40 block rounded-lg border p-3 transition-colors" +
+        (highlight ? " border-status-hen-lai/50" : "")
+      }
+    >
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="font-medium">{lead.name}</span>
+        <StatusBadge status={lead.status} />
+      </div>
+      <p className="text-muted-foreground mt-0.5 font-mono text-sm">
+        {lead.phone}
+      </p>
+      <div className="text-muted-foreground mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs">
+        <span>Chốt: {formatMoney(lead.realValue ?? lead.value)}</span>
+        <span>Giao: {formatDate(lead.deliveredAt)}</span>
+        {lead.resaleNextAt && (
+          <span className={highlight ? "text-status-hen-lai font-medium" : undefined}>
+            <CalendarClock className="mr-0.5 inline size-3" aria-hidden />
+            Chăm: {formatDateTime(lead.resaleNextAt)}
+          </span>
+        )}
+      </div>
+      {lead.resaleNote && (
+        <p className="text-muted-foreground mt-1 truncate text-xs">
+          {lead.resaleNote}
+        </p>
+      )}
+    </Link>
+  );
+}
+
+export function CareTab({ careLeads }: { careLeads: CareLead[] }) {
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [dfrom, setDfrom] = useState("");
+  const [dto, setDto] = useState("");
+
+  const endToday = useMemo(() => {
+    const d = new Date();
+    d.setHours(23, 59, 59, 999);
+    return d.getTime();
+  }, []);
+
+  const dueToday = careLeads.filter(
+    (l) => l.resaleNextAt && new Date(l.resaleNextAt).getTime() <= endToday,
+  );
+  const dueIds = new Set(dueToday.map((l) => l.id));
+
+  const rest = careLeads.filter((l) => {
+    if (dueIds.has(l.id)) return false;
+    const created = new Date(l.createdAt).getTime();
+    if (from && created < new Date(`${from}T00:00:00+07:00`).getTime()) return false;
+    if (to && created > new Date(`${to}T23:59:59+07:00`).getTime()) return false;
+    if (dfrom || dto) {
+      if (!l.deliveredAt) return false;
+      const del = new Date(l.deliveredAt).getTime();
+      if (dfrom && del < new Date(`${dfrom}T00:00:00+07:00`).getTime()) return false;
+      if (dto && del > new Date(`${dto}T23:59:59+07:00`).getTime()) return false;
+    }
+    return true;
+  });
+
+  if (careLeads.length === 0) {
+    return (
+      <div className="border-border rounded-lg border border-dashed px-6 py-14 text-center">
+        <HeartHandshake className="text-muted-foreground/50 mx-auto size-9" aria-hidden />
+        <p className="mt-3 font-medium">Chưa có khách cần chăm sóc</p>
+        <p className="text-muted-foreground mt-1 text-sm">
+          Khi bạn chốt một lead, khách đó tự xuất hiện ở đây để chăm sau bán.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      {dueToday.length > 0 && (
+        <section>
+          <h2 className="text-status-hen-lai mb-2 flex items-center gap-1.5 text-sm font-semibold">
+            <CalendarClock className="size-4" aria-hidden />
+            Hôm nay cần chăm ({dueToday.length})
+          </h2>
+          <div className="space-y-2">
+            {dueToday.map((l) => (
+              <CareRow key={l.id} lead={l} highlight />
+            ))}
+          </div>
+        </section>
+      )}
+
+      <section>
+        <div className="bg-card border-border mb-3 grid grid-cols-2 items-end gap-2 rounded-lg border p-3 sm:grid-cols-4">
+          <label className="flex flex-col gap-0.5">
+            <span className="text-muted-foreground text-[11px]">Tạo từ</span>
+            <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="h-9" />
+          </label>
+          <label className="flex flex-col gap-0.5">
+            <span className="text-muted-foreground text-[11px]">đến</span>
+            <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="h-9" />
+          </label>
+          <label className="flex flex-col gap-0.5">
+            <span className="text-muted-foreground text-[11px]">Giao từ</span>
+            <Input type="date" value={dfrom} onChange={(e) => setDfrom(e.target.value)} className="h-9" />
+          </label>
+          <label className="flex flex-col gap-0.5">
+            <span className="text-muted-foreground text-[11px]">đến</span>
+            <Input type="date" value={dto} onChange={(e) => setDto(e.target.value)} className="h-9" />
+          </label>
+        </div>
+        <div className="space-y-2">
+          {rest.map((l) => (
+            <CareRow key={l.id} lead={l} />
+          ))}
+          {rest.length === 0 && (
+            <p className="text-muted-foreground py-6 text-center text-sm">
+              Không có khách nào khớp bộ lọc.
+            </p>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}

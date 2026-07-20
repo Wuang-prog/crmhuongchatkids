@@ -61,7 +61,7 @@ export default async function MonthlyReportPage({
       .where(and(...conds))
       .groupBy(sql`1`)
       .orderBy(sql`1`),
-    getProjectStaff(project.id, "telesale"),
+    getProjectStaff(project.id),
   ]);
 
   // Lấp đủ 12 tháng kể cả tháng trống

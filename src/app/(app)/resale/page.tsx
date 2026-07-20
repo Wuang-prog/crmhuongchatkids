@@ -4,7 +4,6 @@ import { CalendarClock } from "lucide-react";
 import { db } from "@/db";
 import { leads, type Lead } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
-import { getMemberProjectIds } from "@/lib/api";
 import {
   getProjectStaff,
   getSelectedProject,
@@ -76,45 +75,32 @@ export default async function ResalePage({
   searchParams: Promise<Filters>;
 }) {
   const user = await requireUser();
-  requireRolePage(user, ["admin", "ql", "resale"]);
+  // Màn quản lý chăm sóc (giao số + xem toàn bộ) — chỉ admin/QL.
+  // Sale xem "Chăm sóc" của mình trong tab ở /my.
+  requireRolePage(user, ["admin", "ql"]);
   const f = await searchParams;
-  const isManager = user.role === "admin" || user.role === "ql";
 
   const endToday = new Date();
   endToday.setHours(23, 59, 59, 999);
 
-  let scopeConds;
-  let unassigned: Lead[] = [];
-  let resaleStaff: { id: number; displayName: string }[] = [];
-  let heading = "";
-
-  if (isManager) {
-    const { project } = await getSelectedProject(user);
-    if (!project) {
-      return <p className="text-muted-foreground">Chưa có project nào.</p>;
-    }
-    heading = project.name;
-    scopeConds = [
-      eq(leads.projectId, project.id),
-      inArray(leads.status, ["chot", "len_don"]),
-    ];
-    [unassigned, resaleStaff] = await Promise.all([
-      db.query.leads.findMany({
-        where: and(...scopeConds, isNull(leads.resaleUserId)),
-        orderBy: desc(leads.closedAt),
-        limit: 100,
-      }),
-      getProjectStaff(project.id, "resale"),
-    ]);
-  } else {
-    const memberIds = await getMemberProjectIds(user.id);
-    heading = "Số chốt được giao cho tôi";
-    scopeConds = [
-      eq(leads.resaleUserId, user.id),
-      inArray(leads.status, ["chot", "len_don"]),
-      ...(memberIds.length > 0 ? [inArray(leads.projectId, memberIds)] : [eq(leads.id, -1)]),
-    ];
+  const { project } = await getSelectedProject(user);
+  if (!project) {
+    return <p className="text-muted-foreground">Chưa có project nào.</p>;
   }
+  const heading = project.name;
+  const scopeConds = [
+    eq(leads.projectId, project.id),
+    inArray(leads.status, ["chot", "len_don"]),
+  ];
+  const [unassigned, resaleStaff] = await Promise.all([
+    db.query.leads.findMany({
+      where: and(...scopeConds, isNull(leads.resaleUserId)),
+      orderBy: desc(leads.closedAt),
+      limit: 100,
+    }),
+    getProjectStaff(project.id),
+  ]);
+  const isManager = true;
 
   // Lọc ngày tạo / ngày giao làm trong JS trên tập đã scope (≤200 dòng)
   const fromD = dayStart(f.from);

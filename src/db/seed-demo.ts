@@ -24,7 +24,7 @@ type DemoLead = {
     | "chot"
     | "len_don"
     | "bo";
-  ts?: "ts1" | "ts2" | "ts3";
+  ts?: "sale1" | "sale2" | "sale3"; // sale phụ trách (gọi + tự chăm khi chốt)
   realValue?: number;
   henLaiInHours?: number;
   resale?: boolean;
@@ -38,20 +38,20 @@ const DEMO: DemoLead[] = [
   { name: "Nguyễn Thị Hoa", phone: "0901111001", product: "Combo sữa HC 3 hộp", qty: 3, value: 850000, daysAgo: 0.05, status: "cho_chia", utm: "facebook" },
   { name: "Trần Văn Bình", phone: "0901111002", product: "Sữa bột HC1", qty: 1, value: 320000, daysAgo: 0.12, status: "cho_chia", utm: "facebook" },
   { name: "Lê Thị Cúc", phone: "0901111003", product: "Combo quà tặng bé", qty: 1, value: 990000, daysAgo: 0.3, status: "cho_chia", utm: "tiktok" },
-  { name: "Phạm Văn Dũng", phone: "0901111004", product: "Sữa bột HC2", qty: 2, value: 640000, daysAgo: 0.6, status: "moi", ts: "ts1", utm: "facebook" },
-  { name: "Hoàng Thị Én", phone: "0901111005", product: "Combo sữa HC 3 hộp", qty: 3, value: 850000, daysAgo: 1.2, status: "moi", ts: "ts2" },
-  { name: "Vũ Văn Phúc", phone: "0901111006", product: "Sữa bột HC1", qty: 1, value: 320000, daysAgo: 1.5, status: "moi", ts: "ts3", utm: "google" },
-  { name: "Đặng Thị Giang", phone: "0901111007", address: "Q. Hà Đông, Hà Nội", product: "Combo sữa HC 6 hộp", qty: 6, value: 1650000, daysAgo: 2.1, status: "dang_goi", ts: "ts1", utm: "facebook" },
-  { name: "Bùi Văn Hải", phone: "0901111008", product: "Sữa bột HC2", qty: 1, value: 320000, daysAgo: 2.8, status: "dang_goi", ts: "ts2" },
-  { name: "Ngô Thị Lan", phone: "0901111009", product: "Combo quà tặng bé", qty: 1, value: 990000, daysAgo: 3.5, status: "hen_lai", ts: "ts1", henLaiInHours: -2, utm: "facebook" },
-  { name: "Dương Văn Minh", phone: "0901111010", product: "Sữa bột HC1", qty: 2, value: 640000, daysAgo: 4, status: "hen_lai", ts: "ts3", henLaiInHours: 26 },
-  { name: "Đỗ Thị Nga", phone: "0901111011", address: "TP. Thủ Đức, TP.HCM", product: "Combo sữa HC 3 hộp", qty: 3, value: 850000, daysAgo: 5, status: "chot", ts: "ts1", realValue: 920000, resale: true, deliveredDaysAgo: 2, nextCareInDays: 0, utm: "facebook" },
-  { name: "Hồ Văn Oanh", phone: "0901111012", product: "Sữa bột HC2", qty: 4, value: 1280000, daysAgo: 8, status: "chot", ts: "ts2", realValue: 1280000, resale: true, deliveredDaysAgo: 5, nextCareInDays: 10 },
-  { name: "Lý Thị Phượng", phone: "0901111013", product: "Combo sữa HC 6 hộp", qty: 6, value: 1650000, daysAgo: 12, status: "chot", ts: "ts3", realValue: 1650000, utm: "tiktok" },
-  { name: "Mai Văn Quý", phone: "0901111014", product: "Combo quà tặng bé", qty: 2, value: 1980000, daysAgo: 18, status: "len_don", ts: "ts1", realValue: 2100000, resale: true, deliveredDaysAgo: 12, nextCareInDays: 3, utm: "facebook" },
-  { name: "Phan Thị Rồng", phone: "0901111015", product: "Sữa bột HC1", qty: 1, value: 320000, daysAgo: 25, status: "len_don", ts: "ts2", realValue: 320000 },
-  { name: "Tạ Văn Sơn", phone: "0901111016", product: "Sữa bột HC2", qty: 1, value: 320000, daysAgo: 6, status: "bo", ts: "ts2", utm: "facebook" },
-  { name: "Chu Thị Tuyết", phone: "0901111017", product: "Combo sữa HC 3 hộp", qty: 3, value: 850000, daysAgo: 32, status: "bo", ts: "ts3" },
+  { name: "Phạm Văn Dũng", phone: "0901111004", product: "Sữa bột HC2", qty: 2, value: 640000, daysAgo: 0.6, status: "moi", ts: "sale1", utm: "facebook" },
+  { name: "Hoàng Thị Én", phone: "0901111005", product: "Combo sữa HC 3 hộp", qty: 3, value: 850000, daysAgo: 1.2, status: "moi", ts: "sale2" },
+  { name: "Vũ Văn Phúc", phone: "0901111006", product: "Sữa bột HC1", qty: 1, value: 320000, daysAgo: 1.5, status: "moi", ts: "sale3", utm: "google" },
+  { name: "Đặng Thị Giang", phone: "0901111007", address: "Q. Hà Đông, Hà Nội", product: "Combo sữa HC 6 hộp", qty: 6, value: 1650000, daysAgo: 2.1, status: "dang_goi", ts: "sale1", utm: "facebook" },
+  { name: "Bùi Văn Hải", phone: "0901111008", product: "Sữa bột HC2", qty: 1, value: 320000, daysAgo: 2.8, status: "dang_goi", ts: "sale2" },
+  { name: "Ngô Thị Lan", phone: "0901111009", product: "Combo quà tặng bé", qty: 1, value: 990000, daysAgo: 3.5, status: "hen_lai", ts: "sale1", henLaiInHours: -2, utm: "facebook" },
+  { name: "Dương Văn Minh", phone: "0901111010", product: "Sữa bột HC1", qty: 2, value: 640000, daysAgo: 4, status: "hen_lai", ts: "sale3", henLaiInHours: 26 },
+  { name: "Đỗ Thị Nga", phone: "0901111011", address: "TP. Thủ Đức, TP.HCM", product: "Combo sữa HC 3 hộp", qty: 3, value: 850000, daysAgo: 5, status: "chot", ts: "sale1", realValue: 920000, resale: true, deliveredDaysAgo: 2, nextCareInDays: 0, utm: "facebook" },
+  { name: "Hồ Văn Oanh", phone: "0901111012", product: "Sữa bột HC2", qty: 4, value: 1280000, daysAgo: 8, status: "chot", ts: "sale2", realValue: 1280000, resale: true, deliveredDaysAgo: 5, nextCareInDays: 10 },
+  { name: "Lý Thị Phượng", phone: "0901111013", product: "Combo sữa HC 6 hộp", qty: 6, value: 1650000, daysAgo: 12, status: "chot", ts: "sale3", realValue: 1650000, utm: "tiktok" },
+  { name: "Mai Văn Quý", phone: "0901111014", product: "Combo quà tặng bé", qty: 2, value: 1980000, daysAgo: 18, status: "len_don", ts: "sale1", realValue: 2100000, resale: true, deliveredDaysAgo: 12, nextCareInDays: 3, utm: "facebook" },
+  { name: "Phan Thị Rồng", phone: "0901111015", product: "Sữa bột HC1", qty: 1, value: 320000, daysAgo: 25, status: "len_don", ts: "sale2", realValue: 320000 },
+  { name: "Tạ Văn Sơn", phone: "0901111016", product: "Sữa bột HC2", qty: 1, value: 320000, daysAgo: 6, status: "bo", ts: "sale2", utm: "facebook" },
+  { name: "Chu Thị Tuyết", phone: "0901111017", product: "Combo sữa HC 3 hộp", qty: 3, value: 850000, daysAgo: 32, status: "bo", ts: "sale3" },
   { name: "Đỗ Thị Nga", phone: "0901111011", product: "Sữa bột HC1", qty: 1, value: 320000, daysAgo: 0.02, status: "cho_chia", returningOf: "0901111011", utm: "facebook" },
 ];
 
@@ -77,7 +77,6 @@ async function main() {
     return u.id;
   };
   const ql = uid("ql1");
-  const rs = uid("rs1");
 
   let created = 0;
   for (const d of DEMO) {
@@ -110,7 +109,7 @@ async function main() {
             : null,
         realValue: d.realValue ?? null,
         closedAt,
-        resaleUserId: d.resale ? rs : null,
+        resaleUserId: d.resale && d.ts ? uid(d.ts) : null,
         resaleNote: d.resale ? "Khách dễ chịu, đã tư vấn thêm HC2" : null,
         deliveredAt:
           d.deliveredDaysAgo !== undefined
@@ -143,9 +142,10 @@ async function main() {
         createdAt: new Date(createdAt.getTime() + 5400_000),
       });
     }
-    if (d.resale) {
-      acts.push({ leadId: lead.id, userId: ql, type: "giao_resale", content: "Giao resale cho Resale 1 (rs1)", createdAt: closedAt! });
-      acts.push({ leadId: lead.id, userId: rs, type: "cham_soc", content: "Cập nhật ngày giao + hẹn chăm sóc", createdAt: new Date(closedAt!.getTime() + DAY) });
+    if (d.resale && d.ts) {
+      const saleId = uid(d.ts);
+      acts.push({ leadId: lead.id, userId: ql, type: "giao_resale", content: `Giao chăm sóc cho ${d.ts}`, createdAt: closedAt! });
+      acts.push({ leadId: lead.id, userId: saleId, type: "cham_soc", content: "Cập nhật ngày giao + hẹn chăm sóc", createdAt: new Date(closedAt!.getTime() + DAY) });
     }
     await db.insert(leadActivities).values(acts);
     created++;

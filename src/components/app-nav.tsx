@@ -44,8 +44,7 @@ const NAV_BY_ROLE: Record<string, NavItem[]> = {
     { href: "/users", label: "Người dùng", Icon: UsersRound },
     { href: "/projects", label: "Project & webhook", Icon: Webhook },
   ],
-  telesale: [{ href: "/my", label: "Lead của tôi", Icon: PhoneCall }],
-  resale: [{ href: "/resale", label: "Chăm sóc sau bán", Icon: HeartHandshake }],
+  sale: [{ href: "/my", label: "Lead của tôi", Icon: PhoneCall }],
 };
 
 export function AppNav({

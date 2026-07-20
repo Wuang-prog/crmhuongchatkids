@@ -5,7 +5,7 @@ import { db } from "./index";
 import { projectMembers, projects, users } from "./schema";
 import { hashPassword } from "../lib/auth-hash";
 
-type Role = "admin" | "ql" | "telesale" | "resale";
+type Role = "admin" | "ql" | "sale";
 
 // SEED_RANDOM_PW=1 → mật khẩu random cho môi trường public (in ra console 1 lần)
 const RANDOM_PW = process.env.SEED_RANDOM_PW === "1";
@@ -47,22 +47,19 @@ async function main() {
     await upsertUser("ql1", passwordFor("ql1", "123456"), "Quản lý 1", "ql"),
   );
   for (const [username, displayName] of [
-    ["ts1", "Telesale 1"],
-    ["ts2", "Telesale 2"],
-    ["ts3", "Telesale 3"],
+    ["sale1", "Sale 1"],
+    ["sale2", "Sale 2"],
+    ["sale3", "Sale 3"],
   ] as const) {
     members.push(
       await upsertUser(
         username,
         passwordFor(username, "123456"),
         displayName,
-        "telesale",
+        "sale",
       ),
     );
   }
-  members.push(
-    await upsertUser("rs1", passwordFor("rs1", "123456"), "Resale 1", "resale"),
-  );
 
   let project = await db.query.projects.findFirst({
     where: eq(projects.slug, "hck"),
@@ -87,7 +84,7 @@ async function main() {
       .values({ userId: m.id, projectId: project.id })
       .onConflictDoNothing();
   }
-  console.log(`+ gắn ${members.length} thành viên (ql1, ts1-3, rs1) vào project hck`);
+  console.log(`+ gắn ${members.length} thành viên (ql1, sale1-3) vào project hck`);
 
   console.log("\n=== SEED XONG ===");
   for (const [u, pw] of Object.entries(issued)) {

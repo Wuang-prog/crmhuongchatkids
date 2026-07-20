@@ -22,10 +22,11 @@ export async function POST(
     });
     if (!lead) return jsonError(404, "lead_not_found");
 
-    if (user.role === "telesale" && lead.assignedTo !== user.id) {
-      return jsonError(403, "not_your_lead");
-    }
-    if (user.role === "resale" && lead.resaleUserId !== user.id) {
+    if (
+      user.role === "sale" &&
+      lead.assignedTo !== user.id &&
+      lead.resaleUserId !== user.id
+    ) {
       return jsonError(403, "not_your_lead");
     }
     if (user.role !== "admin") {

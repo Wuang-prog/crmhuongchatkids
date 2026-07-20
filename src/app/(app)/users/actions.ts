@@ -25,7 +25,7 @@ export async function createUser(input: {
   username: string;
   displayName: string;
   password: string;
-  role: "ql" | "telesale" | "resale";
+  role: "ql" | "sale";
   projectIds: number[];
 }): Promise<Result> {
   const { actor, allowedProjects, error } = await getActorScope();

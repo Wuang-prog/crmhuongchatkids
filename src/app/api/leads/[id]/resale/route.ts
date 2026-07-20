@@ -19,7 +19,7 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const { user, error } = await requireApiUser("admin", "ql", "resale");
+    const { user, error } = await requireApiUser("admin", "ql", "sale");
     if (error) return error;
 
     const { id } = await params;
@@ -31,7 +31,7 @@ export async function PATCH(
     });
     if (!lead) return jsonError(404, "lead_not_found");
 
-    if (user.role === "resale" && lead.resaleUserId !== user.id) {
+    if (user.role === "sale" && lead.resaleUserId !== user.id) {
       return jsonError(403, "not_your_lead");
     }
     // Bị gỡ khỏi project = mất quyền thao tác lead project đó ngay

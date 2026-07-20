@@ -22,7 +22,7 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const { user, error } = await requireApiUser("admin", "ql", "telesale");
+    const { user, error } = await requireApiUser("admin", "ql", "sale");
     if (error) return error;
 
     const { id } = await params;
@@ -34,7 +34,7 @@ export async function PATCH(
     });
     if (!lead) return jsonError(404, "lead_not_found");
 
-    if (user.role === "telesale" && lead.assignedTo !== user.id) {
+    if (user.role === "sale" && lead.assignedTo !== user.id) {
       return jsonError(403, "not_your_lead");
     }
     // Bị gỡ khỏi project = mất quyền thao tác lead project đó ngay (kể cả lead đang gán cho mình)
@@ -77,12 +77,18 @@ export async function PATCH(
         ? null
         : lead.closedAt;
 
+    // Gộp role: khi chốt lần đầu, mặc định người chăm sóc = chính sale đã chốt
+    // (assigned_to). Chỉ set khi chưa ai chăm — QL/admin vẫn gán lại người khác được.
+    const setResaleSelf =
+      isClosed && lead.resaleUserId == null && lead.assignedTo != null;
+
     await db.transaction(async (tx) => {
       await tx
         .update(leads)
         .set({
           status: status as (typeof SETTABLE)[number],
           closedAt,
+          ...(setResaleSelf && { resaleUserId: lead.assignedTo }),
           ...(henLaiAt !== undefined && { henLaiAt }),
           ...(realValue !== undefined && { realValue }),
           ...(typeof note === "string" && note.trim() && { note: note.trim() }),

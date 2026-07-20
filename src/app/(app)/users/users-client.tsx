@@ -78,7 +78,7 @@ function CreateDialog({
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [role, setRole] = useState("telesale");
+  const [role, setRole] = useState("sale");
   const [projectIds, setProjectIds] = useState<number[]>(
     projects.length === 1 ? [projects[0].id] : [],
   );
@@ -90,7 +90,7 @@ function CreateDialog({
         username: String(formData.get("username") ?? ""),
         displayName: String(formData.get("displayName") ?? ""),
         password: String(formData.get("password") ?? ""),
-        role: role as "ql" | "telesale" | "resale",
+        role: role as "ql" | "sale",
         projectIds,
       });
       if (res.ok) {
@@ -135,9 +135,8 @@ function CreateDialog({
               onChange={(e) => setRole(e.target.value)}
               className="border-input bg-background h-9 w-full rounded-md border px-2 text-sm"
             >
-              <option value="telesale">Telesale</option>
-              <option value="resale">Resale</option>
-              {actorRole === "admin" && <option value="ql">Quản lý</option>}
+              <option value="sale">Sale</option>
+              {actorRole === "admin" && <option value="ql">Quản lý (leader)</option>}
             </select>
           </div>
           <div className="space-y-1.5">
@@ -343,7 +342,7 @@ export function UsersClient({
               const editable =
                 actorRole === "admin"
                   ? u.role !== "admin" || u.id === actorId
-                  : u.role === "telesale" || u.role === "resale";
+                  : u.role === "sale";
               return (
                 <TableRow key={u.id}>
                   <TableCell className="font-mono text-sm">{u.username}</TableCell>

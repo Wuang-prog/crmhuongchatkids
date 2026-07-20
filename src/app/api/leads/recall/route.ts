@@ -41,7 +41,7 @@ export async function POST(req: NextRequest) {
     const fromUser = await db.query.users.findFirst({
       where: eq(users.id, fromUserId as number),
     });
-    if (!fromUser || fromUser.role !== "telesale") {
+    if (!fromUser || fromUser.role !== "sale") {
       return jsonError(400, "from_user_not_telesale");
     }
 
@@ -50,7 +50,7 @@ export async function POST(req: NextRequest) {
       toUser = await db.query.users.findFirst({
         where: eq(users.id, toUserId as number),
       });
-      if (!toUser || toUser.role !== "telesale" || !toUser.active) {
+      if (!toUser || toUser.role !== "sale" || !toUser.active) {
         return jsonError(400, "to_user_invalid_or_inactive");
       }
       const toProjects = await getMemberProjectIds(toUser.id);

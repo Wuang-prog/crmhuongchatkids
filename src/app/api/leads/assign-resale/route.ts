@@ -32,7 +32,7 @@ export async function POST(req: NextRequest) {
     const resaleUser = await db.query.users.findFirst({
       where: eq(users.id, resaleUserId as number),
     });
-    if (!resaleUser || resaleUser.role !== "resale" || !resaleUser.active) {
+    if (!resaleUser || resaleUser.role !== "sale" || !resaleUser.active) {
       return jsonError(400, "resale_user_invalid_or_inactive");
     }
 

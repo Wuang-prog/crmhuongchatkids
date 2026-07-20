@@ -11,6 +11,7 @@ import { StatusBadge } from "@/lib/status-meta";
 import { ReturningBadge } from "@/app/(app)/queue/queue-client";
 import { CallButton } from "@/components/call-button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { CareTab, type CareLead } from "./care-tab";
 
 export const metadata = { title: "Lead của tôi · HC CRM" };
 
@@ -55,20 +56,46 @@ function LeadCard({ lead, due }: { lead: Lead; due?: boolean }) {
 
 export default async function MyLeadsPage() {
   const user = await requireUser();
-  requireRolePage(user, ["telesale"]);
+  requireRolePage(user, ["sale"]);
   const memberIds = await getMemberProjectIds(user.id);
 
-  const myLeads =
+  const [myLeads, careRows] =
     memberIds.length > 0
-      ? await db.query.leads.findMany({
-          where: and(
-            eq(leads.assignedTo, user.id),
-            inArray(leads.projectId, memberIds),
-          ),
-          orderBy: desc(leads.updatedAt),
-          limit: 500,
-        })
-      : [];
+      ? await Promise.all([
+          db.query.leads.findMany({
+            where: and(
+              eq(leads.assignedTo, user.id),
+              inArray(leads.projectId, memberIds),
+            ),
+            orderBy: desc(leads.updatedAt),
+            limit: 500,
+          }),
+          // Chăm sóc: khách đã chốt được giao cho mình
+          db.query.leads.findMany({
+            where: and(
+              eq(leads.resaleUserId, user.id),
+              inArray(leads.status, ["chot", "len_don"]),
+              inArray(leads.projectId, memberIds),
+            ),
+            orderBy: desc(leads.closedAt),
+            limit: 500,
+          }),
+        ])
+      : [[], []];
+
+  const careLeads: CareLead[] = careRows.map((l) => ({
+    id: l.id,
+    name: l.name,
+    phone: l.phone,
+    status: l.status,
+    value: l.value,
+    realValue: l.realValue,
+    closedAt: l.closedAt?.toISOString() ?? null,
+    deliveredAt: l.deliveredAt?.toISOString() ?? null,
+    resaleNextAt: l.resaleNextAt?.toISOString() ?? null,
+    resaleNote: l.resaleNote,
+    createdAt: l.createdAt.toISOString(),
+  }));
 
   // Server component chạy mỗi request — lấy giờ hiện tại tại đây là chủ đích
   // eslint-disable-next-line react-hooks/purity
@@ -89,9 +116,9 @@ export default async function MyLeadsPage() {
   return (
     <div className="mx-auto max-w-xl">
       <div className="mb-4">
-        <h1 className="font-heading text-xl font-semibold">Lead của tôi</h1>
+        <h1 className="font-heading text-xl font-semibold">Việc của tôi</h1>
         <p className="text-muted-foreground mt-0.5 text-sm">
-          {needCall.length} lead cần gọi · {myLeads.length} tổng
+          {needCall.length} cần gọi · {careLeads.length} khách chăm sóc
         </p>
       </div>
 
@@ -102,6 +129,9 @@ export default async function MyLeadsPage() {
           </TabsTrigger>
           <TabsTrigger value="all" className="flex-1">
             Tất cả ({myLeads.length})
+          </TabsTrigger>
+          <TabsTrigger value="care" className="flex-1">
+            Chăm sóc ({careLeads.length})
           </TabsTrigger>
         </TabsList>
         <TabsContent value="need" className="mt-3 space-y-2">
@@ -122,6 +152,9 @@ export default async function MyLeadsPage() {
           {myLeads.map((l) => (
             <LeadCard key={l.id} lead={l} />
           ))}
+        </TabsContent>
+        <TabsContent value="care" className="mt-3">
+          <CareTab careLeads={careLeads} />
         </TabsContent>
       </Tabs>
     </div>

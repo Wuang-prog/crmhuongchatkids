@@ -19,7 +19,7 @@ export default async function RecallPage() {
     return <p className="text-muted-foreground">Chưa có project nào.</p>;
   }
 
-  const telesales = await getProjectStaff(project.id, "telesale");
+  const telesales = await getProjectStaff(project.id);
   const pendingCounts = await db
     .select({ assignedTo: leads.assignedTo, total: count() })
     .from(leads)

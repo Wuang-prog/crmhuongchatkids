@@ -13,14 +13,9 @@ import {
   index,
 } from "drizzle-orm/pg-core";
 
-// admin = toàn quyền; ql = quản lý job được phân (chia số tay);
-// telesale = gọi lead mới; resale = chăm sóc lead đã chốt
-export const userRole = pgEnum("user_role", [
-  "admin",
-  "ql",
-  "telesale",
-  "resale",
-]);
+// admin = toàn quyền; ql = leader quản lý job được phân;
+// sale = gọi lead mới + chăm sóc khách đã chốt của mình (gộp telesale+resale)
+export const userRole = pgEnum("user_role", ["admin", "ql", "sale"]);
 
 // cho_chia = nằm hàng chờ QL chia tay (mặc định khi webhook tạo)
 export const leadStatus = pgEnum("lead_status", [
@@ -59,7 +54,7 @@ export const users = pgTable("users", {
   username: text("username").notNull().unique(),
   passwordHash: text("password_hash").notNull(),
   displayName: text("display_name").notNull(),
-  role: userRole("role").notNull().default("telesale"),
+  role: userRole("role").notNull().default("sale"),
   active: boolean("active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()

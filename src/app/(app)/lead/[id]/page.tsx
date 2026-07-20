@@ -45,10 +45,11 @@ export default async function LeadDetailPage({
   if (!canViewLead(user, lead, memberIds)) redirect("/");
 
   const isManager = user.role === "admin" || user.role === "ql";
-  const canWork = isManager || (user.role === "telesale" && lead.assignedTo === user.id);
+  // sale: xử lý lead mình gọi (assigned_to); chăm lead mình chăm (resale_user_id)
+  const canWork = isManager || (user.role === "sale" && lead.assignedTo === user.id);
   const canCare =
     (lead.status === "chot" || lead.status === "len_don") &&
-    (isManager || (user.role === "resale" && lead.resaleUserId === user.id));
+    (isManager || (user.role === "sale" && lead.resaleUserId === user.id));
 
   const meta = (lead.sourceMeta as Record<string, unknown> | null) ?? {};
   const returning = Boolean(meta.returning);
@@ -64,9 +65,7 @@ export default async function LeadDetailPage({
       })
     : [];
 
-  const telesales = isManager
-    ? await getProjectStaff(lead.projectId, "telesale")
-    : [];
+  const telesales = isManager ? await getProjectStaff(lead.projectId) : [];
 
   const adInfo = ["utm_source", "utm_campaign", "campaign_name", "ad_name"]
     .map((k) => meta[k])

@@ -33,24 +33,18 @@ export default async function SearchPage({
       });
     } else {
       const memberIds = await getMemberProjectIds(user.id);
+      const inMembers =
+        memberIds.length > 0
+          ? inArray(leads.projectId, memberIds)
+          : eq(leads.id, -1);
       const scope =
         user.role === "ql"
-          ? memberIds.length > 0
-            ? inArray(leads.projectId, memberIds)
-            : eq(leads.id, -1)
-          : user.role === "telesale"
-            ? and(
-                eq(leads.assignedTo, user.id),
-                memberIds.length > 0
-                  ? inArray(leads.projectId, memberIds)
-                  : eq(leads.id, -1),
-              )!
-            : and(
-                eq(leads.resaleUserId, user.id),
-                memberIds.length > 0
-                  ? inArray(leads.projectId, memberIds)
-                  : eq(leads.id, -1),
-              )!;
+          ? inMembers
+          : // sale: lead mình gọi HOẶC mình chăm, trong project mình là member
+            and(
+              or(eq(leads.assignedTo, user.id), eq(leads.resaleUserId, user.id))!,
+              inMembers,
+            )!;
       rows = await db.query.leads.findMany({
         where: and(match, scope),
         orderBy: desc(leads.createdAt),

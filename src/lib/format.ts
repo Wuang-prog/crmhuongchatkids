@@ -82,6 +82,5 @@ export function vnMonthStartAgo(n: number): Date {
 export const ROLE_LABEL: Record<string, string> = {
   admin: "Admin",
   ql: "Quản lý",
-  telesale: "Telesale",
-  resale: "Resale",
+  sale: "Sale",
 };
