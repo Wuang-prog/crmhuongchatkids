@@ -1,0 +1,87 @@
+const moneyFmt = new Intl.NumberFormat("vi-VN");
+
+export function formatMoney(v: number | null | undefined): string {
+  if (v === null || v === undefined) return "—";
+  return `${moneyFmt.format(v)} ₫`;
+}
+
+export function formatMoneyCompact(v: number | null | undefined): string {
+  if (v === null || v === undefined) return "—";
+  if (Math.abs(v) >= 1_000_000_000)
+    return `${(v / 1_000_000_000).toFixed(1).replace(/\.0$/, "")} tỷ`;
+  if (Math.abs(v) >= 1_000_000)
+    return `${(v / 1_000_000).toFixed(1).replace(/\.0$/, "")} tr`;
+  if (Math.abs(v) >= 1_000) return `${Math.round(v / 1_000)}k`;
+  return moneyFmt.format(v);
+}
+
+export function formatDateTime(d: Date | string | null | undefined): string {
+  if (!d) return "—";
+  const date = typeof d === "string" ? new Date(d) : d;
+  return date.toLocaleString("vi-VN", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Asia/Ho_Chi_Minh",
+  });
+}
+
+export function formatDate(d: Date | string | null | undefined): string {
+  if (!d) return "—";
+  const date = typeof d === "string" ? new Date(d) : d;
+  return date.toLocaleDateString("vi-VN", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    timeZone: "Asia/Ho_Chi_Minh",
+  });
+}
+
+export function timeAgo(d: Date | string): string {
+  const date = typeof d === "string" ? new Date(d) : d;
+  const diffMs = Date.now() - date.getTime();
+  const mins = Math.floor(diffMs / 60_000);
+  if (mins < 1) return "vừa xong";
+  if (mins < 60) return `${mins} phút trước`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours} giờ trước`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `${days} ngày trước`;
+  return formatDate(date);
+}
+
+const vnDateFmt = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Ho_Chi_Minh",
+});
+
+/** "YYYY-MM-DD" theo giờ VN. */
+export function vnDateString(d = new Date()): string {
+  return vnDateFmt.format(d);
+}
+
+/** 00:00 hôm nay theo giờ VN. */
+export function vnDayStart(): Date {
+  return new Date(`${vnDateString()}T00:00:00+07:00`);
+}
+
+/** 00:00 mùng 1 tháng hiện tại theo giờ VN. */
+export function vnMonthStart(): Date {
+  return new Date(`${vnDateString().slice(0, 7)}-01T00:00:00+07:00`);
+}
+
+/** 00:00 mùng 1 của (tháng hiện tại - n) theo giờ VN. */
+export function vnMonthStartAgo(n: number): Date {
+  const [y, m] = vnDateString().split("-").map(Number);
+  const total = y * 12 + (m - 1) - n;
+  const yy = Math.floor(total / 12);
+  const mm = (total % 12) + 1;
+  return new Date(`${yy}-${String(mm).padStart(2, "0")}-01T00:00:00+07:00`);
+}
+
+export const ROLE_LABEL: Record<string, string> = {
+  admin: "Admin",
+  ql: "Quản lý",
+  telesale: "Telesale",
+  resale: "Resale",
+};

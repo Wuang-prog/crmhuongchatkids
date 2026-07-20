@@ -1,0 +1,186 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { Inbox, LoaderCircle, UserRoundPlus } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { formatMoney, timeAgo } from "@/lib/format";
+
+type QueueLead = {
+  id: number;
+  name: string;
+  phone: string;
+  product: string | null;
+  qty: number | null;
+  value: number | null;
+  createdAt: string;
+  returning: boolean;
+};
+
+export function ReturningBadge() {
+  return (
+    <span className="bg-status-hen-lai/10 text-status-hen-lai border-status-hen-lai/30 rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-medium tracking-[0.05em] uppercase">
+      Khách cũ
+    </span>
+  );
+}
+
+export function QueueClient({
+  leads,
+  telesales,
+}: {
+  leads: QueueLead[];
+  telesales: { id: number; displayName: string }[];
+}) {
+  const router = useRouter();
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [telesaleId, setTelesaleId] = useState<string>("");
+  const [pending, startTransition] = useTransition();
+
+  const allChecked = leads.length > 0 && selected.size === leads.length;
+
+  function toggle(id: number) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function assign() {
+    const target = telesales.find((t) => t.id === Number(telesaleId));
+    if (!target || selected.size === 0) return;
+    startTransition(async () => {
+      const res = await fetch("/api/leads/assign", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          leadIds: [...selected],
+          telesaleId: target.id,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        toast.success(
+          `Đã chia ${data.assigned} lead cho ${target.displayName}`,
+        );
+        setSelected(new Set());
+        router.refresh();
+      } else {
+        const data = await res.json().catch(() => null);
+        toast.error(`Chia lead thất bại (${data?.error ?? res.status})`);
+      }
+    });
+  }
+
+  if (leads.length === 0) {
+    return (
+      <div className="border-border rounded-lg border border-dashed px-6 py-16 text-center">
+        <Inbox className="text-muted-foreground/50 mx-auto size-10" aria-hidden />
+        <p className="mt-3 font-medium">Hàng chờ trống</p>
+        <p className="text-muted-foreground mx-auto mt-1 max-w-sm text-sm">
+          Lead mới từ landing sẽ tự xuất hiện ở đây. Kiểm tra URL webhook trong
+          mục{" "}
+          <Link href="/projects" className="text-primary underline-offset-2 hover:underline">
+            Project &amp; webhook
+          </Link>{" "}
+          nếu chưa thấy lead về.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <div className="bg-card border-border sticky top-14 z-10 -mx-1 mb-3 flex flex-wrap items-center gap-2 rounded-lg border p-2 shadow-sm">
+        <label className="flex items-center gap-2 px-2 py-1 text-sm">
+          <Checkbox
+            checked={allChecked}
+            onCheckedChange={() =>
+              setSelected(
+                allChecked ? new Set() : new Set(leads.map((l) => l.id)),
+              )
+            }
+            aria-label="Chọn tất cả"
+          />
+          <span className="text-muted-foreground">
+            Đã chọn <span className="text-foreground font-semibold">{selected.size}</span>
+          </span>
+        </label>
+        <div className="ml-auto flex items-center gap-2">
+          <Select value={telesaleId} onValueChange={setTelesaleId}>
+            <SelectTrigger size="sm" className="min-w-36" aria-label="Chọn telesale">
+              <SelectValue placeholder="Chọn telesale" />
+            </SelectTrigger>
+            <SelectContent>
+              {telesales.map((t) => (
+                <SelectItem key={t.id} value={String(t.id)}>
+                  {t.displayName}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button
+            size="sm"
+            onClick={assign}
+            disabled={pending || selected.size === 0 || !telesaleId}
+          >
+            {pending ? (
+              <LoaderCircle className="animate-spin" />
+            ) : (
+              <UserRoundPlus />
+            )}
+            Chia {selected.size > 0 ? selected.size : ""} lead
+          </Button>
+        </div>
+      </div>
+
+      <ul className="space-y-2">
+        {leads.map((l) => (
+          <li key={l.id}>
+            <label className="bg-card border-border hover:border-primary/40 flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors">
+              <Checkbox
+                checked={selected.has(l.id)}
+                onCheckedChange={() => toggle(l.id)}
+                className="mt-0.5"
+                aria-label={`Chọn ${l.name}`}
+              />
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="font-medium">{l.name}</span>
+                  {l.returning && <ReturningBadge />}
+                </div>
+                <p className="text-muted-foreground mt-0.5 font-mono text-sm">
+                  {l.phone}
+                </p>
+                <p className="text-muted-foreground mt-0.5 truncate text-sm">
+                  {l.product ?? "—"}
+                  {l.qty ? ` × ${l.qty}` : ""}
+                </p>
+              </div>
+              <div className="shrink-0 text-right">
+                <p className="text-sm font-semibold tabular-nums">
+                  {formatMoney(l.value)}
+                </p>
+                <p className="text-muted-foreground mt-0.5 text-xs">
+                  {timeAgo(l.createdAt)}
+                </p>
+              </div>
+            </label>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

@@ -34,7 +34,8 @@ export async function PATCH(
     if (user.role === "resale" && lead.resaleUserId !== user.id) {
       return jsonError(403, "not_your_lead");
     }
-    if (user.role === "ql") {
+    // Bị gỡ khỏi project = mất quyền thao tác lead project đó ngay
+    if (user.role !== "admin") {
       const memberIds = await getMemberProjectIds(user.id);
       if (!memberIds.includes(lead.projectId)) {
         return jsonError(403, "not_member_of_project");

@@ -1,0 +1,329 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { LoaderCircle, Pencil, UserRoundPlus } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { ROLE_LABEL } from "@/lib/format";
+import { createUser, updateUser } from "./actions";
+
+type UserRow = {
+  id: number;
+  username: string;
+  displayName: string;
+  role: string;
+  active: boolean;
+  projectIds: number[];
+};
+type ProjectOpt = { id: number; name: string };
+
+function ProjectChecks({
+  projects,
+  value,
+  onChange,
+}: {
+  projects: ProjectOpt[];
+  value: number[];
+  onChange: (ids: number[]) => void;
+}) {
+  return (
+    <div className="flex flex-wrap gap-3">
+      {projects.map((p) => (
+        <label key={p.id} className="flex items-center gap-1.5 text-sm">
+          <Checkbox
+            checked={value.includes(p.id)}
+            onCheckedChange={(c: boolean | "indeterminate") =>
+              onChange(
+                c === true
+                  ? [...value, p.id]
+                  : value.filter((id) => id !== p.id),
+              )
+            }
+          />
+          {p.name}
+        </label>
+      ))}
+    </div>
+  );
+}
+
+function CreateDialog({
+  actorRole,
+  projects,
+}: {
+  actorRole: string;
+  projects: ProjectOpt[];
+}) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [role, setRole] = useState("telesale");
+  const [projectIds, setProjectIds] = useState<number[]>(
+    projects.length === 1 ? [projects[0].id] : [],
+  );
+  const [pending, startTransition] = useTransition();
+
+  function submit(formData: FormData) {
+    startTransition(async () => {
+      const res = await createUser({
+        username: String(formData.get("username") ?? ""),
+        displayName: String(formData.get("displayName") ?? ""),
+        password: String(formData.get("password") ?? ""),
+        role: role as "ql" | "telesale" | "resale",
+        projectIds,
+      });
+      if (res.ok) {
+        toast.success("Đã tạo tài khoản");
+        setOpen(false);
+        router.refresh();
+      } else {
+        toast.error(res.error);
+      }
+    });
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button size="sm">
+          <UserRoundPlus />
+          Thêm người
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle className="font-heading">Tạo tài khoản</DialogTitle>
+        </DialogHeader>
+        <form action={submit} className="space-y-3">
+          <div className="space-y-1.5">
+            <Label htmlFor="cu-username">Username</Label>
+            <Input id="cu-username" name="username" required autoCapitalize="none" />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="cu-display">Tên hiển thị</Label>
+            <Input id="cu-display" name="displayName" required />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="cu-pass">Mật khẩu (≥ 6 ký tự)</Label>
+            <Input id="cu-pass" name="password" type="text" required minLength={6} />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Vai trò</Label>
+            <select
+              value={role}
+              onChange={(e) => setRole(e.target.value)}
+              className="border-input bg-background h-9 w-full rounded-md border px-2 text-sm"
+            >
+              <option value="telesale">Telesale</option>
+              <option value="resale">Resale</option>
+              {actorRole === "admin" && <option value="ql">Quản lý</option>}
+            </select>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Thuộc project</Label>
+            <ProjectChecks
+              projects={projects}
+              value={projectIds}
+              onChange={setProjectIds}
+            />
+          </div>
+          <Button type="submit" disabled={pending} className="w-full">
+            {pending && <LoaderCircle className="animate-spin" />}
+            Tạo tài khoản
+          </Button>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function EditDialog({
+  user,
+  projects,
+}: {
+  user: UserRow;
+  projects: ProjectOpt[];
+}) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [projectIds, setProjectIds] = useState(user.projectIds);
+  const [pending, startTransition] = useTransition();
+
+  function submit(formData: FormData) {
+    const password = String(formData.get("password") ?? "");
+    startTransition(async () => {
+      const res = await updateUser({
+        userId: user.id,
+        displayName: String(formData.get("displayName") ?? ""),
+        ...(password ? { password } : {}),
+        projectIds,
+      });
+      if (res.ok) {
+        toast.success("Đã lưu");
+        setOpen(false);
+        router.refresh();
+      } else {
+        toast.error(res.error);
+      }
+    });
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button variant="ghost" size="icon" className="size-8" aria-label={`Sửa ${user.displayName}`}>
+          <Pencil />
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle className="font-heading">
+            Sửa · {user.username}
+          </DialogTitle>
+        </DialogHeader>
+        <form action={submit} className="space-y-3">
+          <div className="space-y-1.5">
+            <Label htmlFor={`eu-display-${user.id}`}>Tên hiển thị</Label>
+            <Input
+              id={`eu-display-${user.id}`}
+              name="displayName"
+              defaultValue={user.displayName}
+              required
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor={`eu-pass-${user.id}`}>
+              Đặt lại mật khẩu (bỏ trống nếu giữ nguyên)
+            </Label>
+            <Input id={`eu-pass-${user.id}`} name="password" type="text" />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Thuộc project</Label>
+            <ProjectChecks
+              projects={projects}
+              value={projectIds}
+              onChange={setProjectIds}
+            />
+          </div>
+          <Button type="submit" disabled={pending} className="w-full">
+            {pending && <LoaderCircle className="animate-spin" />}
+            Lưu
+          </Button>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function UsersClient({
+  actorId,
+  actorRole,
+  users,
+  projects,
+}: {
+  actorId: number;
+  actorRole: string;
+  users: UserRow[];
+  projects: ProjectOpt[];
+}) {
+  const router = useRouter();
+  const [, startTransition] = useTransition();
+
+  function toggleActive(u: UserRow, active: boolean) {
+    startTransition(async () => {
+      const res = await updateUser({ userId: u.id, active });
+      if (res.ok) {
+        toast.success(active ? `Đã mở khóa ${u.displayName}` : `Đã khóa ${u.displayName}`);
+        router.refresh();
+      } else {
+        toast.error(res.error);
+      }
+    });
+  }
+
+  return (
+    <div>
+      <div className="mb-4 flex items-end justify-between gap-2">
+        <div>
+          <h1 className="font-heading text-xl font-semibold">Người dùng</h1>
+          <p className="text-muted-foreground mt-0.5 text-sm">
+            {users.length} tài khoản · khóa active = mất truy cập ngay
+          </p>
+        </div>
+        <CreateDialog actorRole={actorRole} projects={projects} />
+      </div>
+
+      <div className="border-border overflow-x-auto rounded-lg border">
+        <Table className="min-w-[640px]">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Username</TableHead>
+              <TableHead>Tên hiển thị</TableHead>
+              <TableHead>Vai trò</TableHead>
+              <TableHead>Project</TableHead>
+              <TableHead>Active</TableHead>
+              <TableHead />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {users.map((u) => {
+              const editable =
+                actorRole === "admin"
+                  ? u.role !== "admin" || u.id === actorId
+                  : u.role === "telesale" || u.role === "resale";
+              return (
+                <TableRow key={u.id}>
+                  <TableCell className="font-mono text-sm">{u.username}</TableCell>
+                  <TableCell className="font-medium">{u.displayName}</TableCell>
+                  <TableCell>
+                    <span className="bg-primary/10 text-primary rounded px-1.5 py-0.5 font-mono text-[10px] tracking-[0.05em] uppercase">
+                      {ROLE_LABEL[u.role]}
+                    </span>
+                  </TableCell>
+                  <TableCell className="text-muted-foreground text-sm">
+                    {u.projectIds
+                      .map((id) => projects.find((p) => p.id === id)?.name)
+                      .filter(Boolean)
+                      .join(", ") || "—"}
+                  </TableCell>
+                  <TableCell>
+                    <Switch
+                      checked={u.active}
+                      disabled={u.id === actorId || (!editable && u.role !== "admin")}
+                      onCheckedChange={(c: boolean) => toggleActive(u, c)}
+                      aria-label={`Active ${u.displayName}`}
+                    />
+                  </TableCell>
+                  <TableCell>
+                    {editable && u.role !== "admin" && (
+                      <EditDialog user={u} projects={projects} />
+                    )}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </div>
+    </div>
+  );
+}

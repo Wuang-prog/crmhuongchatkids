@@ -1,3 +1,4 @@
+import { relations } from "drizzle-orm";
 import {
   pgTable,
   pgEnum,
@@ -99,6 +100,8 @@ export const leads = pgTable(
     assignedAt: timestamp("assigned_at", { withTimezone: true }),
     henLaiAt: timestamp("hen_lai_at", { withTimezone: true }),
     realValue: bigint("real_value", { mode: "number" }),
+    // thời điểm chuyển sang chot/len_don lần đầu — báo cáo tháng dựa cột này
+    closedAt: timestamp("closed_at", { withTimezone: true }),
     // ngày giao hàng — resale lọc theo cột này
     deliveredAt: timestamp("delivered_at", { withTimezone: true }),
     resaleUserId: integer("resale_user_id").references(() => users.id),
@@ -139,6 +142,33 @@ export const leadActivities = pgTable(
   },
   (t) => [index("lead_activities_lead_idx").on(t.leadId, t.createdAt.desc())],
 );
+
+export const leadsRelations = relations(leads, ({ one, many }) => ({
+  project: one(projects, {
+    fields: [leads.projectId],
+    references: [projects.id],
+  }),
+  assignee: one(users, {
+    fields: [leads.assignedTo],
+    references: [users.id],
+  }),
+  resaleUser: one(users, {
+    fields: [leads.resaleUserId],
+    references: [users.id],
+  }),
+  activities: many(leadActivities),
+}));
+
+export const leadActivitiesRelations = relations(leadActivities, ({ one }) => ({
+  lead: one(leads, {
+    fields: [leadActivities.leadId],
+    references: [leads.id],
+  }),
+  user: one(users, {
+    fields: [leadActivities.userId],
+    references: [users.id],
+  }),
+}));
 
 export type User = typeof users.$inferSelect;
 export type Project = typeof projects.$inferSelect;

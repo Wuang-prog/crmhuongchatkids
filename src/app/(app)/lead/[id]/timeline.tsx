@@ -1,0 +1,82 @@
+import {
+  ArrowRightLeft,
+  HeartHandshake,
+  MessageSquare,
+  PenLine,
+  Phone,
+  Plus,
+  Undo2,
+  UserRoundPlus,
+  type LucideIcon,
+} from "lucide-react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { formatDateTime } from "@/lib/format";
+
+const TYPE_META: Record<string, { label: string; Icon: LucideIcon }> = {
+  tao: { label: "Tạo", Icon: Plus },
+  chia: { label: "Chia", Icon: UserRoundPlus },
+  goi: { label: "Gọi", Icon: Phone },
+  doi_trang_thai: { label: "Đổi trạng thái", Icon: ArrowRightLeft },
+  note: { label: "Ghi chú", Icon: MessageSquare },
+  thu_hoi: { label: "Thu hồi", Icon: Undo2 },
+  giao_resale: { label: "Giao resale", Icon: HeartHandshake },
+  cham_soc: { label: "Chăm sóc", Icon: PenLine },
+};
+
+export function Timeline({
+  items,
+}: {
+  items: {
+    id: number;
+    type: string;
+    content: string | null;
+    userName: string;
+    createdAt: string;
+  }[];
+}) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="font-heading text-sm">
+          Nhật ký ({items.length})
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <ol className="space-y-0">
+          {items.map((a, i) => {
+            const meta = TYPE_META[a.type] ?? TYPE_META.note;
+            return (
+              <li key={a.id} className="relative flex gap-3 pb-4">
+                {i < items.length - 1 && (
+                  <span
+                    className="bg-border absolute top-6 left-[11px] h-full w-px"
+                    aria-hidden
+                  />
+                )}
+                <span className="bg-muted text-muted-foreground z-10 flex size-6 shrink-0 items-center justify-center rounded-full">
+                  <meta.Icon className="size-3" aria-hidden />
+                </span>
+                <div className="min-w-0 flex-1 pt-0.5">
+                  <p className="text-sm">
+                    <span className="font-medium">{a.userName}</span>{" "}
+                    <span className="text-muted-foreground">
+                      · {meta.label}
+                    </span>
+                  </p>
+                  {a.content && (
+                    <p className="text-muted-foreground mt-0.5 text-sm break-words">
+                      {a.content}
+                    </p>
+                  )}
+                  <p className="text-muted-foreground/70 mt-0.5 text-xs">
+                    {formatDateTime(a.createdAt)}
+                  </p>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      </CardContent>
+    </Card>
+  );
+}

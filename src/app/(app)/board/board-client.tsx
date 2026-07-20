@@ -1,0 +1,218 @@
+"use client";
+
+import { useOptimistic, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import {
+  DndContext,
+  DragOverlay,
+  PointerSensor,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DragStartEvent,
+} from "@dnd-kit/core";
+import { GripVertical } from "lucide-react";
+import { toast } from "sonner";
+import { ReturningBadge } from "@/app/(app)/queue/queue-client";
+import {
+  LEAD_STATUSES,
+  STATUS_META,
+  type LeadStatusValue,
+} from "@/lib/status-meta";
+import { formatMoneyCompact, timeAgo } from "@/lib/format";
+import { cn } from "@/lib/utils";
+
+export type BoardLead = {
+  id: number;
+  name: string;
+  phone: string;
+  value: number | null;
+  status: LeadStatusValue;
+  assigneeName: string | null;
+  createdAt: string;
+  returning: boolean;
+};
+
+type Move = { id: number; status: LeadStatusValue };
+
+function BoardCard({
+  lead,
+  dragging,
+  handleProps,
+}: {
+  lead: BoardLead;
+  dragging?: boolean;
+  handleProps?: React.HTMLAttributes<HTMLButtonElement>;
+}) {
+  return (
+    <div
+      className={cn(
+        "bg-card border-border rounded-lg border p-2.5 shadow-sm transition-colors",
+        dragging && "ring-primary shadow-md ring-2",
+      )}
+    >
+      <div className="flex items-start gap-1.5">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-1">
+            <Link
+              href={`/lead/${lead.id}`}
+              className="truncate text-sm font-medium underline-offset-2 hover:underline"
+            >
+              {lead.name}
+            </Link>
+            {lead.returning && <ReturningBadge />}
+          </div>
+          <p className="text-muted-foreground mt-0.5 font-mono text-xs">
+            {lead.phone}
+          </p>
+        </div>
+        <button
+          type="button"
+          {...handleProps}
+          className="text-muted-foreground/50 hover:text-muted-foreground -m-1 shrink-0 cursor-grab touch-none rounded p-1"
+          aria-label={`Kéo ${lead.name} sang cột khác`}
+        >
+          <GripVertical className="size-4" aria-hidden />
+        </button>
+      </div>
+      <div className="text-muted-foreground mt-1.5 flex items-center justify-between text-xs">
+        <span className="max-w-[55%] truncate">
+          {lead.assigneeName ?? "Chưa gán"}
+        </span>
+        <span className="tabular-nums">
+          {lead.value !== null ? formatMoneyCompact(lead.value) : ""}
+          {lead.value !== null && " · "}
+          {timeAgo(lead.createdAt)}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function DraggableCard({ lead }: { lead: BoardLead }) {
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+    id: lead.id,
+  });
+  return (
+    <li ref={setNodeRef} className={cn(isDragging && "opacity-40")}>
+      <BoardCard lead={lead} handleProps={{ ...attributes, ...listeners }} />
+    </li>
+  );
+}
+
+function Column({
+  status,
+  leads,
+}: {
+  status: LeadStatusValue;
+  leads: BoardLead[];
+}) {
+  const { setNodeRef, isOver } = useDroppable({
+    id: status,
+    disabled: status === "cho_chia",
+  });
+  const meta = STATUS_META[status];
+  const total = leads.reduce((s, l) => s + (l.value ?? 0), 0);
+
+  return (
+    <div
+      ref={setNodeRef}
+      className={cn(
+        "bg-muted/40 border-border flex w-64 shrink-0 flex-col rounded-lg border",
+        isOver && "border-primary bg-primary/5",
+      )}
+    >
+      <div className="flex items-center gap-1.5 px-2.5 pt-2.5 pb-1.5">
+        <meta.Icon
+          className="size-3.5"
+          style={{ color: `var(${meta.cssVar})` }}
+          aria-hidden
+        />
+        <span className="text-sm font-medium">{meta.label}</span>
+        <span className="text-muted-foreground ml-auto font-mono text-xs tabular-nums">
+          {leads.length}
+          {total > 0 && ` · ${formatMoneyCompact(total)}`}
+        </span>
+      </div>
+      <ul className="flex-1 space-y-2 overflow-y-auto p-2 pt-0.5">
+        {leads.map((l) => (
+          <DraggableCard key={l.id} lead={l} />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export function BoardClient({
+  leads,
+}: {
+  leads: BoardLead[];
+  telesales: { id: number; displayName: string }[];
+}) {
+  const router = useRouter();
+  const [, startTransition] = useTransition();
+  const [activeId, setActiveId] = useState<number | null>(null);
+  const [optimisticLeads, applyMove] = useOptimistic(
+    leads,
+    (state, move: Move) =>
+      state.map((l) => (l.id === move.id ? { ...l, status: move.status } : l)),
+  );
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+  );
+
+  function onDragStart(e: DragStartEvent) {
+    setActiveId(Number(e.active.id));
+  }
+
+  function onDragEnd(e: DragEndEvent) {
+    setActiveId(null);
+    const leadId = Number(e.active.id);
+    const target = e.over?.id as LeadStatusValue | undefined;
+    const lead = leads.find((l) => l.id === leadId);
+    if (!target || !lead || lead.status === target) return;
+
+    startTransition(async () => {
+      applyMove({ id: leadId, status: target });
+      const res = await fetch(`/api/leads/${leadId}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: target }),
+      });
+      if (res.ok) {
+        toast.success(
+          `${lead.name}: ${STATUS_META[lead.status].label} → ${STATUS_META[target].label}`,
+        );
+      } else {
+        const data = await res.json().catch(() => null);
+        toast.error(`Đổi trạng thái thất bại (${data?.error ?? res.status})`);
+      }
+      router.refresh();
+    });
+  }
+
+  const activeLead = optimisticLeads.find((l) => l.id === activeId);
+
+  return (
+    <DndContext sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd}>
+      <div className="-mx-3 overflow-x-auto px-3 pb-2 md:-mx-6 md:px-6">
+        <div className="flex min-h-[60dvh] gap-3">
+          {LEAD_STATUSES.map((s) => (
+            <Column
+              key={s}
+              status={s}
+              leads={optimisticLeads.filter((l) => l.status === s)}
+            />
+          ))}
+        </div>
+      </div>
+      <DragOverlay>
+        {activeLead ? <BoardCard lead={activeLead} dragging /> : null}
+      </DragOverlay>
+    </DndContext>
+  );
+}

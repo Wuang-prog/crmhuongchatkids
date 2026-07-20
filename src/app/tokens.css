@@ -24,11 +24,12 @@
   --border: oklch(0.91 0.008 250);
   --input: oklch(0.91 0.008 250);
   --ring: oklch(0.58 0.2 256);
-  --chart-1: oklch(0.58 0.2 256);
-  --chart-2: oklch(0.6 0.15 150);
-  --chart-3: oklch(0.66 0.15 65);
-  --chart-4: oklch(0.58 0.18 300);
-  --chart-5: oklch(0.6 0.11 205);
+  /* Bảng màu chart đã qua validator dataviz (CVD-safe, thứ tự CỐ ĐỊNH cobalt→cam→teal→tím→lục) */
+  --chart-1: oklch(0.581 0.2 256.2);
+  --chart-2: oklch(0.661 0.152 61.8);
+  --chart-3: oklch(0.595 0.101 195.6);
+  --chart-4: oklch(0.64 0.179 299.9);
+  --chart-5: oklch(0.5 0.139 149.7);
   --radius: 0.5rem;
   --sidebar: oklch(0.97 0.005 250);
   --sidebar-foreground: oklch(0.24 0.02 258);
@@ -69,11 +70,11 @@
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 12%);
   --ring: oklch(0.66 0.17 256);
-  --chart-1: oklch(0.66 0.17 256);
-  --chart-2: oklch(0.68 0.14 150);
-  --chart-3: oklch(0.74 0.14 65);
-  --chart-4: oklch(0.66 0.16 300);
-  --chart-5: oklch(0.68 0.1 205);
+  --chart-1: oklch(0.66 0.169 255.9);
+  --chart-2: oklch(0.641 0.146 63);
+  --chart-3: oklch(0.634 0.108 203.6);
+  --chart-4: oklch(0.659 0.15 300.1);
+  --chart-5: oklch(0.52 0.13 150.1);
   --sidebar: oklch(0.19 0.015 260);
   --sidebar-foreground: oklch(0.93 0.008 250);
   --sidebar-primary: oklch(0.66 0.17 256);

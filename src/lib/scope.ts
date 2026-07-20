@@ -1,0 +1,90 @@
+import "server-only";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { and, asc, eq, inArray } from "drizzle-orm";
+import { db } from "@/db";
+import {
+  projectMembers,
+  projects,
+  users,
+  type Project,
+  type User,
+} from "@/db/schema";
+
+export const PROJECT_COOKIE = "hc_project";
+
+/** Danh sách project user được thấy: admin = tất cả; còn lại = project mình là member. */
+export async function getProjectsForUser(user: User): Promise<Project[]> {
+  if (user.role === "admin") {
+    return db.query.projects.findMany({ orderBy: asc(projects.id) });
+  }
+  const memberRows = await db
+    .select({ projectId: projectMembers.projectId })
+    .from(projectMembers)
+    .where(eq(projectMembers.userId, user.id));
+  const ids = memberRows.map((r) => r.projectId);
+  if (ids.length === 0) return [];
+  return db.query.projects.findMany({
+    where: inArray(projects.id, ids),
+    orderBy: asc(projects.id),
+  });
+}
+
+/** Project đang chọn (cookie hc_project), fallback project đầu tiên. */
+export async function getSelectedProject(
+  user: User,
+): Promise<{ projects: Project[]; project: Project | null }> {
+  const list = await getProjectsForUser(user);
+  if (list.length === 0) return { projects: [], project: null };
+  const cookieStore = await cookies();
+  const raw = cookieStore.get(PROJECT_COOKIE)?.value;
+  const selected = list.find((p) => p.id === Number(raw)) ?? list[0];
+  return { projects: list, project: selected };
+}
+
+/** Chặn page theo role — sai role đá về trang chủ (tự redirect tiếp theo role). */
+export function requireRolePage(user: User, roles: User["role"][]): void {
+  if (!roles.includes(user.role)) redirect("/");
+}
+
+export function homePathForRole(role: User["role"]): string {
+  if (role === "telesale") return "/my";
+  if (role === "resale") return "/resale";
+  return "/queue";
+}
+
+/** Nhân sự active của project theo role (telesale/resale) — dùng cho các dropdown gán. */
+export async function getProjectStaff(
+  projectId: number,
+  role: "telesale" | "resale",
+): Promise<Pick<User, "id" | "displayName" | "username">[]> {
+  return db
+    .select({
+      id: users.id,
+      displayName: users.displayName,
+      username: users.username,
+    })
+    .from(users)
+    .innerJoin(projectMembers, eq(projectMembers.userId, users.id))
+    .where(
+      and(
+        eq(projectMembers.projectId, projectId),
+        eq(users.role, role),
+        eq(users.active, true),
+      ),
+    )
+    .orderBy(asc(users.id));
+}
+
+/** User được xem lead này không (đọc chi tiết). */
+export function canViewLead(
+  user: User,
+  lead: { projectId: number; assignedTo: number | null; resaleUserId: number | null },
+  memberProjectIds: number[],
+): boolean {
+  if (user.role === "admin") return true;
+  if (!memberProjectIds.includes(lead.projectId)) return false;
+  if (user.role === "ql") return true;
+  if (user.role === "telesale") return lead.assignedTo === user.id;
+  return lead.resaleUserId === user.id;
+}

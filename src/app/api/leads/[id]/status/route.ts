@@ -37,7 +37,8 @@ export async function PATCH(
     if (user.role === "telesale" && lead.assignedTo !== user.id) {
       return jsonError(403, "not_your_lead");
     }
-    if (user.role === "ql") {
+    // Bị gỡ khỏi project = mất quyền thao tác lead project đó ngay (kể cả lead đang gán cho mình)
+    if (user.role !== "admin") {
       const memberIds = await getMemberProjectIds(user.id);
       if (!memberIds.includes(lead.projectId)) {
         return jsonError(403, "not_member_of_project");
@@ -67,11 +68,21 @@ export async function PATCH(
     const note: unknown = body?.note;
     const now = new Date();
 
+    // closed_at: set khi vào chot/len_don lần đầu; xóa khi rời nhóm chốt (sửa nhầm)
+    const isClosed = status === "chot" || status === "len_don";
+    const wasClosed = lead.status === "chot" || lead.status === "len_don";
+    const closedAt = isClosed
+      ? (lead.closedAt ?? now)
+      : wasClosed
+        ? null
+        : lead.closedAt;
+
     await db.transaction(async (tx) => {
       await tx
         .update(leads)
         .set({
           status: status as (typeof SETTABLE)[number],
+          closedAt,
           ...(henLaiAt !== undefined && { henLaiAt }),
           ...(realValue !== undefined && { realValue }),
           ...(typeof note === "string" && note.trim() && { note: note.trim() }),

@@ -7,6 +7,16 @@ import { hashPassword } from "../lib/auth-hash";
 
 type Role = "admin" | "ql" | "telesale" | "resale";
 
+// SEED_RANDOM_PW=1 → mật khẩu random cho môi trường public (in ra console 1 lần)
+const RANDOM_PW = process.env.SEED_RANDOM_PW === "1";
+const issued: Record<string, string> = {};
+
+function passwordFor(username: string, fallback: string): string {
+  const pw = RANDOM_PW ? randomBytes(6).toString("base64url") : fallback;
+  issued[username] = pw;
+  return pw;
+}
+
 async function upsertUser(
   username: string,
   password: string,
@@ -17,7 +27,8 @@ async function upsertUser(
     where: eq(users.username, username),
   });
   if (existing) {
-    console.log(`- user "${username}" đã tồn tại, bỏ qua`);
+    console.log(`- user "${username}" đã tồn tại, bỏ qua (giữ mật khẩu cũ)`);
+    delete issued[username];
     return existing;
   }
   const [created] = await db
@@ -29,18 +40,29 @@ async function upsertUser(
 }
 
 async function main() {
-  await upsertUser("admin", "admin123", "Quản trị viên", "admin");
+  await upsertUser("admin", passwordFor("admin", "admin123"), "Quản trị viên", "admin");
 
   const members = [];
-  members.push(await upsertUser("ql1", "123456", "Quản lý 1", "ql"));
+  members.push(
+    await upsertUser("ql1", passwordFor("ql1", "123456"), "Quản lý 1", "ql"),
+  );
   for (const [username, displayName] of [
     ["ts1", "Telesale 1"],
     ["ts2", "Telesale 2"],
     ["ts3", "Telesale 3"],
   ] as const) {
-    members.push(await upsertUser(username, "123456", displayName, "telesale"));
+    members.push(
+      await upsertUser(
+        username,
+        passwordFor(username, "123456"),
+        displayName,
+        "telesale",
+      ),
+    );
   }
-  members.push(await upsertUser("rs1", "123456", "Resale 1", "resale"));
+  members.push(
+    await upsertUser("rs1", passwordFor("rs1", "123456"), "Resale 1", "resale"),
+  );
 
   let project = await db.query.projects.findFirst({
     where: eq(projects.slug, "hck"),
@@ -68,10 +90,10 @@ async function main() {
   console.log(`+ gắn ${members.length} thành viên (ql1, ts1-3, rs1) vào project hck`);
 
   console.log("\n=== SEED XONG ===");
-  console.log(`admin   : admin / admin123  (ĐỔI MẬT KHẨU SAU)`);
-  console.log(`ql      : ql1 / 123456`);
-  console.log(`telesale: ts1, ts2, ts3 / 123456`);
-  console.log(`resale  : rs1 / 123456`);
+  for (const [u, pw] of Object.entries(issued)) {
+    console.log(`${u.padEnd(8)}: ${pw}`);
+  }
+  if (!RANDOM_PW) console.log("(mật khẩu mặc định dev — deploy public phải SEED_RANDOM_PW=1)");
   console.log(`project : hck (id=${project.id})`);
   console.log(`webhook_secret: ${project.webhookSecret}`);
   process.exit(0);

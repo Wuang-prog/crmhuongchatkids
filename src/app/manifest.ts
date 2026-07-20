@@ -7,14 +7,16 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "CRM quản lý lead telesale",
     start_url: "/",
     display: "standalone",
-    background_color: "#f9fafb",
-    theme_color: "#2563eb",
-    // Icon PNG chuẩn 192/512 sẽ bổ sung ở Phase 1C (giao diện)
+    background_color: "#f8fafd",
+    theme_color: "#0076ed",
     icons: [
+      { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
       {
-        src: "/favicon.ico",
-        sizes: "48x48",
-        type: "image/x-icon",
+        src: "/icons/icon-maskable-512.png",
+        sizes: "512x512",
+        type: "image/png",
+        purpose: "maskable",
       },
     ],
   };

@@ -1,0 +1,181 @@
+import { and, count, gte, inArray, isNotNull, sql } from "drizzle-orm";
+import { db } from "@/db";
+import { leads } from "@/db/schema";
+import { requireUser } from "@/lib/auth";
+import {
+  formatMoneyCompact,
+  vnDateString,
+  vnDayStart,
+  vnMonthStart,
+} from "@/lib/format";
+import { getProjectsForUser, requireRolePage } from "@/lib/scope";
+import { Daily30Chart } from "@/components/charts";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+
+export const metadata = { title: "Tổng quan job · HC CRM" };
+
+function Stat({
+  label,
+  value,
+  accent,
+}: {
+  label: string;
+  value: string;
+  accent?: boolean;
+}) {
+  return (
+    <div>
+      <p className="text-muted-foreground font-mono text-[10px] tracking-[0.06em] uppercase">
+        {label}
+      </p>
+      <p
+        className={
+          "mt-0.5 text-lg font-semibold tabular-nums" +
+          (accent ? " text-primary" : "")
+        }
+      >
+        {value}
+      </p>
+    </div>
+  );
+}
+
+export default async function OverviewPage() {
+  const user = await requireUser();
+  requireRolePage(user, ["admin", "ql"]);
+  const projects = await getProjectsForUser(user);
+  if (projects.length === 0) {
+    return <p className="text-muted-foreground">Chưa có project nào.</p>;
+  }
+  const projectIds = projects.map((p) => p.id);
+  const dayStart = vnDayStart();
+  const monthStart = vnMonthStart();
+  const d30 = new Date(dayStart.getTime() - 29 * 86400_000);
+
+  const [today, monthCreated, monthClosed, daily] = await Promise.all([
+    db
+      .select({ pid: leads.projectId, n: count() })
+      .from(leads)
+      .where(and(inArray(leads.projectId, projectIds), gte(leads.createdAt, dayStart)))
+      .groupBy(leads.projectId),
+    db
+      .select({ pid: leads.projectId, n: count() })
+      .from(leads)
+      .where(
+        and(inArray(leads.projectId, projectIds), gte(leads.createdAt, monthStart)),
+      )
+      .groupBy(leads.projectId),
+    db
+      .select({
+        pid: leads.projectId,
+        n: count(),
+        revenue: sql<number>`coalesce(sum(${leads.realValue}), 0)::bigint`,
+      })
+      .from(leads)
+      .where(
+        and(
+          inArray(leads.projectId, projectIds),
+          isNotNull(leads.closedAt),
+          gte(leads.closedAt, monthStart),
+        ),
+      )
+      .groupBy(leads.projectId),
+    db
+      .select({
+        pid: leads.projectId,
+        day: sql<string>`to_char(date_trunc('day', ${leads.createdAt} at time zone 'Asia/Ho_Chi_Minh'), 'YYYY-MM-DD')`,
+        n: count(),
+      })
+      .from(leads)
+      .where(and(inArray(leads.projectId, projectIds), gte(leads.createdAt, d30)))
+      .groupBy(leads.projectId, sql`2`),
+  ]);
+
+  const stat = (arr: { pid: number; n: number }[], pid: number) =>
+    arr.find((r) => r.pid === pid)?.n ?? 0;
+
+  // 30 ngày liên tục (kể cả ngày 0 lead), series theo project — thứ tự cố định
+  const chartProjects = projects.slice(0, 5);
+  const days: Record<string, number | string>[] = [];
+  for (let i = 29; i >= 0; i--) {
+    const d = new Date(dayStart.getTime() - i * 86400_000);
+    const key = vnDateString(d);
+    const row: Record<string, number | string> = {
+      label: `${key.slice(8, 10)}/${key.slice(5, 7)}`,
+    };
+    for (const p of chartProjects) {
+      row[`p${p.id}`] =
+        daily.find((r) => r.pid === p.id && r.day === key)?.n ?? 0;
+    }
+    days.push(row);
+  }
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-4">
+      <div>
+        <h1 className="font-heading text-xl font-semibold">Tổng quan mọi job</h1>
+        <p className="text-muted-foreground mt-0.5 text-sm">
+          {projects.length} project · doanh số = tổng giá trị thật của lead chốt
+          trong tháng này
+        </p>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        {projects.map((p) => {
+          const created = stat(monthCreated, p.id);
+          const closedRow = monthClosed.find((r) => r.pid === p.id);
+          const closed = closedRow?.n ?? 0;
+          const revenue = Number(closedRow?.revenue ?? 0);
+          return (
+            <Card key={p.id}>
+              <CardHeader>
+                <CardTitle className="font-heading flex items-baseline justify-between text-base">
+                  {p.name}
+                  <span className="text-muted-foreground font-mono text-xs">
+                    /{p.slug}
+                  </span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
+                <Stat label="Lead hôm nay" value={String(stat(today, p.id))} />
+                <Stat label="Lead tháng này" value={String(created)} />
+                <Stat
+                  label="Chốt tháng này"
+                  value={
+                    created > 0
+                      ? `${closed} (${Math.round((closed / created) * 100)}%)`
+                      : String(closed)
+                  }
+                />
+                <Stat
+                  label="Doanh số tháng"
+                  value={formatMoneyCompact(revenue)}
+                  accent
+                />
+              </CardContent>
+            </Card>
+          );
+        })}
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="font-heading text-sm">
+            Lead về theo ngày · 30 ngày gần nhất
+            {projects.length > 5 &&
+              ` (hiển thị 5 project đầu / ${projects.length})`}
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Daily30Chart
+            data={days}
+            series={chartProjects.map((p) => ({
+              key: `p${p.id}`,
+              name: p.name,
+            }))}
+          />
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

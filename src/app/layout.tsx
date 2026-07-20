@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Be_Vietnam_Pro, IBM_Plex_Mono, Inter } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
+import { Toaster } from "@/components/ui/sonner";
 import { cn } from "@/lib/utils";
 
 // Cobalt gốc dùng Space Grotesk + JetBrains Mono — không có subset vietnamese,
@@ -24,6 +25,10 @@ const mono = IBM_Plex_Mono({
 export const metadata: Metadata = {
   title: "HC CRM",
   description: "CRM quản lý lead telesale",
+  icons: {
+    icon: "/icons/icon-192.png",
+    apple: "/icons/apple-touch-icon.png",
+  },
 };
 
 export const viewport: Viewport = {
@@ -43,7 +48,10 @@ export default function RootLayout({
       className={cn(display.variable, body.variable, mono.variable)}
     >
       <body className="min-h-dvh">
-        <ThemeProvider>{children}</ThemeProvider>
+        <ThemeProvider>
+          {children}
+          <Toaster position="top-center" richColors />
+        </ThemeProvider>
       </body>
     </html>
   );

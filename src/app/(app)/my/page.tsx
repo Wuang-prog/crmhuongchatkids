@@ -1,0 +1,129 @@
+import Link from "next/link";
+import { and, desc, eq, inArray } from "drizzle-orm";
+import { AlarmClock, PhoneOff } from "lucide-react";
+import { db } from "@/db";
+import { leads, type Lead } from "@/db/schema";
+import { requireUser } from "@/lib/auth";
+import { getMemberProjectIds } from "@/lib/api";
+import { requireRolePage } from "@/lib/scope";
+import { formatDateTime, formatMoney, timeAgo } from "@/lib/format";
+import { StatusBadge } from "@/lib/status-meta";
+import { ReturningBadge } from "@/app/(app)/queue/queue-client";
+import { CallButton } from "@/components/call-button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+
+export const metadata = { title: "Lead của tôi · HC CRM" };
+
+function LeadCard({ lead, due }: { lead: Lead; due?: boolean }) {
+  const returning = Boolean(
+    (lead.sourceMeta as Record<string, unknown> | null)?.returning,
+  );
+  return (
+    <div className="bg-card border-border flex items-center gap-3 rounded-lg border p-3">
+      <Link href={`/lead/${lead.id}`} className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="font-medium">{lead.name}</span>
+          <StatusBadge status={lead.status} />
+          {returning && <ReturningBadge />}
+        </div>
+        <p className="text-muted-foreground mt-0.5 font-mono text-sm">
+          {lead.phone}
+        </p>
+        <p className="text-muted-foreground mt-0.5 truncate text-sm">
+          {lead.product ?? "—"} · {formatMoney(lead.value)}
+        </p>
+        {due && lead.henLaiAt ? (
+          <p className="text-status-hen-lai mt-1 flex items-center gap-1 text-xs font-medium">
+            <AlarmClock className="size-3" aria-hidden />
+            Hẹn {formatDateTime(lead.henLaiAt)}
+          </p>
+        ) : (
+          <p className="text-muted-foreground/70 mt-1 text-xs">
+            Nhận {timeAgo(lead.assignedAt ?? lead.createdAt)}
+          </p>
+        )}
+      </Link>
+      <CallButton
+        leadId={lead.id}
+        phone={lead.phone}
+        size="icon"
+        className="size-12 shrink-0 rounded-full"
+      />
+    </div>
+  );
+}
+
+export default async function MyLeadsPage() {
+  const user = await requireUser();
+  requireRolePage(user, ["telesale"]);
+  const memberIds = await getMemberProjectIds(user.id);
+
+  const myLeads =
+    memberIds.length > 0
+      ? await db.query.leads.findMany({
+          where: and(
+            eq(leads.assignedTo, user.id),
+            inArray(leads.projectId, memberIds),
+          ),
+          orderBy: desc(leads.updatedAt),
+          limit: 500,
+        })
+      : [];
+
+  // Server component chạy mỗi request — lấy giờ hiện tại tại đây là chủ đích
+  // eslint-disable-next-line react-hooks/purity
+  const now = Date.now();
+  const needCall = myLeads
+    .filter(
+      (l) =>
+        l.status === "moi" ||
+        (l.status === "hen_lai" && l.henLaiAt && l.henLaiAt.getTime() <= now),
+    )
+    .sort((a, b) => {
+      // hẹn tới giờ trước (theo giờ hẹn), rồi lead mới cũ nhất trước
+      const ka = a.status === "hen_lai" ? a.henLaiAt!.getTime() : now + a.createdAt.getTime();
+      const kb = b.status === "hen_lai" ? b.henLaiAt!.getTime() : now + b.createdAt.getTime();
+      return ka - kb;
+    });
+
+  return (
+    <div className="mx-auto max-w-xl">
+      <div className="mb-4">
+        <h1 className="font-heading text-xl font-semibold">Lead của tôi</h1>
+        <p className="text-muted-foreground mt-0.5 text-sm">
+          {needCall.length} lead cần gọi · {myLeads.length} tổng
+        </p>
+      </div>
+
+      <Tabs defaultValue="need">
+        <TabsList className="w-full">
+          <TabsTrigger value="need" className="flex-1">
+            Cần gọi ({needCall.length})
+          </TabsTrigger>
+          <TabsTrigger value="all" className="flex-1">
+            Tất cả ({myLeads.length})
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="need" className="mt-3 space-y-2">
+          {needCall.length === 0 && (
+            <div className="border-border rounded-lg border border-dashed px-6 py-14 text-center">
+              <PhoneOff className="text-muted-foreground/50 mx-auto size-9" aria-hidden />
+              <p className="mt-3 font-medium">Không còn lead cần gọi</p>
+              <p className="text-muted-foreground mt-1 text-sm">
+                Lead mới được chia hoặc hẹn tới giờ sẽ hiện ở đây.
+              </p>
+            </div>
+          )}
+          {needCall.map((l) => (
+            <LeadCard key={l.id} lead={l} due={l.status === "hen_lai"} />
+          ))}
+        </TabsContent>
+        <TabsContent value="all" className="mt-3 space-y-2">
+          {myLeads.map((l) => (
+            <LeadCard key={l.id} lead={l} />
+          ))}
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}

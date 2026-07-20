@@ -1,0 +1,201 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { Check, Copy, Eye, EyeOff, LoaderCircle, Plus } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { createProject } from "./actions";
+
+type ProjectRow = {
+  id: number;
+  name: string;
+  slug: string;
+  webhookSecret: string;
+};
+
+function CopyButton({ value, label }: { value: string; label: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      className="size-7"
+      aria-label={label}
+      onClick={async () => {
+        await navigator.clipboard.writeText(value);
+        setCopied(true);
+        toast.success("Đã copy");
+        setTimeout(() => setCopied(false), 1500);
+      }}
+    >
+      {copied ? <Check className="text-status-chot" /> : <Copy />}
+    </Button>
+  );
+}
+
+function ProjectCard({ p, baseUrl }: { p: ProjectRow; baseUrl: string }) {
+  const [reveal, setReveal] = useState(false);
+  const webhookUrl = `${baseUrl}/api/webhook/lead/${p.slug}`;
+  const curl = `curl -X POST "${webhookUrl}" \\\n  -H "x-webhook-secret: ${p.webhookSecret}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"name":"Nguyễn Văn A","phone":"0901234567","product":"Combo sữa","qty":1,"value":550000,"source_meta":{"utm_source":"facebook"}}'`;
+
+  return (
+    <Card>
+      <CardHeader className="flex-row items-center justify-between space-y-0">
+        <CardTitle className="font-heading text-base">
+          {p.name}{" "}
+          <span className="text-muted-foreground ml-1 font-mono text-xs">
+            /{p.slug}
+          </span>
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <div>
+          <p className="text-muted-foreground mb-1 font-mono text-[11px] tracking-[0.06em] uppercase">
+            URL webhook
+          </p>
+          <div className="flex items-center gap-1">
+            <code className="bg-muted min-w-0 flex-1 truncate rounded-md px-2 py-1.5 font-mono text-xs">
+              {webhookUrl}
+            </code>
+            <CopyButton value={webhookUrl} label="Copy URL webhook" />
+          </div>
+        </div>
+        <div>
+          <p className="text-muted-foreground mb-1 font-mono text-[11px] tracking-[0.06em] uppercase">
+            Secret (header x-webhook-secret)
+          </p>
+          <div className="flex items-center gap-1">
+            <code className="bg-muted min-w-0 flex-1 truncate rounded-md px-2 py-1.5 font-mono text-xs">
+              {reveal ? p.webhookSecret : "•".repeat(24)}
+            </code>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-7"
+              aria-label={reveal ? "Ẩn secret" : "Hiện secret"}
+              onClick={() => setReveal(!reveal)}
+            >
+              {reveal ? <EyeOff /> : <Eye />}
+            </Button>
+            <CopyButton value={p.webhookSecret} label="Copy secret" />
+          </div>
+        </div>
+        <details>
+          <summary className="text-muted-foreground cursor-pointer text-sm hover:underline">
+            Lệnh curl mẫu cho landing
+          </summary>
+          <div className="relative mt-2">
+            <pre className="bg-graphite text-primary-foreground overflow-x-auto rounded-lg p-3 font-mono text-xs leading-relaxed">
+              {curl}
+            </pre>
+            <div className="absolute top-1.5 right-1.5">
+              <CopyButton value={curl} label="Copy lệnh curl" />
+            </div>
+          </div>
+        </details>
+      </CardContent>
+    </Card>
+  );
+}
+
+export function ProjectsClient({
+  isAdmin,
+  baseUrl,
+  projects,
+}: {
+  isAdmin: boolean;
+  baseUrl: string;
+  projects: ProjectRow[];
+}) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [pending, startTransition] = useTransition();
+
+  function submit(formData: FormData) {
+    startTransition(async () => {
+      const res = await createProject({
+        name: String(formData.get("name") ?? ""),
+        slug: String(formData.get("slug") ?? ""),
+      });
+      if (res.ok) {
+        toast.success("Đã tạo project");
+        setOpen(false);
+        router.refresh();
+      } else {
+        toast.error(res.error);
+      }
+    });
+  }
+
+  return (
+    <div>
+      <div className="mb-4 flex items-end justify-between gap-2">
+        <div>
+          <h1 className="font-heading text-xl font-semibold">
+            Project &amp; webhook
+          </h1>
+          <p className="text-muted-foreground mt-0.5 text-sm">
+            Mỗi job 1 project — landing bắn lead vào URL webhook tương ứng.
+          </p>
+        </div>
+        {isAdmin && (
+          <Dialog open={open} onOpenChange={setOpen}>
+            <DialogTrigger asChild>
+              <Button size="sm">
+                <Plus />
+                Thêm project
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="max-w-sm">
+              <DialogHeader>
+                <DialogTitle className="font-heading">Tạo project</DialogTitle>
+              </DialogHeader>
+              <form action={submit} className="space-y-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="cp-name">Tên</Label>
+                  <Input id="cp-name" name="name" required placeholder="HC Kids" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="cp-slug">Slug (URL webhook)</Label>
+                  <Input
+                    id="cp-slug"
+                    name="slug"
+                    required
+                    placeholder="hck"
+                    autoCapitalize="none"
+                  />
+                </div>
+                <Button type="submit" disabled={pending} className="w-full">
+                  {pending && <LoaderCircle className="animate-spin" />}
+                  Tạo (secret sinh tự động)
+                </Button>
+              </form>
+            </DialogContent>
+          </Dialog>
+        )}
+      </div>
+
+      <div className="space-y-3">
+        {projects.map((p) => (
+          <ProjectCard key={p.id} p={p} baseUrl={baseUrl} />
+        ))}
+      </div>
+    </div>
+  );
+}

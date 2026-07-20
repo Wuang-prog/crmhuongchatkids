@@ -1,11 +1,12 @@
 "use server";
 
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { verifyPassword } from "@/lib/auth";
+import { clearFails, isRateLimited, recordFail } from "@/lib/rate-limit";
 import {
   SESSION_COOKIE,
   sessionCookieOptions,
@@ -27,13 +28,24 @@ export async function login(
     return { error: "Nhập đủ tên đăng nhập và mật khẩu." };
   }
 
+  const headerStore = await headers();
+  const ip =
+    headerStore.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
+  const rateKey = `${username}|${ip}`;
+  if (isRateLimited(rateKey)) {
+    return { error: "Sai quá 5 lần. Thử lại sau 15 phút." };
+  }
+
   const user = await db.query.users.findFirst({
     where: eq(users.username, username),
   });
 
   if (!user || !user.active || !verifyPassword(password, user.passwordHash)) {
+    recordFail(rateKey);
     return { error: "Sai tên đăng nhập hoặc mật khẩu." };
   }
+
+  clearFails(rateKey);
 
   const token = await signSession({
     userId: user.id,
