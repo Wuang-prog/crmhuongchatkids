@@ -6,6 +6,7 @@ import {
   getMemberProjectIds,
   jsonError,
   parseDateField,
+  parseOptionalInt,
   requireApiUser,
 } from "@/lib/api";
 
@@ -20,6 +21,7 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  try {
   const { user, error } = await requireApiUser("admin", "ql", "telesale");
   if (error) return error;
 
@@ -52,13 +54,12 @@ export async function PATCH(
   const henLaiAt = parseDateField(body?.henLaiAt);
   if (henLaiAt === "invalid") return jsonError(400, "invalid_henLaiAt");
 
-  const realValue: unknown = body?.realValue;
-  if (
-    realValue !== undefined &&
-    realValue !== null &&
-    !Number.isFinite(Number(realValue))
-  ) {
-    return jsonError(400, "invalid_realValue");
+  // "" / null → xóa (null), không bao giờ thành 0 ₫; số không nguyên/quá lớn → 400
+  let realValue: number | null | undefined = undefined;
+  if (body?.realValue !== undefined) {
+    const parsed = parseOptionalInt(body.realValue);
+    if (parsed === "invalid") return jsonError(400, "invalid_realValue");
+    realValue = parsed;
   }
 
   const note: unknown = body?.note;
@@ -70,9 +71,7 @@ export async function PATCH(
       .set({
         status: status as (typeof SETTABLE)[number],
         ...(henLaiAt !== undefined && { henLaiAt }),
-        ...(realValue !== undefined && {
-          realValue: realValue === null ? null : Number(realValue),
-        }),
+        ...(realValue !== undefined && { realValue }),
         ...(typeof note === "string" && note.trim() && { note: note.trim() }),
         updatedAt: now,
       })
@@ -95,4 +94,8 @@ export async function PATCH(
   });
 
   return NextResponse.json({ ok: true, leadId: lead.id, status });
+  } catch (e) {
+    console.error("status error:", e);
+    return jsonError(500, "internal_error");
+  }
 }

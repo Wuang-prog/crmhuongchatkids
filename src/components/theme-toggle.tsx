@@ -1,31 +1,23 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
 
 export function ThemeToggle() {
   const { resolvedTheme, setTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
 
-  // Tránh lệch hydration: theme chỉ biết được sau khi mount
-  useEffect(() => setMounted(true), []);
-
-  if (!mounted) {
-    return <Button variant="ghost" size="icon" aria-hidden className="size-9" />;
-  }
-
-  const isDark = resolvedTheme === "dark";
+  // Icon hiển thị bằng CSS theo class .dark → không lệch hydration, không cần mounted-state
   return (
     <Button
       variant="ghost"
       size="icon"
       className="size-9"
-      aria-label={isDark ? "Chuyển sáng" : "Chuyển tối"}
-      onClick={() => setTheme(isDark ? "light" : "dark")}
+      aria-label="Đổi giao diện sáng/tối"
+      onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
     >
-      {isDark ? <Sun /> : <Moon />}
+      <Sun className="hidden dark:block" />
+      <Moon className="dark:hidden" />
     </Button>
   );
 }

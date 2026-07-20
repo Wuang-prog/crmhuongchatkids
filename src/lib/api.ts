@@ -41,3 +41,21 @@ export function parseDateField(
   const d = new Date(value);
   return isNaN(d.getTime()) ? "invalid" : d;
 }
+
+/**
+ * Parse số nguyên tùy chọn từ body (qty/value/realValue).
+ * ""/null/undefined → null (bỏ trống ≠ số 0 — tránh lưu đơn 0 ₫);
+ * chỉ nhận number/chuỗi số NGUYÊN trong giới hạn an toàn; sai → "invalid".
+ */
+export function parseOptionalInt(
+  value: unknown,
+  max = Number.MAX_SAFE_INTEGER,
+): number | null | "invalid" {
+  if (value === undefined || value === null || value === "") return null;
+  if (typeof value !== "number" && typeof value !== "string") return "invalid";
+  const s = String(value).trim();
+  if (s === "") return null;
+  const n = Number(s);
+  if (!Number.isInteger(n) || Math.abs(n) > max) return "invalid";
+  return n;
+}

@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { and, desc, eq, gte } from "drizzle-orm";
 import { db } from "@/db";
 import { leadActivities, leads, projects } from "@/db/schema";
-import { jsonError } from "@/lib/api";
+import { jsonError, parseOptionalInt } from "@/lib/api";
 import { isValidPhone, normalizePhone } from "@/lib/phone";
 
 const DEDUPE_WINDOW_MS = 5 * 60 * 1000;
@@ -23,10 +23,9 @@ export async function POST(
     const project = await db.query.projects.findFirst({
       where: eq(projects.slug, projectSlug),
     });
-    if (!project) return jsonError(404, "project_not_found");
-
+    // Slug lạ cũng trả 401 như sai secret — không cho dò slug project
     const secret = req.headers.get("x-webhook-secret");
-    if (!secret || !secretMatches(secret, project.webhookSecret)) {
+    if (!project || !secret || !secretMatches(secret, project.webhookSecret)) {
       return jsonError(401, "invalid_secret");
     }
 
@@ -44,13 +43,19 @@ export async function POST(
       typeof body.address === "string" ? body.address.trim() : null;
     const product =
       typeof body.product === "string" ? body.product.trim() : null;
-    const qty = Number.isFinite(Number(body.qty)) ? Number(body.qty) : null;
-    const value =
-      Number.isFinite(Number(body.value)) ? Number(body.value) : null;
+    // Field rác từ landing → null (không chặn lead — SĐT mới là vàng)
+    const qtyParsed = parseOptionalInt(body.qty, 2_000_000_000);
+    const qty = qtyParsed === "invalid" ? null : qtyParsed;
+    const valueParsed = parseOptionalInt(body.value);
+    const value = valueParsed === "invalid" ? null : valueParsed;
     const sourceMeta =
-      body.source_meta && typeof body.source_meta === "object"
+      body.source_meta &&
+      typeof body.source_meta === "object" &&
+      !Array.isArray(body.source_meta)
         ? (body.source_meta as Record<string, unknown>)
         : {};
+    // Cờ returning do server quyết định — không tin landing gửi lên
+    delete sourceMeta.returning;
 
     // Chống trùng: cùng project + phone trong 5 phút → không tạo mới
     const dedupeSince = new Date(Date.now() - DEDUPE_WINDOW_MS);

@@ -18,6 +18,7 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  try {
   const { user, error } = await requireApiUser("admin", "ql", "resale");
   if (error) return error;
 
@@ -90,4 +91,8 @@ export async function PATCH(
   });
 
   return NextResponse.json({ ok: true, leadId: lead.id });
+  } catch (e) {
+    console.error("resale error:", e);
+    return jsonError(500, "internal_error");
+  }
 }
