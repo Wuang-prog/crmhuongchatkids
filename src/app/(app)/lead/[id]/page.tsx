@@ -163,6 +163,7 @@ export default async function LeadDetailPage({
               sent={lead.capiPurchaseSent}
               eventId={lead.capiPurchaseEventId}
               at={lead.capiPurchaseAt?.toISOString() ?? null}
+              closedAt={lead.closedAt?.toISOString() ?? null}
               isAdmin={user.role === "admin"}
             />
           )}

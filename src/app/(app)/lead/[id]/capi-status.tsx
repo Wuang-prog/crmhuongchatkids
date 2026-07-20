@@ -1,6 +1,6 @@
 "use client";
 
-import { useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CircleCheck, LoaderCircle, Send } from "lucide-react";
 import { toast } from "sonner";
@@ -8,21 +8,46 @@ import { Button } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/format";
 import { resendPurchaseCapi } from "@/app/(app)/projects/ad-actions";
 
+// Sau khi chốt, Purchase CAPI bắn trong after() (hậu-response) nên chưa xong ngay
+// lúc trang refresh → nếu hiện "chưa gửi" luôn thì dễ hiểu nhầm auto fail. Trong
+// cửa sổ ngắn kể từ closed_at, hiện "đang gửi…" + tự refresh vài lần chờ after()
+// xong. Hết cửa sổ/hết lượt mà vẫn chưa gửi → mới coi là chưa gửi (cho nút gửi lại).
+const PENDING_WINDOW_MS = 120_000; // 2 phút
+const MAX_AUTO_REFRESH = 4; // ~10s (4 × 2.5s)
+
 export function CapiStatus({
   leadId,
   sent,
   eventId,
   at,
+  closedAt,
   isAdmin,
 }: {
   leadId: number;
   sent: boolean;
   eventId: string | null;
   at: string | null;
+  closedAt: string | null;
   isAdmin: boolean;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  const [tries, setTries] = useState(0);
+
+  const waiting =
+    !sent &&
+    closedAt != null &&
+    Date.now() - Date.parse(closedAt) < PENDING_WINDOW_MS &&
+    tries < MAX_AUTO_REFRESH;
+
+  useEffect(() => {
+    if (!waiting) return;
+    const t = setTimeout(() => {
+      setTries((n) => n + 1);
+      router.refresh();
+    }, 2500);
+    return () => clearTimeout(t);
+  }, [waiting, tries, router]);
 
   function resend() {
     startTransition(async () => {
@@ -41,6 +66,11 @@ export function CapiStatus({
           Purchase CAPI đã gửi
           {eventId && <span className="font-mono">· {eventId}</span>}
           {at && <span>· {formatDateTime(at)}</span>}
+        </span>
+      ) : waiting ? (
+        <span className="flex items-center gap-1.5">
+          <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
+          Purchase CAPI đang gửi…
         </span>
       ) : (
         <>
