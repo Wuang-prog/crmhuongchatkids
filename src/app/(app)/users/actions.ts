@@ -41,8 +41,12 @@ export async function createUser(input: {
   if (!input.displayName.trim()) {
     return { ok: false, error: "Nhập tên hiển thị." };
   }
-  if (actor.role === "ql" && input.role === "ql") {
-    return { ok: false, error: "QL không được tạo tài khoản QL." };
+  // Whitelist role theo actor (server action gọi thẳng được — KHÔNG tin type client).
+  // admin: tạo admin/ql/sale; ql: CHỈ tạo sale (chống leo thang dọc ql→admin/ql).
+  const allowedRoles: string[] =
+    actor.role === "admin" ? ["admin", "ql", "sale"] : ["sale"];
+  if (!allowedRoles.includes(input.role)) {
+    return { ok: false, error: "Vai trò không hợp lệ hoặc vượt quyền." };
   }
   const projectIds = [...new Set(input.projectIds)].filter((id) =>
     allowedProjects.includes(id),
