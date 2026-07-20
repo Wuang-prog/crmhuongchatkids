@@ -102,6 +102,21 @@ export function mapStatus(raw: string): ImportStatus {
 
 const INT4_MAX = 2_147_483_647;
 
+/**
+ * Parse ngày từ CSV Sheet theo NGUYÊN TẮC múi giờ:
+ * - chuỗi có nhãn (Z hoặc ±HH:MM) → theo nhãn.
+ * - chuỗi TRẦN (không nhãn, vd "2026-07-10 09:15:00") → coi là Asia/Ho_Chi_Minh (+07:00).
+ * Trả về ISO (UTC) hoặc null nếu không parse được.
+ */
+export function parseSheetDate(raw: string): string | null {
+  const s = (raw || "").trim();
+  if (!s) return null;
+  const hasTz = /[zZ]$|[+-]\d{2}:?\d{2}$/.test(s);
+  const iso = hasTz ? s : `${s.replace(" ", "T")}+07:00`;
+  const d = new Date(iso);
+  return isNaN(d.getTime()) ? null : d.toISOString();
+}
+
 export function parseIntLoose(
   v: unknown,
   max = Number.MAX_SAFE_INTEGER,
@@ -153,12 +168,8 @@ export function transformRow(
     if (!mappedCols.has(k) && v !== undefined && v !== "") sourceMeta[k] = v;
   }
 
-  const tsRaw = get("timestamp");
-  let createdAt: string | null = null;
-  if (tsRaw) {
-    const d = new Date(tsRaw);
-    if (!isNaN(d.getTime())) createdAt = d.toISOString();
-  }
+  // Giờ Sheet trần → Asia/Ho_Chi_Minh (không để server UTC hiểu nhầm).
+  const createdAt = parseSheetDate(get("timestamp"));
 
   return {
     ok: true,

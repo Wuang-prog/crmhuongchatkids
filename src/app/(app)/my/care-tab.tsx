@@ -4,7 +4,12 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { CalendarClock, HeartHandshake } from "lucide-react";
 import { StatusBadge, type LeadStatusValue } from "@/lib/status-meta";
-import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
+import {
+  formatDate,
+  formatDateTime,
+  formatMoney,
+  vnEndOfToday,
+} from "@/lib/format";
 import { Input } from "@/components/ui/input";
 
 export type CareLead = {
@@ -62,11 +67,8 @@ export function CareTab({ careLeads }: { careLeads: CareLead[] }) {
   const [dfrom, setDfrom] = useState("");
   const [dto, setDto] = useState("");
 
-  const endToday = useMemo(() => {
-    const d = new Date();
-    d.setHours(23, 59, 59, 999);
-    return d.getTime();
-  }, []);
+  // "Hôm nay" theo giờ VN (không theo tz trình duyệt)
+  const endToday = useMemo(() => vnEndOfToday().getTime(), []);
 
   const dueToday = careLeads.filter(
     (l) => l.resaleNextAt && new Date(l.resaleNextAt).getTime() <= endToday,

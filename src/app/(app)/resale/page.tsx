@@ -9,7 +9,12 @@ import {
   getSelectedProject,
   requireRolePage,
 } from "@/lib/scope";
-import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
+import {
+  formatDate,
+  formatDateTime,
+  formatMoney,
+  vnEndOfToday,
+} from "@/lib/format";
 import { StatusBadge } from "@/lib/status-meta";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -80,8 +85,8 @@ export default async function ResalePage({
   requireRolePage(user, ["admin", "ql"]);
   const f = await searchParams;
 
-  const endToday = new Date();
-  endToday.setHours(23, 59, 59, 999);
+  // "Hôm nay" theo giờ VN, không theo giờ server (UTC)
+  const endToday = vnEndOfToday();
 
   const { project } = await getSelectedProject(user);
   if (!project) {

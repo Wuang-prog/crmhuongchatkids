@@ -38,6 +38,27 @@ export function formatDate(d: Date | string | null | undefined): string {
   });
 }
 
+// CSV: "YYYY-MM-DD HH:mm:ss" theo giờ VN (sv-SE cho định dạng ISO-like, dễ sort trong Excel)
+const csvDateFmt = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Asia/Ho_Chi_Minh",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hour12: false,
+});
+
+export function formatCsvDateTime(
+  d: Date | string | null | undefined,
+): string {
+  if (!d) return "";
+  const date = typeof d === "string" ? new Date(d) : d;
+  if (isNaN(date.getTime())) return "";
+  return csvDateFmt.format(date);
+}
+
 export function timeAgo(d: Date | string): string {
   const date = typeof d === "string" ? new Date(d) : d;
   const diffMs = Date.now() - date.getTime();
@@ -63,6 +84,11 @@ export function vnDateString(d = new Date()): string {
 /** 00:00 hôm nay theo giờ VN. */
 export function vnDayStart(): Date {
   return new Date(`${vnDateString()}T00:00:00+07:00`);
+}
+
+/** 23:59:59.999 hôm nay theo giờ VN (dùng cho "hôm nay cần chăm"). */
+export function vnEndOfToday(): Date {
+  return new Date(`${vnDateString()}T23:59:59.999+07:00`);
 }
 
 /** 00:00 mùng 1 tháng hiện tại theo giờ VN. */

@@ -5,6 +5,7 @@ import { leads, projects } from "@/db/schema";
 import { jsonError, requireApiUser, getMemberProjectIds } from "@/lib/api";
 import { andAll, buildLeadConditions, type LeadFilters } from "@/lib/lead-filters";
 import { STATUS_META } from "@/lib/status-meta";
+import { formatCsvDateTime } from "@/lib/format";
 
 function csvCell(v: unknown): string {
   if (v === null || v === undefined) return "";
@@ -77,10 +78,10 @@ export async function GET(req: NextRequest) {
         STATUS_META[l.status].label,
         l.assignee?.displayName,
         l.resaleUser?.displayName,
-        l.createdAt.toISOString(),
-        l.closedAt?.toISOString(),
-        l.deliveredAt?.toISOString(),
-        l.henLaiAt?.toISOString(),
+        formatCsvDateTime(l.createdAt),
+        formatCsvDateTime(l.closedAt),
+        formatCsvDateTime(l.deliveredAt),
+        formatCsvDateTime(l.henLaiAt),
         l.note,
       ]
         .map(csvCell)
