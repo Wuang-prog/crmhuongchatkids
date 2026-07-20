@@ -1,5 +1,5 @@
 {
-  "id": "6e21d4fa-2c9a-47d4-936f-311bf7122d27",
+  "id": "2e9f7815-0948-4c82-aa28-93fb1aa4a67c",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -168,7 +168,7 @@
           "typeSchema": "public",
           "primaryKey": false,
           "notNull": true,
-          "default": "'moi'"
+          "default": "'cho_chia'"
         },
         "assigned_to": {
           "name": "assigned_to",
@@ -191,6 +191,30 @@
         "real_value": {
           "name": "real_value",
           "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "delivered_at": {
+          "name": "delivered_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "resale_user_id": {
+          "name": "resale_user_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "resale_note": {
+          "name": "resale_note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "resale_next_at": {
+          "name": "resale_next_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -248,6 +272,27 @@
             },
             {
               "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "leads_resale_next_idx": {
+          "name": "leads_resale_next_idx",
+          "columns": [
+            {
+              "expression": "resale_user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "resale_next_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -321,6 +366,19 @@
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
+        },
+        "leads_resale_user_id_users_id_fk": {
+          "name": "leads_resale_user_id_users_id_fk",
+          "tableFrom": "leads",
+          "tableTo": "users",
+          "columnsFrom": [
+            "resale_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -344,13 +402,6 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true
-        },
-        "in_rotation": {
-          "name": "in_rotation",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
         }
       },
       "indexes": {},
@@ -526,13 +577,16 @@
         "goi",
         "doi_trang_thai",
         "note",
-        "sua"
+        "thu_hoi",
+        "giao_resale",
+        "cham_soc"
       ]
     },
     "public.lead_status": {
       "name": "lead_status",
       "schema": "public",
       "values": [
+        "cho_chia",
         "moi",
         "dang_goi",
         "hen_lai",
@@ -546,7 +600,9 @@
       "schema": "public",
       "values": [
         "admin",
-        "telesale"
+        "ql",
+        "telesale",
+        "resale"
       ]
     }
   },

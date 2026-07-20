@@ -5,11 +5,13 @@ import { db } from "./index";
 import { projectMembers, projects, users } from "./schema";
 import { hashPassword } from "../lib/auth-hash";
 
+type Role = "admin" | "ql" | "telesale" | "resale";
+
 async function upsertUser(
   username: string,
   password: string,
   displayName: string,
-  role: "admin" | "telesale",
+  role: Role,
 ) {
   const existing = await db.query.users.findFirst({
     where: eq(users.username, username),
@@ -27,16 +29,18 @@ async function upsertUser(
 }
 
 async function main() {
-  const admin = await upsertUser("admin", "admin123", "Quản trị viên", "admin");
+  await upsertUser("admin", "admin123", "Quản trị viên", "admin");
 
-  const telesales = [];
+  const members = [];
+  members.push(await upsertUser("ql1", "123456", "Quản lý 1", "ql"));
   for (const [username, displayName] of [
     ["ts1", "Telesale 1"],
     ["ts2", "Telesale 2"],
     ["ts3", "Telesale 3"],
   ] as const) {
-    telesales.push(await upsertUser(username, "123456", displayName, "telesale"));
+    members.push(await upsertUser(username, "123456", displayName, "telesale"));
   }
+  members.push(await upsertUser("rs1", "123456", "Resale 1", "resale"));
 
   let project = await db.query.projects.findFirst({
     where: eq(projects.slug, "hck"),
@@ -55,20 +59,21 @@ async function main() {
     console.log(`- project "hck" đã tồn tại, bỏ qua`);
   }
 
-  for (const ts of telesales) {
+  for (const m of members) {
     await db
       .insert(projectMembers)
-      .values({ userId: ts.id, projectId: project.id, inRotation: true })
+      .values({ userId: m.id, projectId: project.id })
       .onConflictDoNothing();
   }
-  console.log(`+ gắn ${telesales.length} telesale vào project hck (in_rotation=true)`);
+  console.log(`+ gắn ${members.length} thành viên (ql1, ts1-3, rs1) vào project hck`);
 
   console.log("\n=== SEED XONG ===");
-  console.log(`admin      : admin / admin123  (ĐỔI MẬT KHẨU SAU)`);
-  console.log(`telesale   : ts1, ts2, ts3 / 123456`);
-  console.log(`project    : hck (id=${project.id})`);
+  console.log(`admin   : admin / admin123  (ĐỔI MẬT KHẨU SAU)`);
+  console.log(`ql      : ql1 / 123456`);
+  console.log(`telesale: ts1, ts2, ts3 / 123456`);
+  console.log(`resale  : rs1 / 123456`);
+  console.log(`project : hck (id=${project.id})`);
   console.log(`webhook_secret: ${project.webhookSecret}`);
-  console.log(`admin id=${admin.id}`);
   process.exit(0);
 }
 

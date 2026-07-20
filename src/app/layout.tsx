@@ -1,5 +1,25 @@
 import type { Metadata, Viewport } from "next";
+import { Be_Vietnam_Pro, IBM_Plex_Mono, Inter } from "next/font/google";
 import "./globals.css";
+import { ThemeProvider } from "@/components/theme-provider";
+import { cn } from "@/lib/utils";
+
+// Cobalt gốc dùng Space Grotesk + JetBrains Mono — không có subset vietnamese,
+// thay bằng bộ tương đương có đủ dấu tiếng Việt.
+const display = Be_Vietnam_Pro({
+  subsets: ["vietnamese", "latin"],
+  weight: ["500", "600", "700"],
+  variable: "--font-display-src",
+});
+const body = Inter({
+  subsets: ["vietnamese", "latin"],
+  variable: "--font-body-src",
+});
+const mono = IBM_Plex_Mono({
+  subsets: ["vietnamese", "latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-mono-src",
+});
 
 export const metadata: Metadata = {
   title: "HC CRM",
@@ -17,8 +37,14 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="vi">
-      <body className="min-h-dvh bg-gray-50 antialiased">{children}</body>
+    <html
+      lang="vi"
+      suppressHydrationWarning
+      className={cn(display.variable, body.variable, mono.variable)}
+    >
+      <body className="min-h-dvh">
+        <ThemeProvider>{children}</ThemeProvider>
+      </body>
     </html>
   );
 }

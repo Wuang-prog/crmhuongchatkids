@@ -7,7 +7,7 @@ export type SessionPayload = {
   userId: number;
   username: string;
   displayName: string;
-  role: "admin" | "telesale";
+  role: "admin" | "ql" | "telesale" | "resale";
 };
 
 function getSecret(): Uint8Array {

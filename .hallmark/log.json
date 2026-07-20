@@ -1,0 +1,10 @@
+[
+  {
+    "date": "2026-07-20",
+    "macrostructure": "Workbench",
+    "theme": "Cobalt",
+    "enrichment": "none",
+    "brief": "HC CRM · dashboard quản lý lead telesale (Phase 1A: theme + login; app shell dựng ở 1C)",
+    "notes": "Font thay thế vì cần subset vietnamese: Space Grotesk→Be Vietnam Pro, JetBrains Mono→IBM Plex Mono, Inter giữ nguyên. Token nằm ở src/app/tokens.css, map vào biến shadcn/ui."
+  }
+]

@@ -1,0 +1,94 @@
+/* Hallmark · genre: modern-minimal · macrostructure: Workbench (app shell — dựng ở 1C) · theme: Cobalt
+ * nav: N3 side-rail (sidebar CRM) · tone: technical/instrument-panel · anchor hue: 256 (electric cobalt)
+ * fonts: Be Vietnam Pro (display) + Inter (body) + IBM Plex Mono (mono)
+ *   — thay Space Grotesk/JetBrains Mono của Cobalt gốc vì 2 font đó KHÔNG có subset vietnamese
+ * axes: paper=cool-light · display=grotesk-sans · accent=cool (cobalt 256)
+ */
+
+:root {
+  --background: oklch(0.985 0.004 250);
+  --foreground: oklch(0.24 0.02 258);
+  --card: oklch(0.998 0.002 250);
+  --card-foreground: oklch(0.24 0.02 258);
+  --popover: oklch(0.998 0.002 250);
+  --popover-foreground: oklch(0.24 0.02 258);
+  --primary: oklch(0.58 0.2 256);
+  --primary-foreground: oklch(0.985 0.004 250);
+  --secondary: oklch(0.96 0.006 250);
+  --secondary-foreground: oklch(0.3 0.02 258);
+  --muted: oklch(0.955 0.006 250);
+  --muted-foreground: oklch(0.5 0.02 257);
+  --accent: oklch(0.945 0.01 252);
+  --accent-foreground: oklch(0.24 0.02 258);
+  --destructive: oklch(0.577 0.215 27);
+  --border: oklch(0.91 0.008 250);
+  --input: oklch(0.91 0.008 250);
+  --ring: oklch(0.58 0.2 256);
+  --chart-1: oklch(0.58 0.2 256);
+  --chart-2: oklch(0.6 0.15 150);
+  --chart-3: oklch(0.66 0.15 65);
+  --chart-4: oklch(0.58 0.18 300);
+  --chart-5: oklch(0.6 0.11 205);
+  --radius: 0.5rem;
+  --sidebar: oklch(0.97 0.005 250);
+  --sidebar-foreground: oklch(0.24 0.02 258);
+  --sidebar-primary: oklch(0.58 0.2 256);
+  --sidebar-primary-foreground: oklch(0.985 0.004 250);
+  --sidebar-accent: oklch(0.945 0.01 252);
+  --sidebar-accent-foreground: oklch(0.24 0.02 258);
+  --sidebar-border: oklch(0.91 0.008 250);
+  --sidebar-ring: oklch(0.58 0.2 256);
+  --graphite: oklch(0.22 0.016 260);
+
+  /* 7 trạng thái lead — luôn đi kèm icon + label, không chỉ dựa màu */
+  --status-cho-chia: oklch(0.55 0.03 250); /* xám slate — Inbox (hàng chờ QL chia) */
+  --status-moi: oklch(0.58 0.2 256); /* cobalt — Sparkle */
+  --status-dang-goi: oklch(0.66 0.15 65); /* cam — PhoneCall */
+  --status-hen-lai: oklch(0.58 0.18 300); /* tím — AlarmClock */
+  --status-chot: oklch(0.6 0.15 150); /* xanh lá — BadgeCheck */
+  --status-len-don: oklch(0.6 0.11 205); /* teal — PackageCheck */
+  --status-bo: oklch(0.55 0.08 25); /* đỏ trầm — XCircle */
+}
+
+.dark {
+  --background: oklch(0.17 0.014 260);
+  --foreground: oklch(0.93 0.008 250);
+  --card: oklch(0.21 0.016 260);
+  --card-foreground: oklch(0.93 0.008 250);
+  --popover: oklch(0.21 0.016 260);
+  --popover-foreground: oklch(0.93 0.008 250);
+  --primary: oklch(0.66 0.17 256);
+  --primary-foreground: oklch(0.985 0.004 250);
+  --secondary: oklch(0.26 0.016 260);
+  --secondary-foreground: oklch(0.93 0.008 250);
+  --muted: oklch(0.26 0.016 260);
+  --muted-foreground: oklch(0.68 0.015 255);
+  --accent: oklch(0.28 0.02 258);
+  --accent-foreground: oklch(0.93 0.008 250);
+  --destructive: oklch(0.7 0.19 22);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 12%);
+  --ring: oklch(0.66 0.17 256);
+  --chart-1: oklch(0.66 0.17 256);
+  --chart-2: oklch(0.68 0.14 150);
+  --chart-3: oklch(0.74 0.14 65);
+  --chart-4: oklch(0.66 0.16 300);
+  --chart-5: oklch(0.68 0.1 205);
+  --sidebar: oklch(0.19 0.015 260);
+  --sidebar-foreground: oklch(0.93 0.008 250);
+  --sidebar-primary: oklch(0.66 0.17 256);
+  --sidebar-primary-foreground: oklch(0.985 0.004 250);
+  --sidebar-accent: oklch(0.28 0.02 258);
+  --sidebar-accent-foreground: oklch(0.93 0.008 250);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.66 0.17 256);
+  --graphite: oklch(0.14 0.012 260);
+
+  --status-cho-chia: oklch(0.64 0.025 250);
+  --status-moi: oklch(0.7 0.16 256);
+  --status-dang-goi: oklch(0.74 0.14 65);
+  --status-hen-lai: oklch(0.68 0.16 300);
+  --status-chot: oklch(0.68 0.14 150);
+  --status-len-don: oklch(0.68 0.1 205);
+  --status-bo: oklch(0.64 0.09 25);
+}
