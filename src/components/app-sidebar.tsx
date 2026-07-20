@@ -6,6 +6,7 @@ import { LogOut, Phone } from "lucide-react";
 import { logout } from "@/app/login/actions";
 import { selectProject } from "@/app/(app)/actions";
 import { AppNav } from "@/components/app-nav";
+import { ChangePasswordDialog } from "@/components/change-password-dialog";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import {
@@ -86,6 +87,7 @@ export function SidebarContent({
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">{user.displayName}</p>
         </div>
+        <ChangePasswordDialog />
         <ThemeToggle />
         <form action={logout}>
           <Button
