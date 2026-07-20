@@ -62,6 +62,9 @@ type Totals = {
   cpl: number | null;
   cpa: number | null;
   roas: number | null;
+  // Doanh thu/đơn chốt TOÀN BỘ kỳ (không lọc campaign) — card Doanh thu hiện số này.
+  fullRevenue: number;
+  fullClosed: number;
 };
 type ApiResp = {
   ok: boolean;
@@ -261,8 +264,29 @@ export function AdsClient({
             value={t.roas != null ? `${t.roas.toFixed(2)}x` : "—"}
             accent
           />
-          <Stat label="Doanh thu CRM" value={moneyCompact(t.crmRevenue)} />
+          <Stat
+            label="Doanh thu CRM"
+            value={moneyCompact(t.fullRevenue)}
+            sub={
+              t.fullClosed > t.crmClosed || t.fullRevenue !== t.crmRevenue
+                ? `theo dõi ${moneyCompact(t.crmRevenue)} · ngoài danh sách ${moneyCompact(
+                    t.fullRevenue - t.crmRevenue,
+                  )} (${t.fullClosed - t.crmClosed} đơn)`
+                : undefined
+            }
+          />
         </div>
+      )}
+      {t && (
+        <p className="text-muted-foreground text-xs leading-relaxed">
+          <span className="font-medium">Doanh thu CRM</span> = tổng TOÀN BỘ đơn chốt
+          trong kỳ (khớp doanh thu thật). Các chỉ số còn lại — Chi tiêu · Lead pixel ·
+          Lead/Đơn · CPL · CPA · ROAS —{" "}
+          {chips.length > 0
+            ? `tính trên ${chips.length} campaign đang theo dõi`
+            : "tính trên toàn bộ campaign"}{" "}
+          vì gắn với chi tiêu ads (không tính đơn ngoài danh sách/không gắn campaign).
+        </p>
       )}
 
       {/* Mobile: card dọc — không cuộn ngang */}
@@ -387,10 +411,12 @@ function Stat({
   label,
   value,
   accent,
+  sub,
 }: {
   label: string;
   value: string;
   accent?: boolean;
+  sub?: string;
 }) {
   return (
     <div className="bg-card border-border rounded-lg border p-3">
@@ -405,6 +431,11 @@ function Stat({
       >
         {value}
       </p>
+      {sub && (
+        <p className="text-muted-foreground mt-0.5 text-[11px] leading-snug tabular-nums">
+          {sub}
+        </p>
+      )}
     </div>
   );
 }

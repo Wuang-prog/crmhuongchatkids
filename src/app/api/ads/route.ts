@@ -74,11 +74,13 @@ export async function GET(req: NextRequest) {
   const closedStatuses = sql`status in ('chot','len_don')`;
   const cidExpr = sql<string>`${leads.sourceMeta}->>'campaign_id'`;
   const range = presetToVnRange(preset);
-  const conds = [eq(leads.projectId, projectId)];
+  const baseConds = [eq(leads.projectId, projectId)];
   if (range) {
-    conds.push(gte(leads.createdAt, new Date(`${range.from}T00:00:00+07:00`)));
-    conds.push(lte(leads.createdAt, new Date(`${range.to}T23:59:59.999+07:00`)));
+    baseConds.push(gte(leads.createdAt, new Date(`${range.from}T00:00:00+07:00`)));
+    baseConds.push(lte(leads.createdAt, new Date(`${range.to}T23:59:59.999+07:00`)));
   }
+  // conds cho BẢNG per-campaign (lọc theo danh sách theo dõi nếu có).
+  const conds = [...baseConds];
   if (campaignIds.length > 0) {
     conds.push(inArray(cidExpr, campaignIds));
   }
@@ -143,6 +145,16 @@ export async function GET(req: NextRequest) {
     { spend: 0, leadPixel: 0, crmLeads: 0, crmClosed: 0, crmRevenue: 0 },
   );
 
+  // Tổng TOÀN BỘ đơn chốt trong kỳ (KHÔNG lọc campaign) — để card Doanh thu hiện
+  // đủ doanh thu thật; phần "ngoài danh sách theo dõi" = full − theo dõi.
+  const [fullAgg] = await db
+    .select({
+      closed: sql<number>`count(*) filter (where ${closedStatuses})::int`,
+      revenue: sql<number>`coalesce(sum(${leads.realValue}) filter (where ${closedStatuses}), 0)::bigint`,
+    })
+    .from(leads)
+    .where(and(...baseConds));
+
   const body = {
     ok: true,
     preset,
@@ -154,6 +166,9 @@ export async function GET(req: NextRequest) {
       cpl: totals.crmLeads > 0 && totals.spend > 0 ? totals.spend / totals.crmLeads : null,
       cpa: totals.crmClosed > 0 && totals.spend > 0 ? totals.spend / totals.crmClosed : null,
       roas: totals.spend > 0 && totals.crmRevenue > 0 ? totals.crmRevenue / totals.spend : null,
+      // Doanh thu/đơn chốt TOÀN BỘ kỳ (card Doanh thu hiện số này; crmRevenue/crmClosed = phần theo dõi)
+      fullRevenue: Number(fullAgg.revenue),
+      fullClosed: Number(fullAgg.closed),
     },
     cached: false,
   };
