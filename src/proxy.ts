@@ -1,0 +1,34 @@
+import { NextRequest, NextResponse } from "next/server";
+import { SESSION_COOKIE, verifySession } from "@/lib/session";
+
+/**
+ * Chặn toàn bộ route trừ /login và /api/webhook/* (đã loại ở matcher).
+ * Chỉ verify chữ ký JWT ở đây (nhẹ, chạy mọi request);
+ * check active/role đối chiếu DB nằm ở requireUser() tầng page/action.
+ */
+export default async function proxy(req: NextRequest) {
+  const token = req.cookies.get(SESSION_COOKIE)?.value;
+  const session = token ? await verifySession(token) : null;
+
+  if (!session) {
+    if (req.nextUrl.pathname.startsWith("/api/")) {
+      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+    }
+    const loginUrl = new URL("/login", req.url);
+    return NextResponse.redirect(loginUrl);
+  }
+
+  return NextResponse.next();
+}
+
+export const config = {
+  matcher: [
+    /*
+     * Bảo vệ mọi route TRỪ:
+     * - /login
+     * - /api/webhook/* (xác thực bằng x-webhook-secret riêng)
+     * - file tĩnh của Next, favicon, manifest, icons
+     */
+    "/((?!login|api/webhook|_next/static|_next/image|favicon\\.ico|manifest\\.webmanifest|icons).*)",
+  ],
+};
