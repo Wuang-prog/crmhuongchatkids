@@ -49,7 +49,7 @@ export function requireRolePage(user: User, roles: User["role"][]): void {
 
 export function homePathForRole(role: User["role"]): string {
   if (role === "sale") return "/my";
-  return "/queue";
+  return "/dashboard";
 }
 
 /** Nhân sự sale active của project — dùng cho mọi dropdown gán (gọi + chăm sóc). */

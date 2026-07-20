@@ -8,6 +8,7 @@ import {
   HeartHandshake,
   Inbox,
   LayoutDashboard,
+  LayoutGrid,
   Megaphone,
   PhoneCall,
   SquareKanban,
@@ -25,6 +26,9 @@ type NavGroup = { title?: string; items: NavItem[] };
 const NAV_BY_ROLE: Record<string, NavGroup[]> = {
   admin: [
     {
+      items: [{ href: "/dashboard", label: "Dashboard", Icon: LayoutDashboard }],
+    },
+    {
       title: "Vận hành",
       items: [
         { href: "/queue", label: "Hàng chờ chưa chia", Icon: Inbox },
@@ -38,7 +42,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
       title: "Báo cáo",
       items: [
         { href: "/reports/monthly", label: "Báo cáo tháng", Icon: ChartColumn },
-        { href: "/reports/overview", label: "Tổng quan job", Icon: LayoutDashboard },
+        { href: "/reports/overview", label: "Tổng quan job", Icon: LayoutGrid },
         { href: "/ads", label: "Quảng cáo", Icon: Megaphone },
       ],
     },
@@ -53,6 +57,9 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
   ],
   ql: [
     {
+      items: [{ href: "/dashboard", label: "Dashboard", Icon: LayoutDashboard }],
+    },
+    {
       title: "Vận hành",
       items: [
         { href: "/queue", label: "Hàng chờ chưa chia", Icon: Inbox },
@@ -66,7 +73,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
       title: "Báo cáo",
       items: [
         { href: "/reports/monthly", label: "Báo cáo tháng", Icon: ChartColumn },
-        { href: "/reports/overview", label: "Tổng quan job", Icon: LayoutDashboard },
+        { href: "/reports/overview", label: "Tổng quan job", Icon: LayoutGrid },
         { href: "/ads", label: "Quảng cáo", Icon: Megaphone },
       ],
     },

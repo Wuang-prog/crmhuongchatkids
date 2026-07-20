@@ -1,0 +1,235 @@
+import Link from "next/link";
+import { and, count, eq, gte, inArray, isNotNull, lte, sql } from "drizzle-orm";
+import {
+  ArrowRight,
+  BadgeCheck,
+  CalendarClock,
+  CalendarDays,
+  HeartHandshake,
+  Inbox,
+  type LucideIcon,
+  Wallet,
+} from "lucide-react";
+import { db } from "@/db";
+import { leads } from "@/db/schema";
+import { requireUser } from "@/lib/auth";
+import {
+  formatMoneyCompact,
+  vnDateString,
+  vnDayStart,
+  vnEndOfToday,
+  vnMonthStart,
+} from "@/lib/format";
+import { getProjectsForUser, requireRolePage } from "@/lib/scope";
+import { cn } from "@/lib/utils";
+import { Daily30Chart } from "@/components/charts";
+import { StatTile } from "@/components/stat-tile";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+
+export const metadata = { title: "Dashboard · HC CRM" };
+
+function ActionCard({
+  href,
+  icon: Icon,
+  value,
+  label,
+  tone,
+}: {
+  href: string;
+  icon: LucideIcon;
+  value: number;
+  label: string;
+  tone: "amber" | "primary" | "slate";
+}) {
+  const toneCls =
+    tone === "amber"
+      ? "bg-accent-warm/12 text-accent-warm"
+      : tone === "slate"
+        ? "bg-status-cho-chia/12 text-status-cho-chia"
+        : "bg-primary/10 text-primary";
+  return (
+    <Link
+      href={href}
+      className="bg-card ring-foreground/10 group flex items-center gap-3 rounded-xl p-4 shadow-xs ring-1 transition-shadow hover:shadow-sm"
+    >
+      <span
+        className={cn(
+          "flex size-11 shrink-0 items-center justify-center rounded-lg",
+          toneCls,
+        )}
+      >
+        <Icon className="size-5" aria-hidden />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-2xl leading-none font-semibold tabular-nums">
+          {value}
+        </p>
+        <p className="text-muted-foreground mt-1 truncate text-sm">{label}</p>
+      </div>
+      <ArrowRight
+        className="text-muted-foreground/50 size-4 shrink-0 transition-transform group-hover:translate-x-0.5"
+        aria-hidden
+      />
+    </Link>
+  );
+}
+
+export default async function DashboardPage() {
+  const user = await requireUser();
+  requireRolePage(user, ["admin", "ql"]);
+  const projects = await getProjectsForUser(user);
+  if (projects.length === 0) {
+    return <p className="text-muted-foreground">Chưa có project nào.</p>;
+  }
+  const projectIds = projects.map((p) => p.id);
+  const dayStart = vnDayStart();
+  const monthStart = vnMonthStart();
+  const endToday = vnEndOfToday();
+  const d30 = new Date(dayStart.getTime() - 29 * 86400_000);
+  const inProj = inArray(leads.projectId, projectIds);
+
+  const [
+    todayR,
+    monthR,
+    monthClosedR,
+    dailyRows,
+    queueR,
+    henLaiR,
+    resaleR,
+  ] = await Promise.all([
+    db.select({ n: count() }).from(leads).where(and(inProj, gte(leads.createdAt, dayStart))),
+    db.select({ n: count() }).from(leads).where(and(inProj, gte(leads.createdAt, monthStart))),
+    db
+      .select({
+        n: count(),
+        revenue: sql<number>`coalesce(sum(${leads.realValue}), 0)::bigint`,
+      })
+      .from(leads)
+      .where(and(inProj, isNotNull(leads.closedAt), gte(leads.closedAt, monthStart))),
+    db
+      .select({
+        pid: leads.projectId,
+        day: sql<string>`to_char(date_trunc('day', ${leads.createdAt} at time zone 'Asia/Ho_Chi_Minh'), 'YYYY-MM-DD')`,
+        n: count(),
+      })
+      .from(leads)
+      .where(and(inProj, gte(leads.createdAt, d30)))
+      .groupBy(leads.projectId, sql`2`),
+    db.select({ n: count() }).from(leads).where(and(inProj, eq(leads.status, "cho_chia"))),
+    db
+      .select({ n: count() })
+      .from(leads)
+      .where(
+        and(
+          inProj,
+          eq(leads.status, "hen_lai"),
+          isNotNull(leads.henLaiAt),
+          lte(leads.henLaiAt, endToday),
+        ),
+      ),
+    db
+      .select({ n: count() })
+      .from(leads)
+      .where(and(inProj, isNotNull(leads.resaleNextAt), lte(leads.resaleNextAt, endToday))),
+  ]);
+
+  const todayN = Number(todayR[0]?.n ?? 0);
+  const monthN = Number(monthR[0]?.n ?? 0);
+  const monthClosed = Number(monthClosedR[0]?.n ?? 0);
+  const monthRevenue = Number(monthClosedR[0]?.revenue ?? 0);
+  const closeRate = monthN > 0 ? Math.round((monthClosed / monthN) * 100) : 0;
+
+  const chartProjects = projects.slice(0, 5);
+  const days: Record<string, number | string>[] = [];
+  for (let i = 29; i >= 0; i--) {
+    const d = new Date(dayStart.getTime() - i * 86400_000);
+    const key = vnDateString(d);
+    const row: Record<string, number | string> = {
+      label: `${key.slice(8, 10)}/${key.slice(5, 7)}`,
+    };
+    for (const p of chartProjects) {
+      row[`p${p.id}`] =
+        dailyRows.find((r) => r.pid === p.id && r.day === key)?.n ?? 0;
+    }
+    days.push(row);
+  }
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-5">
+      <div>
+        <h1 className="font-heading text-xl font-semibold">Dashboard</h1>
+        <p className="text-muted-foreground mt-0.5 text-sm">
+          {projects.length} job · tổng quan tháng này &amp; việc cần chú ý hôm nay
+        </p>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <StatTile icon={CalendarDays} label="Lead hôm nay" value={String(todayN)} />
+        <StatTile icon={Inbox} label="Lead tháng này" value={String(monthN)} />
+        <StatTile
+          icon={BadgeCheck}
+          tone="green"
+          label="Đơn chốt tháng"
+          value={String(monthClosed)}
+          sub={monthN > 0 ? `tỉ lệ chốt ${closeRate}%` : undefined}
+        />
+        <StatTile
+          icon={Wallet}
+          tone="amber"
+          accent
+          label="Doanh số tháng"
+          value={formatMoneyCompact(monthRevenue)}
+        />
+      </div>
+
+      <div>
+        <p className="text-muted-foreground mb-2 font-mono text-[11px] tracking-[0.08em] uppercase">
+          Cần chú ý
+        </p>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <ActionCard
+            href="/queue"
+            icon={Inbox}
+            value={Number(queueR[0]?.n ?? 0)}
+            label="Hàng chờ cần chia"
+            tone="slate"
+          />
+          <ActionCard
+            href="/leads?status=hen_lai"
+            icon={CalendarClock}
+            value={Number(henLaiR[0]?.n ?? 0)}
+            label="Hẹn gọi tới hạn"
+            tone="amber"
+          />
+          <ActionCard
+            href="/resale"
+            icon={HeartHandshake}
+            value={Number(resaleR[0]?.n ?? 0)}
+            label="Chăm sóc tới hạn"
+            tone="primary"
+          />
+        </div>
+      </div>
+
+      <Card>
+        <CardHeader className="flex-row items-center justify-between space-y-0">
+          <CardTitle className="font-heading text-sm">
+            Lead về theo ngày · 30 ngày gần nhất
+          </CardTitle>
+          <Link
+            href="/reports/overview"
+            className="text-primary text-xs underline-offset-2 hover:underline"
+          >
+            Chi tiết theo job →
+          </Link>
+        </CardHeader>
+        <CardContent>
+          <Daily30Chart
+            data={days}
+            series={chartProjects.map((p) => ({ key: `p${p.id}`, name: p.name }))}
+          />
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
