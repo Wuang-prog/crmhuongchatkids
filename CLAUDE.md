@@ -39,7 +39,7 @@ CRM quản lý lead telesale, multi-project (job đầu: `hck`). Next.js 16 App 
 
 ## Deploy
 
-- Vercel: team `hccrm` (account tueccbsn-7738), project `hc-crm`, URL **https://hc-crm-eta.vercel.app**. Deploy: `npx vercel deploy --prod --yes`. Chưa gắn domain riêng (quyết sau).
+- Vercel: team `hccrm` (account tueccbsn-7738), project `hc-crm`. Domain chính **https://crm.huongchatkids.com** (đã gắn + verify TXT `_vercel`, cert Vercel tự cấp; apex `huongchatkids.com` DNS ở nhà cung cấp ngoài, chỉ `crm` CNAME → `cname.vercel-dns.com`). Dự phòng: **https://hc-crm-eta.vercel.app**. Deploy: `npx vercel deploy --prod --yes`. URL webhook/baseUrl tính theo `host` request nên tự đúng theo domain (không hardcode).
 - DB prod: Neon qua Vercel Marketplace (resource `neon-cinereous-diamond`, region us-east-1 — cùng region function iad1; cân nhắc Singapore khi lên chính thức). Env tự inject; migrate/seed từ local: lấy `DATABASE_URL_UNPOOLED` trong `.env.local` (`vercel env pull`).
 - Mật khẩu prod đã seed random (không có trong repo). Webhook secret prod xem trong app: Project & webhook.
 
