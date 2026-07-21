@@ -165,29 +165,47 @@ export default async function ReconcilePage({
       </div>
 
       {breakdown.length > 0 && (
-        <div className="border-border rounded-lg border p-3">
-          <p className="text-muted-foreground mb-2 font-mono text-[11px] tracking-[0.06em] uppercase">
-            Phân bố trạng thái ({nAll} đơn)
+        <div className="space-y-2">
+          <p className="text-muted-foreground font-mono text-[11px] tracking-[0.06em] uppercase">
+            Phân bố trạng thái · {nAll} đơn
           </p>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
             {breakdown.map((b) => {
-              const cv = SHIPPING_META[mapNhanhStatus(b.st)].cssVar;
+              const meta = SHIPPING_META[mapNhanhStatus(b.st)];
+              const Icon = meta.Icon;
+              const cv = meta.cssVar;
               return (
-                <span
+                <div
                   key={b.st}
-                  className="inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs whitespace-nowrap"
-                  style={{
-                    color: `var(${cv})`,
-                    backgroundColor: `color-mix(in oklab, var(${cv}) 10%, transparent)`,
-                    borderColor: `color-mix(in oklab, var(${cv}) 28%, transparent)`,
-                  }}
+                  className="from-card to-muted/40 ring-foreground/10 rounded-xl bg-gradient-to-b p-3 shadow-tactile ring-1"
                 >
-                  <span className="font-medium">{b.st}</span>
-                  <span className="font-semibold tabular-nums">{b.n}</span>
-                  <span className="tabular-nums opacity-70">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="flex size-7 shrink-0 items-center justify-center rounded-lg"
+                      style={{
+                        color: `var(${cv})`,
+                        backgroundColor: `color-mix(in oklab, var(${cv}) 14%, transparent)`,
+                      }}
+                    >
+                      <Icon className="size-4" aria-hidden />
+                    </span>
+                    <span className="text-muted-foreground truncate text-xs font-medium">
+                      {b.st}
+                    </span>
+                  </div>
+                  <p
+                    className="font-heading mt-2 text-2xl leading-none font-semibold tabular-nums"
+                    style={{ color: `var(${cv})` }}
+                  >
+                    {b.n}
+                    <span className="text-muted-foreground ml-1 text-sm font-normal">
+                      đơn
+                    </span>
+                  </p>
+                  <p className="text-muted-foreground mt-1 text-xs tabular-nums">
                     {formatMoney(b.cod)}
-                  </span>
-                </span>
+                  </p>
+                </div>
               );
             })}
           </div>
