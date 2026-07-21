@@ -10,9 +10,10 @@ CRM quản lý lead telesale, multi-project (job đầu: `hck`). Next.js 16 App 
 
 ## Luồng nghiệp vụ (ĐÃ CHỐT với quản lý — không tự ý đổi)
 
-- Webhook tạo lead → status `cho_chia` (hàng chờ), **KHÔNG chia tự động**. QL chia TAY: chọn nhiều lead → gán 1 telesale 1 lệnh.
-- Lead `chot`/`len_don` → **tự set `resale_user_id = assigned_to`** (sale đã chốt tự chăm khách mình); QL/admin gán lại `resale_user_id` người khác được. Chăm sóc: `delivered_at`, `resale_note`, `resale_next_at`.
-- **3 role** (gộp telesale+resale, migration 0002): `admin` (toàn quyền) · `ql` (leader, thấy toàn bộ lead project mình là member; tạo/sửa/khóa/xóa user role `sale` trong project mình — KHÔNG tạo admin/ql) · `sale` (gọi lead `assigned_to` mình + chăm khách `resale_user_id` mình). Enforce tầng query + whitelist role ở server action, không tin client. Sale: UI `/my` 3 tab (Cần gọi / Tất cả / Chăm sóc); `/resale` chỉ admin/ql (giao số chăm sóc).
+- Webhook tạo lead → status `cho_chia` (hàng chờ), **KHÔNG chia tự động**. QL chia TAY: chọn nhiều lead → gán 1 sale 1 lệnh; hoặc QL bấm **"Nhận về tôi"** (assigned_to = chính QL) để tự gọi.
+- Lead `chot`/`len_don` → vào **hàng chờ resale** (`resale_user_id = null`, KHÔNG auto-gán — đã bỏ `setResaleSelf` ở migration 0007). QL/admin chia TAY hàng chờ resale cho tài khoản role `resale` (set `resale_user_id` + `resale_assigned_at`). Chăm sóc: `delivered_at`, `resale_note`, `resale_next_at`. **Đơn tái mua** (`resale_orders`): resale up thêm sau bán → mỗi lần = 1 bản ghi mới (KHÔNG đè `real_value` đơn gốc), có bắn Purchase CAPI riêng (`event_id purchase-{leadId}-r{orderId}`); sửa/xóa được khi CHƯA bắn CAPI, ĐÃ bắn → khóa chỉ admin + `admin_audit`.
+- **4 role** (tách lại resale khỏi sale ở migration 0007 — đảo quyết định gộp 0002): `admin` (toàn quyền) · `ql` (leader: toàn quyền điều phối project mình là member + VỪA trực tiếp gọi lead assigned cho mình như sale; tạo/sửa/khóa/xóa user role `sale`+`resale` trong project mình — KHÔNG tạo admin/ql, KHÔNG đụng project khác) · `sale` (gọi lead `assigned_to` mình) · `resale` (chăm + ghi đơn tái mua cho lead `resale_user_id` mình; KHÔNG đổi trạng thái lead). Enforce tầng query + whitelist role ở server action, không tin client. Sale/QL: UI `/my` 3 tab (Cần gọi / Tất cả / Chăm sóc); resale: `/my` chỉ danh sách chăm sóc; `/resale` chỉ admin/ql (giao số chăm sóc, dropdown role=resale). Báo cáo thưởng resale: `/reports/resale` (admin/ql).
+- **Card lead** (danh sách/kanban/my) hiện dấu hiệu tương tác gần nhất (badge "Đã gọi/Ghi chú… · Xh trước" hoặc chip "Chưa xử lý") + note mới nhất, từ `getLeadInteractions` (`src/lib/lead-interactions.ts`); danh sách có lọc "Chưa có hoạt động" (chống gọi trùng/bỏ sót). Sidebar admin/ql có 2 badge: lead của tôi cần gọi + hàng chờ chưa chia.
 - 7 status: `cho_chia → moi → dang_goi → hen_lai → chot → len_don | bo`. Mọi thao tác ghi `lead_activities` (append-only).
 - Báo cáo là tính năng chính (1C): hồi quy theo tháng (lead nhận/chốt/tỉ lệ/real_value) + tổng quan mọi job 1 màn hình.
 
@@ -46,3 +47,5 @@ CRM quản lý lead telesale, multi-project (job đầu: `hck`). Next.js 16 App 
 ## Ngoài phạm vi hiện tại
 
 Phase 2: nhanh.vn, cron nhắc quá hạn. Phase 3: CAPI per-project, Zalo notify, báo cáo nguồn ads. Chưa nối landing thật.
+
+**Còn treo (chờ duyệt hiển thị):** doanh thu **đơn tái mua CHƯA cộng** vào Báo cáo tháng/Dashboard/Tổng quan job — mới chỉ hiện ở `/reports/resale`. Kế hoạch đã chốt (hướng C1): thêm cột tách "Đơn đầu / Tái mua / Tổng", group tái mua theo `resale_orders.closed_at`; **/ads GIỮ nguyên chỉ đơn đầu** để ROAS/CPA sạch. Dừng chờ duyệt cách hiển thị trước khi code phần này.
