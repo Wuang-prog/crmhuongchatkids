@@ -11,6 +11,7 @@ import {
   LayoutGrid,
   Megaphone,
   PhoneCall,
+  Repeat2,
   SquareKanban,
   TableProperties,
   Undo2,
@@ -47,6 +48,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
       items: [
         { href: "/reports/monthly", label: "Báo cáo tháng", Icon: ChartColumn },
         { href: "/reports/overview", label: "Tổng quan job", Icon: LayoutGrid },
+        { href: "/reports/resale", label: "Thưởng resale", Icon: Repeat2 },
         { href: "/ads", label: "Quảng cáo", Icon: Megaphone },
       ],
     },
@@ -83,6 +85,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
       items: [
         { href: "/reports/monthly", label: "Báo cáo tháng", Icon: ChartColumn },
         { href: "/reports/overview", label: "Tổng quan job", Icon: LayoutGrid },
+        { href: "/reports/resale", label: "Thưởng resale", Icon: Repeat2 },
         { href: "/ads", label: "Quảng cáo", Icon: Megaphone },
       ],
     },

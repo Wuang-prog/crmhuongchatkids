@@ -15,6 +15,7 @@ import { ReturningBadge } from "@/app/(app)/queue/queue-client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LeadActions } from "./lead-actions";
 import { ResaleForm } from "./resale-form";
+import { ResaleOrderPanel, type ResaleOrderRow } from "./resale-order-panel";
 import { ShipOrderDialog } from "./ship-order-dialog";
 import { CapiStatus } from "./capi-status";
 import { DeleteLeadButton } from "./delete-lead-button";
@@ -46,6 +47,10 @@ export default async function LeadDetailPage({
         orderBy: (s, { desc: d }) => d(s.createdAt),
         with: { creator: { columns: { displayName: true } } },
       },
+      resaleOrders: {
+        orderBy: (o, { desc: d }) => d(o.createdAt),
+        with: { creator: { columns: { displayName: true } } },
+      },
     },
   });
   if (!lead) notFound();
@@ -61,6 +66,19 @@ export default async function LeadDetailPage({
     (isManager ||
       ((user.role === "sale" || user.role === "resale") &&
         lead.resaleUserId === user.id));
+  // Ghi/sửa đơn tái mua: resale chủ lead HOẶC ql/admin (KHÔNG cho sale).
+  const canWriteResaleOrder =
+    isManager || (user.role === "resale" && lead.resaleUserId === user.id);
+  const resaleOrderRows: ResaleOrderRow[] = (lead.resaleOrders ?? []).map(
+    (o) => ({
+      id: o.id,
+      value: o.value,
+      note: o.note,
+      closedAt: o.closedAt.toISOString(),
+      capiSent: o.capiSent,
+      createdByName: o.creator?.displayName ?? null,
+    }),
+  );
 
   const meta = (lead.sourceMeta as Record<string, unknown> | null) ?? {};
   const returning = Boolean(meta.returning);
@@ -210,6 +228,15 @@ export default async function LeadDetailPage({
                 resaleNote={lead.resaleNote}
                 resaleNextAt={lead.resaleNextAt?.toISOString() ?? null}
                 resaleUserName={lead.resaleUser?.displayName ?? null}
+              />
+            )}
+
+            {canCare && (
+              <ResaleOrderPanel
+                leadId={lead.id}
+                orders={resaleOrderRows}
+                canWrite={canWriteResaleOrder}
+                isAdmin={user.role === "admin"}
               />
             )}
 

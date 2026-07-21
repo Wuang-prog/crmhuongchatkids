@@ -1,7 +1,12 @@
 import "server-only";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { leadActivities, leads, projectAdConfigs } from "@/db/schema";
+import {
+  leadActivities,
+  leads,
+  projectAdConfigs,
+  resaleOrders,
+} from "@/db/schema";
 import { decryptSecret } from "@/lib/crypto";
 import { sendCapiEvent } from "@/lib/fb-capi";
 
@@ -100,6 +105,93 @@ export async function firePurchaseForLead(leadId: number): Promise<FireResult> {
     userId: null,
     type: "note",
     content: `CAPI Purchase LỖI (${result.status}): ${JSON.stringify(result.body).slice(0, 300)}`,
+  });
+  return { status: "failed", reason: `capi_http_${result.status}` };
+}
+
+/**
+ * Bắn Purchase CAPI cho 1 ĐƠN TÁI MUA (doanh thu thật do resale up thêm). Idempotent:
+ * - event_id = "purchase-{leadId}-r{orderId}" (KHÁC đơn gốc "purchase-{leadId}" → không dedup nhầm).
+ * - KHÔNG check meta.imported (đơn tái mua luôn là doanh thu MỚI, chưa từng bắn).
+ * - value = order.value (giá trị đơn up). Gọi trong after() sau khi tạo đơn.
+ */
+export async function fireResalePurchase(orderId: number): Promise<FireResult> {
+  const order = await db.query.resaleOrders.findFirst({
+    where: eq(resaleOrders.id, orderId),
+  });
+  if (!order) return { status: "skipped", reason: "order_not_found" };
+  if (order.capiSent) return { status: "skipped", reason: "already_sent" };
+
+  const lead = await db.query.leads.findFirst({
+    where: eq(leads.id, order.leadId),
+  });
+  if (!lead) return { status: "skipped", reason: "lead_not_found" };
+
+  const cfg = await db.query.projectAdConfigs.findFirst({
+    where: eq(projectAdConfigs.projectId, order.projectId),
+  });
+  if (!cfg?.capiEnabled || !cfg.fbPixelId || !cfg.fbCapiTokenCipher) {
+    return { status: "skipped", reason: "not_configured" };
+  }
+
+  let token: string;
+  try {
+    token = decryptSecret(cfg.fbCapiTokenCipher);
+  } catch {
+    return { status: "failed", reason: "token_decrypt_failed" };
+  }
+
+  const eventId = `purchase-${order.leadId}-r${order.id}`;
+  const value = order.value;
+  const meta = (lead.sourceMeta as Record<string, unknown> | null) ?? {};
+  const str = (k: string) =>
+    typeof meta[k] === "string" ? (meta[k] as string) : undefined;
+
+  const result = await sendCapiEvent({
+    pixelId: cfg.fbPixelId,
+    accessToken: token,
+    testEventCode: cfg.capiTestEventCode,
+    eventName: "Purchase",
+    eventId,
+    actionSource: "phone_call", // resale up đơn qua điện thoại
+    userData: {
+      phone: lead.phone,
+      fbc: str("fbc"),
+      fbp: str("fbp"),
+      clientIp: str("client_ip_address") ?? str("client_ip"),
+      userAgent: str("user_agent") ?? str("client_user_agent"),
+    },
+    customData: {
+      value,
+      currency: "VND",
+      content_name: lead.product ?? undefined,
+      content_type: "product",
+      num_items: 1,
+    },
+  });
+
+  if (result.ok) {
+    const now = new Date();
+    await db.transaction(async (tx) => {
+      await tx
+        .update(resaleOrders)
+        .set({ capiSent: true, capiEventId: eventId, capiAt: now, updatedAt: now })
+        .where(and(eq(resaleOrders.id, order.id), eq(resaleOrders.capiSent, false)));
+      await tx.insert(leadActivities).values({
+        leadId: order.leadId,
+        userId: null,
+        type: "note",
+        content: `CAPI Purchase (tái mua) gửi Meta OK · ${eventId} · ${value.toLocaleString("vi-VN")}₫${cfg.capiTestEventCode ? " (TEST)" : ""}`,
+      });
+    });
+    return { status: "sent", eventId, value };
+  }
+
+  await db.insert(leadActivities).values({
+    leadId: order.leadId,
+    userId: null,
+    type: "note",
+    content: `CAPI Purchase (tái mua) LỖI (${result.status}): ${JSON.stringify(result.body).slice(0, 300)}`,
   });
   return { status: "failed", reason: `capi_http_${result.status}` };
 }

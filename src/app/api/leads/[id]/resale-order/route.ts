@@ -1,0 +1,104 @@
+import { NextRequest, NextResponse, after } from "next/server";
+import { eq } from "drizzle-orm";
+import { db } from "@/db";
+import { leadActivities, leads, resaleOrders } from "@/db/schema";
+import {
+  getMemberProjectIds,
+  jsonError,
+  parseDateField,
+  parseOptionalInt,
+  requireApiUser,
+} from "@/lib/api";
+import { fireResalePurchase } from "@/lib/purchase-capi";
+
+/**
+ * Ghi 1 ĐƠN TÁI MUA cho lead đã chốt (resale up thêm sau bán). KHÔNG đè đơn gốc.
+ * Body: { value: number(>0), note?: string, closedAt?: ISO }
+ * - resale: chỉ lead resale_user_id là mình; ql/admin: lead trong project mình.
+ * - Bắn Purchase CAPI hậu-commit (doanh thu thật).
+ */
+export async function POST(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  try {
+    const { user, error } = await requireApiUser("admin", "ql", "resale");
+    if (error) return error;
+
+    const { id } = await params;
+    const leadId = Number(id);
+    if (!Number.isInteger(leadId)) return jsonError(400, "invalid_lead_id");
+
+    const lead = await db.query.leads.findFirst({ where: eq(leads.id, leadId) });
+    if (!lead) return jsonError(404, "lead_not_found");
+
+    // Đơn tái mua chỉ cho khách ĐÃ MUA (lead đã chốt) và ĐÃ giao cho 1 resale.
+    if (lead.status !== "chot" && lead.status !== "len_don") {
+      return jsonError(400, "lead_not_closed");
+    }
+    if (lead.resaleUserId == null) {
+      return jsonError(400, "lead_not_assigned_resale");
+    }
+    // resale chỉ ghi cho lead mình chăm; ql/admin phải thuộc project của lead.
+    if (user.role === "resale" && lead.resaleUserId !== user.id) {
+      return jsonError(403, "not_your_lead");
+    }
+    if (user.role !== "admin") {
+      const memberIds = await getMemberProjectIds(user.id);
+      if (!memberIds.includes(lead.projectId)) {
+        return jsonError(403, "not_member_of_project");
+      }
+    }
+
+    const body = await req.json().catch(() => null);
+    const value = parseOptionalInt(body?.value);
+    // giá trị đơn up BẮT BUỘC > 0 (không cho 0₫/bỏ trống)
+    if (value === "invalid" || value === null) return jsonError(400, "invalid_value");
+    if (value <= 0) return jsonError(400, "invalid_value");
+    const closedAt = parseDateField(body?.closedAt);
+    if (closedAt === "invalid") return jsonError(400, "invalid_closedAt");
+    const noteRaw: unknown = body?.note;
+    const note =
+      typeof noteRaw === "string" && noteRaw.trim() ? noteRaw.trim() : null;
+
+    const now = new Date();
+    let orderId = 0;
+    await db.transaction(async (tx) => {
+      const [created] = await tx
+        .insert(resaleOrders)
+        .values({
+          leadId: lead.id,
+          projectId: lead.projectId,
+          resaleUserId: lead.resaleUserId!,
+          value,
+          note,
+          closedAt: closedAt ?? now,
+          createdBy: user.id,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning({ id: resaleOrders.id });
+      orderId = created.id;
+      await tx.insert(leadActivities).values({
+        leadId: lead.id,
+        userId: user.id,
+        type: "tai_mua",
+        content: `Ghi đơn tái mua ${value.toLocaleString("vi-VN")}₫${note ? ` · ${note}` : ""}`,
+      });
+    });
+
+    // Bắn Purchase CAPI (đơn tái mua = doanh thu thật) — hậu-commit, không chặn UI.
+    after(async () => {
+      try {
+        await fireResalePurchase(orderId);
+      } catch (err) {
+        console.error("[resale-order] fireResalePurchase lỗi:", err);
+      }
+    });
+
+    return NextResponse.json({ ok: true, orderId });
+  } catch (e) {
+    console.error("resale-order create error:", e);
+    return jsonError(500, "internal_error");
+  }
+}
