@@ -91,7 +91,7 @@ function CreateDialog({
         username: String(formData.get("username") ?? ""),
         displayName: String(formData.get("displayName") ?? ""),
         password: String(formData.get("password") ?? ""),
-        role: role as "ql" | "sale",
+        role: role as "ql" | "sale" | "resale",
         projectIds,
       });
       if (res.ok) {
@@ -136,7 +136,8 @@ function CreateDialog({
               onChange={(e) => setRole(e.target.value)}
               className="border-input bg-background h-9 w-full rounded-md border px-2 text-sm"
             >
-              <option value="sale">Sale</option>
+              <option value="sale">Sale (gọi lead)</option>
+              <option value="resale">Resale (chăm sóc sau bán)</option>
               {actorRole === "admin" && <option value="ql">Quản lý (leader)</option>}
             </select>
           </div>
@@ -332,7 +333,7 @@ export function UsersClient({
           const editable =
             actorRole === "admin"
               ? u.role !== "admin" || u.id === actorId
-              : u.role === "sale";
+              : u.role === "sale" || u.role === "resale";
           const projectNames =
             u.projectIds
               .map((id) => projects.find((p) => p.id === id)?.name)

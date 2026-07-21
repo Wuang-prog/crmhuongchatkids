@@ -83,18 +83,14 @@ export async function PATCH(
         ? null
         : lead.closedAt;
 
-    // Gộp role: khi chốt lần đầu, mặc định người chăm sóc = chính sale đã chốt
-    // (assigned_to). Chỉ set khi chưa ai chăm — QL/admin vẫn gán lại người khác được.
-    const setResaleSelf =
-      isClosed && lead.resaleUserId == null && lead.assignedTo != null;
-
+    // Tách role resale: KHÔNG còn tự gán resale_user_id = sale đã chốt. Lead chốt vào
+    // hàng chờ resale (resale_user_id = null) để QL chia TAY cho tài khoản resale.
     await db.transaction(async (tx) => {
       await tx
         .update(leads)
         .set({
           status: status as (typeof SETTABLE)[number],
           closedAt,
-          ...(setResaleSelf && { resaleUserId: lead.assignedTo }),
           ...(henLaiAt !== undefined && { henLaiAt }),
           ...(realValue !== undefined && { realValue }),
           ...(nameIn && { name: nameIn }),

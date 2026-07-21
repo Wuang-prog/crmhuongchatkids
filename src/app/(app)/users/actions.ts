@@ -25,7 +25,7 @@ export async function createUser(input: {
   username: string;
   displayName: string;
   password: string;
-  role: "ql" | "sale";
+  role: "ql" | "sale" | "resale";
   projectIds: number[];
 }): Promise<Result> {
   const { actor, allowedProjects, error } = await getActorScope();
@@ -42,9 +42,12 @@ export async function createUser(input: {
     return { ok: false, error: "Nhập tên hiển thị." };
   }
   // Whitelist role theo actor (server action gọi thẳng được — KHÔNG tin type client).
-  // admin: tạo admin/ql/sale; ql: CHỈ tạo sale (chống leo thang dọc ql→admin/ql).
+  // admin: tạo admin/ql/sale/resale; ql: CHỈ tạo sale/resale (nhân sự trong project,
+  // không leo thang được lên admin/ql).
   const allowedRoles: string[] =
-    actor.role === "admin" ? ["admin", "ql", "sale"] : ["sale"];
+    actor.role === "admin"
+      ? ["admin", "ql", "sale", "resale"]
+      : ["sale", "resale"];
   if (!allowedRoles.includes(input.role)) {
     return { ok: false, error: "Vai trò không hợp lệ hoặc vượt quyền." };
   }

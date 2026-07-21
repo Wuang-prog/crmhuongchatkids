@@ -50,6 +50,13 @@
       "when": 1784572254247,
       "tag": "0006_worried_squadron_supreme",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1784618215627,
+      "tag": "0007_bent_spitfire",
+      "breakpoints": true
     }
   ]
 }

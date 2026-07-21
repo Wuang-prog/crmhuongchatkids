@@ -22,8 +22,9 @@ export async function POST(
     });
     if (!lead) return jsonError(404, "lead_not_found");
 
+    // sale/resale chỉ gọi lead của mình (assigned_to hoặc resale_user_id)
     if (
-      user.role === "sale" &&
+      (user.role === "sale" || user.role === "resale") &&
       lead.assignedTo !== user.id &&
       lead.resaleUserId !== user.id
     ) {

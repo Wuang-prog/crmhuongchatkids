@@ -14,8 +14,9 @@ import {
 } from "drizzle-orm/pg-core";
 
 // admin = toàn quyền; ql = leader quản lý job được phân;
-// sale = gọi lead mới + chăm sóc khách đã chốt của mình (gộp telesale+resale)
-export const userRole = pgEnum("user_role", ["admin", "ql", "sale"]);
+// sale = gọi lead mới (assigned_to); resale = chăm khách sau bán + up đơn tái mua
+// (được QL chia tay qua resale_user_id). Tách lại resale khỏi sale theo quy trình công ty.
+export const userRole = pgEnum("user_role", ["admin", "ql", "sale", "resale"]);
 
 // cho_chia = nằm hàng chờ QL chia tay (mặc định khi webhook tạo)
 export const leadStatus = pgEnum("lead_status", [
@@ -38,6 +39,7 @@ export const activityType = pgEnum("activity_type", [
   "giao_resale",
   "cham_soc",
   "len_don", // tạo đơn giao hàng (Nhanh.vn)
+  "tai_mua", // resale ghi đơn tái mua (up thêm sau bán)
 ]);
 
 // Trạng thái đơn giao — map từ mã trạng thái Nhanh.vn về nhóm nội bộ.
@@ -111,6 +113,8 @@ export const leads = pgTable(
     // ngày giao hàng — resale lọc theo cột này
     deliveredAt: timestamp("delivered_at", { withTimezone: true }),
     resaleUserId: integer("resale_user_id").references(() => users.id),
+    // thời điểm QL chia lead cho resale — báo cáo thưởng "lead được chia trong kỳ" dựa cột này
+    resaleAssignedAt: timestamp("resale_assigned_at", { withTimezone: true }),
     resaleNote: text("resale_note"),
     // hẹn ngày chăm sóc tiếp theo
     resaleNextAt: timestamp("resale_next_at", { withTimezone: true }),
@@ -196,6 +200,51 @@ export const shippingOrders = pgTable(
   ],
 );
 
+// Đơn TÁI MUA: resale up thêm sau bán. KHÔNG đè real_value đơn gốc — mỗi lần up = 1
+// bản ghi mới (1 lead có thể nhiều đơn tái mua). Doanh thu thật → có bắn Purchase CAPI.
+export const resaleOrders = pgTable(
+  "resale_orders",
+  {
+    id: serial("id").primaryKey(),
+    leadId: integer("lead_id")
+      .notNull()
+      .references(() => leads.id),
+    // denormalize project (lead không đổi project) — scope báo cáo thưởng nhanh
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id),
+    // resale up được đơn này (dùng chia thưởng)
+    resaleUserId: integer("resale_user_id")
+      .notNull()
+      .references(() => users.id),
+    // giá trị đơn up (VND, không thập phân)
+    value: bigint("value", { mode: "number" }).notNull(),
+    note: text("note"),
+    // ngày chốt đơn tái mua — báo cáo/doanh thu group theo cột này (mặc định now, sửa được)
+    closedAt: timestamp("closed_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    // Purchase CAPI riêng cho đơn tái mua: event_id "purchase-{leadId}-r{id}" (không đụng
+    // dedup đơn gốc "purchase-{leadId}"). Bắn thật (doanh thu thật), không check imported.
+    capiSent: boolean("capi_sent").notNull().default(false),
+    capiEventId: text("capi_event_id"),
+    capiAt: timestamp("capi_at", { withTimezone: true }),
+    // thường = resaleUserId; QL/admin ghi hộ vẫn lưu người bấm ở đây
+    createdBy: integer("created_by").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("resale_orders_lead_idx").on(t.leadId, t.createdAt.desc()),
+    index("resale_orders_resale_user_idx").on(t.resaleUserId, t.closedAt),
+    index("resale_orders_project_closed_idx").on(t.projectId, t.closedAt),
+  ],
+);
+
 export const leadsRelations = relations(leads, ({ one, many }) => ({
   project: one(projects, {
     fields: [leads.projectId],
@@ -211,6 +260,26 @@ export const leadsRelations = relations(leads, ({ one, many }) => ({
   }),
   activities: many(leadActivities),
   shippingOrders: many(shippingOrders),
+  resaleOrders: many(resaleOrders),
+}));
+
+export const resaleOrdersRelations = relations(resaleOrders, ({ one }) => ({
+  lead: one(leads, {
+    fields: [resaleOrders.leadId],
+    references: [leads.id],
+  }),
+  project: one(projects, {
+    fields: [resaleOrders.projectId],
+    references: [projects.id],
+  }),
+  resaleUser: one(users, {
+    fields: [resaleOrders.resaleUserId],
+    references: [users.id],
+  }),
+  creator: one(users, {
+    fields: [resaleOrders.createdBy],
+    references: [users.id],
+  }),
 }));
 
 export const shippingOrdersRelations = relations(shippingOrders, ({ one }) => ({
@@ -312,3 +381,4 @@ export type LeadActivity = typeof leadActivities.$inferSelect;
 export type ShippingOrder = typeof shippingOrders.$inferSelect;
 export type ProjectAdConfig = typeof projectAdConfigs.$inferSelect;
 export type AdminAudit = typeof adminAudit.$inferSelect;
+export type ResaleOrder = typeof resaleOrders.$inferSelect;

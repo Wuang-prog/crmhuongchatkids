@@ -48,11 +48,11 @@ export function requireRolePage(user: User, roles: User["role"][]): void {
 }
 
 export function homePathForRole(role: User["role"]): string {
-  if (role === "sale") return "/my";
+  if (role === "sale" || role === "resale") return "/my";
   return "/dashboard";
 }
 
-/** Nhân sự sale active của project — dùng cho mọi dropdown gán (gọi + chăm sóc). */
+/** Nhân sự sale active của project — dropdown gán lead GỌI (chia tay + reassign). */
 export async function getProjectStaff(
   projectId: number,
 ): Promise<Pick<User, "id" | "displayName" | "username">[]> {
@@ -74,6 +74,28 @@ export async function getProjectStaff(
     .orderBy(asc(users.id));
 }
 
+/** Nhân sự resale active của project — dropdown CHIA CHĂM SÓC (giao hàng chờ resale). */
+export async function getProjectResaleStaff(
+  projectId: number,
+): Promise<Pick<User, "id" | "displayName" | "username">[]> {
+  return db
+    .select({
+      id: users.id,
+      displayName: users.displayName,
+      username: users.username,
+    })
+    .from(users)
+    .innerJoin(projectMembers, eq(projectMembers.userId, users.id))
+    .where(
+      and(
+        eq(projectMembers.projectId, projectId),
+        eq(users.role, "resale"),
+        eq(users.active, true),
+      ),
+    )
+    .orderBy(asc(users.id));
+}
+
 /** User được xem lead này không (đọc chi tiết). */
 export function canViewLead(
   user: User,
@@ -83,6 +105,8 @@ export function canViewLead(
   if (user.role === "admin") return true;
   if (!memberProjectIds.includes(lead.projectId)) return false;
   if (user.role === "ql") return true;
-  // sale: thấy lead mình gọi (assigned_to) HOẶC lead mình chăm (resale_user_id)
+  // resale: CHỈ thấy lead được giao chăm (resale_user_id) — không thấy lead gọi
+  if (user.role === "resale") return lead.resaleUserId === user.id;
+  // sale: thấy lead mình gọi (assigned_to) HOẶC lead mình chăm (resale_user_id legacy)
   return lead.assignedTo === user.id || lead.resaleUserId === user.id;
 }

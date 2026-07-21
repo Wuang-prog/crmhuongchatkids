@@ -5,7 +5,7 @@ import { db } from "@/db";
 import { leads, type Lead } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import {
-  getProjectStaff,
+  getProjectResaleStaff,
   getSelectedProject,
   requireRolePage,
 } from "@/lib/scope";
@@ -108,7 +108,7 @@ export default async function ResalePage({
       orderBy: desc(leads.closedAt),
       limit: 100,
     }),
-    getProjectStaff(project.id),
+    getProjectResaleStaff(project.id),
   ]);
   const isManager = true;
 

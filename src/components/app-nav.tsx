@@ -86,6 +86,9 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
     },
   ],
   sale: [{ items: [{ href: "/my", label: "Lead của tôi", Icon: PhoneCall }] }],
+  resale: [
+    { items: [{ href: "/my", label: "Khách chăm sóc", Icon: HeartHandshake }] },
+  ],
 };
 
 /** Tổng số mục nav của 1 role — dùng để quyết định có dựng side-rail hay không. */

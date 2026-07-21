@@ -31,7 +31,11 @@ export async function PATCH(
     });
     if (!lead) return jsonError(404, "lead_not_found");
 
-    if (user.role === "sale" && lead.resaleUserId !== user.id) {
+    // resale/sale chỉ chăm được lead resale_user_id là mình (resale = chủ lực chăm sóc)
+    if (
+      (user.role === "sale" || user.role === "resale") &&
+      lead.resaleUserId !== user.id
+    ) {
       return jsonError(403, "not_your_lead");
     }
     // Bị gỡ khỏi project = mất quyền thao tác lead project đó ngay

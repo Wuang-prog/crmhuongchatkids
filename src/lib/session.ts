@@ -7,7 +7,7 @@ export type SessionPayload = {
   userId: number;
   username: string;
   displayName: string;
-  role: "admin" | "ql" | "sale";
+  role: "admin" | "ql" | "sale" | "resale";
 };
 
 let warnedWeakSecret = false;

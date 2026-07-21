@@ -32,7 +32,8 @@ export async function POST(req: NextRequest) {
     const resaleUser = await db.query.users.findFirst({
       where: eq(users.id, resaleUserId as number),
     });
-    if (!resaleUser || resaleUser.role !== "sale" || !resaleUser.active) {
+    // CHỈ nhận tài khoản role 'resale' (tách khỏi sale) — chống giao nhầm cho sale/ql/admin.
+    if (!resaleUser || resaleUser.role !== "resale" || !resaleUser.active) {
       return jsonError(400, "resale_user_invalid_or_inactive");
     }
 
@@ -70,7 +71,11 @@ export async function POST(req: NextRequest) {
       // Điều kiện chot/len_don lặp lại trong WHERE — chặn race lead vừa bị đổi trạng thái
       await tx
         .update(leads)
-        .set({ resaleUserId: resaleUser.id, updatedAt: now })
+        .set({
+          resaleUserId: resaleUser.id,
+          resaleAssignedAt: now, // mốc chia → báo cáo thưởng "lead được chia trong kỳ"
+          updatedAt: now,
+        })
         .where(
           and(
             inArray(leads.id, leadIds),

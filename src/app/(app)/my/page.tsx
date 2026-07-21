@@ -62,20 +62,24 @@ function LeadCard({ lead, due }: { lead: Lead; due?: boolean }) {
 
 export default async function MyLeadsPage() {
   const user = await requireUser();
-  requireRolePage(user, ["sale"]);
+  requireRolePage(user, ["sale", "resale"]);
   const memberIds = await getMemberProjectIds(user.id);
+  // resale: chỉ chăm sóc, không có lead gọi (assigned_to) → bỏ hẳn query lead gọi.
+  const isResale = user.role === "resale";
 
   const [myLeads, careRows] =
     memberIds.length > 0
       ? await Promise.all([
-          db.query.leads.findMany({
-            where: and(
-              eq(leads.assignedTo, user.id),
-              inArray(leads.projectId, memberIds),
-            ),
-            orderBy: desc(leads.updatedAt),
-            limit: 500,
-          }),
+          isResale
+            ? Promise.resolve([] as Lead[])
+            : db.query.leads.findMany({
+                where: and(
+                  eq(leads.assignedTo, user.id),
+                  inArray(leads.projectId, memberIds),
+                ),
+                orderBy: desc(leads.updatedAt),
+                limit: 500,
+              }),
           // Chăm sóc: khách đã chốt được giao cho mình
           db.query.leads.findMany({
             where: and(
@@ -102,6 +106,21 @@ export default async function MyLeadsPage() {
     resaleNote: l.resaleNote,
     createdAt: l.createdAt.toISOString(),
   }));
+
+  // resale: màn chỉ có danh sách khách chăm sóc (tái dùng CareTab của sale).
+  if (isResale) {
+    return (
+      <div className="mx-auto max-w-2xl">
+        <div className="mb-4">
+          <h1 className="font-heading text-xl font-semibold">Khách chăm sóc</h1>
+          <p className="text-muted-foreground mt-0.5 text-sm">
+            {careLeads.length} khách được giao chăm sóc &amp; up đơn tái mua
+          </p>
+        </div>
+        <CareTab careLeads={careLeads} />
+      </div>
+    );
+  }
 
   // Server component chạy mỗi request — lấy giờ hiện tại tại đây là chủ đích
   // eslint-disable-next-line react-hooks/purity

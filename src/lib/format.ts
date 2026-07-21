@@ -112,6 +112,7 @@ export const ROLE_LABEL: Record<string, string> = {
   admin: "Admin",
   ql: "Quản lý",
   sale: "Sale",
+  resale: "Resale",
 };
 
 /**
