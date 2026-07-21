@@ -54,6 +54,7 @@ export default async function QueuePage() {
           ),
         }))}
         telesales={telesales}
+        currentUser={{ id: user.id, displayName: user.displayName }}
       />
     </div>
   );

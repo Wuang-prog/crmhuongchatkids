@@ -7,8 +7,9 @@ import { getMemberProjectIds, jsonError, requireApiUser } from "@/lib/api";
 const MAX_BATCH = 200;
 
 /**
- * QL/Admin chia số TAY: gán 1..N lead cho 1 telesale trong 1 lệnh.
- * Body: { leadIds: number[], telesaleId: number }
+ * QL/Admin chia số TAY. Body: { leadIds: number[], telesaleId: number }
+ * - telesaleId = id 1 sale → chia cho sale đó.
+ * - telesaleId = chính mình (QL/admin) → "Nhận về tôi" (QL vừa quản vừa gọi).
  */
 export async function POST(req: NextRequest) {
   try {
@@ -29,11 +30,18 @@ export async function POST(req: NextRequest) {
     const leadIds = [...new Set(rawIds as number[])];
     if (leadIds.length > MAX_BATCH) return jsonError(400, "too_many_leads");
 
-    const telesale = await db.query.users.findFirst({
-      where: eq(users.id, telesaleId as number),
-    });
-    if (!telesale || telesale.role !== "sale" || !telesale.active) {
-      return jsonError(400, "telesale_invalid_or_inactive");
+    // Tự nhận: người nhận = chính actor (đã qua requireApiUser admin/ql). Ngược lại
+    // phải là 1 sale active. KHÔNG cho gán cho ql/admin/resale khác (chỉ tự nhận).
+    const isSelf = telesaleId === user.id;
+    let assignee = user;
+    if (!isSelf) {
+      const telesale = await db.query.users.findFirst({
+        where: eq(users.id, telesaleId as number),
+      });
+      if (!telesale || telesale.role !== "sale" || !telesale.active) {
+        return jsonError(400, "telesale_invalid_or_inactive");
+      }
+      assignee = telesale;
     }
 
     const targetLeads = await db.query.leads.findMany({
@@ -43,32 +51,36 @@ export async function POST(req: NextRequest) {
       return jsonError(400, "some_leads_not_found");
     }
 
-    // Không gán lại lead ĐÃ CHỐT/LÊN ĐƠN: chốt tự set resale_user_id = người chốt;
-    // đổi assigned_to sẽ tách lệch assigned_to vs resale_user_id (cùng họ lỗi recall).
+    // Không gán lại lead ĐÃ CHỐT/LÊN ĐƠN: đổi assigned_to sẽ tách lệch assigned_to vs
+    // resale_user_id (cùng họ lỗi recall).
     if (targetLeads.some((l) => l.status === "chot" || l.status === "len_don")) {
       return jsonError(400, "cannot_assign_closed_lead");
     }
 
     const projectIds = [...new Set(targetLeads.map((l) => l.projectId))];
 
-    // QL chỉ thao tác trong project mình là member
+    // QL chỉ thao tác trong project mình là member (áp cho cả tự nhận: QL nhận lead
+    // project mình). Admin toàn quyền.
     if (user.role === "ql") {
       const memberIds = await getMemberProjectIds(user.id);
       if (!projectIds.every((pid) => memberIds.includes(pid))) {
         return jsonError(403, "not_member_of_project");
       }
     }
-    // Telesale nhận số phải là member của mọi project liên quan
-    const telesaleProjects = await getMemberProjectIds(telesale.id);
-    if (!projectIds.every((pid) => telesaleProjects.includes(pid))) {
-      return jsonError(400, "telesale_not_member_of_project");
+    // Người nhận là SALE khác → phải là member mọi project liên quan. Tự nhận thì
+    // membership đã được check ở trên (QL) / admin toàn quyền.
+    if (!isSelf) {
+      const telesaleProjects = await getMemberProjectIds(assignee.id);
+      if (!projectIds.every((pid) => telesaleProjects.includes(pid))) {
+        return jsonError(400, "telesale_not_member_of_project");
+      }
     }
 
     const now = new Date();
     await db.transaction(async (tx) => {
       await tx
         .update(leads)
-        .set({ assignedTo: telesale.id, assignedAt: now, updatedAt: now })
+        .set({ assignedTo: assignee.id, assignedAt: now, updatedAt: now })
         // guard status trong DB: nếu lead vừa bị chốt song song thì KHÔNG gán (atomic)
         .where(
           and(
@@ -87,7 +99,9 @@ export async function POST(req: NextRequest) {
           leadId: id,
           userId: user.id,
           type: "chia" as const,
-          content: `Chia cho ${telesale.displayName} (${telesale.username})`,
+          content: isSelf
+            ? `Nhận về ${assignee.displayName} (${assignee.username})`
+            : `Chia cho ${assignee.displayName} (${assignee.username})`,
         })),
       );
     });

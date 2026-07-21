@@ -28,6 +28,8 @@ import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
 import { STATUS_META, StatusBadge, type LeadStatusValue } from "@/lib/status-meta";
 import { ReturningBadge } from "@/app/(app)/queue/queue-client";
 import { UserAvatar } from "@/components/user-avatar";
+import { LeadActivityMeta } from "@/components/lead-activity-meta";
+import type { LeadInteraction } from "@/lib/lead-interactions";
 import { deleteLeads } from "./delete-actions";
 
 export type LeadRow = {
@@ -43,6 +45,7 @@ export type LeadRow = {
   returning: boolean;
   capiSent: boolean;
   hasShipping: boolean;
+  interaction?: LeadInteraction;
 };
 
 export function LeadsTable({
@@ -148,6 +151,7 @@ export function LeadsTable({
                 <span>Tạo {formatDateTime(l.createdAt)}</span>
                 {l.deliveredAt && <span>Giao {formatDate(l.deliveredAt)}</span>}
               </div>
+              <LeadActivityMeta interaction={l.interaction} />
             </Link>
           </li>
         ))}
@@ -172,6 +176,7 @@ export function LeadsTable({
               <TableHead className="text-right">Giá trị</TableHead>
               <TableHead>Trạng thái</TableHead>
               <TableHead>Người gán</TableHead>
+              <TableHead>Hoạt động</TableHead>
               <TableHead>Tạo lúc</TableHead>
               <TableHead>Ngày giao</TableHead>
             </TableRow>
@@ -180,7 +185,7 @@ export function LeadsTable({
             {empty && (
               <TableRow>
                 <TableCell
-                  colSpan={isAdmin ? 9 : 8}
+                  colSpan={isAdmin ? 10 : 9}
                   className="text-muted-foreground h-24 text-center"
                 >
                   Không có lead nào khớp bộ lọc.
@@ -232,6 +237,12 @@ export function LeadsTable({
                   ) : (
                     <span className="text-muted-foreground">—</span>
                   )}
+                </TableCell>
+                <TableCell className="max-w-[220px]">
+                  <LeadActivityMeta
+                    interaction={l.interaction}
+                    className="mt-0"
+                  />
                 </TableCell>
                 <TableCell className="text-muted-foreground text-sm">
                   {formatDateTime(l.createdAt)}

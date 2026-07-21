@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { leads } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getProjectStaff, getSelectedProject, requireRolePage } from "@/lib/scope";
+import { getLeadInteractions } from "@/lib/lead-interactions";
 import { BoardClient, type BoardLead } from "./board-client";
 
 export const metadata = { title: "Kanban · HC CRM" };
@@ -27,6 +28,7 @@ export default async function BoardPage() {
     getProjectStaff(project.id),
   ]);
 
+  const interactions = await getLeadInteractions(rows.map((l) => l.id));
   const boardLeads: BoardLead[] = rows.map((l) => ({
     id: l.id,
     name: l.name,
@@ -38,6 +40,7 @@ export default async function BoardPage() {
     returning: Boolean(
       (l.sourceMeta as Record<string, unknown> | null)?.returning,
     ),
+    interaction: interactions.get(l.id),
   }));
 
   return (

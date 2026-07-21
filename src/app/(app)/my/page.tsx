@@ -8,6 +8,11 @@ import { getMemberProjectIds } from "@/lib/api";
 import { requireRolePage } from "@/lib/scope";
 import { formatDateTime, formatMoney, timeAgo } from "@/lib/format";
 import { STATUS_META, StatusBadge } from "@/lib/status-meta";
+import {
+  getLeadInteractions,
+  type LeadInteraction,
+} from "@/lib/lead-interactions";
+import { LeadActivityMeta } from "@/components/lead-activity-meta";
 import { ReturningBadge } from "@/app/(app)/queue/queue-client";
 import { CallButton } from "@/components/call-button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -15,7 +20,15 @@ import { CareTab, type CareLead } from "./care-tab";
 
 export const metadata = { title: "Lead của tôi · HC CRM" };
 
-function LeadCard({ lead, due }: { lead: Lead; due?: boolean }) {
+function LeadCard({
+  lead,
+  due,
+  interaction,
+}: {
+  lead: Lead;
+  due?: boolean;
+  interaction?: LeadInteraction;
+}) {
   const returning = Boolean(
     (lead.sourceMeta as Record<string, unknown> | null)?.returning,
   );
@@ -49,6 +62,7 @@ function LeadCard({ lead, due }: { lead: Lead; due?: boolean }) {
             Nhận {timeAgo(lead.assignedAt ?? lead.createdAt)}
           </p>
         )}
+        <LeadActivityMeta interaction={interaction} />
       </Link>
       <CallButton
         leadId={lead.id}
@@ -62,7 +76,9 @@ function LeadCard({ lead, due }: { lead: Lead; due?: boolean }) {
 
 export default async function MyLeadsPage() {
   const user = await requireUser();
-  requireRolePage(user, ["sale", "resale"]);
+  // QL cũng trực tiếp gọi lead (nhận về mình) → dùng chung màn "Lead của tôi" với sale.
+  // admin cũng vào được (tránh ngõ cụt nếu admin tự nhận lead).
+  requireRolePage(user, ["sale", "resale", "ql", "admin"]);
   const memberIds = await getMemberProjectIds(user.id);
   // resale: chỉ chăm sóc, không có lead gọi (assigned_to) → bỏ hẳn query lead gọi.
   const isResale = user.role === "resale";
@@ -122,6 +138,9 @@ export default async function MyLeadsPage() {
     );
   }
 
+  // Hoạt động gần nhất + note mới nhất của lead mình (nhắc lần gọi trước, tránh gọi lặp)
+  const myInteractions = await getLeadInteractions(myLeads.map((l) => l.id));
+
   // Server component chạy mỗi request — lấy giờ hiện tại tại đây là chủ đích
   // eslint-disable-next-line react-hooks/purity
   const now = Date.now();
@@ -172,12 +191,21 @@ export default async function MyLeadsPage() {
             </div>
           )}
           {needCall.map((l) => (
-            <LeadCard key={l.id} lead={l} due={l.status === "hen_lai"} />
+            <LeadCard
+              key={l.id}
+              lead={l}
+              due={l.status === "hen_lai"}
+              interaction={myInteractions.get(l.id)}
+            />
           ))}
         </TabsContent>
         <TabsContent value="all" className="mt-3 space-y-2">
           {myLeads.map((l) => (
-            <LeadCard key={l.id} lead={l} />
+            <LeadCard
+              key={l.id}
+              lead={l}
+              interaction={myInteractions.get(l.id)}
+            />
           ))}
         </TabsContent>
         <TabsContent value="care" className="mt-3">

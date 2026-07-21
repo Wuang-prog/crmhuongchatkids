@@ -7,6 +7,7 @@ import {
   isNull,
   lte,
   or,
+  sql,
   type SQL,
 } from "drizzle-orm";
 import { leads } from "@/db/schema";
@@ -15,6 +16,7 @@ import { LEAD_STATUSES, type LeadStatusValue } from "@/lib/status-meta";
 export type LeadFilters = {
   status?: string;
   assigned?: string;
+  act?: string; // "none" = chưa có hoạt động (soi lead bị bỏ quên) | "touched" = đã xử lý
   from?: string;
   to?: string;
   dfrom?: string;
@@ -47,6 +49,12 @@ export function buildLeadConditions(
     conds.push(isNull(leads.assignedTo));
   } else if (f.assigned && Number.isInteger(Number(f.assigned))) {
     conds.push(eq(leads.assignedTo, Number(f.assigned)));
+  }
+  // Lọc theo "đã có ai xử lý chưa" — EXISTS hoạt động làm việc (goi/note/đổi trạng
+  // thái/chăm sóc/lên đơn/tái mua). Giúp QL soi lead bị bỏ quên.
+  if (f.act === "none" || f.act === "touched") {
+    const existsWork = sql`exists (select 1 from lead_activities la where la.lead_id = ${leads.id} and la.type in ('goi','note','doi_trang_thai','cham_soc','len_don','tai_mua'))`;
+    conds.push(f.act === "none" ? sql`not ${existsWork}` : existsWork);
   }
   if (f.from) {
     const d = dayStart(f.from);

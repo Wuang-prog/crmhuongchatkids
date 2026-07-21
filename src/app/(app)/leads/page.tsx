@@ -16,6 +16,7 @@ import {
   requireRolePage,
 } from "@/lib/scope";
 import { LEAD_STATUSES, STATUS_META } from "@/lib/status-meta";
+import { getLeadInteractions } from "@/lib/lead-interactions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { LeadsTable, type LeadRow } from "./leads-table";
@@ -71,6 +72,8 @@ export default async function LeadsPage({
         .where(inArray(shippingOrders.leadId, leadIds))
     : [];
   const shipSet = new Set(shipRows.map((s) => s.leadId));
+  // Hoạt động gần nhất + note mới nhất cho ~20 lead đang hiển thị (chống gọi trùng/bỏ sót)
+  const interactions = await getLeadInteractions(leadIds);
   const tableRows: LeadRow[] = rows.map((l) => ({
     id: l.id,
     name: l.name,
@@ -86,6 +89,7 @@ export default async function LeadsPage({
     ),
     capiSent: l.capiPurchaseSent,
     hasShipping: shipSet.has(l.id),
+    interaction: interactions.get(l.id),
   }));
 
   return (
@@ -141,6 +145,16 @@ export default async function LeadsPage({
               {t.displayName}
             </option>
           ))}
+        </select>
+        <select
+          name="act"
+          defaultValue={f.act ?? ""}
+          className="border-input bg-background h-9 rounded-md border px-2 text-sm"
+          aria-label="Hoạt động"
+        >
+          <option value="">Mọi hoạt động</option>
+          <option value="none">Chưa có hoạt động</option>
+          <option value="touched">Đã có hoạt động</option>
         </select>
         <label className="col-span-1 flex flex-col gap-0.5">
           <span className="text-muted-foreground text-[11px]">Tạo từ</span>

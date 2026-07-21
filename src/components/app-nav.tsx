@@ -60,7 +60,12 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
       items: [{ href: "/dashboard", label: "Dashboard", Icon: LayoutDashboard }],
     },
     {
-      title: "Vận hành",
+      // QL vừa quản vừa gọi → việc gọi của mình đặt TRÊN nhóm điều phối
+      title: "Việc của tôi",
+      items: [{ href: "/my", label: "Lead của tôi", Icon: PhoneCall }],
+    },
+    {
+      title: "Điều phối",
       items: [
         { href: "/queue", label: "Hàng chờ chưa chia", Icon: Inbox },
         { href: "/board", label: "Kanban", Icon: SquareKanban },

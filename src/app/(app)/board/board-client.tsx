@@ -24,6 +24,8 @@ import {
   type LeadStatusValue,
 } from "@/lib/status-meta";
 import { formatMoneyCompact, timeAgo } from "@/lib/format";
+import { LeadActivityMeta } from "@/components/lead-activity-meta";
+import type { LeadInteraction } from "@/lib/lead-interactions";
 import { cn } from "@/lib/utils";
 
 export type BoardLead = {
@@ -35,6 +37,7 @@ export type BoardLead = {
   assigneeName: string | null;
   createdAt: string;
   returning: boolean;
+  interaction?: LeadInteraction;
 };
 
 type Move = { id: number; status: LeadStatusValue };
@@ -94,6 +97,7 @@ function BoardCard({
           {timeAgo(lead.createdAt)}
         </span>
       </div>
+      <LeadActivityMeta interaction={lead.interaction} showNote={false} />
     </div>
   );
 }

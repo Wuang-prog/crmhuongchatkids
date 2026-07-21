@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Inbox, LoaderCircle, UserRoundPlus } from "lucide-react";
+import { Inbox, LoaderCircle, UserRoundCheck, UserRoundPlus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -38,9 +38,12 @@ export function ReturningBadge() {
 export function QueueClient({
   leads,
   telesales,
+  currentUser,
 }: {
   leads: QueueLead[];
   telesales: { id: number; displayName: string }[];
+  // QL/admin đang xem — để "Nhận về tôi" (vừa quản vừa gọi)
+  currentUser: { id: number; displayName: string };
 }) {
   const router = useRouter();
   const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -58,30 +61,35 @@ export function QueueClient({
     });
   }
 
-  function assign() {
-    const target = telesales.find((t) => t.id === Number(telesaleId));
-    if (!target || selected.size === 0) return;
+  // targetId = id sale (chia) hoặc id chính mình (nhận về tôi)
+  function assignTo(targetId: number, label: string, self: boolean) {
+    if (selected.size === 0) return;
     startTransition(async () => {
       const res = await fetch("/api/leads/assign", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          leadIds: [...selected],
-          telesaleId: target.id,
-        }),
+        body: JSON.stringify({ leadIds: [...selected], telesaleId: targetId }),
       });
       if (res.ok) {
         const data = await res.json();
         toast.success(
-          `Đã chia ${data.assigned} lead cho ${target.displayName}`,
+          self
+            ? `Đã nhận ${data.assigned} lead về bạn`
+            : `Đã chia ${data.assigned} lead cho ${label}`,
         );
         setSelected(new Set());
         router.refresh();
       } else {
         const data = await res.json().catch(() => null);
-        toast.error(`Chia lead thất bại (${data?.error ?? res.status})`);
+        toast.error(`Thao tác thất bại (${data?.error ?? res.status})`);
       }
     });
+  }
+
+  function assign() {
+    const target = telesales.find((t) => t.id === Number(telesaleId));
+    if (!target) return;
+    assignTo(target.id, target.displayName, false);
   }
 
   if (leads.length === 0) {
@@ -120,7 +128,22 @@ export function QueueClient({
             Đã chọn <span className="text-foreground font-semibold">{selected.size}</span>
           </span>
         </label>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            className="pointer-coarse:h-11"
+            onClick={() => assignTo(currentUser.id, currentUser.displayName, true)}
+            disabled={pending || selected.size === 0}
+            title="Gán lead đã chọn cho chính bạn để tự gọi"
+          >
+            {pending ? (
+              <LoaderCircle className="animate-spin" />
+            ) : (
+              <UserRoundCheck />
+            )}
+            Nhận về tôi
+          </Button>
           <Select value={telesaleId} onValueChange={setTelesaleId}>
             <SelectTrigger
               size="sm"
