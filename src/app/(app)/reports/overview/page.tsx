@@ -1,6 +1,6 @@
 import { and, count, gte, inArray, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { leads } from "@/db/schema";
+import { leads, resaleOrders } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import {
   formatMoneyCompact,
@@ -21,10 +21,12 @@ export const metadata = { title: "Tổng quan job · HC CRM" };
 function Stat({
   label,
   value,
+  sub,
   accent,
 }: {
   label: string;
   value: string;
+  sub?: string;
   accent?: boolean;
 }) {
   return (
@@ -40,6 +42,7 @@ function Stat({
       >
         {value}
       </p>
+      {sub && <p className="text-muted-foreground mt-0.5 text-[11px]">{sub}</p>}
     </div>
   );
 }
@@ -56,7 +59,8 @@ export default async function OverviewPage() {
   const monthStart = vnMonthStart();
   const d30 = new Date(dayStart.getTime() - 29 * 86400_000);
 
-  const [today, monthCreated, monthClosed, daily] = await Promise.all([
+  const [today, monthCreated, monthClosed, daily, resaleMonth] =
+    await Promise.all([
     db
       .select({ pid: leads.projectId, n: count() })
       .from(leads)
@@ -94,7 +98,24 @@ export default async function OverviewPage() {
       .from(leads)
       .where(and(inArray(leads.projectId, projectIds), gte(leads.createdAt, d30)))
       .groupBy(leads.projectId, sql`2`),
+    // Doanh thu ĐƠN TÁI MUA tháng này theo project (resale_orders.closed_at)
+    db
+      .select({
+        pid: resaleOrders.projectId,
+        revenue: sql<number>`coalesce(sum(${resaleOrders.value}), 0)::bigint`,
+      })
+      .from(resaleOrders)
+      .where(
+        and(
+          inArray(resaleOrders.projectId, projectIds),
+          gte(resaleOrders.closedAt, monthStart),
+        ),
+      )
+      .groupBy(resaleOrders.projectId),
   ]);
+  const resaleByPid = new Map(
+    resaleMonth.map((r) => [r.pid, Number(r.revenue)]),
+  );
 
   const stat = (arr: { pid: number; n: number }[], pid: number) =>
     arr.find((r) => r.pid === pid)?.n ?? 0;
@@ -118,10 +139,15 @@ export default async function OverviewPage() {
   const totalToday = today.reduce((s, r) => s + r.n, 0);
   const totalCreated = monthCreated.reduce((s, r) => s + r.n, 0);
   const totalClosed = monthClosed.reduce((s, r) => s + Number(r.n), 0);
-  const totalRevenue = monthClosed.reduce(
+  const firstRevenue = monthClosed.reduce(
     (s, r) => s + Number(r.revenue ?? 0),
     0,
   );
+  const resaleRevenue = resaleMonth.reduce(
+    (s, r) => s + Number(r.revenue ?? 0),
+    0,
+  );
+  const totalRevenue = firstRevenue + resaleRevenue; // đơn đầu + tái mua (C1)
   const closeRate =
     totalCreated > 0 ? Math.round((totalClosed / totalCreated) * 100) : 0;
 
@@ -130,8 +156,8 @@ export default async function OverviewPage() {
       <div>
         <h1 className="font-heading text-xl font-semibold">Tổng quan mọi job</h1>
         <p className="text-muted-foreground mt-0.5 text-sm">
-          {projects.length} project · doanh số = tổng giá trị thật của lead chốt
-          trong tháng này
+          {projects.length} project · doanh số tháng = đơn đầu (lead chốt) + tái
+          mua, theo ngày chốt
         </p>
       </div>
 
@@ -160,6 +186,11 @@ export default async function OverviewPage() {
           accent
           label="Doanh số tháng"
           value={formatMoneyCompact(totalRevenue)}
+          sub={
+            resaleRevenue > 0
+              ? `đơn đầu ${formatMoneyCompact(firstRevenue)} · tái mua ${formatMoneyCompact(resaleRevenue)}`
+              : undefined
+          }
         />
       </div>
 
@@ -169,7 +200,9 @@ export default async function OverviewPage() {
           const created = stat(monthCreated, p.id);
           const closedRow = monthClosed.find((r) => r.pid === p.id);
           const closed = closedRow?.n ?? 0;
-          const revenue = Number(closedRow?.revenue ?? 0);
+          const firstRev = Number(closedRow?.revenue ?? 0);
+          const resaleRev = resaleByPid.get(p.id) ?? 0;
+          const revenue = firstRev + resaleRev;
           return (
             <Card
               key={p.id}
@@ -203,6 +236,11 @@ export default async function OverviewPage() {
                 <Stat
                   label="Doanh số tháng"
                   value={formatMoneyCompact(revenue)}
+                  sub={
+                    resaleRev > 0
+                      ? `tái mua ${formatMoneyCompact(resaleRev)}`
+                      : undefined
+                  }
                   accent
                 />
               </CardContent>

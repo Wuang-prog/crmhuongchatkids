@@ -1,6 +1,6 @@
 import { and, count, eq, gte, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { leads } from "@/db/schema";
+import { leads, resaleOrders } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import {
   formatMoney,
@@ -47,8 +47,10 @@ export default async function MonthlyReportPage({
   const since = vnMonthStartAgo(MONTHS - 1);
 
   const tsFilter = telesaleId ? [eq(leads.assignedTo, telesaleId)] : [];
+  // Tái mua thuộc RESALE (không thuộc sale) → chỉ hiện khi xem toàn job (không lọc sale).
+  const showResale = !telesaleId;
 
-  const [receivedRows, closedRows, telesales] = await Promise.all([
+  const [receivedRows, closedRows, resaleRows, telesales] = await Promise.all([
     // Lead NHẬN — theo tháng TẠO lead (created_at = ngày khách đặt/lead vào).
     db
       .select({
@@ -77,6 +79,20 @@ export default async function MonthlyReportPage({
         ),
       )
       .groupBy(sql`1`),
+    // DOANH THU TÁI MUA — theo tháng CHỐT của đơn tái mua (resale_orders.closed_at)
+    db
+      .select({
+        month: sql<string>`to_char(date_trunc('month', ${resaleOrders.closedAt} at time zone 'Asia/Ho_Chi_Minh'), 'YYYY-MM')`,
+        revenue: sql<number>`coalesce(sum(${resaleOrders.value}), 0)::bigint`,
+      })
+      .from(resaleOrders)
+      .where(
+        and(
+          eq(resaleOrders.projectId, project.id),
+          gte(resaleOrders.closedAt, since),
+        ),
+      )
+      .groupBy(sql`1`),
     getProjectStaff(project.id),
   ]);
 
@@ -86,7 +102,9 @@ export default async function MonthlyReportPage({
     label: string;
     received: number;
     closed: number;
-    revenue: number;
+    revenue: number; // đơn đầu (lead chốt)
+    resaleRevenue: number; // tái mua
+    total: number; // đơn đầu + tái mua
   }[] = [];
   for (let i = MONTHS - 1; i >= 0; i--) {
     const shifted = new Date(vnMonthStartAgo(i).getTime() + 7 * 3600_000);
@@ -95,12 +113,17 @@ export default async function MonthlyReportPage({
     ).padStart(2, "0")}`;
     const rec = receivedRows.find((r) => r.month === key);
     const cl = closedRows.find((r) => r.month === key);
+    const rr = resaleRows.find((r) => r.month === key);
+    const revenue = Number(cl?.revenue ?? 0);
+    const resaleRevenue = showResale ? Number(rr?.revenue ?? 0) : 0;
     months.push({
       key,
       label: `${key.slice(5, 7)}/${key.slice(2, 4)}`,
       received: rec?.received ?? 0,
       closed: Number(cl?.closed ?? 0),
-      revenue: Number(cl?.revenue ?? 0),
+      revenue,
+      resaleRevenue,
+      total: revenue + resaleRevenue,
     });
   }
 
@@ -109,8 +132,10 @@ export default async function MonthlyReportPage({
       received: a.received + m.received,
       closed: a.closed + m.closed,
       revenue: a.revenue + m.revenue,
+      resaleRevenue: a.resaleRevenue + m.resaleRevenue,
+      total: a.total + m.total,
     }),
-    { received: 0, closed: 0, revenue: 0 },
+    { received: 0, closed: 0, revenue: 0, resaleRevenue: 0, total: 0 },
   );
   const selectedTs = telesales.find((t) => t.id === telesaleId);
 
@@ -125,6 +150,9 @@ export default async function MonthlyReportPage({
             {project.name} · 12 tháng gần nhất
             {selectedTs && ` · ${selectedTs.displayName}`} · chốt &amp; doanh thu
             theo tháng CHỐT · lead nhận theo tháng tạo
+            {showResale
+              ? " · doanh số = đơn đầu + tái mua"
+              : " · lọc theo sale: chỉ đơn đầu (tái mua ở Thưởng resale)"}
           </p>
         </div>
         <form method="GET" className="flex items-center gap-2">
@@ -174,7 +202,12 @@ export default async function MonthlyReportPage({
           tone="amber"
           accent
           label="Doanh số · 12 tháng"
-          value={formatMoneyCompact(totals.revenue)}
+          value={formatMoneyCompact(showResale ? totals.total : totals.revenue)}
+          sub={
+            showResale && totals.resaleRevenue > 0
+              ? `đơn đầu ${formatMoneyCompact(totals.revenue)} · tái mua ${formatMoneyCompact(totals.resaleRevenue)}`
+              : undefined
+          }
         />
       </div>
 
@@ -210,21 +243,32 @@ export default async function MonthlyReportPage({
           </CardHeader>
           <CardContent>
             <MonthlyRevenueChart
-              data={months.map((m) => ({ label: m.label, revenue: m.revenue }))}
+              data={months.map((m) => ({
+                label: m.label,
+                revenue: showResale ? m.total : m.revenue,
+              }))}
             />
           </CardContent>
         </Card>
       </div>
 
       <div className="border-border overflow-x-auto rounded-lg border">
-        <Table className="min-w-[560px]">
+        <Table className={showResale ? "min-w-[720px]" : "min-w-[560px]"}>
           <TableHeader>
             <TableRow>
               <TableHead>Tháng</TableHead>
               <TableHead className="text-right">Lead nhận</TableHead>
               <TableHead className="text-right">Chốt</TableHead>
               <TableHead className="text-right">Tỉ lệ chốt</TableHead>
-              <TableHead className="text-right">Doanh số</TableHead>
+              <TableHead className="text-right">
+                {showResale ? "Đơn đầu" : "Doanh số"}
+              </TableHead>
+              {showResale && (
+                <>
+                  <TableHead className="text-right">Tái mua</TableHead>
+                  <TableHead className="text-right">Tổng</TableHead>
+                </>
+              )}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -242,9 +286,19 @@ export default async function MonthlyReportPage({
                     ? `${Math.round((m.closed / m.received) * 100)}%`
                     : "—"}
                 </TableCell>
-                <TableCell className="text-right font-medium tabular-nums">
+                <TableCell className="text-right tabular-nums">
                   {formatMoney(m.revenue)}
                 </TableCell>
+                {showResale && (
+                  <>
+                    <TableCell className="text-right tabular-nums">
+                      {m.resaleRevenue > 0 ? formatMoney(m.resaleRevenue) : "—"}
+                    </TableCell>
+                    <TableCell className="text-right font-medium tabular-nums">
+                      {formatMoney(m.total)}
+                    </TableCell>
+                  </>
+                )}
               </TableRow>
             ))}
             <TableRow className="bg-muted/50 font-semibold">
@@ -263,6 +317,16 @@ export default async function MonthlyReportPage({
               <TableCell className="text-right tabular-nums">
                 {formatMoney(totals.revenue)}
               </TableCell>
+              {showResale && (
+                <>
+                  <TableCell className="text-right tabular-nums">
+                    {formatMoney(totals.resaleRevenue)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {formatMoney(totals.total)}
+                  </TableCell>
+                </>
+              )}
             </TableRow>
           </TableBody>
         </Table>

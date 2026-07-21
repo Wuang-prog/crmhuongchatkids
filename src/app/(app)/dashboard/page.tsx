@@ -12,7 +12,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { db } from "@/db";
-import { leads } from "@/db/schema";
+import { leads, resaleOrders } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import {
   formatMoneyCompact,
@@ -98,6 +98,7 @@ export default async function DashboardPage() {
     henLaiR,
     resaleR,
     myNeedCallR,
+    resaleRevR,
   ] = await Promise.all([
     db.select({ n: count() }).from(leads).where(and(inProj, gte(leads.createdAt, dayStart))),
     db.select({ n: count() }).from(leads).where(and(inProj, gte(leads.createdAt, monthStart))),
@@ -153,13 +154,27 @@ export default async function DashboardPage() {
           ),
         ),
       ),
+    // Doanh thu ĐƠN TÁI MUA tháng này (theo resale_orders.closed_at)
+    db
+      .select({
+        revenue: sql<number>`coalesce(sum(${resaleOrders.value}), 0)::bigint`,
+      })
+      .from(resaleOrders)
+      .where(
+        and(
+          inArray(resaleOrders.projectId, projectIds),
+          gte(resaleOrders.closedAt, monthStart),
+        ),
+      ),
   ]);
   const myNeedCall = Number(myNeedCallR[0]?.n ?? 0);
+  const resaleRevenue = Number(resaleRevR[0]?.revenue ?? 0);
 
   const todayN = Number(todayR[0]?.n ?? 0);
   const monthN = Number(monthR[0]?.n ?? 0);
   const monthClosed = Number(monthClosedR[0]?.n ?? 0);
   const monthRevenue = Number(monthClosedR[0]?.revenue ?? 0);
+  const totalRevenue = monthRevenue + resaleRevenue; // đơn đầu + tái mua (C1)
   const closeRate = monthN > 0 ? Math.round((monthClosed / monthN) * 100) : 0;
 
   const chartProjects = projects.slice(0, 5);
@@ -201,7 +216,12 @@ export default async function DashboardPage() {
           tone="amber"
           accent
           label="Doanh số tháng"
-          value={formatMoneyCompact(monthRevenue)}
+          value={formatMoneyCompact(totalRevenue)}
+          sub={
+            resaleRevenue > 0
+              ? `đơn đầu ${formatMoneyCompact(monthRevenue)} · tái mua ${formatMoneyCompact(resaleRevenue)}`
+              : undefined
+          }
         />
       </div>
 
