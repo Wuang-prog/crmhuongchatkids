@@ -15,6 +15,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { formatMoney, timeAgo } from "@/lib/format";
+import { LeadQualityBadges } from "@/components/lead-quality-badges";
+import type { DupSuspect } from "@/lib/lead-quality";
 
 type QueueLead = {
   id: number;
@@ -25,6 +27,8 @@ type QueueLead = {
   value: number | null;
   createdAt: string;
   returning: boolean;
+  invalidPhone?: boolean;
+  dupOf?: DupSuspect | null;
 };
 
 export function ReturningBadge() {
@@ -200,6 +204,11 @@ export function QueueClient({
                 <p className="text-muted-foreground mt-0.5 font-mono text-sm">
                   {l.phone}
                 </p>
+                <LeadQualityBadges
+                  invalidPhone={l.invalidPhone}
+                  dupOf={l.dupOf}
+                  className="mt-0.5"
+                />
                 <p className="text-muted-foreground mt-0.5 truncate text-sm">
                   {l.product ?? "—"}
                   {l.qty ? ` × ${l.qty}` : ""}

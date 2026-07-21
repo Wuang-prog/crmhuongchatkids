@@ -29,7 +29,9 @@ import { STATUS_META, StatusBadge, type LeadStatusValue } from "@/lib/status-met
 import { ReturningBadge } from "@/app/(app)/queue/queue-client";
 import { UserAvatar } from "@/components/user-avatar";
 import { LeadActivityMeta } from "@/components/lead-activity-meta";
+import { LeadQualityBadges } from "@/components/lead-quality-badges";
 import type { LeadInteraction } from "@/lib/lead-interactions";
+import type { DupSuspect } from "@/lib/lead-quality";
 import { deleteLeads } from "./delete-actions";
 
 export type LeadRow = {
@@ -46,6 +48,8 @@ export type LeadRow = {
   capiSent: boolean;
   hasShipping: boolean;
   interaction?: LeadInteraction;
+  invalidPhone?: boolean;
+  dupOf?: DupSuspect | null;
 };
 
 export function LeadsTable({
@@ -181,6 +185,11 @@ export function LeadsTable({
               <p className="text-muted-foreground mt-1 font-mono text-sm">
                 {l.phone}
               </p>
+              <LeadQualityBadges
+                invalidPhone={l.invalidPhone}
+                dupOf={l.dupOf}
+                className="mt-1"
+              />
               <div className="mt-1.5 flex items-center justify-between gap-2">
                 <span className="text-muted-foreground min-w-0 truncate text-sm">
                   {l.product ?? "—"}
@@ -196,7 +205,7 @@ export function LeadsTable({
                 <span>Tạo {formatDateTime(l.createdAt)}</span>
                 {l.deliveredAt && <span>Giao {formatDate(l.deliveredAt)}</span>}
               </div>
-              <LeadActivityMeta interaction={l.interaction} />
+              <LeadActivityMeta interaction={l.interaction} leadId={l.id} />
             </Link>
           </li>
         ))}
@@ -260,7 +269,14 @@ export function LeadsTable({
                   </Link>{" "}
                   {l.returning && <ReturningBadge />}
                 </TableCell>
-                <TableCell className="font-mono">{l.phone}</TableCell>
+                <TableCell className="font-mono">
+                  {l.phone}
+                  <LeadQualityBadges
+                    invalidPhone={l.invalidPhone}
+                    dupOf={l.dupOf}
+                    className="mt-1 flex"
+                  />
+                </TableCell>
                 <TableCell className="max-w-40 truncate">
                   {l.product ?? "—"}
                 </TableCell>
@@ -286,6 +302,7 @@ export function LeadsTable({
                 <TableCell className="max-w-[220px]">
                   <LeadActivityMeta
                     interaction={l.interaction}
+                    leadId={l.id}
                     className="mt-0"
                   />
                 </TableCell>

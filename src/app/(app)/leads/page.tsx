@@ -17,6 +17,7 @@ import {
 } from "@/lib/scope";
 import { LEAD_STATUSES, STATUS_META } from "@/lib/status-meta";
 import { getLeadInteractions } from "@/lib/lead-interactions";
+import { findDuplicateSuspects, isValidVnPhone } from "@/lib/lead-quality";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { LeadsTable, type LeadRow } from "./leads-table";
@@ -74,6 +75,15 @@ export default async function LeadsPage({
   const shipSet = new Set(shipRows.map((s) => s.leadId));
   // Hoạt động gần nhất + note mới nhất cho ~20 lead đang hiển thị (chống gọi trùng/bỏ sót)
   const interactions = await getLeadInteractions(leadIds);
+  // Nghi trùng (cùng tên + SĐT lệch 1-2 · ≤30 phút) trong trang đang hiển thị.
+  const dupMap = findDuplicateSuspects(
+    rows.map((l) => ({
+      id: l.id,
+      name: l.name,
+      phone: l.phone,
+      createdAt: l.createdAt.toISOString(),
+    })),
+  );
   const tableRows: LeadRow[] = rows.map((l) => ({
     id: l.id,
     name: l.name,
@@ -90,6 +100,8 @@ export default async function LeadsPage({
     capiSent: l.capiPurchaseSent,
     hasShipping: shipSet.has(l.id),
     interaction: interactions.get(l.id),
+    invalidPhone: !isValidVnPhone(l.phone),
+    dupOf: dupMap.get(l.id) ?? null,
   }));
 
   return (

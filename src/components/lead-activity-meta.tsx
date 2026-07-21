@@ -13,6 +13,7 @@ import type {
   LeadInteraction,
   WorkActivityType,
 } from "@/lib/lead-interactions";
+import { NoteThread } from "@/components/note-thread";
 import { cn } from "@/lib/utils";
 
 const META: Record<WorkActivityType, { label: string; Icon: LucideIcon }> = {
@@ -36,10 +37,12 @@ export function isTouched(it: LeadInteraction | undefined): boolean {
  */
 export function LeadActivityMeta({
   interaction,
+  leadId,
   showNote = true,
   className,
 }: {
   interaction: LeadInteraction | undefined;
+  leadId: number;
   showNote?: boolean;
   className?: string;
 }) {
@@ -60,12 +63,7 @@ export function LeadActivityMeta({
         </span>
       )}
       {showNote && it?.lastNote && (
-        <p
-          title={it.lastNote}
-          className="text-muted-foreground line-clamp-1 text-xs italic"
-        >
-          “{it.lastNote}”
-        </p>
+        <NoteThread leadId={leadId} preview={it.lastNote} />
       )}
     </div>
   );

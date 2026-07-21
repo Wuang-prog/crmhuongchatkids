@@ -79,6 +79,7 @@ type Totals = {
 type ApiResp = {
   ok: boolean;
   error?: string;
+  basis?: "close" | "created";
   account?: { name: string; currency: string };
   currencyWarning?: string | null;
   timezoneWarning?: string | null;
@@ -97,6 +98,7 @@ export function AdsClient({
   defaultCampaignIds: string;
 }) {
   const [preset, setPreset] = useState("today");
+  const [basis, setBasis] = useState<"close" | "created">("close");
   const [chips, setChips] = useState<string[]>(
     defaultCampaignIds.split(",").map((s) => s.trim()).filter(Boolean),
   );
@@ -107,11 +109,15 @@ export function AdsClient({
   const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const load = useCallback(
-    async (p: string, ids: string[]) => {
+    async (p: string, ids: string[], b: string) => {
       setLoading(true);
       setError(null);
       try {
-        const qs = new URLSearchParams({ project: String(projectId), preset: p });
+        const qs = new URLSearchParams({
+          project: String(projectId),
+          preset: p,
+          basis: b,
+        });
         if (ids.length) qs.set("campaign_ids", ids.join(","));
         const res = await fetch(`/api/ads?${qs}`);
         const json: ApiResp = await res.json();
@@ -129,11 +135,11 @@ export function AdsClient({
 
   useEffect(() => {
     if (debounce.current) clearTimeout(debounce.current);
-    debounce.current = setTimeout(() => void load(preset, chips), 300);
+    debounce.current = setTimeout(() => void load(preset, chips, basis), 300);
     return () => {
       if (debounce.current) clearTimeout(debounce.current);
     };
-  }, [preset, chips, load]);
+  }, [preset, chips, basis, load]);
 
   function addChips(raw: string) {
     const toAdd = raw.split(",").map((s) => s.trim()).filter(Boolean);
@@ -169,7 +175,23 @@ export function AdsClient({
             chi tiêu Meta với lead/đơn thật trong CRM
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Select
+            value={basis}
+            onValueChange={(v: string) => setBasis(v as "close" | "created")}
+          >
+            <SelectTrigger
+              size="sm"
+              className="w-44"
+              aria-label="Mốc tính đơn chốt/doanh thu"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="close">Chốt: theo ngày chốt</SelectItem>
+              <SelectItem value="created">Chốt: theo ngày lead vào</SelectItem>
+            </SelectContent>
+          </Select>
           <Select value={preset} onValueChange={setPreset}>
             <SelectTrigger size="sm" className="w-40">
               <SelectValue />
@@ -186,7 +208,7 @@ export function AdsClient({
             variant="outline"
             size="icon"
             className="size-9"
-            onClick={() => void load(preset, chips)}
+            onClick={() => void load(preset, chips, basis)}
             disabled={loading}
             aria-label="Tải lại"
           >
@@ -289,9 +311,11 @@ export function AdsClient({
             icon={Wallet}
             tone="amber"
             accent
-            label="Doanh thu chốt kỳ"
+            label={
+              data?.basis === "created" ? "Doanh thu (lead kỳ)" : "Doanh thu chốt kỳ"
+            }
             value={moneyCompact(t.fullRevenue)}
-            sub={`${t.fullClosed} đơn chốt trong kỳ${
+            sub={`${t.fullClosed} đơn${
               t.fullClosed > t.crmClosed || t.fullRevenue !== t.crmRevenue
                 ? ` · ngoài dõi ${moneyCompact(t.fullRevenue - t.crmRevenue)}`
                 : ""
@@ -301,16 +325,26 @@ export function AdsClient({
       )}
       {t && (
         <p className="text-muted-foreground text-xs leading-relaxed">
-          <span className="font-medium">Đơn chốt · CPA · ROAS · Doanh thu</span> tính
-          theo <span className="font-medium">ngày CHỐT</span> (khớp Báo cáo tháng &amp;
-          Dashboard — hôm nay tiêu ads rồi CHỐT ra bao nhiêu đơn/tiền trong ngày, kể cả
-          lead cũ). <span className="font-medium">Lead thật · CPL</span> tính theo{" "}
+          {data?.basis === "created" ? (
+            <>
+              <span className="font-medium">Đơn chốt · CPA · ROAS · Doanh thu</span>{" "}
+              tính theo <span className="font-medium">ngày LEAD VÀO</span> (ROI thuần:
+              lead ads sinh trong kỳ đã chốt bao nhiêu — có thể chốt ở ngày sau).
+            </>
+          ) : (
+            <>
+              <span className="font-medium">Đơn chốt · CPA · ROAS · Doanh thu</span>{" "}
+              tính theo <span className="font-medium">ngày CHỐT</span> (khớp Báo cáo
+              tháng &amp; Dashboard — hôm nay tiêu ads rồi CHỐT ra bao nhiêu đơn/tiền
+              trong ngày, kể cả lead cũ).
+            </>
+          )}{" "}
+          <span className="font-medium">Lead thật · CPL</span> luôn theo{" "}
           <span className="font-medium">ngày lead vào</span>. Chỉ số CRM tính{" "}
           {chips.length > 0
             ? `trên ${chips.length} campaign đang theo dõi`
             : "trên toàn bộ campaign"}
-          ; riêng <span className="font-medium">Doanh thu chốt kỳ</span> gồm TOÀN BỘ đơn
-          chốt trong kỳ (cả đơn ngoài danh sách theo dõi).
+          ; riêng card Doanh thu gồm TOÀN BỘ đơn (cả ngoài danh sách theo dõi).
         </p>
       )}
 

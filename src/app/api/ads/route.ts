@@ -37,8 +37,12 @@ export async function GET(req: NextRequest) {
   const presetRaw = sp.get("preset");
   const preset: AdPreset = isValidAdPreset(presetRaw) ? presetRaw : "today";
   const campaignIds = parseIds(sp.get("campaign_ids"));
+  // basis: đo Đơn chốt/CPA/ROAS/Doanh thu theo ngày CHỐT (mặc định — chủ shop đọc theo
+  // ngày) hoặc ngày LEAD VÀO (created-cohort, ROI thuần: lead ads kỳ này chốt bao nhiêu).
+  const basis: "close" | "created" =
+    sp.get("basis") === "created" ? "created" : "close";
 
-  const cacheKey = `${projectId}:${preset}:${campaignIds.slice().sort().join(",")}`;
+  const cacheKey = `${projectId}:${preset}:${basis}:${campaignIds.slice().sort().join(",")}`;
   const hit = cache.get(cacheKey);
   if (hit && Date.now() - hit.at < TTL) {
     return NextResponse.json({ ...(hit.body as object), cached: true });
@@ -96,21 +100,34 @@ export async function GET(req: NextRequest) {
     closeConds2.push(inArray(cidExpr, campaignIds));
   }
 
+  const closedStatuses = sql`status in ('chot','len_don')`;
   const [leadRows, closeRows] = await Promise.all([
     db
       .select({ cid: cidExpr, leads: sql<number>`count(*)::int` })
       .from(leads)
       .where(and(...conds))
       .groupBy(cidExpr),
-    db
-      .select({
-        cid: cidExpr,
-        closed: sql<number>`count(*)::int`,
-        revenue: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})), 0)::bigint`,
-      })
-      .from(leads)
-      .where(and(...closeConds2))
-      .groupBy(cidExpr),
+    // basis "close" (mặc định) → gom theo ngày CHỐT (closeConds2).
+    // basis "created" → gom theo ngày LEAD VÀO (conds) + lọc trạng thái chốt.
+    basis === "created"
+      ? db
+          .select({
+            cid: cidExpr,
+            closed: sql<number>`count(*) filter (where ${closedStatuses})::int`,
+            revenue: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})) filter (where ${closedStatuses}), 0)::bigint`,
+          })
+          .from(leads)
+          .where(and(...conds))
+          .groupBy(cidExpr)
+      : db
+          .select({
+            cid: cidExpr,
+            closed: sql<number>`count(*)::int`,
+            revenue: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})), 0)::bigint`,
+          })
+          .from(leads)
+          .where(and(...closeConds2))
+          .groupBy(cidExpr),
   ]);
 
   const crmByCid = new Map<string, { leads: number; closed: number; revenue: number }>();
@@ -169,20 +186,29 @@ export async function GET(req: NextRequest) {
     { spend: 0, leadPixel: 0, crmLeads: 0, crmClosed: 0, crmRevenue: 0 },
   );
 
-  // DOANH THU card = TOÀN BỘ đơn chốt trong kỳ (không lọc campaign, theo ngày chốt).
-  // totals.crmRevenue/crmClosed ở trên đã là phần "theo dõi" (close-date) → phần
-  // "ngoài danh sách" = full − theo dõi.
-  const [fullClose] = await db
-    .select({
-      closed: sql<number>`count(*)::int`,
-      revenue: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})), 0)::bigint`,
-    })
-    .from(leads)
-    .where(and(...closeConds));
+  // DOANH THU card = TOÀN BỘ đơn chốt trong kỳ (không lọc campaign), theo đúng basis
+  // đang chọn. totals.crmRevenue/crmClosed = phần "theo dõi" → "ngoài danh sách" = full − theo dõi.
+  const [fullClose] =
+    basis === "created"
+      ? await db
+          .select({
+            closed: sql<number>`count(*) filter (where ${closedStatuses})::int`,
+            revenue: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})) filter (where ${closedStatuses}), 0)::bigint`,
+          })
+          .from(leads)
+          .where(and(...baseConds))
+      : await db
+          .select({
+            closed: sql<number>`count(*)::int`,
+            revenue: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})), 0)::bigint`,
+          })
+          .from(leads)
+          .where(and(...closeConds));
 
   const body = {
     ok: true,
     preset,
+    basis,
     account: { name: meta.accountName, currency: meta.currency },
     currencyWarning: meta.currency.toUpperCase() !== "VND" ? meta.currency : null,
     // TK ads khác múi giờ VN → khung ngày Meta lệch khung lọc CRM (biên ngày).

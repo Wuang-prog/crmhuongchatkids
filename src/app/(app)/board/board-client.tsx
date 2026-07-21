@@ -117,7 +117,7 @@ function BoardCard({
           {timeAgo(lead.createdAt)}
         </span>
       </div>
-      <LeadActivityMeta interaction={lead.interaction} showNote={false} />
+      <LeadActivityMeta interaction={lead.interaction} leadId={lead.id} />
     </div>
   );
 }

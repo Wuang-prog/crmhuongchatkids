@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { leads } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getProjectStaff, getSelectedProject, requireRolePage } from "@/lib/scope";
+import { findDuplicateSuspects, isValidVnPhone } from "@/lib/lead-quality";
 import { QueueClient } from "./queue-client";
 
 export const metadata = { title: "Hàng chờ chưa chia · HC CRM" };
@@ -29,6 +30,15 @@ export default async function QueuePage() {
     getProjectStaff(project.id),
   ]);
 
+  const dupMap = findDuplicateSuspects(
+    rows.map((l) => ({
+      id: l.id,
+      name: l.name,
+      phone: l.phone,
+      createdAt: l.createdAt.toISOString(),
+    })),
+  );
+
   return (
     <div className="mx-auto max-w-3xl">
       <div className="mb-4">
@@ -52,6 +62,8 @@ export default async function QueuePage() {
           returning: Boolean(
             (l.sourceMeta as Record<string, unknown> | null)?.returning,
           ),
+          invalidPhone: !isValidVnPhone(l.phone),
+          dupOf: dupMap.get(l.id) ?? null,
         }))}
         telesales={telesales}
         currentUser={{ id: user.id, displayName: user.displayName }}

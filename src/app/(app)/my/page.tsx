@@ -13,6 +13,12 @@ import {
   type LeadInteraction,
 } from "@/lib/lead-interactions";
 import { LeadActivityMeta } from "@/components/lead-activity-meta";
+import { LeadQualityBadges } from "@/components/lead-quality-badges";
+import {
+  findDuplicateSuspects,
+  isValidVnPhone,
+  type DupSuspect,
+} from "@/lib/lead-quality";
 import { ReturningBadge } from "@/app/(app)/queue/queue-client";
 import { CallButton } from "@/components/call-button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -24,10 +30,14 @@ function LeadCard({
   lead,
   due,
   interaction,
+  invalidPhone,
+  dupOf,
 }: {
   lead: Lead;
   due?: boolean;
   interaction?: LeadInteraction;
+  invalidPhone?: boolean;
+  dupOf?: DupSuspect | null;
 }) {
   const returning = Boolean(
     (lead.sourceMeta as Record<string, unknown> | null)?.returning,
@@ -49,6 +59,11 @@ function LeadCard({
         <p className="text-muted-foreground mt-0.5 font-mono text-sm">
           {lead.phone}
         </p>
+        <LeadQualityBadges
+          invalidPhone={invalidPhone}
+          dupOf={dupOf}
+          className="mt-0.5"
+        />
         <p className="text-muted-foreground mt-0.5 truncate text-sm">
           {lead.product ?? "—"} · {formatMoney(lead.value)}
         </p>
@@ -62,7 +77,7 @@ function LeadCard({
             Nhận {timeAgo(lead.assignedAt ?? lead.createdAt)}
           </p>
         )}
-        <LeadActivityMeta interaction={interaction} />
+        <LeadActivityMeta interaction={interaction} leadId={lead.id} />
       </Link>
       <CallButton
         leadId={lead.id}
@@ -145,6 +160,14 @@ export default async function MyLeadsPage() {
 
   // Hoạt động gần nhất + note mới nhất của lead mình (nhắc lần gọi trước, tránh gọi lặp)
   const myInteractions = await getLeadInteractions(myLeads.map((l) => l.id));
+  const myDupMap = findDuplicateSuspects(
+    myLeads.map((l) => ({
+      id: l.id,
+      name: l.name,
+      phone: l.phone,
+      createdAt: l.createdAt.toISOString(),
+    })),
+  );
 
   // Server component chạy mỗi request — lấy giờ hiện tại tại đây là chủ đích
   // eslint-disable-next-line react-hooks/purity
@@ -201,6 +224,8 @@ export default async function MyLeadsPage() {
               lead={l}
               due={l.status === "hen_lai"}
               interaction={myInteractions.get(l.id)}
+              invalidPhone={!isValidVnPhone(l.phone)}
+              dupOf={myDupMap.get(l.id) ?? null}
             />
           ))}
         </TabsContent>
@@ -210,6 +235,8 @@ export default async function MyLeadsPage() {
               key={l.id}
               lead={l}
               interaction={myInteractions.get(l.id)}
+              invalidPhone={!isValidVnPhone(l.phone)}
+              dupOf={myDupMap.get(l.id) ?? null}
             />
           ))}
         </TabsContent>
