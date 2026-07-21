@@ -10,7 +10,9 @@ import { canViewLead, getProjectStaff } from "@/lib/scope";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import { STATUS_META, StatusBadge } from "@/lib/status-meta";
 import { ShippingBadge } from "@/lib/shipping-meta";
-import { isNhanhMock } from "@/lib/nhanh";
+import { getNhanhCarriers, isNhanhMock } from "@/lib/nhanh";
+import { deriveTrafficSource } from "@/lib/nhanh-order";
+import { nhanhSettings } from "@/db/schema";
 import { ReturningBadge } from "@/app/(app)/queue/queue-client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LeadActions } from "./lead-actions";
@@ -128,7 +130,25 @@ export default async function LeadDetailPage({
   const shipOrders = lead.shippingOrders ?? [];
   // Ẩn nút "Lên đơn Nhanh.vn" khi CHƯA cấu hình Nhanh thật (chế độ mock) để
   // không gây rối lúc cutover — chỉ hiện khi đã cắm key thật hoặc đã có đơn.
-  const hasShipping = (canShip && !isNhanhMock()) || shipOrders.length > 0;
+  // Ẩn nút "Lên đơn" khi CHƯA cắm Nhanh thật (chế độ mock) để sale không tạo đơn thử
+  // nhầm lúc cutover — nhưng admin/ql VẪN thấy (để test/duyệt form). Có đơn rồi thì luôn hiện.
+  const hasShipping =
+    shipOrders.length > 0 || (canShip && (!isNhanhMock() || isManager));
+  // Danh mục + nguồn đơn cho form lên đơn (chỉ khi có nút lên đơn).
+  const shipCarriers = hasShipping ? await getNhanhCarriers() : [];
+  const nSet = hasShipping
+    ? await db.query.nhanhSettings.findFirst({
+        where: eq(nhanhSettings.projectId, lead.projectId),
+      })
+    : null;
+  const shipDefaultSource = deriveTrafficSource(
+    meta,
+    nSet ?? {
+      sourceFacebook: "Facebook Ads",
+      sourceDefault: "Website",
+      sourceImported: "Khác",
+    },
+  );
   // CAPI: chỉ hiện cho đơn chốt KHÔNG phải import cũ (import đã bắn từ hệ kia)
   const showCapi =
     (lead.status === "chot" || lead.status === "len_don") && meta.imported !== true;
@@ -311,6 +331,8 @@ export default async function LeadDetailPage({
                       productLabel={shipProductLabel}
                       isMock={isNhanhMock()}
                       reship={shipOrders.length > 0}
+                      carriers={shipCarriers}
+                      defaultSource={shipDefaultSource}
                     />
                   )}
                 </CardContent>

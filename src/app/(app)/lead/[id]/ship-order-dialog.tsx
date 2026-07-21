@@ -28,6 +28,8 @@ export function ShipOrderDialog({
   productLabel,
   isMock,
   reship,
+  carriers,
+  defaultSource,
 }: {
   leadId: number;
   defaultName: string;
@@ -37,15 +39,29 @@ export function ShipOrderDialog({
   productLabel: string;
   isMock: boolean;
   reship?: boolean;
+  carriers: { id: number; name: string }[];
+  defaultSource: string;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(defaultName);
   const [mobile, setMobile] = useState(defaultMobile);
   const [address, setAddress] = useState(defaultAddress);
+  const [city, setCity] = useState("");
+  const [district, setDistrict] = useState("");
+  const [ward, setWard] = useState("");
   const [cod, setCod] = useState(defaultCod != null ? String(defaultCod) : "");
-  const [note, setNote] = useState("");
+  const [shipFee, setShipFee] = useState("");
+  const [deposit, setDeposit] = useState("");
+  const [source, setSource] = useState(defaultSource);
+  const [carrierId, setCarrierId] = useState(
+    carriers.length ? String(carriers[0].id) : "",
+  );
+  const [customerNote, setCustomerNote] = useState("");
+  const [internalNote, setInternalNote] = useState("");
   const [pending, startTransition] = useTransition();
+
+  const num = (s: string) => (s.trim() === "" ? null : Number(s));
 
   function submit() {
     startTransition(async () => {
@@ -54,8 +70,16 @@ export function ShipOrderDialog({
         customerName: name,
         customerMobile: mobile,
         customerAddress: address,
-        codAmount: cod.trim() === "" ? null : Number(cod),
-        note,
+        cityName: city,
+        districtName: district,
+        wardName: ward,
+        codAmount: num(cod),
+        shipFee: num(shipFee),
+        moneyDeposit: num(deposit),
+        carrierId: carrierId ? Number(carrierId) : null,
+        source,
+        customerNote,
+        internalNote,
       });
       if (res.ok) {
         toast.success(
@@ -77,23 +101,34 @@ export function ShipOrderDialog({
           {reship ? "Lên đơn lại" : "Lên đơn Nhanh.vn"}
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-h-[88vh] max-w-md overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="font-heading flex items-center gap-2">
             <Truck className="size-4" aria-hidden />
             Lên đơn giao hàng
           </DialogTitle>
           <DialogDescription>
-            Kiểm tra thông tin giao rồi đẩy sang Nhanh.vn.
+            Kiểm tra thông tin rồi đẩy sang Nhanh.vn.
             {isMock && (
               <span className="text-accent-warm font-medium">
                 {" "}
-                Đang chạy CHẾ ĐỘ THỬ (chưa cắm API thật) — đơn không đẩy ra Nhanh.
+                Đang CHẾ ĐỘ THỬ (chưa cắm API thật) — đơn không đẩy ra Nhanh.
               </span>
             )}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
+          <div className="space-y-1.5">
+            <Label htmlFor="ship-source">Nguồn đơn</Label>
+            <Input
+              id="ship-source"
+              value={source}
+              onChange={(e) => setSource(e.target.value)}
+            />
+            <p className="text-muted-foreground text-xs">
+              Tự điền từ nguồn lead — sửa lại nếu cần.
+            </p>
+          </div>
           <div className="space-y-1.5">
             <Label htmlFor="ship-name">Tên người nhận</Label>
             <Input id="ship-name" value={name} onChange={(e) => setName(e.target.value)} />
@@ -114,36 +149,67 @@ export function ShipOrderDialog({
               rows={2}
               value={address}
               onChange={(e) => setAddress(e.target.value)}
-              placeholder="Số nhà, đường, phường/xã, quận/huyện, tỉnh…"
+              placeholder="Số nhà, đường…"
             />
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            <div className="space-y-1">
+              <Label htmlFor="ship-city" className="text-xs">Tỉnh/TP</Label>
+              <Input id="ship-city" value={city} onChange={(e) => setCity(e.target.value)} placeholder="Hà Nội" />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="ship-district" className="text-xs">Quận/Huyện</Label>
+              <Input id="ship-district" value={district} onChange={(e) => setDistrict(e.target.value)} />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="ship-ward" className="text-xs">Phường/Xã</Label>
+              <Input id="ship-ward" value={ward} onChange={(e) => setWard(e.target.value)} />
+            </div>
           </div>
           <div className="bg-muted text-muted-foreground rounded-md px-2.5 py-2 text-sm">
             Sản phẩm: <span className="text-foreground">{productLabel}</span>
           </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="ship-cod">COD (₫)</Label>
+              <Input id="ship-cod" type="number" inputMode="numeric" min={0} step={1000} value={cod} onChange={(e) => setCod(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="ship-fee">Phí ship báo khách (₫)</Label>
+              <Input id="ship-fee" type="number" inputMode="numeric" min={0} step={1000} value={shipFee} onChange={(e) => setShipFee(e.target.value)} />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="ship-deposit">Đã cọc/CK (₫)</Label>
+              <Input id="ship-deposit" type="number" inputMode="numeric" min={0} step={1000} value={deposit} onChange={(e) => setDeposit(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="ship-carrier">Hãng vận chuyển</Label>
+              <select
+                id="ship-carrier"
+                value={carrierId}
+                onChange={(e) => setCarrierId(e.target.value)}
+                className="border-input bg-background h-9 w-full rounded-md border px-2 text-sm"
+              >
+                {carriers.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <p className="text-muted-foreground text-xs">
+            COD mặc định = giá trị thật khi chốt ({formatMoney(defaultCod)}).
+          </p>
           <div className="space-y-1.5">
-            <Label htmlFor="ship-cod">Tiền thu hộ COD (₫)</Label>
-            <Input
-              id="ship-cod"
-              type="number"
-              inputMode="numeric"
-              min={0}
-              step={1000}
-              value={cod}
-              onChange={(e) => setCod(e.target.value)}
-            />
-            <p className="text-muted-foreground text-xs">
-              Mặc định = giá trị thật khi chốt ({formatMoney(defaultCod)}).
-            </p>
+            <Label htmlFor="ship-cnote">Ghi chú khách (in trên đơn)</Label>
+            <Textarea id="ship-cnote" rows={2} value={customerNote} onChange={(e) => setCustomerNote(e.target.value)} placeholder="vd: giao giờ hành chính, gọi trước…" />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="ship-note">Ghi chú giao hàng</Label>
-            <Textarea
-              id="ship-note"
-              rows={2}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="vd: giao giờ hành chính, gọi trước khi giao…"
-            />
+            <Label htmlFor="ship-inote">Ghi chú nội bộ</Label>
+            <Textarea id="ship-inote" rows={2} value={internalNote} onChange={(e) => setInternalNote(e.target.value)} placeholder="Nội bộ CSKH…" />
           </div>
           <Button onClick={submit} disabled={pending || !mobile.trim()} className="h-11 w-full">
             {pending && <LoaderCircle className="animate-spin" />}

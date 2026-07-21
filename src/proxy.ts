@@ -30,8 +30,9 @@ export const config = {
      * Bảo vệ mọi route TRỪ:
      * - /login
      * - /api/webhook/* (xác thực bằng x-webhook-secret riêng)
+     * - /api/nhanh/oauth (callback OAuth Nhanh — Nhanh redirect về, không có session)
      * - file tĩnh của Next, favicon, manifest, icons
      */
-    "/((?!login(?:/|$)|api/webhook/|_next/static|_next/image|favicon\\.ico|manifest\\.webmanifest|icons/).*)",
+    "/((?!login(?:/|$)|api/webhook/|api/nhanh/oauth|_next/static|_next/image|favicon\\.ico|manifest\\.webmanifest|icons/).*)",
   ],
 };

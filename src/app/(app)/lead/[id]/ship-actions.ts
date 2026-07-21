@@ -2,18 +2,34 @@
 
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { leadActivities, leads, shippingOrders } from "@/db/schema";
+import {
+  leadActivities,
+  leads,
+  nhanhSettings,
+  shippingOrders,
+} from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getMemberProjectIds } from "@/lib/api";
 import { createShipOrder } from "@/lib/nhanh";
+import { deriveTrafficSource } from "@/lib/nhanh-order";
 
 export type ShipInput = {
   leadId: number;
   customerName: string;
   customerMobile: string;
   customerAddress: string;
+  // Địa giới (v2 dùng TÊN) — tùy chọn, để trống thì nhân viên chọn trong Nhanh
+  cityName?: string;
+  districtName?: string;
+  wardName?: string;
   codAmount: number | null;
-  note?: string;
+  shipFee?: number | null;
+  moneyDeposit?: number | null; // tiền cọc/CK trước
+  carrierId?: number | null; // 12 = tự vận chuyển
+  source?: string; // nguồn đơn (đã derive + sale sửa được)
+  customerNote?: string; // ghi chú khách (in đơn)
+  internalNote?: string; // ghi chú nội bộ (kèm tên sale)
+  note?: string; // tương thích cũ (ghi vào note bản ghi + customerNote)
 };
 
 export type ShipResult =
@@ -60,13 +76,39 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
   if (!mobile) return { ok: false, error: "Thiếu số điện thoại giao hàng." };
 
   const cod = input.codAmount ?? lead.realValue ?? lead.value ?? 0;
+  const address = input.customerAddress.trim() || lead.address;
+
+  // Cấu hình Nhanh cấp project: nguồn đơn (derive) + mã NV cố định (TLsale → saleId).
+  const settings = await db.query.nhanhSettings.findFirst({
+    where: eq(nhanhSettings.projectId, lead.projectId),
+  });
+  const derivedSource = deriveTrafficSource(
+    lead.sourceMeta as Record<string, unknown> | null,
+    settings ?? {
+      sourceFacebook: "Facebook Ads",
+      sourceDefault: "Website",
+      sourceImported: "Khác",
+    },
+  );
+  const customerNote = (input.customerNote ?? input.note)?.trim() || undefined;
 
   const result = await createShipOrder({
     appOrderId: String(lead.id),
     customerName: name,
     customerMobile: mobile,
-    customerAddress: input.customerAddress.trim() || lead.address,
+    customerAddress: address,
+    customerCityName: input.cityName?.trim() || null,
+    customerDistrictName: input.districtName?.trim() || null,
+    customerWardName: input.wardName?.trim() || null,
+    // Mã NV Nhanh cố định (tra id sau khi có token) — chưa có thì để null.
+    nhanhSaleId: settings?.nhanhStaffId ? Number(settings.nhanhStaffId) : null,
+    trafficSource: input.source?.trim() || derivedSource,
     codMoney: cod,
+    shipFee: input.shipFee ?? null,
+    moneyDeposit: input.moneyDeposit ?? null,
+    carrierId: input.carrierId ?? null,
+    customerNote,
+    internalNote: input.internalNote?.trim() || undefined,
     productList: [
       {
         name: lead.product ?? "Sản phẩm",
@@ -74,7 +116,6 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
         price: lead.realValue ?? lead.value ?? 0,
       },
     ],
-    description: input.note?.trim() || undefined,
   });
 
   if (!result.ok) {
@@ -86,8 +127,9 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
       codAmount: cod,
       customerName: name,
       customerMobile: mobile,
-      customerAddress: input.customerAddress.trim() || lead.address,
-      note: input.note?.trim() || null,
+      customerAddress: address,
+      shipFee: input.shipFee ?? null,
+      note: input.internalNote?.trim() || input.note?.trim() || null,
       isMock: result.isMock,
       rawRequest: result.rawRequest as object,
       rawResponse: result.rawResponse as object,
@@ -107,8 +149,9 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
       codAmount: cod,
       customerName: name,
       customerMobile: mobile,
-      customerAddress: input.customerAddress.trim() || lead.address,
-      note: input.note?.trim() || null,
+      customerAddress: address,
+      shipFee: input.shipFee ?? null,
+      note: input.internalNote?.trim() || input.note?.trim() || null,
       isMock: result.isMock,
       rawRequest: result.rawRequest as object,
       rawResponse: result.rawResponse as object,

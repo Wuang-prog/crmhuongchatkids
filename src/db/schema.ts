@@ -339,6 +339,28 @@ export const projectAdConfigs = pgTable("project_ad_configs", {
     .defaultNow(),
 });
 
+// Cấu hình Nhanh.vn per-project (source mapping cho "Nguồn đơn hàng" khi lên đơn).
+// Nguồn đơn Nhanh v2 là TEXT (trafficSource) → map từ source_meta của lead. Sale sửa
+// lại được khi lên đơn. 3 chuỗi khớp seed: facebook / mặc định / import cũ.
+export const nhanhSettings = pgTable("nhanh_settings", {
+  id: serial("id").primaryKey(),
+  projectId: integer("project_id")
+    .notNull()
+    .unique()
+    .references(() => projects.id),
+  sourceFacebook: text("source_facebook").notNull().default("Facebook Ads"),
+  sourceDefault: text("source_default").notNull().default("Website"),
+  sourceImported: text("source_imported").notNull().default("Khác"),
+  // Mã nhân viên bán CỐ ĐỊNH cho mọi đơn (công ty dùng chung "TLsale"). Tên để tra id;
+  // nhanh_staff_id = id NV Nhanh sau khi tra /api/user/index (có token mới lấy được).
+  nhanhStaffName: text("nhanh_staff_name").notNull().default("TLsale"),
+  nhanhStaffId: text("nhanh_staff_id"),
+  updatedBy: integer("updated_by").references(() => users.id),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
 export const projectAdConfigsRelations = relations(
   projectAdConfigs,
   ({ one }) => ({
@@ -391,3 +413,4 @@ export type ShippingOrder = typeof shippingOrders.$inferSelect;
 export type ProjectAdConfig = typeof projectAdConfigs.$inferSelect;
 export type AdminAudit = typeof adminAudit.$inferSelect;
 export type ResaleOrder = typeof resaleOrders.$inferSelect;
+export type NhanhSettings = typeof nhanhSettings.$inferSelect;

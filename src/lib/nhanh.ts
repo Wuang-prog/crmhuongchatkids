@@ -1,37 +1,21 @@
-// Client Nhanh.vn Open API (v3.0) cho tính năng "Lên đơn giao hàng".
+// Client Nhanh.vn Open API — tính năng "Lên đơn giao hàng" (API v2 classic).
 //
-// CHẾ ĐỘ MOCK: khi CHƯA cấu hình đủ env (NHANH_APP_ID / NHANH_ACCESS_TOKEN /
-// NHANH_BUSINESS_ID) thì client KHÔNG gọi mạng — trả về đơn giả thành công để
-// test toàn luồng UI. Cắm đủ env → tự chuyển sang gọi API thật.
+// CHẾ ĐỘ MOCK: chưa cấu hình đủ env (NHANH_APP_ID / NHANH_ACCESS_TOKEN /
+// NHANH_BUSINESS_ID) → KHÔNG gọi mạng, trả đơn giả để test toàn luồng. Cắm đủ env
+// → gọi API thật.
 //
-// Tài liệu tham chiếu (v3.0, cập nhật 31/08/2025):
-//   - OAuth lấy accessToken: POST https://pos.open.nhanh.vn/v3.0/app/getaccesstoken?appId=
-//   - Thêm đơn:             POST https://pos.open.nhanh.vn/v3.0/order/add?appId=&businessId=
-//   - Webhook trạng thái: xác thực bằng webhooksVerifyToken trong body.
+// Tài liệu v2: https://apidocs.nhanh.vn/v2/order/add · danh mục carrier/depot/user.
+// TẤT CẢ map field Nhanh nằm ở src/lib/nhanh-order.ts (đổi v3 chỉ sửa file đó).
 
 import type { ShippingOrder } from "@/db/schema";
+import {
+  buildNhanhV2Payload,
+  type NhanhOrderInput,
+} from "@/lib/nhanh-order";
 
-const NHANH_ORDER_ADD_URL = "https://pos.open.nhanh.vn/v3.0/order/add";
+const NHANH_V2_BASE = "https://open.nhanh.vn/api";
 
 export type LocalShippingStatus = ShippingOrder["status"];
-
-/** Input đã chuẩn hóa từ lead + form (chưa map sang tên field Nhanh). */
-export type ShipOrderInput = {
-  appOrderId: string; // mã đơn phía mình (dùng lead id)
-  customerName: string;
-  customerMobile: string;
-  customerAddress: string | null;
-  // Nhanh cần tỉnh/huyện/xã để chọn hãng vận; hiện CRM chỉ có địa chỉ tự do →
-  // để trống, hàng đợi go-live sẽ tách địa chỉ hoặc để nhân viên chọn trong Nhanh.
-  customerCityName?: string | null;
-  customerDistrictName?: string | null;
-  customerWardLocationName?: string | null;
-  codMoney: number | null; // tiền thu hộ (mặc định = giá trị thật khi chốt)
-  shipFee?: number | null;
-  carrierId?: number | null;
-  productList: { name: string; quantity: number; price: number | null }[];
-  description?: string | null;
-};
 
 export type ShipOrderResult =
   | {
@@ -64,33 +48,66 @@ export function isNhanhMock(): boolean {
   return !isNhanhConfigured();
 }
 
-/** Map body của mình -> đúng tên field Nhanh v3 order/add. */
-function toNhanhBody(input: ShipOrderInput): Record<string, unknown> {
-  return {
-    appOrderId: input.appOrderId,
-    customerName: input.customerName,
-    customerMobile: input.customerMobile,
-    customerAddress: input.customerAddress ?? "",
-    customerCityName: input.customerCityName ?? "",
-    customerDistrictName: input.customerDistrictName ?? "",
-    customerWardLocationName: input.customerWardLocationName ?? "",
-    codMoney: input.codMoney ?? 0,
-    shipFee: input.shipFee ?? 0,
-    ...(input.carrierId ? { carrierId: input.carrierId } : {}),
-    productList: input.productList.map((p) => ({
-      name: p.name,
-      quantity: p.quantity,
-      price: p.price ?? 0,
-    })),
-    description: input.description ?? "",
-  };
+/** POST form v2: version + appId(apiKey) + businessId + accessToken + data(JSON). */
+async function postV2(path: string, data: unknown): Promise<unknown> {
+  const body = new URLSearchParams({
+    version: "2.0",
+    appId: process.env.NHANH_APP_ID!,
+    businessId: process.env.NHANH_BUSINESS_ID!,
+    accessToken: process.env.NHANH_ACCESS_TOKEN!,
+    data: JSON.stringify(data ?? {}),
+  });
+  const res = await fetch(`${NHANH_V2_BASE}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body,
+  });
+  return res.json().catch(() => null);
 }
 
-/**
- * Map mã trạng thái đơn của Nhanh -> nhóm trạng thái nội bộ.
- * LƯU Ý go-live: đối chiếu lại danh sách hằng số trạng thái trong docs Nhanh
- * (mục Đơn hàng / webhook) rồi hoàn thiện bảng này.
- */
+// ─── Danh mục (carrier / depot) — CACHE + MOCK; nối API thật khi có accessCode ───
+export type NhanhCarrier = { id: number; name: string };
+export type NhanhDepot = { id: number; name: string };
+
+const MOCK_CARRIERS: NhanhCarrier[] = [
+  { id: 12, name: "Tự vận chuyển" },
+  { id: 6, name: "J&T Express" },
+  { id: 1, name: "Giao Hàng Nhanh" },
+  { id: 5, name: "Viettel Post" },
+];
+const MOCK_DEPOTS: NhanhDepot[] = [{ id: 0, name: "Kho mặc định" }];
+
+/** Danh sách hãng VC. Mock khi chưa cắm key; thật = GET /api/shipping/carrier. */
+export async function getNhanhCarriers(): Promise<NhanhCarrier[]> {
+  if (isNhanhMock()) return MOCK_CARRIERS;
+  try {
+    const j = (await postV2("/shipping/carrier", {})) as {
+      data?: { id: number; name: string }[];
+    };
+    const list = j?.data ?? [];
+    // luôn bổ sung "Tự vận chuyển" (carrierId=12) theo tài liệu v2
+    return list.some((c) => c.id === 12)
+      ? list
+      : [{ id: 12, name: "Tự vận chuyển" }, ...list];
+  } catch {
+    return MOCK_CARRIERS;
+  }
+}
+
+/** Danh sách kho. Mock khi chưa cắm key; thật = GET /api/store/depot. */
+export async function getNhanhDepots(): Promise<NhanhDepot[]> {
+  if (isNhanhMock()) return MOCK_DEPOTS;
+  try {
+    const j = (await postV2("/store/depot", {})) as {
+      data?: { id: number; name: string }[];
+    };
+    return j?.data ?? MOCK_DEPOTS;
+  } catch {
+    return MOCK_DEPOTS;
+  }
+}
+
+/** Map mã trạng thái đơn Nhanh -> nhóm nội bộ (đối chiếu lại khi go-live). */
 export function mapNhanhStatus(raw: unknown): LocalShippingStatus {
   const s = String(raw ?? "").toLowerCase();
   const code = Number(raw);
@@ -107,13 +124,11 @@ export function mapNhanhStatus(raw: unknown): LocalShippingStatus {
   return "cho_xac_nhan";
 }
 
-/**
- * Tạo đơn giao. Mock khi chưa cấu hình env; KHÔNG bao giờ gọi mạng ở chế độ mock.
- */
+/** Tạo đơn giao. Mock khi chưa cấu hình env; KHÔNG gọi mạng ở chế độ mock. */
 export async function createShipOrder(
-  input: ShipOrderInput,
+  input: NhanhOrderInput,
 ): Promise<ShipOrderResult> {
-  const rawRequest = toNhanhBody(input);
+  const rawRequest = buildNhanhV2Payload(input);
 
   // ----- MOCK -----
   if (isNhanhMock()) {
@@ -122,39 +137,22 @@ export async function createShipOrder(
       ok: true,
       isMock: true,
       nhanhOrderId: mockId,
-      carrier: "MOCK Express",
+      carrier: input.carrierId === 12 ? "Tự vận chuyển" : "MOCK Express",
       status: "cho_xac_nhan",
       rawRequest,
-      rawResponse: {
-        code: 1,
-        mock: true,
-        data: { orderId: mockId, appOrderId: input.appOrderId },
-      },
+      rawResponse: { code: 1, mock: true, data: { orderId: mockId } },
     };
   }
 
-  // ----- THẬT (chỉ chạy khi đã cắm đủ env) -----
-  const appId = process.env.NHANH_APP_ID!;
-  const businessId = process.env.NHANH_BUSINESS_ID!;
-  const accessToken = process.env.NHANH_ACCESS_TOKEN!;
-  const url = `${NHANH_ORDER_ADD_URL}?appId=${encodeURIComponent(appId)}&businessId=${encodeURIComponent(businessId)}`;
-
+  // ----- THẬT -----
   try {
-    const res = await fetch(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${accessToken}`,
-      },
-      body: JSON.stringify(rawRequest),
-    });
-    const json: unknown = await res.json().catch(() => null);
-    const j = (json ?? {}) as {
+    const json = (await postV2("/order/add", rawRequest)) as {
       code?: number;
       data?: { orderId?: string | number; carrierName?: string };
       messages?: unknown;
       errorCode?: unknown;
-    };
+    } | null;
+    const j = json ?? {};
     if (j.code === 1 && j.data?.orderId != null) {
       return {
         ok: true,
