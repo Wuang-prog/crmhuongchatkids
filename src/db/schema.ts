@@ -219,6 +219,8 @@ export const resaleOrders = pgTable(
       .references(() => users.id),
     // giá trị đơn up (VND, không thập phân)
     value: bigint("value", { mode: "number" }).notNull(),
+    // sản phẩm của đơn tái mua (để báo cáo sản phẩm gộp cả đơn đầu + tái mua)
+    product: text("product"),
     note: text("note"),
     // ngày chốt đơn tái mua — báo cáo/doanh thu group theo cột này (mặc định now, sửa được)
     closedAt: timestamp("closed_at", { withTimezone: true })

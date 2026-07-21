@@ -60,6 +60,11 @@ export async function POST(
     const noteRaw: unknown = body?.note;
     const note =
       typeof noteRaw === "string" && noteRaw.trim() ? noteRaw.trim() : null;
+    const productRaw: unknown = body?.product;
+    const product =
+      typeof productRaw === "string" && productRaw.trim()
+        ? productRaw.trim()
+        : null;
 
     const now = new Date();
     let orderId = 0;
@@ -71,6 +76,7 @@ export async function POST(
           projectId: lead.projectId,
           resaleUserId: lead.resaleUserId!,
           value,
+          product,
           note,
           closedAt: closedAt ?? now,
           createdBy: user.id,

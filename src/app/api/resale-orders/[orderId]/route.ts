@@ -93,6 +93,13 @@ export async function PATCH(
           ? body.note.trim()
           : null;
     }
+    let product = order.product;
+    if (body?.product !== undefined) {
+      product =
+        typeof body.product === "string" && body.product.trim()
+          ? body.product.trim()
+          : null;
+    }
 
     const qlMemberIds =
       user.role === "ql" ? await getMemberProjectIds(user.id) : [];
@@ -113,7 +120,7 @@ export async function PATCH(
 
       await tx
         .update(resaleOrders)
-        .set({ value, note, updatedAt: now })
+        .set({ value, product, note, updatedAt: now })
         .where(eq(resaleOrders.id, order.id));
       // Sửa SAU khi bắn CAPI (chỉ admin tới được đây): Meta giữ giá cũ → ghi vết.
       if (capiSent) {

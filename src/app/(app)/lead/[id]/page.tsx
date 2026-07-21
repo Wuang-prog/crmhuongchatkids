@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { and, desc, eq, ne } from "drizzle-orm";
+import { and, desc, eq, isNotNull, ne } from "drizzle-orm";
 import { MapPin, Package } from "lucide-react";
 import { db } from "@/db";
 import { leads } from "@/db/schema";
@@ -73,12 +73,30 @@ export default async function LeadDetailPage({
     (o) => ({
       id: o.id,
       value: o.value,
+      product: o.product,
       note: o.note,
       closedAt: o.closedAt.toISOString(),
       capiSent: o.capiSent,
       createdByName: o.creator?.displayName ?? null,
     }),
   );
+  // Gợi ý sản phẩm cho form đơn tái mua = sản phẩm đã có trong job (datalist).
+  const productOptions = canCare
+    ? [
+        ...new Set(
+          (
+            await db
+              .selectDistinct({ p: leads.product })
+              .from(leads)
+              .where(
+                and(eq(leads.projectId, lead.projectId), isNotNull(leads.product)),
+              )
+          )
+            .map((r) => (r.p ?? "").trim())
+            .filter((p) => p !== ""),
+        ),
+      ].sort()
+    : [];
 
   const meta = (lead.sourceMeta as Record<string, unknown> | null) ?? {};
   const returning = Boolean(meta.returning);
@@ -237,6 +255,8 @@ export default async function LeadDetailPage({
                 orders={resaleOrderRows}
                 canWrite={canWriteResaleOrder}
                 isAdmin={user.role === "admin"}
+                productOptions={productOptions}
+                defaultProduct={lead.product}
               />
             )}
 

@@ -34,6 +34,7 @@ import { Textarea } from "@/components/ui/textarea";
 export type ResaleOrderRow = {
   id: number;
   value: number;
+  product: string | null;
   note: string | null;
   closedAt: string;
   capiSent: boolean;
@@ -49,11 +50,15 @@ export function ResaleOrderPanel({
   orders,
   canWrite,
   isAdmin,
+  productOptions,
+  defaultProduct,
 }: {
   leadId: number;
   orders: ResaleOrderRow[];
   canWrite: boolean; // resale chủ lead / ql / admin — tạo & sửa/xóa đơn CHƯA bắn CAPI
   isAdmin: boolean; // admin — sửa/xóa cả đơn ĐÃ bắn CAPI
+  productOptions: string[]; // gợi ý sản phẩm đã có trong job (datalist)
+  defaultProduct: string | null; // mặc định = sản phẩm đơn gốc của lead
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -61,6 +66,7 @@ export function ResaleOrderPanel({
   const [editing, setEditing] = useState<ResaleOrderRow | null>(null);
   const [delTarget, setDelTarget] = useState<ResaleOrderRow | null>(null);
   const [value, setValue] = useState("");
+  const [product, setProduct] = useState("");
   const [note, setNote] = useState("");
   const [date, setDate] = useState(todayInput());
 
@@ -69,6 +75,7 @@ export function ResaleOrderPanel({
   function openCreate() {
     setEditing(null);
     setValue("");
+    setProduct(defaultProduct ?? "");
     setNote("");
     setDate(todayInput());
     setOpen(true);
@@ -76,6 +83,7 @@ export function ResaleOrderPanel({
   function openEdit(o: ResaleOrderRow) {
     setEditing(o);
     setValue(String(o.value));
+    setProduct(o.product ?? "");
     setNote(o.note ?? "");
     setDate(o.closedAt.slice(0, 10));
     setOpen(true);
@@ -92,13 +100,14 @@ export function ResaleOrderPanel({
         ? await fetch(`/api/resale-orders/${editing.id}`, {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ value: v, note }),
+            body: JSON.stringify({ value: v, product, note }),
           })
         : await fetch(`/api/leads/${leadId}/resale-order`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               value: v,
+              product,
               note,
               closedAt: date
                 ? new Date(`${date}T12:00:00+07:00`).toISOString()
@@ -213,6 +222,7 @@ export function ResaleOrderPanel({
                 </div>
               </div>
               <div className="text-muted-foreground mt-1 flex flex-wrap gap-x-3 text-xs">
+                {o.product && <span className="text-foreground">{o.product}</span>}
                 <span>{formatDate(o.closedAt)}</span>
                 {o.createdByName && <span>bởi {o.createdByName}</span>}
               </div>
@@ -244,6 +254,21 @@ export function ResaleOrderPanel({
                 onChange={(e) => setValue(e.target.value)}
                 placeholder="vd: 350000"
               />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="ro-product">Sản phẩm</Label>
+              <Input
+                id="ro-product"
+                list="ro-product-list"
+                value={product}
+                onChange={(e) => setProduct(e.target.value)}
+                placeholder="Chọn hoặc gõ tên sản phẩm"
+              />
+              <datalist id="ro-product-list">
+                {productOptions.map((p) => (
+                  <option key={p} value={p} />
+                ))}
+              </datalist>
             </div>
             {!editing && (
               <div className="space-y-1.5">

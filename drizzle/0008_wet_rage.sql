@@ -1,0 +1,1 @@
+ALTER TABLE "resale_orders" ADD COLUMN "product" text;
