@@ -1,7 +1,7 @@
 "use client";
 
 import { Phone } from "lucide-react";
-import { AppNav, navItemCount } from "@/components/app-nav";
+import { AppNav, navItemCount, type NavBadges } from "@/components/app-nav";
 import { ProjectSwitcher } from "@/components/project-switcher";
 import { UserAvatar } from "@/components/user-avatar";
 import { ROLE_LABEL } from "@/lib/format";
@@ -16,11 +16,13 @@ export function SidebarContent({
   user,
   projects,
   selectedProjectId,
+  badges,
   onNavigate,
 }: {
   user: SidebarUser;
   projects: SidebarProject[];
   selectedProjectId: number | null;
+  badges?: NavBadges;
   onNavigate?: () => void;
 }) {
   return (
@@ -50,7 +52,7 @@ export function SidebarContent({
       )}
 
       <div className="flex-1 overflow-y-auto px-2 py-1">
-        <AppNav role={user.role} onNavigate={onNavigate} />
+        <AppNav role={user.role} badges={badges} onNavigate={onNavigate} />
       </div>
 
       <div className="border-sidebar-border flex items-center gap-2.5 border-t p-3">
@@ -70,6 +72,7 @@ export function AppSidebar(props: {
   user: SidebarUser;
   projects: SidebarProject[];
   selectedProjectId: number | null;
+  badges?: NavBadges;
 }) {
   // Role chỉ có 1 màn (sale) không cần side-rail — điều hướng gọn trên header.
   if (navItemCount(props.user.role) <= 1) return null;

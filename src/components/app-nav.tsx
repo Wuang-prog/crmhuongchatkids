@@ -23,6 +23,10 @@ import { cn } from "@/lib/utils";
 type NavItem = { href: string; label: string; Icon: LucideIcon };
 type NavGroup = { title?: string; items: NavItem[] };
 
+// Badge đếm ở sidebar — 2 con số KHÁC nhau, khác màu để không lẫn:
+// needCall = lead CỦA TÔI cần gọi (primary); queue = hàng chờ CHƯA CHIA (amber).
+export type NavBadges = { needCall: number; queue: number };
+
 const NAV_BY_ROLE: Record<string, NavGroup[]> = {
   admin: [
     {
@@ -103,13 +107,32 @@ export function navItemCount(role: string): number {
 
 export function AppNav({
   role,
+  badges,
   onNavigate,
 }: {
   role: string;
+  badges?: NavBadges;
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
   const groups = NAV_BY_ROLE[role] ?? [];
+
+  // href → badge (số + màu). needCall & queue khác màu để QL không lẫn 2 con số.
+  const badgeFor = (
+    href: string,
+  ): { n: number; cls: string } | null => {
+    if (href === "/my" && badges?.needCall)
+      return {
+        n: badges.needCall,
+        cls: "bg-primary/15 text-primary",
+      };
+    if (href === "/queue" && badges?.queue)
+      return {
+        n: badges.queue,
+        cls: "bg-accent-warm/15 text-accent-warm",
+      };
+    return null;
+  };
 
   return (
     <nav className="flex flex-col gap-4">
@@ -124,6 +147,7 @@ export function AppNav({
             const active =
               pathname === href ||
               (href !== "/" && pathname.startsWith(href + "/"));
+            const badge = badgeFor(href);
             return (
               <Link
                 key={href}
@@ -137,7 +161,17 @@ export function AppNav({
                 )}
               >
                 <Icon className="size-4 shrink-0" aria-hidden />
-                {label}
+                <span className="min-w-0 flex-1 truncate">{label}</span>
+                {badge && (
+                  <span
+                    className={cn(
+                      "ml-auto shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums",
+                      badge.cls,
+                    )}
+                  >
+                    {badge.n}
+                  </span>
+                )}
               </Link>
             );
           })}

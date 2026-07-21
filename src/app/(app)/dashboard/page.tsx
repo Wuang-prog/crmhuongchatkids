@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { and, count, eq, gte, inArray, isNotNull, lte, sql } from "drizzle-orm";
+import { and, count, eq, gte, inArray, isNotNull, lte, or, sql } from "drizzle-orm";
 import {
   ArrowRight,
   BadgeCheck,
@@ -7,6 +7,7 @@ import {
   CalendarDays,
   HeartHandshake,
   Inbox,
+  PhoneCall,
   type LucideIcon,
   Wallet,
 } from "lucide-react";
@@ -96,6 +97,7 @@ export default async function DashboardPage() {
     queueR,
     henLaiR,
     resaleR,
+    myNeedCallR,
   ] = await Promise.all([
     db.select({ n: count() }).from(leads).where(and(inProj, gte(leads.createdAt, dayStart))),
     db.select({ n: count() }).from(leads).where(and(inProj, gte(leads.createdAt, monthStart))),
@@ -133,7 +135,26 @@ export default async function DashboardPage() {
       .select({ n: count() })
       .from(leads)
       .where(and(inProj, isNotNull(leads.resaleNextAt), lte(leads.resaleNextAt, endToday))),
+    // Việc của tôi: lead gán cho chính mình đang cần gọi (mới HOẶC hẹn tới giờ)
+    db
+      .select({ n: count() })
+      .from(leads)
+      .where(
+        and(
+          inProj,
+          eq(leads.assignedTo, user.id),
+          or(
+            eq(leads.status, "moi"),
+            and(
+              eq(leads.status, "hen_lai"),
+              isNotNull(leads.henLaiAt),
+              lte(leads.henLaiAt, endToday),
+            ),
+          ),
+        ),
+      ),
   ]);
+  const myNeedCall = Number(myNeedCallR[0]?.n ?? 0);
 
   const todayN = Number(todayR[0]?.n ?? 0);
   const monthN = Number(monthR[0]?.n ?? 0);
@@ -181,6 +202,23 @@ export default async function DashboardPage() {
           accent
           label="Doanh số tháng"
           value={formatMoneyCompact(monthRevenue)}
+        />
+      </div>
+
+      <div>
+        <p className="text-muted-foreground mb-2 font-mono text-[11px] tracking-[0.08em] uppercase">
+          Việc của tôi hôm nay
+        </p>
+        <ActionCard
+          href="/my"
+          icon={PhoneCall}
+          value={myNeedCall}
+          label={
+            myNeedCall > 0
+              ? "Lead của tôi cần gọi ngay"
+              : "Không còn lead cần gọi — mở Lead của tôi"
+          }
+          tone="primary"
         />
       </div>
 

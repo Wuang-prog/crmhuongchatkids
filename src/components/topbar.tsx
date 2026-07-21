@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Menu, Phone, Search } from "lucide-react";
 import { AccountMenu } from "@/components/account-menu";
-import { navItemCount } from "@/components/app-nav";
+import { navItemCount, type NavBadges } from "@/components/app-nav";
 import {
   SidebarContent,
   type SidebarProject,
@@ -20,10 +20,12 @@ export function Topbar({
   user,
   projects,
   selectedProjectId,
+  badges,
 }: {
   user: SidebarUser;
   projects: SidebarProject[];
   selectedProjectId: number | null;
+  badges?: NavBadges;
 }) {
   const [open, setOpen] = useState(false);
   // Role có rail (admin/ql) → hamburger mở nav trên mobile.
@@ -50,6 +52,7 @@ export function Topbar({
               user={user}
               projects={projects}
               selectedProjectId={selectedProjectId}
+              badges={badges}
               onNavigate={() => setOpen(false)}
             />
           </SheetContent>
