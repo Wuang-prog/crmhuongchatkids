@@ -20,6 +20,7 @@ import { ResaleOrderPanel, type ResaleOrderRow } from "./resale-order-panel";
 import { ShipOrderDialog } from "./ship-order-dialog";
 import { CapiStatus } from "./capi-status";
 import { DeleteLeadButton } from "./delete-lead-button";
+import { PhoneChip } from "@/components/phone-chip";
 import { Timeline } from "./timeline";
 
 export const metadata = { title: "Chi tiết lead · HC CRM" };
@@ -155,7 +156,9 @@ export default async function LeadDetailPage({
       <div className="flex items-start justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="font-heading text-xl font-semibold">{lead.name}</h1>
+            <h1 className="font-heading text-xl font-semibold tracking-tight">
+              {lead.name}
+            </h1>
             <StatusBadge status={lead.status} />
             {returning && <ReturningBadge />}
           </div>
@@ -187,9 +190,11 @@ export default async function LeadDetailPage({
       >
         <Card className="lg:col-start-1 lg:row-start-1">
           <CardContent className="space-y-2.5 pt-0">
-          <p className="font-mono text-lg font-semibold tabular-nums">
-            {lead.phone}
-          </p>
+          <PhoneChip
+            phone={lead.phone}
+            variant="plain"
+            className="block text-lg font-semibold"
+          />
           {lead.address && (
             <p className="text-muted-foreground flex items-start gap-1.5 text-sm">
               <MapPin className="mt-0.5 size-3.5 shrink-0" aria-hidden />

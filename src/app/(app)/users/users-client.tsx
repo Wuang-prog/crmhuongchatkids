@@ -2,8 +2,15 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { LoaderCircle, Pencil, Trash2, UserRoundPlus } from "lucide-react";
+import {
+  LoaderCircle,
+  Pencil,
+  Trash2,
+  UserRoundPlus,
+  Users,
+} from "lucide-react";
 import { toast } from "sonner";
+import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -119,22 +126,40 @@ function CreateDialog({
         <form action={submit} className="space-y-3">
           <div className="space-y-1.5">
             <Label htmlFor="cu-username">Username</Label>
-            <Input id="cu-username" name="username" required autoCapitalize="none" />
+            <Input
+              id="cu-username"
+              name="username"
+              required
+              autoCapitalize="none"
+              className="pointer-coarse:min-h-11"
+            />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="cu-display">Tên hiển thị</Label>
-            <Input id="cu-display" name="displayName" required />
+            <Input
+              id="cu-display"
+              name="displayName"
+              required
+              className="pointer-coarse:min-h-11"
+            />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="cu-pass">Mật khẩu (≥ 6 ký tự)</Label>
-            <Input id="cu-pass" name="password" type="text" required minLength={6} />
+            <Input
+              id="cu-pass"
+              name="password"
+              type="text"
+              required
+              minLength={6}
+              className="pointer-coarse:min-h-11"
+            />
           </div>
           <div className="space-y-1.5">
             <Label>Vai trò</Label>
             <select
               value={role}
               onChange={(e) => setRole(e.target.value)}
-              className="border-input bg-background h-9 w-full rounded-md border px-2 text-sm"
+              className="border-input bg-background h-9 w-full rounded-md border px-2 text-sm pointer-coarse:min-h-11"
             >
               <option value="sale">Sale (gọi lead)</option>
               <option value="resale">Resale (chăm sóc sau bán)</option>
@@ -149,7 +174,11 @@ function CreateDialog({
               onChange={setProjectIds}
             />
           </div>
-          <Button type="submit" disabled={pending} className="w-full">
+          <Button
+            type="submit"
+            disabled={pending}
+            className="w-full pointer-coarse:min-h-11"
+          >
             {pending && <LoaderCircle className="animate-spin" />}
             Tạo tài khoản
           </Button>
@@ -211,13 +240,19 @@ function EditDialog({
               name="displayName"
               defaultValue={user.displayName}
               required
+              className="pointer-coarse:min-h-11"
             />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor={`eu-pass-${user.id}`}>
               Đặt lại mật khẩu (bỏ trống nếu giữ nguyên)
             </Label>
-            <Input id={`eu-pass-${user.id}`} name="password" type="text" />
+            <Input
+              id={`eu-pass-${user.id}`}
+              name="password"
+              type="text"
+              className="pointer-coarse:min-h-11"
+            />
           </div>
           <div className="space-y-1.5">
             <Label>Thuộc project</Label>
@@ -227,7 +262,11 @@ function EditDialog({
               onChange={setProjectIds}
             />
           </div>
-          <Button type="submit" disabled={pending} className="w-full">
+          <Button
+            type="submit"
+            disabled={pending}
+            className="w-full pointer-coarse:min-h-11"
+          >
             {pending && <LoaderCircle className="animate-spin" />}
             Lưu
           </Button>
@@ -317,15 +356,18 @@ export function UsersClient({
 
   return (
     <div className="mx-auto max-w-4xl">
-      <div className="mb-4 flex items-end justify-between gap-2">
-        <div>
-          <h1 className="font-heading text-xl font-semibold">Người dùng</h1>
-          <p className="text-muted-foreground mt-0.5 text-sm">
-            {users.length} tài khoản · khóa active = mất truy cập ngay
-          </p>
-        </div>
-        <CreateDialog actorRole={actorRole} projects={projects} />
-      </div>
+      <PageHeader
+        icon={Users}
+        title="Người dùng"
+        description={
+          <>
+            <span className="tabular-nums">{users.length}</span> tài khoản · khóa
+            active = mất truy cập ngay
+          </>
+        }
+        actions={<CreateDialog actorRole={actorRole} projects={projects} />}
+        className="mb-4"
+      />
 
       {/* Mobile: card dọc — không cuộn ngang */}
       <ul className="space-y-2 md:hidden">

@@ -77,36 +77,43 @@ export async function POST(req: NextRequest) {
     }
 
     const now = new Date();
+    let assignedIds: number[] = [];
     await db.transaction(async (tx) => {
-      await tx
+      // guard status trong DB: nếu lead vừa bị chốt song song thì KHÔNG gán (atomic).
+      // .returning() → chỉ ghi activity "chia" + đếm cho lead THẬT SỰ được gán (tránh log
+      // sai "Chia cho X" trên lead bị guard bỏ qua + số assigned thổi phồng).
+      const rows = await tx
         .update(leads)
         .set({ assignedTo: assignee.id, assignedAt: now, updatedAt: now })
-        // guard status trong DB: nếu lead vừa bị chốt song song thì KHÔNG gán (atomic)
         .where(
           and(
             inArray(leads.id, leadIds),
             notInArray(leads.status, ["chot", "len_don"]),
           ),
-        );
+        )
+        .returning({ id: leads.id });
+      assignedIds = rows.map((r) => r.id);
       // Chỉ lead đang nằm hàng chờ mới sang 'moi' — điều kiện chạy trong DB,
       // không dùng status đã đọc trước đó (tránh ghi đè thay đổi song song)
       await tx
         .update(leads)
         .set({ status: "moi" })
         .where(and(inArray(leads.id, leadIds), eq(leads.status, "cho_chia")));
-      await tx.insert(leadActivities).values(
-        leadIds.map((id) => ({
-          leadId: id,
-          userId: user.id,
-          type: "chia" as const,
-          content: isSelf
-            ? `Nhận về ${assignee.displayName} (${assignee.username})`
-            : `Chia cho ${assignee.displayName} (${assignee.username})`,
-        })),
-      );
+      if (assignedIds.length > 0) {
+        await tx.insert(leadActivities).values(
+          assignedIds.map((id) => ({
+            leadId: id,
+            userId: user.id,
+            type: "chia" as const,
+            content: isSelf
+              ? `Nhận về ${assignee.displayName} (${assignee.username})`
+              : `Chia cho ${assignee.displayName} (${assignee.username})`,
+          })),
+        );
+      }
     });
 
-    return NextResponse.json({ ok: true, assigned: leadIds.length });
+    return NextResponse.json({ ok: true, assigned: assignedIds.length });
   } catch (e) {
     console.error("assign error:", e);
     return jsonError(500, "internal_error");

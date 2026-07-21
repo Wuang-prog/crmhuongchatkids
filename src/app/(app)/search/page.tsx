@@ -1,12 +1,15 @@
 import Link from "next/link";
 import { and, desc, eq, ilike, inArray, or } from "drizzle-orm";
-import { SearchX } from "lucide-react";
+import { Search, SearchX } from "lucide-react";
 import { db } from "@/db";
 import { leads } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getMemberProjectIds } from "@/lib/api";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import { StatusBadge } from "@/lib/status-meta";
+import { PageHeader } from "@/components/page-header";
+import { PhoneChip } from "@/components/phone-chip";
+import { EmptyState } from "@/components/empty-state";
 
 export const metadata = { title: "Tìm kiếm · HC CRM" };
 
@@ -55,30 +58,32 @@ export default async function SearchPage({
   }
 
   return (
-    <div className="mx-auto max-w-xl">
-      <h1 className="font-heading mb-4 text-xl font-semibold">
-        Tìm kiếm{query && <> · “{query}”</>}
-      </h1>
+    <div>
+      <PageHeader
+        className="mb-4"
+        icon={Search}
+        title={<>Tìm kiếm{query && <> · “{query}”</>}</>}
+      />
 
       {query.length < 2 ? (
-        <p className="text-muted-foreground text-sm">
-          Nhập tối thiểu 2 ký tự (SĐT hoặc tên khách) vào ô tìm trên cùng.
-        </p>
+        <EmptyState
+          icon={Search}
+          title="Nhập từ khóa để tìm"
+          description="Nhập tối thiểu 2 ký tự (SĐT hoặc tên khách) vào ô tìm trên cùng."
+        />
       ) : rows.length === 0 ? (
-        <div className="border-border rounded-lg border border-dashed px-6 py-14 text-center">
-          <SearchX className="text-muted-foreground/50 mx-auto size-9" aria-hidden />
-          <p className="mt-3 font-medium">Không tìm thấy lead nào</p>
-          <p className="text-muted-foreground mt-1 text-sm">
-            Bạn chỉ tìm được trong phạm vi lead mình có quyền xem.
-          </p>
-        </div>
+        <EmptyState
+          icon={SearchX}
+          title="Không tìm thấy lead nào"
+          description="Bạn chỉ tìm được trong phạm vi lead mình có quyền xem."
+        />
       ) : (
-        <ul className="space-y-2">
+        <ul className="hc-stagger grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(300px,1fr))]">
           {rows.map((l) => (
             <li key={l.id}>
               <Link
                 href={`/lead/${l.id}`}
-                className="bg-card border-border hover:border-primary/40 block rounded-lg border p-3 transition-colors"
+                className="bg-card border-border hover:border-primary/40 focus-visible:ring-ring/40 hc-lift block h-full rounded-lg border p-3 transition-colors focus-visible:ring-2 focus-visible:outline-none"
               >
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="font-medium">{l.name}</span>
@@ -87,10 +92,8 @@ export default async function SearchPage({
                     {(l as unknown as { project: { name: string } }).project.name}
                   </span>
                 </div>
-                <p className="text-muted-foreground mt-0.5 font-mono text-sm">
-                  {l.phone}
-                </p>
-                <p className="text-muted-foreground mt-0.5 text-xs">
+                <PhoneChip phone={l.phone} className="mt-0.5" />
+                <p className="text-muted-foreground mt-0.5 text-xs tabular-nums">
                   {formatMoney(l.value)} · {formatDateTime(l.createdAt)}
                 </p>
               </Link>

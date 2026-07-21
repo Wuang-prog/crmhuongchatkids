@@ -1,21 +1,29 @@
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { CountUp } from "@/components/count-up";
 
 /**
  * KPI tile chuẩn cho các dashboard (tổng quan/báo cáo/ads): icon tint + micro-label
- * + số lớn tabular + sub tùy chọn. Depth nhẹ (hairline ring + shadow-xs) theo hệ Cobalt.
+ * + số lớn tabular + sub tùy chọn. Depth (tactile) + hover-lift nhẹ; tile `accent` có
+ * vệt sheen "lấp lánh" khi hover. Truyền `count` để số ĐẾM NHẢY lúc vào màn.
  */
 export function StatTile({
   icon: Icon,
   label,
   value,
+  count,
+  countFormat = "int",
   sub,
   accent,
   tone = "primary",
 }: {
   icon?: LucideIcon;
   label: string;
-  value: string;
+  /** Chuỗi đã format sẵn (khi không muốn count-up). */
+  value?: string;
+  /** Số thô để ĐẾM NHẢY khi vào màn (ưu tiên hơn `value` nếu có). */
+  count?: number;
+  countFormat?: "int" | "money" | "moneyCompact";
   sub?: React.ReactNode;
   accent?: boolean;
   tone?: "primary" | "amber" | "green" | "muted";
@@ -29,7 +37,12 @@ export function StatTile({
           ? "bg-muted text-muted-foreground"
           : "bg-primary/10 text-primary";
   return (
-    <div className="from-card to-muted/40 ring-foreground/10 rounded-xl bg-gradient-to-b p-3.5 shadow-tactile ring-1">
+    <div
+      className={cn(
+        "from-card to-muted/40 ring-foreground/10 hc-lift flex flex-col gap-1.5 rounded-xl bg-gradient-to-b px-4 py-3 shadow-tactile ring-1 hover:shadow-tactile-lifted",
+        accent && "hc-sheen",
+      )}
+    >
       <div className="flex items-center gap-2">
         {Icon && (
           <span
@@ -47,14 +60,18 @@ export function StatTile({
       </div>
       <p
         className={cn(
-          "font-heading mt-2.5 text-3xl leading-none font-semibold tabular-nums",
+          "font-heading text-2xl leading-none font-semibold tabular-nums sm:text-[1.75rem]",
           accent && "text-accent-warm",
         )}
       >
-        {value}
+        {count !== undefined ? (
+          <CountUp value={count} format={countFormat} />
+        ) : (
+          value
+        )}
       </p>
       {sub && (
-        <p className="text-muted-foreground mt-1.5 text-xs tabular-nums">{sub}</p>
+        <p className="text-muted-foreground text-xs tabular-nums">{sub}</p>
       )}
     </div>
   );

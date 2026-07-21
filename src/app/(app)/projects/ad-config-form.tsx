@@ -183,6 +183,7 @@ export function AdConfigForm({
             onChange={(e) => setAcct(e.target.value)}
             placeholder="act_1234567890 hoặc 1234567890"
             autoCapitalize="none"
+            className="pointer-coarse:min-h-11"
           />
         </div>
         <div className="space-y-1.5">
@@ -201,12 +202,13 @@ export function AdConfigForm({
                   : "Dán token chỉ-đọc"
               }
               autoComplete="off"
+              className="pointer-coarse:min-h-11"
             />
             <Button
               type="button"
               variant="ghost"
               size="icon"
-              className="size-9 shrink-0"
+              className="size-9 shrink-0 pointer-coarse:size-11"
               aria-label={showToken ? "Ẩn token" : "Hiện token"}
               onClick={reveal}
             >
@@ -227,6 +229,7 @@ export function AdConfigForm({
             onChange={(e) => setCampaigns(e.target.value)}
             placeholder="120xxx,120yyy — để trống = cả tài khoản"
             autoCapitalize="none"
+            className="pointer-coarse:min-h-11"
           />
         </div>
         <label className="flex items-center gap-2 text-sm">
@@ -247,6 +250,7 @@ export function AdConfigForm({
               onChange={(e) => setPixel(e.target.value)}
               placeholder="1234567890 (khác với Ad Account ID)"
               autoCapitalize="none"
+              className="pointer-coarse:min-h-11"
             />
           </div>
           <div className="space-y-1.5">
@@ -263,12 +267,13 @@ export function AdConfigForm({
                     : "Token CAPI (khác token ads_read)"
                 }
                 autoComplete="off"
+                className="pointer-coarse:min-h-11"
               />
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="size-9 shrink-0"
+                className="size-9 shrink-0 pointer-coarse:size-11"
                 aria-label={showCapiToken ? "Ẩn token CAPI" : "Hiện token CAPI"}
                 onClick={revealCapi}
               >
@@ -286,6 +291,7 @@ export function AdConfigForm({
               onChange={(e) => setTestCode(e.target.value)}
               placeholder="TEST12345 — để trống = tính thật"
               autoCapitalize="none"
+              className="pointer-coarse:min-h-11"
             />
           </div>
           <label className="flex items-center gap-2 text-sm">
@@ -306,7 +312,12 @@ export function AdConfigForm({
         )}
 
         <div className="flex gap-2">
-          <Button onClick={save} disabled={saving} size="sm">
+          <Button
+            onClick={save}
+            disabled={saving}
+            size="sm"
+            className="pointer-coarse:min-h-11"
+          >
             {saving && <LoaderCircle className="animate-spin" />}
             Lưu
           </Button>
@@ -315,6 +326,7 @@ export function AdConfigForm({
             disabled={testing || !initial.hasToken}
             variant="outline"
             size="sm"
+            className="pointer-coarse:min-h-11"
           >
             {testing ? <LoaderCircle className="animate-spin" /> : <PlugZap />}
             Test kết nối

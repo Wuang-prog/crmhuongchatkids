@@ -16,7 +16,7 @@
 // Sau khi soi payload đơn thật đầu tiên sẽ xác định đúng field rồi mới bật auto.
 import { timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { leadActivities, leads, shippingOrders } from "@/db/schema";
 import { jsonError } from "@/lib/api";
@@ -167,12 +167,17 @@ export async function POST(req: NextRequest) {
         content: `Nhanh cập nhật đơn ${nhanhOrderId}: ${SHIPPING_META[effectiveStatus].label}`,
       });
 
-      // Giao thành công → ghi ngày giao trên lead (resale lọc theo delivered_at)
+      // Giao thành công → ghi ngày giao trên lead (resale lọc theo delivered_at).
+      // coalesce: GIỮ mốc giao ĐẦU TIÊN — không để đơn giao lại/-r2 (giao lần 2, đổi
+      // trả) ghi đè ngày giao gốc làm lệch mốc lọc chăm sóc của resale.
       if (nextStatus === "da_giao") {
         await tx
           .update(leads)
-          .set({ deliveredAt: now, updatedAt: now })
-          .where(and(eq(leads.id, order.leadId)));
+          .set({
+            deliveredAt: sql`coalesce(${leads.deliveredAt}, ${now})`,
+            updatedAt: now,
+          })
+          .where(eq(leads.id, order.leadId));
       }
     });
 

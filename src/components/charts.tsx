@@ -12,6 +12,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { BarChart3 } from "lucide-react";
 import { formatMoneyCompact } from "@/lib/format";
 import { identityVar } from "@/lib/identity-colors";
 
@@ -27,6 +28,36 @@ const AXIS = {
   axisLine: { stroke: "var(--border)" },
   tickLine: false as const,
 };
+
+/** Lưới nền: hairline 1px SOLID, 1 bậc lệch nền (dataviz — không nét đứt). */
+const GRID = {
+  stroke: "var(--border)",
+  vertical: false as const,
+};
+
+/** Trạng thái rỗng chuẩn cho chart — giữ đúng chiều cao nên layout không nhảy. */
+function ChartEmpty({ height }: { height: number }) {
+  return (
+    <div
+      className="text-muted-foreground flex flex-col items-center justify-center gap-1.5 text-sm"
+      style={{ height }}
+    >
+      <BarChart3 className="size-5 opacity-50" aria-hidden />
+      <span>Chưa có dữ liệu để vẽ</span>
+    </div>
+  );
+}
+
+/** True khi không có điểm nào hoặc mọi series đều bằng 0 (chart sẽ rỗng). */
+function allZero(
+  data: Record<string, number | string>[],
+  keys: string[],
+): boolean {
+  return (
+    data.length === 0 ||
+    data.every((d) => keys.every((k) => !Number(d[k] ?? 0)))
+  );
+}
 
 function ChartTooltip({
   active,
@@ -68,10 +99,11 @@ export function MonthlyLeadsChart({
 }: {
   data: { label: string; received: number; closed: number }[];
 }) {
+  if (allZero(data, ["received", "closed"])) return <ChartEmpty height={240} />;
   return (
     <ResponsiveContainer width="100%" height={240}>
       <BarChart data={data} margin={{ top: 4, right: 4, left: -18, bottom: 0 }} barGap={2}>
-        <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
+        <CartesianGrid {...GRID} />
         <XAxis dataKey="label" {...AXIS} />
         <YAxis allowDecimals={false} {...AXIS} />
         <Tooltip content={<ChartTooltip />} cursor={{ fill: "var(--muted)" }} />
@@ -86,7 +118,9 @@ export function MonthlyLeadsChart({
           fill="var(--chart-1)"
           radius={[4, 4, 0, 0]}
           maxBarSize={18}
-          isAnimationActive={false}
+          isAnimationActive
+          animationDuration={850}
+          animationEasing="ease-out"
         />
         <Bar
           dataKey="closed"
@@ -94,7 +128,9 @@ export function MonthlyLeadsChart({
           fill="var(--status-chot)"
           radius={[4, 4, 0, 0]}
           maxBarSize={18}
-          isAnimationActive={false}
+          isAnimationActive
+          animationDuration={850}
+          animationEasing="ease-out"
         />
       </BarChart>
     </ResponsiveContainer>
@@ -107,10 +143,11 @@ export function MonthlyRevenueChart({
 }: {
   data: { label: string; revenue: number }[];
 }) {
+  if (allZero(data, ["revenue"])) return <ChartEmpty height={220} />;
   return (
     <ResponsiveContainer width="100%" height={220}>
       <BarChart data={data} margin={{ top: 4, right: 4, left: -6, bottom: 0 }}>
-        <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
+        <CartesianGrid {...GRID} />
         <XAxis dataKey="label" {...AXIS} />
         <YAxis tickFormatter={(v: number) => formatMoneyCompact(v)} {...AXIS} />
         <Tooltip content={<ChartTooltip money />} cursor={{ fill: "var(--muted)" }} />
@@ -120,7 +157,9 @@ export function MonthlyRevenueChart({
           fill="var(--accent-warm)"
           radius={[4, 4, 0, 0]}
           maxBarSize={22}
-          isAnimationActive={false}
+          isAnimationActive
+          animationDuration={850}
+          animationEasing="ease-out"
         />
       </BarChart>
     </ResponsiveContainer>
@@ -135,6 +174,8 @@ export function Daily30Chart({
   data: Record<string, number | string>[];
   series: { key: string; name: string }[];
 }) {
+  if (allZero(data, series.map((s) => s.key)))
+    return <ChartEmpty height={240} />;
   return (
     <ResponsiveContainer width="100%" height={240}>
       <AreaChart data={data} margin={{ top: 4, right: 6, left: -18, bottom: 0 }}>
@@ -150,13 +191,14 @@ export function Daily30Chart({
                 x2="0"
                 y2="1"
               >
-                <stop offset="0%" stopColor={c} stopOpacity={0.35} />
-                <stop offset="95%" stopColor={c} stopOpacity={0.02} />
+                <stop offset="0%" stopColor={c} stopOpacity={0.28} />
+                <stop offset="60%" stopColor={c} stopOpacity={0.08} />
+                <stop offset="98%" stopColor={c} stopOpacity={0} />
               </linearGradient>
             );
           })}
         </defs>
-        <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
+        <CartesianGrid {...GRID} />
         <XAxis dataKey="label" {...AXIS} interval="preserveStartEnd" minTickGap={24} />
         <YAxis allowDecimals={false} {...AXIS} />
         <Tooltip content={<ChartTooltip />} cursor={{ stroke: "var(--border)" }} />
@@ -176,11 +218,18 @@ export function Daily30Chart({
               dataKey={s.key}
               name={s.name}
               stroke={c}
-              strokeWidth={2}
+              strokeWidth={2.25}
               fill={`url(#fill-${s.key})`}
               dot={false}
-              activeDot={{ r: 4, strokeWidth: 0 }}
-              isAnimationActive={false}
+              activeDot={{
+                r: 4,
+                strokeWidth: 2,
+                stroke: "var(--card)",
+                style: { filter: `drop-shadow(0 0 3px ${c})` },
+              }}
+              isAnimationActive
+          animationDuration={850}
+          animationEasing="ease-out"
             />
           );
         })}

@@ -97,3 +97,149 @@
     }
   }
 }
+
+/* ── Hệ MOTION premium (Cobalt) — chỉ transform/opacity (GPU), reduced-motion tự tắt.
+ * Triết lý: 1 lần reveal khi vào màn + micro-interaction khi chạm. Không loè loẹt. ── */
+@layer utilities {
+  @keyframes hc-fade-up {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes hc-fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes hc-pop-in {
+    0% {
+      opacity: 0;
+      transform: scale(0.94);
+    }
+    100% {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes hc-shimmer {
+    100% {
+      transform: translateX(100%);
+    }
+  }
+  @keyframes hc-sheen {
+    0% {
+      transform: translateX(-140%) skewX(-14deg);
+      opacity: 0;
+    }
+    18% {
+      opacity: 0.55;
+    }
+    100% {
+      transform: translateX(260%) skewX(-14deg);
+      opacity: 0;
+    }
+  }
+
+  /* Reveal 1 khối khi vào màn */
+  .hc-reveal {
+    animation: hc-fade-up 0.44s cubic-bezier(0.16, 1, 0.3, 1) both;
+    will-change: transform, opacity;
+  }
+  /* Reveal có TẦNG (con lần lượt trồi lên) — dùng cho lưới KPI / danh sách card */
+  .hc-stagger > * {
+    animation: hc-fade-up 0.46s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .hc-stagger > *:nth-child(1) {
+    animation-delay: 0.03s;
+  }
+  .hc-stagger > *:nth-child(2) {
+    animation-delay: 0.07s;
+  }
+  .hc-stagger > *:nth-child(3) {
+    animation-delay: 0.11s;
+  }
+  .hc-stagger > *:nth-child(4) {
+    animation-delay: 0.15s;
+  }
+  .hc-stagger > *:nth-child(5) {
+    animation-delay: 0.19s;
+  }
+  .hc-stagger > *:nth-child(6) {
+    animation-delay: 0.23s;
+  }
+  .hc-stagger > *:nth-child(7) {
+    animation-delay: 0.27s;
+  }
+  .hc-stagger > *:nth-child(8) {
+    animation-delay: 0.31s;
+  }
+  .hc-stagger > *:nth-child(n + 9) {
+    animation-delay: 0.34s;
+  }
+
+  /* Hover-lift cho card/link tương tác — nhấc nhẹ + đổ bóng sâu hơn */
+  .hc-lift {
+    transition:
+      transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+      box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .hc-lift:hover {
+    transform: translateY(-3px);
+  }
+  .hc-lift:active {
+    transform: translateY(-1px);
+  }
+
+  /* "Lấp lánh": vệt sáng quét qua khi hover (brand mark / CTA primary / KPI nổi bật) */
+  .hc-sheen {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+  }
+  .hc-sheen::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background: linear-gradient(
+      105deg,
+      transparent 32%,
+      oklch(1 0 0 / 0.35) 50%,
+      transparent 68%
+    );
+    transform: translateX(-140%) skewX(-14deg);
+    opacity: 0;
+  }
+  .hc-sheen:hover::after,
+  .hc-sheen:focus-visible::after {
+    animation: hc-sheen 0.85s ease-out;
+  }
+
+  /* Shimmer băng ngang (skeleton loading cao cấp) */
+  .hc-shimmer {
+    position: relative;
+    overflow: hidden;
+  }
+  .hc-shimmer::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(
+      90deg,
+      transparent,
+      oklch(1 0 0 / 0.08),
+      transparent
+    );
+    animation: hc-shimmer 1.5s infinite;
+  }
+}

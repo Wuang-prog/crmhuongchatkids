@@ -7,6 +7,7 @@ import {
   CalendarDays,
   HeartHandshake,
   Inbox,
+  LayoutDashboard,
   PhoneCall,
   type LucideIcon,
   Wallet,
@@ -29,6 +30,9 @@ import {
 import { cn } from "@/lib/utils";
 import { Daily30Chart } from "@/components/charts";
 import { StatTile } from "@/components/stat-tile";
+import { CountUp } from "@/components/count-up";
+import { PageHeader } from "@/components/page-header";
+import { SectionLabel } from "@/components/section-label";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { TeamPanel, type TeamRow } from "./team-panel";
@@ -57,7 +61,7 @@ function ActionCard({
   return (
     <Link
       href={href}
-      className="bg-card ring-foreground/10 group flex items-center gap-3 rounded-xl p-4 shadow-xs ring-1 transition-shadow hover:shadow-sm"
+      className="group from-card to-muted/40 ring-foreground/10 focus-visible:ring-ring/50 flex items-center gap-3 rounded-xl bg-gradient-to-b p-4 shadow-tactile ring-1 transition-shadow hover:shadow-tactile-lifted focus-visible:ring-2 focus-visible:outline-none"
     >
       <span
         className={cn(
@@ -68,9 +72,10 @@ function ActionCard({
         <Icon className="size-5" aria-hidden />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-2xl leading-none font-semibold tabular-nums">
-          {value}
-        </p>
+        <CountUp
+          value={value}
+          className="text-2xl leading-none font-semibold tabular-nums"
+        />
         <p className="text-muted-foreground mt-1 truncate text-sm">{label}</p>
       </div>
       <ArrowRight
@@ -105,6 +110,7 @@ export default async function DashboardPage() {
     resaleR,
     myNeedCallR,
     resaleRevR,
+    team,
   ] = await Promise.all([
     db.select({ n: count() }).from(leads).where(and(inProj, gte(leads.createdAt, dayStart))),
     db.select({ n: count() }).from(leads).where(and(inProj, gte(leads.createdAt, monthStart))),
@@ -172,12 +178,14 @@ export default async function DashboardPage() {
           gte(resaleOrders.closedAt, monthStart),
         ),
       ),
+    // Đội ngũ job đang chọn — không phụ thuộc các query trên nên gộp vào cùng Promise.all
+    // (bớt 1 round-trip DB so với await tuần tự sau đó).
+    getProjectTeam(project.id),
   ]);
   const myNeedCall = Number(myNeedCallR[0]?.n ?? 0);
   const resaleRevenue = Number(resaleRevR[0]?.revenue ?? 0);
 
   // Đội ngũ job đang chọn: mỗi nhân viên đang giữ bao nhiêu data (gọi/hẹn/chăm/tổng)
-  const team = await getProjectTeam(project.id);
   const teamIds = team.map((t) => t.id);
   let teamRows: TeamRow[] = [];
   if (teamIds.length > 0) {
@@ -252,22 +260,22 @@ export default async function DashboardPage() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5">
-      <div>
-        <h1 className="font-heading text-xl font-semibold">Dashboard</h1>
-        <p className="text-muted-foreground mt-0.5 text-sm">
-          {projects.length} job · tổng quan tháng này &amp; việc cần chú ý hôm nay
-        </p>
-      </div>
+    <div className="space-y-4">
+      <PageHeader
+        icon={LayoutDashboard}
+        title="Dashboard"
+        description={`${projects.length} job · tổng quan tháng này`}
+      />
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatTile icon={CalendarDays} label="Lead hôm nay" value={String(todayN)} />
-        <StatTile icon={Inbox} label="Lead tháng này" value={String(monthN)} />
+      {/* Hàng KPI */}
+      <div className="hc-stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatTile icon={CalendarDays} label="Lead hôm nay" count={todayN} />
+        <StatTile icon={Inbox} label="Lead tháng này" count={monthN} />
         <StatTile
           icon={BadgeCheck}
           tone="green"
           label="Đơn chốt tháng"
-          value={String(monthClosed)}
+          count={monthClosed}
           sub={monthN > 0 ? `tỉ lệ chốt ${closeRate}%` : undefined}
         />
         <StatTile
@@ -275,7 +283,8 @@ export default async function DashboardPage() {
           tone="amber"
           accent
           label="Doanh số tháng"
-          value={formatMoney(totalRevenue)}
+          count={totalRevenue}
+          countFormat="money"
           sub={
             resaleRevenue > 0
               ? `đơn đầu ${formatMoney(monthRevenue)} · tái mua ${formatMoney(resaleRevenue)}`
@@ -284,32 +293,17 @@ export default async function DashboardPage() {
         />
       </div>
 
-      <AutoRefresh seconds={60} />
-
-      <TeamPanel projectName={project.name} rows={teamRows} />
-
+      {/* Hàng hành động — gộp "việc của tôi" + "cần chú ý" thành 1 dải 4 card */}
       <div>
-        <p className="text-muted-foreground mb-2 font-mono text-[11px] tracking-[0.08em] uppercase">
-          Việc của tôi hôm nay
-        </p>
-        <ActionCard
-          href="/my"
-          icon={PhoneCall}
-          value={myNeedCall}
-          label={
-            myNeedCall > 0
-              ? "Lead của tôi cần gọi ngay"
-              : "Không còn lead cần gọi — mở Lead của tôi"
-          }
-          tone="primary"
-        />
-      </div>
-
-      <div>
-        <p className="text-muted-foreground mb-2 font-mono text-[11px] tracking-[0.08em] uppercase">
-          Cần chú ý
-        </p>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <SectionLabel className="mb-2">Cần xử lý hôm nay</SectionLabel>
+        <div className="hc-stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <ActionCard
+            href="/my"
+            icon={PhoneCall}
+            value={myNeedCall}
+            label="Lead của tôi cần gọi"
+            tone="primary"
+          />
           <ActionCard
             href="/queue"
             icon={Inbox}
@@ -334,25 +328,36 @@ export default async function DashboardPage() {
         </div>
       </div>
 
-      <Card>
-        <CardHeader className="flex-row items-center justify-between space-y-0">
-          <CardTitle className="font-heading text-sm">
-            Lead về theo ngày · 30 ngày gần nhất
-          </CardTitle>
-          <Link
-            href="/reports/overview"
-            className="text-primary text-xs underline-offset-2 hover:underline"
-          >
-            Chi tiết theo job →
-          </Link>
-        </CardHeader>
-        <CardContent>
-          <Daily30Chart
-            data={days}
-            series={chartProjects.map((p) => ({ key: `p${p.id}`, name: p.name }))}
-          />
-        </CardContent>
-      </Card>
+      {/* Biểu đồ + Đội ngũ cạnh nhau (gọn 1 màn) */}
+      <div className="grid gap-4 lg:grid-cols-5">
+        <Card className="lg:col-span-3">
+          <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="font-heading text-sm">
+              Lead về theo ngày · 30 ngày
+            </CardTitle>
+            <Link
+              href="/reports/overview"
+              className="text-primary text-xs underline-offset-2 hover:underline"
+            >
+              Chi tiết →
+            </Link>
+          </CardHeader>
+          <CardContent>
+            <Daily30Chart
+              data={days}
+              series={chartProjects.map((p) => ({
+                key: `p${p.id}`,
+                name: p.name,
+              }))}
+            />
+          </CardContent>
+        </Card>
+        <div className="lg:col-span-2">
+          <TeamPanel projectName={project.name} rows={teamRows} />
+        </div>
+      </div>
+
+      <AutoRefresh seconds={60} />
     </div>
   );
 }

@@ -53,7 +53,7 @@ export default async function UsersPage() {
       : [];
 
   return (
-    <div className="mx-auto max-w-4xl">
+    <div>
       <UsersClient
         actorId={actor.id}
         actorRole={actor.role}

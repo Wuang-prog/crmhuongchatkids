@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { and, desc, eq, gte } from "drizzle-orm";
+import { and, desc, eq, gte, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { leadActivities, leads, projects } from "@/db/schema";
 import { jsonError, parseOptionalInt } from "@/lib/api";
@@ -57,35 +57,41 @@ export async function POST(
     // Cờ returning do server quyết định — không tin landing gửi lên
     delete sourceMeta.returning;
 
-    // Chống trùng: cùng project + phone trong 5 phút → không tạo mới
+    // Chống trùng: cùng project + phone trong 5 phút → không tạo mới. Check-trùng + insert
+    // GỘP trong 1 transaction + advisory lock theo (project, phone) để landing double-fire
+    // (retry mạng / double-submit) KHÔNG lọt qua 2 SELECT cùng thấy rỗng rồi INSERT 2 lead.
+    // Không đặt unique cứng (project,phone) vì khách cũ vẫn được tạo lead mới ngoài cửa sổ.
     const dedupeSince = new Date(Date.now() - DEDUPE_WINDOW_MS);
-    const recent = await db.query.leads.findFirst({
-      where: and(
-        eq(leads.projectId, project.id),
-        eq(leads.phone, phone),
-        gte(leads.createdAt, dedupeSince),
-      ),
-      orderBy: desc(leads.createdAt),
-    });
-    if (recent) {
-      await db.insert(leadActivities).values({
-        leadId: recent.id,
-        userId: null,
-        type: "note",
-        content: `Webhook trùng lặp trong 5 phút (bỏ qua, không tạo lead mới)`,
+    const result = await db.transaction(async (tx) => {
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtext(${`lead:${project.id}:${phone}`}))`,
+      );
+
+      const recent = await tx.query.leads.findFirst({
+        where: and(
+          eq(leads.projectId, project.id),
+          eq(leads.phone, phone),
+          gte(leads.createdAt, dedupeSince),
+        ),
+        orderBy: desc(leads.createdAt),
       });
-      // Landing không cần biết lỗi — trả 200
-      return NextResponse.json({ ok: true, deduped: true, leadId: recent.id });
-    }
+      if (recent) {
+        await tx.insert(leadActivities).values({
+          leadId: recent.id,
+          userId: null,
+          type: "note",
+          content: `Webhook trùng lặp trong 5 phút (bỏ qua, không tạo lead mới)`,
+        });
+        return { deduped: true, leadId: recent.id, returning: false };
+      }
 
-    // Khách cũ: từng có lead cùng phone trong project (ngoài cửa sổ 5 phút)
-    const prior = await db.query.leads.findFirst({
-      where: and(eq(leads.projectId, project.id), eq(leads.phone, phone)),
-      orderBy: desc(leads.createdAt),
-    });
-    if (prior) sourceMeta.returning = true;
+      // Khách cũ: từng có lead cùng phone trong project (ngoài cửa sổ 5 phút)
+      const prior = await tx.query.leads.findFirst({
+        where: and(eq(leads.projectId, project.id), eq(leads.phone, phone)),
+        orderBy: desc(leads.createdAt),
+      });
+      if (prior) sourceMeta.returning = true;
 
-    const leadId = await db.transaction(async (tx) => {
       const [created] = await tx
         .insert(leads)
         .values({
@@ -115,13 +121,17 @@ export async function POST(
           content: `Khách cũ — từng có lead #${prior.id} (trạng thái: ${prior.status})`,
         });
       }
-      return created.id;
+      return { deduped: false, leadId: created.id, returning: Boolean(prior) };
     });
 
+    // Landing không cần biết lỗi trùng — luôn trả 200
+    if (result.deduped) {
+      return NextResponse.json({ ok: true, deduped: true, leadId: result.leadId });
+    }
     return NextResponse.json({
       ok: true,
-      leadId,
-      returning: Boolean(prior),
+      leadId: result.leadId,
+      returning: result.returning,
     });
   } catch (e) {
     console.error("webhook lead error:", e);

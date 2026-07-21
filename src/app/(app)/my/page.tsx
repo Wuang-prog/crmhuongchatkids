@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { and, desc, eq, inArray } from "drizzle-orm";
-import { AlarmClock, PhoneOff } from "lucide-react";
+import { AlarmClock, HeartHandshake, Inbox, PhoneCall, PhoneOff } from "lucide-react";
 import { db } from "@/db";
 import { leads, type Lead } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
@@ -14,6 +14,9 @@ import {
 } from "@/lib/lead-interactions";
 import { LeadActivityMeta } from "@/components/lead-activity-meta";
 import { LeadQualityBadges } from "@/components/lead-quality-badges";
+import { PhoneChip } from "@/components/phone-chip";
+import { PageHeader } from "@/components/page-header";
+import { EmptyState } from "@/components/empty-state";
 import {
   findDuplicateSuspects,
   isValidVnPhone,
@@ -44,28 +47,34 @@ function LeadCard({
   );
   return (
     <div
-      className="bg-card border-border hover:border-primary/40 flex items-center gap-3 rounded-lg border p-3 shadow-xs transition-colors"
+      className="bg-card border-border hover:border-primary/40 hc-lift flex h-full items-center gap-3 rounded-lg border p-3 shadow-xs transition-colors"
       style={{
         borderLeftColor: `var(${STATUS_META[lead.status].cssVar})`,
         borderLeftWidth: 3,
       }}
     >
-      <Link href={`/lead/${lead.id}`} className="min-w-0 flex-1">
+      <Link
+        href={`/lead/${lead.id}`}
+        className="focus-visible:ring-ring/40 min-w-0 flex-1 rounded-md focus-visible:ring-2 focus-visible:outline-none pointer-coarse:min-h-11"
+      >
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="font-medium">{lead.name}</span>
+          <span className="font-semibold tracking-tight">{lead.name}</span>
           <StatusBadge status={lead.status} />
           {returning && <ReturningBadge />}
         </div>
-        <p className="text-foreground mt-0.5 font-mono text-sm font-medium tabular-nums">
-          {lead.phone}
-        </p>
+        <PhoneChip
+          phone={lead.phone}
+          variant="chip"
+          className="mt-1 text-sm"
+        />
         <LeadQualityBadges
           invalidPhone={invalidPhone}
           dupOf={dupOf}
           className="mt-0.5"
         />
         <p className="text-muted-foreground mt-0.5 truncate text-sm">
-          {lead.product ?? "—"} · {formatMoney(lead.value)}
+          {lead.product ?? "—"} ·{" "}
+          <span className="tabular-nums">{formatMoney(lead.value)}</span>
         </p>
         {due && lead.henLaiAt ? (
           <p className="text-status-hen-lai mt-1 flex items-center gap-1 text-xs font-medium">
@@ -146,13 +155,13 @@ export default async function MyLeadsPage() {
   // resale: màn chỉ có danh sách khách chăm sóc (tái dùng CareTab của sale).
   if (isResale) {
     return (
-      <div className="mx-auto max-w-2xl">
-        <div className="mb-4">
-          <h1 className="font-heading text-xl font-semibold">Khách chăm sóc</h1>
-          <p className="text-muted-foreground mt-0.5 text-sm">
-            {careLeads.length} khách được giao chăm sóc &amp; up đơn tái mua
-          </p>
-        </div>
+      <div>
+        <PageHeader
+          icon={HeartHandshake}
+          title="Khách chăm sóc"
+          description={`${careLeads.length} khách được giao chăm sóc & up đơn tái mua`}
+          className="mb-4"
+        />
         <CareTab careLeads={careLeads} />
       </div>
     );
@@ -186,13 +195,13 @@ export default async function MyLeadsPage() {
     });
 
   return (
-    <div className="mx-auto max-w-2xl">
-      <div className="mb-4">
-        <h1 className="font-heading text-xl font-semibold">Việc của tôi</h1>
-        <p className="text-muted-foreground mt-0.5 text-sm">
-          {needCall.length} cần gọi · {careLeads.length} khách chăm sóc
-        </p>
-      </div>
+    <div>
+      <PageHeader
+        icon={PhoneCall}
+        title="Việc của tôi"
+        description={`${needCall.length} cần gọi · ${careLeads.length} khách chăm sóc`}
+        className="mb-4"
+      />
 
       <Tabs defaultValue="need">
         <TabsList className="w-full pointer-coarse:h-11">
@@ -206,17 +215,17 @@ export default async function MyLeadsPage() {
             Chăm sóc ({careLeads.length})
           </TabsTrigger>
         </TabsList>
-        <TabsContent value="need" className="mt-3 space-y-2">
+        <TabsContent
+          value="need"
+          className="hc-stagger mt-3 grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(320px,1fr))]"
+        >
           {needCall.length === 0 && (
-            <div className="border-border rounded-lg border border-dashed px-6 py-14 text-center">
-              <span className="bg-status-chot/10 text-status-chot mx-auto flex size-14 items-center justify-center rounded-full">
-                <PhoneOff className="size-7" aria-hidden />
-              </span>
-              <p className="mt-3 font-medium">Không còn lead cần gọi</p>
-              <p className="text-muted-foreground mt-1 text-sm">
-                Lead mới được chia hoặc hẹn tới giờ sẽ hiện ở đây.
-              </p>
-            </div>
+            <EmptyState
+              className="col-span-full"
+              icon={PhoneOff}
+              title="Không còn lead cần gọi"
+              description="Lead mới được chia hoặc hẹn tới giờ sẽ hiện ở đây."
+            />
           )}
           {needCall.map((l) => (
             <LeadCard
@@ -229,7 +238,18 @@ export default async function MyLeadsPage() {
             />
           ))}
         </TabsContent>
-        <TabsContent value="all" className="mt-3 space-y-2">
+        <TabsContent
+          value="all"
+          className="hc-stagger mt-3 grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(320px,1fr))]"
+        >
+          {myLeads.length === 0 && (
+            <EmptyState
+              className="col-span-full"
+              icon={Inbox}
+              title="Chưa có lead nào"
+              description="Lead được chia cho bạn sẽ hiện ở đây."
+            />
+          )}
           {myLeads.map((l) => (
             <LeadCard
               key={l.id}

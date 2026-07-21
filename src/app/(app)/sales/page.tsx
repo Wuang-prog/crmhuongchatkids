@@ -12,6 +12,9 @@ import {
 } from "@/lib/format";
 import { PeriodFilter } from "@/components/period-filter";
 import { StatTile } from "@/components/stat-tile";
+import { PageHeader } from "@/components/page-header";
+import { PhoneChip } from "@/components/phone-chip";
+import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -152,27 +155,32 @@ export default async function SalesPage({
   const capped = firstN > LIMIT || resaleN > LIMIT;
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="font-heading flex items-center gap-2 text-xl font-semibold">
-            <ShoppingCart className="text-primary size-5" aria-hidden />
-            Bán hàng
-          </h1>
-          <p className="text-muted-foreground mt-0.5 text-sm">
-            {project.name} · {label} · đơn đầu + tái mua theo ngày chốt
-          </p>
-        </div>
-        <div className="flex items-end gap-2">
-          <PeriodFilter period={sp.period ?? "month"} from={sp.from} to={sp.to} />
-          <Button asChild variant="outline" size="sm" className="h-9">
-            <a href={`/api/export/sales?project=${pid}&${qs}`}>
-              <Download />
-              CSV
-            </a>
-          </Button>
-        </div>
-      </div>
+    <div className="space-y-4">
+      <PageHeader
+        icon={ShoppingCart}
+        title="Bán hàng"
+        description={`${project.name} · ${label} · đơn đầu + tái mua theo ngày chốt`}
+        actions={
+          <>
+            <PeriodFilter
+              period={sp.period ?? "month"}
+              from={sp.from}
+              to={sp.to}
+            />
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="h-9 pointer-coarse:min-h-11"
+            >
+              <a href={`/api/export/sales?project=${pid}&${qs}`}>
+                <Download />
+                CSV
+              </a>
+            </Button>
+          </>
+        }
+      />
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <StatTile icon={ShoppingCart} label="Tổng đơn" value={String(firstN + resaleN)} />
@@ -198,59 +206,62 @@ export default async function SalesPage({
         </p>
       )}
 
-      <div className="border-border overflow-x-auto rounded-lg border">
-        <Table className="min-w-[720px]">
-          <TableHeader>
-            <TableRow>
-              <TableHead>Ngày chốt</TableHead>
-              <TableHead>Loại</TableHead>
-              <TableHead>Khách</TableHead>
-              <TableHead>Sản phẩm</TableHead>
-              <TableHead>Nhân viên</TableHead>
-              <TableHead className="text-right">Giá trị</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.length === 0 && (
+      {rows.length === 0 ? (
+        <EmptyState
+          icon={ShoppingCart}
+          title="Chưa có đơn nào trong kỳ"
+          description="Thử đổi kỳ lọc phía trên — đơn được gom theo ngày chốt."
+        />
+      ) : (
+        <div className="border-border overflow-x-auto rounded-lg border">
+          <Table className="min-w-[720px]">
+            <TableHeader>
               <TableRow>
-                <TableCell colSpan={6} className="text-muted-foreground h-20 text-center">
-                  Chưa có đơn nào trong kỳ.
-                </TableCell>
+                <TableHead>Ngày chốt</TableHead>
+                <TableHead>Loại</TableHead>
+                <TableHead>Khách</TableHead>
+                <TableHead>Sản phẩm</TableHead>
+                <TableHead>Nhân viên</TableHead>
+                <TableHead className="text-right">Giá trị</TableHead>
               </TableRow>
-            )}
-            {rows.map((r, i) => (
-              <TableRow key={i}>
-                <TableCell className="text-muted-foreground text-sm">
-                  {formatDateTime(r.date)}
-                </TableCell>
-                <TableCell>
-                  <span
-                    className={
-                      "rounded px-1.5 py-0.5 text-[11px] font-medium " +
-                      (r.kind === "resale"
-                        ? "bg-status-len-don/10 text-status-len-don"
-                        : "bg-status-chot/10 text-status-chot")
-                    }
-                  >
-                    {r.kind === "resale" ? "Tái mua" : "Đơn đầu"}
-                  </span>
-                </TableCell>
-                <TableCell>
-                  <div className="font-medium">{r.name}</div>
-                  <div className="text-foreground font-mono text-xs tabular-nums">
-                    {r.phone}
-                  </div>
-                </TableCell>
-                <TableCell className="max-w-40 truncate">{r.product ?? "—"}</TableCell>
-                <TableCell className="text-muted-foreground">{r.staff ?? "—"}</TableCell>
-                <TableCell className="text-right font-medium tabular-nums">
-                  {formatMoney(r.value)}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+            </TableHeader>
+            <TableBody>
+              {rows.map((r, i) => (
+                <TableRow key={i}>
+                  <TableCell className="text-muted-foreground text-sm tabular-nums">
+                    {formatDateTime(r.date)}
+                  </TableCell>
+                  <TableCell>
+                    <span
+                      className={
+                        "rounded px-1.5 py-0.5 text-[11px] font-medium " +
+                        (r.kind === "resale"
+                          ? "bg-status-len-don/10 text-status-len-don"
+                          : "bg-status-chot/10 text-status-chot")
+                      }
+                    >
+                      {r.kind === "resale" ? "Tái mua" : "Đơn đầu"}
+                    </span>
+                  </TableCell>
+                  <TableCell>
+                    <div className="font-medium">{r.name}</div>
+                    {r.phone && <PhoneChip phone={r.phone} variant="plain" />}
+                  </TableCell>
+                  <TableCell className="max-w-40 truncate">
+                    {r.product ?? "—"}
+                  </TableCell>
+                  <TableCell className="text-muted-foreground">
+                    {r.staff ?? "—"}
+                  </TableCell>
+                  <TableCell className="text-right font-medium tabular-nums">
+                    {formatMoney(r.value)}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
       <p className="text-muted-foreground text-xs">
         Kỳ: {vnDateString(from)} – {vnDateString(to)}. “Đơn đầu” = lead chốt; “Tái
         mua” = đơn resale up thêm. Doanh số kỳ = tổng cả hai theo ngày chốt.

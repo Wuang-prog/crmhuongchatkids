@@ -58,7 +58,7 @@ export function TeamPanel({
           <PhoneCall className="text-primary size-4" aria-hidden />
           Đội ngũ · {projectName}
         </CardTitle>
-        <span className="text-muted-foreground text-xs">
+        <span className="text-muted-foreground text-xs tabular-nums">
           {totalStaff} người · {totalData} lead đang giữ
         </span>
       </CardHeader>
@@ -71,7 +71,7 @@ export function TeamPanel({
         {rows.map((r) => (
           <div
             key={r.id}
-            className="border-border flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 rounded-md border px-2.5 py-2"
+            className="border-border/60 hover:bg-muted/40 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 rounded-lg border px-2.5 py-2 transition-colors"
           >
             <span className="flex min-w-0 items-center gap-2">
               <UserAvatar name={r.name} className="size-7 shrink-0" />
@@ -79,7 +79,7 @@ export function TeamPanel({
                 <span className="block truncate text-sm font-medium">
                   {r.name}
                 </span>
-                <span className="text-muted-foreground/80 font-mono text-[10px] tracking-[0.05em] uppercase">
+                <span className="text-muted-foreground/70 text-[10px] font-semibold tracking-[0.04em] uppercase">
                   {ROLE_LABEL[r.role] ?? r.role}
                 </span>
               </span>

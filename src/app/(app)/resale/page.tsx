@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { and, asc, desc, eq, inArray, isNull, lte } from "drizzle-orm";
-import { CalendarClock } from "lucide-react";
+import { CalendarClock, HeartHandshake, Inbox } from "lucide-react";
 import { db } from "@/db";
 import { leads, type Lead } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
@@ -19,6 +19,9 @@ import { STATUS_META, StatusBadge } from "@/lib/status-meta";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DateField } from "@/components/date-field";
+import { PageHeader } from "@/components/page-header";
+import { PhoneChip } from "@/components/phone-chip";
+import { EmptyState } from "@/components/empty-state";
 import { ResaleAssignClient } from "./resale-assign-client";
 
 export const metadata = { title: "Chăm sóc sau bán · HC CRM" };
@@ -40,7 +43,7 @@ function ResaleRow({ lead, highlight }: { lead: Lead; highlight?: boolean }) {
   return (
     <Link
       href={`/lead/${lead.id}`}
-      className="bg-card border-border hover:border-primary/40 block rounded-lg border p-3 transition-colors"
+      className="bg-card border-border hover:border-primary/40 hc-lift block h-full rounded-lg border p-3 transition-colors focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
       style={{
         borderLeftColor: `var(${STATUS_META[lead.status].cssVar})`,
         borderLeftWidth: 3,
@@ -56,9 +59,9 @@ function ResaleRow({ lead, highlight }: { lead: Lead; highlight?: boolean }) {
         <span className="font-medium">{lead.name}</span>
         <StatusBadge status={lead.status} />
       </div>
-      <p className="text-foreground mt-0.5 font-mono text-sm font-medium tabular-nums">
-        {lead.phone}
-      </p>
+      <div className="mt-0.5">
+        <PhoneChip phone={lead.phone} variant="plain" />
+      </div>
       <div className="text-muted-foreground mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs">
         <span>Chốt: {formatMoney(lead.realValue ?? lead.value)}</span>
         <span>Giao: {formatDate(lead.deliveredAt)}</span>
@@ -142,13 +145,12 @@ export default async function ResalePage({
   const dueIds = new Set(dueToday.map((l) => l.id));
 
   return (
-    <div className="mx-auto max-w-2xl space-y-5">
-      <div>
-        <h1 className="font-heading text-xl font-semibold">
-          Chăm sóc sau bán
-        </h1>
-        <p className="text-muted-foreground mt-0.5 text-sm">{heading}</p>
-      </div>
+    <div className="space-y-4">
+      <PageHeader
+        icon={HeartHandshake}
+        title="Chăm sóc sau bán"
+        description={heading}
+      />
 
       {isManager && (
         <ResaleAssignClient
@@ -169,7 +171,7 @@ export default async function ResalePage({
             <CalendarClock className="size-4" aria-hidden />
             Hôm nay cần chăm ({dueToday.length})
           </h2>
-          <div className="space-y-2">
+          <div className="hc-stagger grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(320px,1fr))]">
             {dueToday.map((l) => (
               <ResaleRow key={l.id} lead={l} highlight />
             ))}
@@ -202,20 +204,23 @@ export default async function ResalePage({
             <span className="text-muted-foreground text-[11px]">đến</span>
             <DateField name="dto" defaultValue={f.dto ?? ""} className="w-[150px]" />
           </label>
-          <Button type="submit" size="sm" className="h-9">
+          <Button type="submit" size="sm" className="h-9 pointer-coarse:min-h-11">
             Lọc
           </Button>
         </form>
-        <div className="space-y-2">
+        <div className="hc-stagger grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(320px,1fr))]">
           {listFiltered
             .filter((l) => !dueIds.has(l.id))
             .map((l) => (
               <ResaleRow key={l.id} lead={l} />
             ))}
           {listFiltered.length === 0 && (
-            <p className="text-muted-foreground py-8 text-center text-sm">
-              Chưa có lead nào.
-            </p>
+            <EmptyState
+              className="col-span-full"
+              icon={Inbox}
+              title="Chưa có lead nào"
+              description="Chưa có lead chốt/lên đơn khớp bộ lọc để chăm sóc."
+            />
           )}
         </div>
       </section>

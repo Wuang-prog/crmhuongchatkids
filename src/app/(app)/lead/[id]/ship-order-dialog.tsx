@@ -145,6 +145,7 @@ export function ShipOrderDialog({
               value={mobile}
               onChange={(e) => setMobile(e.target.value)}
               inputMode="tel"
+              className="font-mono tabular-nums"
             />
           </div>
           <div className="space-y-1.5">
@@ -195,7 +196,7 @@ export function ShipOrderDialog({
                 id="ship-carrier"
                 value={carrierId}
                 onChange={(e) => setCarrierId(e.target.value)}
-                className="border-input bg-background h-9 w-full rounded-md border px-2 text-sm"
+                className="border-input bg-background h-9 w-full rounded-md border px-2 text-sm pointer-coarse:min-h-11"
               >
                 {carriers.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -207,7 +208,7 @@ export function ShipOrderDialog({
           </div>
           <div className="bg-status-chot/10 border-status-chot/30 flex items-center justify-between rounded-md border px-3 py-2">
             <span className="text-sm font-medium">COD khách trả khi nhận</span>
-            <span className="text-status-chot font-heading text-base font-semibold">
+            <span className="text-status-chot font-heading text-base font-semibold tabular-nums">
               {formatMoney(codPreview)}
             </span>
           </div>

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { and, desc, eq, gt, gte, inArray, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, isNotNull, lte, sql } from "drizzle-orm";
 import { Coins, HandCoins, Wallet } from "lucide-react";
 import { db } from "@/db";
 import { shippingOrders } from "@/db/schema";
@@ -10,6 +10,8 @@ import { mapNhanhStatus } from "@/lib/nhanh";
 import { SHIPPING_META } from "@/lib/shipping-meta";
 import { PeriodFilter } from "@/components/period-filter";
 import { StatTile } from "@/components/stat-tile";
+import { PageHeader } from "@/components/page-header";
+import { SectionLabel } from "@/components/section-label";
 import { cn } from "@/lib/utils";
 import { ReconcileTable, type ReconcileOrder } from "./reconcile-table";
 import { SyncNhanhButton } from "./sync-button";
@@ -43,6 +45,9 @@ export default async function ReconcilePage({
 
   const base = [
     eq(shippingOrders.projectId, pid),
+    // CHỈ đơn đã thật sự lên Nhanh (có nhanhOrderId) mới vào đối soát COD — loại bản ghi
+    // lỗi (lên đơn thất bại, không có mã Nhanh) khỏi khoản "COD chưa nhận" ảo.
+    isNotNull(shippingOrders.nhanhOrderId),
     gt(shippingOrders.codAmount, 0),
     gte(shippingOrders.createdAt, from),
     lte(shippingOrders.createdAt, to),
@@ -117,34 +122,34 @@ export default async function ReconcilePage({
       <Link
         href={`/reconcile?${q.toString()}`}
         className={cn(
-          "rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+          "focus-visible:ring-ring/40 inline-flex items-center rounded-md px-3 py-2 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none pointer-coarse:min-h-11",
           active
             ? "bg-primary text-primary-foreground"
             : "bg-muted text-muted-foreground hover:text-foreground",
         )}
       >
-        {text} ({n})
+        {text} <span className="ml-1 tabular-nums">({n})</span>
       </Link>
     );
   };
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="font-heading flex items-center gap-2 text-xl font-semibold">
-            <HandCoins className="text-primary size-5" aria-hidden />
-            Đối soát COD
-          </h1>
-          <p className="text-muted-foreground mt-0.5 text-sm">
-            {project.name} · {label} · đơn Nhanh khớp SĐT lead, theo ngày tạo đơn
-          </p>
-        </div>
-        <div className="flex flex-wrap items-end gap-2">
-          <SyncNhanhButton />
-          <PeriodFilter period={sp.period ?? "month"} from={sp.from} to={sp.to} />
-        </div>
-      </div>
+    <div className="space-y-4">
+      <PageHeader
+        icon={HandCoins}
+        title="Đối soát COD"
+        description={`${project.name} · ${label} · đơn Nhanh khớp SĐT lead, theo ngày tạo đơn`}
+        actions={
+          <>
+            <SyncNhanhButton />
+            <PeriodFilter
+              period={sp.period ?? "month"}
+              from={sp.from}
+              to={sp.to}
+            />
+          </>
+        }
+      />
 
       <div className="grid grid-cols-2 gap-3">
         <StatTile
@@ -166,9 +171,9 @@ export default async function ReconcilePage({
 
       {breakdown.length > 0 && (
         <div className="space-y-2">
-          <p className="text-muted-foreground font-mono text-[11px] tracking-[0.06em] uppercase">
-            Phân bố trạng thái · {nAll} đơn
-          </p>
+          <SectionLabel>
+            Phân bố trạng thái · <span className="tabular-nums">{nAll}</span> đơn
+          </SectionLabel>
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
             {breakdown.map((b) => {
               const meta = SHIPPING_META[mapNhanhStatus(b.st)];

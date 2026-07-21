@@ -17,6 +17,8 @@ import {
   vnMonthStart,
   vnMonthStartAgo,
 } from "@/lib/format";
+import { PageHeader } from "@/components/page-header";
+import { SectionLabel } from "@/components/section-label";
 import { StatTile } from "@/components/stat-tile";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -205,39 +207,40 @@ export default async function ResaleReportPage({
   const qs = new URLSearchParams({ from: fromStr, to: toStr }).toString();
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h1 className="font-heading flex items-center gap-2 text-xl font-semibold">
-            <Repeat2 className="text-status-len-don size-5" aria-hidden />
-            Thưởng resale
-          </h1>
-          <p className="text-muted-foreground mt-0.5 text-sm">
-            {project.name} · lead được chia theo ngày chia · đơn up theo ngày chốt
-          </p>
-        </div>
-        <div className="flex items-end gap-2">
-          <form method="GET" className="flex items-end gap-2">
-            <label className="flex flex-col gap-0.5">
-              <span className="text-muted-foreground text-[11px]">Từ</span>
-              <DateField name="from" defaultValue={fromStr} className="w-[150px]" />
-            </label>
-            <label className="flex flex-col gap-0.5">
-              <span className="text-muted-foreground text-[11px]">đến</span>
-              <DateField name="to" defaultValue={toStr} className="w-[150px]" />
-            </label>
-            <Button type="submit" size="sm" className="h-9">
-              Lọc
+    <div className="space-y-4">
+      <PageHeader
+        icon={Repeat2}
+        title="Thưởng resale"
+        description={`${project.name} · lead được chia theo ngày chia · đơn up theo ngày chốt`}
+        actions={
+          <div className="flex flex-wrap items-end gap-2">
+            <form method="GET" className="flex items-end gap-2">
+              <label className="flex flex-col gap-0.5">
+                <span className="text-muted-foreground text-[11px]">Từ</span>
+                <DateField name="from" defaultValue={fromStr} className="w-[150px]" />
+              </label>
+              <label className="flex flex-col gap-0.5">
+                <span className="text-muted-foreground text-[11px]">đến</span>
+                <DateField name="to" defaultValue={toStr} className="w-[150px]" />
+              </label>
+              <Button type="submit" size="sm" className="h-9 pointer-coarse:h-11">
+                Lọc
+              </Button>
+            </form>
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="h-9 pointer-coarse:h-11"
+            >
+              <a href={`/api/export/resale?project=${project.id}&${qs}`}>
+                <Download />
+                CSV
+              </a>
             </Button>
-          </form>
-          <Button asChild variant="outline" size="sm" className="h-9">
-            <a href={`/api/export/resale?project=${project.id}&${qs}`}>
-              <Download />
-              CSV
-            </a>
-          </Button>
-        </div>
-      </div>
+          </div>
+        }
+      />
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <StatTile icon={Repeat2} label="Đơn up · kỳ" value={String(totals.orders)} />
@@ -255,6 +258,8 @@ export default async function ResaleReportPage({
       </div>
 
       {/* Bảng tổng theo resale */}
+      <section className="space-y-2">
+      <SectionLabel>Tổng theo resale · kỳ đã chọn</SectionLabel>
       <div className="border-border overflow-x-auto rounded-lg border">
         <Table className="min-w-[560px]">
           <TableHeader>
@@ -304,10 +309,11 @@ export default async function ResaleReportPage({
           </TableBody>
         </Table>
       </div>
+      </section>
 
       {/* Chi tiết từng đơn — có cột sale chốt đơn gốc để đối chiếu thưởng 2 bên */}
-      <div>
-        <h2 className="mb-2 text-sm font-semibold">Chi tiết đơn tái mua ({detail.length})</h2>
+      <section className="space-y-2">
+        <SectionLabel>Chi tiết đơn tái mua ({detail.length})</SectionLabel>
         <div className="border-border overflow-x-auto rounded-lg border">
           <Table className="min-w-[720px]">
             <TableHeader>
@@ -360,11 +366,11 @@ export default async function ResaleReportPage({
           {formatDateTime(to)}. Cột “Sale chốt đơn gốc” = người đang gán đơn gốc của
           khách (để đối chiếu chia thưởng 2 bên).
         </p>
-      </div>
+      </section>
 
       {/* Hồi quy resale 12 tháng — độc lập bộ lọc kỳ ở trên */}
-      <div>
-        <h2 className="mb-2 text-sm font-semibold">Hồi quy resale · 12 tháng</h2>
+      <section className="space-y-2">
+        <SectionLabel>Hồi quy resale · 12 tháng</SectionLabel>
         <div className="border-border overflow-x-auto rounded-lg border">
           <Table className="min-w-[560px]">
             <TableHeader>
@@ -399,7 +405,7 @@ export default async function ResaleReportPage({
           Khách nhận &amp; DS đơn gốc theo <b>tháng được chia</b> cho resale · DS up
           theo <b>tháng chốt</b> đơn tái mua · Luỹ kế up = cộng dồn DS up từ đầu bảng.
         </p>
-      </div>
+      </section>
     </div>
   );
 }

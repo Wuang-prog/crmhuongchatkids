@@ -16,6 +16,8 @@ import {
 } from "@/components/ui/select";
 import { formatMoney, timeAgo } from "@/lib/format";
 import { LeadQualityBadges } from "@/components/lead-quality-badges";
+import { PhoneChip } from "@/components/phone-chip";
+import { EmptyState } from "@/components/empty-state";
 import type { DupSuspect } from "@/lib/lead-quality";
 
 type QueueLead = {
@@ -98,20 +100,23 @@ export function QueueClient({
 
   if (leads.length === 0) {
     return (
-      <div className="border-border rounded-lg border border-dashed px-6 py-16 text-center">
-        <span className="bg-primary/10 text-primary mx-auto flex size-14 items-center justify-center rounded-full">
-          <Inbox className="size-7" aria-hidden />
-        </span>
-        <p className="mt-3 font-medium">Hàng chờ trống</p>
-        <p className="text-muted-foreground mx-auto mt-1 max-w-sm text-sm">
-          Lead mới từ landing sẽ tự xuất hiện ở đây. Kiểm tra URL webhook trong
-          mục{" "}
-          <Link href="/projects" className="text-primary underline-offset-2 hover:underline">
-            Project &amp; webhook
-          </Link>{" "}
-          nếu chưa thấy lead về.
-        </p>
-      </div>
+      <EmptyState
+        icon={Inbox}
+        title="Hàng chờ trống"
+        description={
+          <>
+            Lead mới từ landing sẽ tự xuất hiện ở đây. Kiểm tra URL webhook trong
+            mục{" "}
+            <Link
+              href="/projects"
+              className="text-primary focus-visible:ring-ring/40 rounded-sm underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:outline-none"
+            >
+              Project &amp; webhook
+            </Link>{" "}
+            nếu chưa thấy lead về.
+          </>
+        }
+      />
     );
   }
 
@@ -180,11 +185,11 @@ export function QueueClient({
         </div>
       </div>
 
-      <ul className="space-y-2">
+      <ul className="hc-stagger grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(300px,1fr))]">
         {leads.map((l) => (
           <li key={l.id}>
             <label
-              className="bg-card border-border hover:border-primary/40 flex cursor-pointer items-start gap-3 rounded-lg border p-3 shadow-xs transition-colors"
+              className="bg-card border-border hover:border-primary/40 focus-within:ring-ring/40 hc-lift flex h-full cursor-pointer items-start gap-3 rounded-lg border p-3 shadow-xs transition-colors focus-within:ring-2"
               style={{
                 borderLeftColor: "var(--status-cho-chia)",
                 borderLeftWidth: 3,
@@ -201,9 +206,7 @@ export function QueueClient({
                   <span className="font-medium">{l.name}</span>
                   {l.returning && <ReturningBadge />}
                 </div>
-                <p className="text-foreground mt-0.5 font-mono text-sm font-medium tabular-nums">
-                  {l.phone}
-                </p>
+                <PhoneChip phone={l.phone} className="mt-0.5" />
                 <LeadQualityBadges
                   invalidPhone={l.invalidPhone}
                   dupOf={l.dupOf}

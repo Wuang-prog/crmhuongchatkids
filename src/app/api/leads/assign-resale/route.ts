@@ -67,9 +67,11 @@ export async function POST(req: NextRequest) {
     }
 
     const now = new Date();
+    let assignedIds: number[] = [];
     await db.transaction(async (tx) => {
-      // Điều kiện chot/len_don lặp lại trong WHERE — chặn race lead vừa bị đổi trạng thái
-      await tx
+      // Điều kiện chot/len_don lặp lại trong WHERE — chặn race lead vừa bị đổi trạng thái.
+      // .returning() → chỉ ghi activity + đếm cho lead thật sự được giao resale.
+      const rows = await tx
         .update(leads)
         .set({
           resaleUserId: resaleUser.id,
@@ -81,18 +83,22 @@ export async function POST(req: NextRequest) {
             inArray(leads.id, leadIds),
             inArray(leads.status, ["chot", "len_don"]),
           ),
+        )
+        .returning({ id: leads.id });
+      assignedIds = rows.map((r) => r.id);
+      if (assignedIds.length > 0) {
+        await tx.insert(leadActivities).values(
+          assignedIds.map((id) => ({
+            leadId: id,
+            userId: user.id,
+            type: "giao_resale" as const,
+            content: `Giao resale cho ${resaleUser.displayName} (${resaleUser.username})`,
+          })),
         );
-      await tx.insert(leadActivities).values(
-        leadIds.map((id) => ({
-          leadId: id,
-          userId: user.id,
-          type: "giao_resale" as const,
-          content: `Giao resale cho ${resaleUser.displayName} (${resaleUser.username})`,
-        })),
-      );
+      }
     });
 
-    return NextResponse.json({ ok: true, assigned: leadIds.length });
+    return NextResponse.json({ ok: true, assigned: assignedIds.length });
   } catch (e) {
     console.error("assign-resale error:", e);
     return jsonError(500, "internal_error");

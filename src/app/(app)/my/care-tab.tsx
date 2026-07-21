@@ -12,6 +12,8 @@ import {
 } from "@/lib/format";
 import { Input } from "@/components/ui/input";
 import { DateField } from "@/components/date-field";
+import { PhoneChip } from "@/components/phone-chip";
+import { EmptyState } from "@/components/empty-state";
 
 export type CareLead = {
   id: number;
@@ -31,7 +33,7 @@ function CareRow({ lead, highlight }: { lead: CareLead; highlight?: boolean }) {
   return (
     <Link
       href={`/lead/${lead.id}`}
-      className="bg-card border-border hover:border-primary/40 block rounded-lg border p-3 shadow-xs transition-colors"
+      className="bg-card border-border hover:border-primary/40 focus-visible:ring-ring/40 hc-lift block h-full rounded-lg border p-3 shadow-xs transition-colors focus-visible:ring-2 focus-visible:outline-none pointer-coarse:min-h-11"
       style={{
         borderLeftColor: `var(${STATUS_META[lead.status].cssVar})`,
         borderLeftWidth: 3,
@@ -44,13 +46,11 @@ function CareRow({ lead, highlight }: { lead: CareLead; highlight?: boolean }) {
       }}
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="font-medium">{lead.name}</span>
+        <span className="font-semibold tracking-tight">{lead.name}</span>
         <StatusBadge status={lead.status} />
       </div>
-      <p className="text-foreground mt-0.5 font-mono text-sm font-medium tabular-nums">
-        {lead.phone}
-      </p>
-      <div className="text-muted-foreground mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs">
+      <PhoneChip phone={lead.phone} variant="chip" className="mt-1 text-sm" />
+      <div className="text-muted-foreground mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs tabular-nums">
         <span>Chốt: {formatMoney(lead.realValue ?? lead.value)}</span>
         <span>Giao: {formatDate(lead.deliveredAt)}</span>
         {lead.resaleNextAt && (
@@ -99,15 +99,11 @@ export function CareTab({ careLeads }: { careLeads: CareLead[] }) {
 
   if (careLeads.length === 0) {
     return (
-      <div className="border-border rounded-lg border border-dashed px-6 py-14 text-center">
-        <span className="bg-accent-warm/10 text-accent-warm mx-auto flex size-14 items-center justify-center rounded-full">
-          <HeartHandshake className="size-7" aria-hidden />
-        </span>
-        <p className="mt-3 font-medium">Chưa có khách cần chăm sóc</p>
-        <p className="text-muted-foreground mt-1 text-sm">
-          Khi bạn chốt một lead, khách đó tự xuất hiện ở đây để chăm sau bán.
-        </p>
-      </div>
+      <EmptyState
+        icon={HeartHandshake}
+        title="Chưa có khách cần chăm sóc"
+        description="Khi bạn chốt một lead, khách đó tự xuất hiện ở đây để chăm sau bán."
+      />
     );
   }
 
@@ -119,7 +115,7 @@ export function CareTab({ careLeads }: { careLeads: CareLead[] }) {
             <CalendarClock className="size-4" aria-hidden />
             Hôm nay cần chăm ({dueToday.length})
           </h2>
-          <div className="space-y-2">
+          <div className="hc-stagger grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(320px,1fr))]">
             {dueToday.map((l) => (
               <CareRow key={l.id} lead={l} highlight />
             ))}
@@ -159,12 +155,12 @@ export function CareTab({ careLeads }: { careLeads: CareLead[] }) {
             </label>
           </div>
         </details>
-        <div className="space-y-2">
+        <div className="hc-stagger grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(320px,1fr))]">
           {rest.map((l) => (
             <CareRow key={l.id} lead={l} />
           ))}
           {rest.length === 0 && (
-            <p className="text-muted-foreground py-6 text-center text-sm">
+            <p className="text-muted-foreground col-span-full py-6 text-center text-sm">
               Không có khách nào khớp bộ lọc.
             </p>
           )}

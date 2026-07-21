@@ -150,11 +150,11 @@ export function AppNav({
   };
 
   return (
-    <nav className="flex flex-col gap-4">
+    <nav className="flex flex-col gap-1.5">
       {groups.map((group, gi) => (
         <div key={group.title ?? gi} className="flex flex-col gap-0.5">
           {group.title && (
-            <p className="text-muted-foreground/70 px-2.5 pt-1 pb-1 font-mono text-[10px] font-medium tracking-[0.08em] uppercase">
+            <p className="text-muted-foreground/60 px-2.5 pt-1 pb-0.5 text-[10px] font-semibold tracking-[0.05em] uppercase">
               {group.title}
             </p>
           )}
@@ -169,10 +169,10 @@ export function AppNav({
                 href={href}
                 onClick={onNavigate}
                 className={cn(
-                  "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors",
+                  "relative flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm transition-colors pointer-coarse:min-h-11",
                   active
-                    ? "bg-sidebar-accent text-sidebar-primary font-medium"
-                    : "text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-foreground",
+                    ? "bg-primary/10 text-primary font-semibold before:absolute before:top-1/2 before:left-0 before:h-5 before:w-1 before:-translate-y-1/2 before:rounded-r-full before:bg-primary"
+                    : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground",
                 )}
               >
                 <Icon className="size-4 shrink-0" aria-hidden />
@@ -180,7 +180,7 @@ export function AppNav({
                 {badge && (
                   <span
                     className={cn(
-                      "ml-auto shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums",
+                      "ml-auto inline-flex min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums",
                       badge.cls,
                     )}
                   >

@@ -10,6 +10,7 @@ import {
   requireRolePage,
 } from "@/lib/scope";
 import { formatMoney, resolvePeriod } from "@/lib/format";
+import { PageHeader } from "@/components/page-header";
 import { PeriodFilter } from "@/components/period-filter";
 import {
   Table,
@@ -177,19 +178,15 @@ export default async function LeaderboardPage({
     .slice(0, TOP);
 
   return (
-    <div className="mx-auto max-w-4xl space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="font-heading flex items-center gap-2 text-xl font-semibold">
-            <Trophy className="size-5 text-amber-500" aria-hidden />
-            Bảng xếp hạng
-          </h1>
-          <p className="text-muted-foreground mt-0.5 text-sm">
-            {project.name} · {label} · top {TOP} theo doanh số
-          </p>
-        </div>
-        <PeriodFilter period={sp.period ?? "month"} from={sp.from} to={sp.to} />
-      </div>
+    <div className="space-y-4">
+      <PageHeader
+        icon={Trophy}
+        title="Bảng xếp hạng"
+        description={`${project.name} · ${label} · top ${TOP} theo doanh số`}
+        actions={
+          <PeriodFilter period={sp.period ?? "month"} from={sp.from} to={sp.to} />
+        }
+      />
 
       <Tabs defaultValue="sale">
         <TabsList>

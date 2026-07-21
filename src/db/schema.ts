@@ -1,4 +1,4 @@
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 import {
   pgTable,
   pgEnum,
@@ -11,6 +11,7 @@ import {
   jsonb,
   primaryKey,
   index,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 // admin = toàn quyền; ql = leader quản lý job được phân;
@@ -202,7 +203,12 @@ export const shippingOrders = pgTable(
   },
   (t) => [
     index("shipping_orders_lead_idx").on(t.leadId, t.createdAt.desc()),
-    index("shipping_orders_nhanh_idx").on(t.nhanhOrderId),
+    // UNIQUE (partial) trên nhanh_order_id ≠ null: lưới DB chống 2 bản ghi cùng mã đơn
+    // Nhanh → /reconcile cộng COD 2 lần (bổ trợ advisory lock ở nhanh-sync). Bỏ qua đơn
+    // lỗi/mock chưa có mã (null không bị unique ràng buộc). Cũng phục vụ tra cứu theo mã.
+    uniqueIndex("shipping_orders_nhanh_uniq")
+      .on(t.nhanhOrderId)
+      .where(sql`${t.nhanhOrderId} is not null`),
     index("shipping_orders_project_status_idx").on(t.projectId, t.status),
   ],
 );

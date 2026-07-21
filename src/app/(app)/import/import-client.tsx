@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Papa from "papaparse";
 import {
   CheckCircle2,
+  CircleMinus,
   FileUp,
   LoaderCircle,
   TriangleAlert,
@@ -176,8 +177,10 @@ export function ImportClient({ projects }: { projects: ProjectOpt[] }) {
               </span>
             </span>
             {fileName && (
-              <span className="text-primary text-sm">
-                ✓ {fileName} · {rows.length} dòng
+              <span className="text-primary inline-flex items-center gap-1.5 text-sm">
+                <CheckCircle2 className="size-3.5 shrink-0" aria-hidden />
+                {fileName} · <span className="tabular-nums">{rows.length}</span>{" "}
+                dòng
               </span>
             )}
           </label>
@@ -189,7 +192,7 @@ export function ImportClient({ projects }: { projects: ProjectOpt[] }) {
               id="imp-project"
               value={projectId}
               onChange={(e) => setProjectId(e.target.value)}
-              className="border-input bg-background h-9 w-full rounded-md border px-2 text-sm"
+              className="border-input bg-background h-9 w-full rounded-md border px-2 text-sm pointer-coarse:min-h-11"
             >
               <option value="">— chọn job —</option>
               {projects.map((p) => (
@@ -225,7 +228,7 @@ export function ImportClient({ projects }: { projects: ProjectOpt[] }) {
                     onChange={(e) =>
                       setMapping((m) => ({ ...m, [field]: e.target.value }))
                     }
-                    className="border-input bg-background h-9 min-w-0 flex-1 rounded-md border px-2 text-sm"
+                    className="border-input bg-background h-9 min-w-0 flex-1 rounded-md border px-2 text-sm pointer-coarse:min-h-11"
                   >
                     <option value="">— không map —</option>
                     {headers.map((h) => (
@@ -292,13 +295,19 @@ export function ImportClient({ projects }: { projects: ProjectOpt[] }) {
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={runDryRun} disabled={!canRun || pending}>
+              <Button
+                variant="outline"
+                onClick={runDryRun}
+                disabled={!canRun || pending}
+                className="pointer-coarse:min-h-11"
+              >
                 {pending && !done ? <LoaderCircle className="animate-spin" /> : <Upload />}
                 Xem trước (dry-run)
               </Button>
               <Button
                 onClick={runImport}
                 disabled={!preview || pending || preview.willImport === 0}
+                className="pointer-coarse:min-h-11"
               >
                 {pending && preview ? (
                   <LoaderCircle className="animate-spin" />
@@ -311,15 +320,43 @@ export function ImportClient({ projects }: { projects: ProjectOpt[] }) {
 
             {preview && (
               <div className="bg-muted rounded-lg p-3 text-sm">
-                <p className="font-medium">Kết quả xem trước:</p>
-                <ul className="text-muted-foreground mt-1 space-y-0.5">
-                  <li>Tổng dòng: {preview.totalRows}</li>
-                  <li className="text-foreground">
-                    ✅ Sẽ import: <b>{preview.willImport}</b>
+                <p className="font-medium">Kết quả xem trước</p>
+                <ul className="mt-1.5 space-y-1">
+                  <li className="text-muted-foreground flex items-center justify-between gap-2">
+                    <span>Tổng dòng</span>
+                    <span className="tabular-nums">{preview.totalRows}</span>
                   </li>
-                  <li>⏭️ Bỏ qua — thiếu tên/SĐT: {preview.invalid}</li>
-                  <li>⏭️ Bỏ qua — trùng trong file: {preview.dupInFile}</li>
-                  <li>⏭️ Bỏ qua — SĐT đã có trong job: {preview.dupInDb}</li>
+                  <li className="text-foreground flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5">
+                      <CheckCircle2
+                        className="text-status-chot size-3.5 shrink-0"
+                        aria-hidden
+                      />
+                      Sẽ import
+                    </span>
+                    <b className="tabular-nums">{preview.willImport}</b>
+                  </li>
+                  <li className="text-muted-foreground flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5">
+                      <CircleMinus className="size-3.5 shrink-0" aria-hidden />
+                      Bỏ qua — thiếu tên/SĐT
+                    </span>
+                    <span className="tabular-nums">{preview.invalid}</span>
+                  </li>
+                  <li className="text-muted-foreground flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5">
+                      <CircleMinus className="size-3.5 shrink-0" aria-hidden />
+                      Bỏ qua — trùng trong file
+                    </span>
+                    <span className="tabular-nums">{preview.dupInFile}</span>
+                  </li>
+                  <li className="text-muted-foreground flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5">
+                      <CircleMinus className="size-3.5 shrink-0" aria-hidden />
+                      Bỏ qua — SĐT đã có trong job
+                    </span>
+                    <span className="tabular-nums">{preview.dupInDb}</span>
+                  </li>
                 </ul>
                 {(preview.dateParseFail ||
                   preview.unmappedStatuses?.length) && (

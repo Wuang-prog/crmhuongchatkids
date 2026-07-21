@@ -10,8 +10,16 @@ import {
 } from "@/lib/format";
 import { getProjectsForUser, requireRolePage } from "@/lib/scope";
 import { identitySolid } from "@/lib/identity-colors";
-import { BadgeCheck, CalendarDays, Inbox, Wallet } from "lucide-react";
+import {
+  BadgeCheck,
+  CalendarDays,
+  Inbox,
+  LayoutDashboard,
+  Wallet,
+} from "lucide-react";
 import { Daily30Chart } from "@/components/charts";
+import { PageHeader } from "@/components/page-header";
+import { SectionLabel } from "@/components/section-label";
 import { ProjectDot } from "@/components/project-badge";
 import { StatTile } from "@/components/stat-tile";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -152,14 +160,12 @@ export default async function OverviewPage() {
     totalCreated > 0 ? Math.round((totalClosed / totalCreated) * 100) : 0;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-4">
-      <div>
-        <h1 className="font-heading text-xl font-semibold">Tổng quan mọi job</h1>
-        <p className="text-muted-foreground mt-0.5 text-sm">
-          {projects.length} project · doanh số tháng = đơn đầu (lead chốt) + tái
-          mua, theo ngày chốt
-        </p>
-      </div>
+    <div className="space-y-4">
+      <PageHeader
+        icon={LayoutDashboard}
+        title="Tổng quan mọi job"
+        description={`${projects.length} project · doanh số tháng = đơn đầu (lead chốt) + tái mua, theo ngày chốt`}
+      />
 
       {/* Hàng KPI tổng — dày, đủ bề ngang (thay 1 card lẻ) */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -195,7 +201,9 @@ export default async function OverviewPage() {
       </div>
 
       {projects.length > 1 && (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <section className="space-y-2">
+          <SectionLabel>Theo từng job</SectionLabel>
+          <div className="hc-stagger grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(320px,1fr))]">
           {projects.map((p) => {
           const created = stat(monthCreated, p.id);
           const closedRow = monthClosed.find((r) => r.pid === p.id);
@@ -206,6 +214,7 @@ export default async function OverviewPage() {
           return (
             <Card
               key={p.id}
+              className="hc-lift"
               style={{
                 borderLeftColor: identitySolid(String(p.id)),
                 borderLeftWidth: 3,
@@ -247,33 +256,37 @@ export default async function OverviewPage() {
             </Card>
           );
         })}
-        </div>
+          </div>
+        </section>
       )}
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="font-heading text-sm">
-            Lead về theo ngày · 30 ngày gần nhất
-            {projects.length > 5 &&
-              ` (hiển thị 5 project đầu / ${projects.length})`}
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {daily.length === 0 ? (
-            <p className="text-muted-foreground py-12 text-center text-sm">
-              Chưa có lead nào trong 30 ngày gần nhất.
-            </p>
-          ) : (
-            <Daily30Chart
-              data={days}
-              series={chartProjects.map((p) => ({
-                key: `p${p.id}`,
-                name: p.name,
-              }))}
-            />
-          )}
-        </CardContent>
-      </Card>
+      <section className="space-y-2">
+        <SectionLabel>Xu hướng lead về</SectionLabel>
+        <Card>
+          <CardHeader>
+            <CardTitle className="font-heading text-sm">
+              Lead về theo ngày · 30 ngày gần nhất
+              {projects.length > 5 &&
+                ` (hiển thị 5 project đầu / ${projects.length})`}
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {daily.length === 0 ? (
+              <p className="text-muted-foreground py-12 text-center text-sm">
+                Chưa có lead nào trong 30 ngày gần nhất.
+              </p>
+            ) : (
+              <Daily30Chart
+                data={days}
+                series={chartProjects.map((p) => ({
+                  key: `p${p.id}`,
+                  name: p.name,
+                }))}
+              />
+            )}
+          </CardContent>
+        </Card>
+      </section>
     </div>
   );
 }

@@ -11,8 +11,11 @@ import {
   getSelectedProject,
   requireRolePage,
 } from "@/lib/scope";
-import { BadgeCheck, Inbox, Percent, Wallet } from "lucide-react";
+import { BadgeCheck, CalendarRange, Inbox, Percent, Wallet } from "lucide-react";
 import { MonthlyLeadsChart, MonthlyRevenueChart } from "@/components/charts";
+import { PageHeader } from "@/components/page-header";
+import { SectionLabel } from "@/components/section-label";
+import { EmptyState } from "@/components/empty-state";
 import { StatTile } from "@/components/stat-tile";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -139,40 +142,41 @@ export default async function MonthlyReportPage({
   const selectedTs = telesales.find((t) => t.id === telesaleId);
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h1 className="font-heading text-xl font-semibold">
-            Báo cáo hồi quy theo tháng
-          </h1>
-          <p className="text-muted-foreground mt-0.5 text-sm">
+    <div className="space-y-4">
+      <PageHeader
+        icon={CalendarRange}
+        title="Báo cáo hồi quy theo tháng"
+        description={
+          <>
             {project.name} · 12 tháng gần nhất
             {selectedTs && ` · ${selectedTs.displayName}`} · chốt &amp; doanh thu
             theo tháng CHỐT · lead nhận theo tháng tạo
             {showResale
               ? " · doanh số = đơn đầu + tái mua"
               : " · lọc theo sale: chỉ đơn đầu (tái mua ở Thưởng resale)"}
-          </p>
-        </div>
-        <form method="GET" className="flex items-center gap-2">
-          <select
-            name="ts"
-            defaultValue={ts ?? ""}
-            className="border-input bg-background h-9 rounded-md border px-2 text-sm"
-            aria-label="Lọc theo sale"
-          >
-            <option value="">Mọi sale</option>
-            {telesales.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.displayName}
-              </option>
-            ))}
-          </select>
-          <Button type="submit" size="sm">
-            Lọc
-          </Button>
-        </form>
-      </div>
+          </>
+        }
+        actions={
+          <form method="GET" className="flex items-center gap-2">
+            <select
+              name="ts"
+              defaultValue={ts ?? ""}
+              className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm outline-none focus-visible:ring-2 pointer-coarse:h-11"
+              aria-label="Lọc theo sale"
+            >
+              <option value="">Mọi sale</option>
+              {telesales.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.displayName}
+                </option>
+              ))}
+            </select>
+            <Button type="submit" size="sm" className="h-9 pointer-coarse:h-11">
+              Lọc
+            </Button>
+          </form>
+        }
+      />
 
       {/* KPI tổng 12 tháng */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -211,14 +215,17 @@ export default async function MonthlyReportPage({
       </div>
 
       {totals.received === 0 && (
-        <p className="border-border text-muted-foreground rounded-lg border border-dashed px-6 py-14 text-center text-sm">
-          Chưa có lead nào trong 12 tháng gần nhất — biểu đồ và bảng sẽ có số khi
-          lead bắt đầu về.
-        </p>
+        <EmptyState
+          icon={Inbox}
+          title="Chưa có lead trong 12 tháng gần nhất"
+          description="Biểu đồ và bảng sẽ có số khi lead bắt đầu về."
+        />
       )}
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
+      <section className="space-y-2">
+        <SectionLabel>Biểu đồ</SectionLabel>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Card>
           <CardHeader>
             <CardTitle className="font-heading text-sm">
               Lead nhận vs chốt theo tháng
@@ -249,9 +256,12 @@ export default async function MonthlyReportPage({
             />
           </CardContent>
         </Card>
-      </div>
+        </div>
+      </section>
 
-      <div className="border-border overflow-x-auto rounded-lg border">
+      <section className="space-y-2">
+        <SectionLabel>Chi tiết theo tháng</SectionLabel>
+        <div className="border-border overflow-x-auto rounded-lg border">
         <Table className={showResale ? "min-w-[720px]" : "min-w-[560px]"}>
           <TableHeader>
             <TableRow>
@@ -329,7 +339,8 @@ export default async function MonthlyReportPage({
             </TableRow>
           </TableBody>
         </Table>
-      </div>
+        </div>
+      </section>
     </div>
   );
 }

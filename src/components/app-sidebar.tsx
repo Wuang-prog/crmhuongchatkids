@@ -27,22 +27,22 @@ export function SidebarContent({
 }) {
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center gap-2.5 px-3 pt-4 pb-3">
-        <div className="bg-primary text-primary-foreground flex size-8 items-center justify-center rounded-md">
+      <div className="flex items-center gap-2.5 px-3 pt-3 pb-2">
+        <div className="bg-primary text-primary-foreground flex size-8 items-center justify-center rounded-md shadow-sm">
           <Phone className="size-4" aria-hidden />
         </div>
         <div>
-          <p className="font-heading text-sm leading-none font-semibold">
+          <p className="font-heading text-sm leading-none font-semibold tracking-tight">
             HC CRM
           </p>
-          <p className="text-muted-foreground font-mono mt-0.5 text-[10px] tracking-[0.06em] uppercase">
+          <p className="text-muted-foreground/80 mt-0.5 text-[10px] font-semibold tracking-[0.04em] uppercase">
             {ROLE_LABEL[user.role] ?? user.role}
           </p>
         </div>
       </div>
 
       {projects.length > 0 && (
-        <div className="px-3 pb-3">
+        <div className="px-3 pb-2">
           <ProjectSwitcher
             projects={projects}
             selectedProjectId={selectedProjectId}
@@ -55,11 +55,11 @@ export function SidebarContent({
         <AppNav role={user.role} badges={badges} onNavigate={onNavigate} />
       </div>
 
-      <div className="border-sidebar-border flex items-center gap-2.5 border-t p-3">
+      <div className="border-sidebar-border flex items-center gap-2.5 border-t p-2.5">
         <UserAvatar name={user.displayName} className="size-8" />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">{user.displayName}</p>
-          <p className="text-muted-foreground font-mono text-[10px] tracking-[0.06em] uppercase">
+          <p className="text-muted-foreground/80 text-[10px] font-semibold tracking-[0.04em] uppercase">
             {ROLE_LABEL[user.role] ?? user.role}
           </p>
         </div>

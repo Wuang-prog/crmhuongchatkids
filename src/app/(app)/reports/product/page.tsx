@@ -1,5 +1,5 @@
 import { and, count, eq, gte, isNotNull, lte, sql } from "drizzle-orm";
-import { Package } from "lucide-react";
+import { Boxes, Package, ShoppingCart, Wallet } from "lucide-react";
 import { db } from "@/db";
 import { leads, resaleOrders } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
@@ -8,7 +8,10 @@ import {
   requireRolePage,
 } from "@/lib/scope";
 import { formatMoney, resolvePeriod } from "@/lib/format";
+import { PageHeader } from "@/components/page-header";
+import { SectionLabel } from "@/components/section-label";
 import { PeriodFilter } from "@/components/period-filter";
+import { StatTile } from "@/components/stat-tile";
 import {
   Table,
   TableBody,
@@ -113,20 +116,34 @@ export default async function ProductReportPage({
   );
 
   return (
-    <div className="mx-auto max-w-4xl space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="font-heading flex items-center gap-2 text-xl font-semibold">
-            <Package className="text-primary size-5" aria-hidden />
-            Báo cáo sản phẩm
-          </h1>
-          <p className="text-muted-foreground mt-0.5 text-sm">
-            {project.name} · {label} · gồm đơn đầu + tái mua, theo ngày chốt
-          </p>
-        </div>
-        <PeriodFilter period={sp.period ?? "month"} from={sp.from} to={sp.to} />
+    <div className="space-y-4">
+      <PageHeader
+        icon={Package}
+        title="Báo cáo sản phẩm"
+        description={`${project.name} · ${label} · gồm đơn đầu + tái mua, theo ngày chốt`}
+        actions={
+          <PeriodFilter period={sp.period ?? "month"} from={sp.from} to={sp.to} />
+        }
+      />
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <StatTile
+          icon={ShoppingCart}
+          label="Số đơn · kỳ"
+          value={String(totals.orders)}
+        />
+        <StatTile icon={Boxes} label="Số lượng" value={String(totals.qty)} />
+        <StatTile
+          icon={Wallet}
+          tone="amber"
+          accent
+          label="Doanh thu"
+          value={formatMoney(totals.revenue)}
+        />
       </div>
 
+      <section className="space-y-2">
+      <SectionLabel>Chi tiết theo sản phẩm</SectionLabel>
       <div className="border-border overflow-x-auto rounded-lg border">
         <Table className="min-w-[520px]">
           <TableHeader>
@@ -173,6 +190,7 @@ export default async function ProductReportPage({
           </TableBody>
         </Table>
       </div>
+      </section>
 
       <p className="text-muted-foreground text-xs leading-relaxed">
         Gộp theo tên sản phẩm đã chuẩn hóa nhẹ (bỏ khoảng trắng thừa + không phân

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse, after } from "next/server";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { leadActivities, leads, leadStatus } from "@/db/schema";
 import {
@@ -98,8 +98,13 @@ export async function PATCH(
 
     // Tách role resale: KHÔNG còn tự gán resale_user_id = sale đã chốt. Lead chốt vào
     // hàng chờ resale (resale_user_id = null) để QL chia TAY cho tài khoản resale.
+    // Guard status trong WHERE (atomic): nếu lead vừa bị đổi trạng thái song song (vd QL
+    // thu hồi về hàng chờ ngay lúc sale bấm chốt), update KHÔNG khớp → 0 dòng → hủy cả
+    // giao dịch + KHÔNG bắn CAPI. Chống lead "chot" mồ côi (assigned_to=null) + log mâu
+    // thuẫn + Purchase CAPI bắn nhầm trên lead đã rời tay sale.
+    let raced = false;
     await db.transaction(async (tx) => {
-      await tx
+      const upd = await tx
         .update(leads)
         .set({
           status: status as (typeof SETTABLE)[number],
@@ -112,7 +117,12 @@ export async function PATCH(
           ...(typeof note === "string" && note.trim() && { note: note.trim() }),
           updatedAt: now,
         })
-        .where(eq(leads.id, lead.id));
+        .where(and(eq(leads.id, lead.id), eq(leads.status, lead.status)))
+        .returning({ id: leads.id });
+      if (upd.length === 0) {
+        raced = true;
+        return;
+      }
 
       await tx.insert(leadActivities).values({
         leadId: lead.id,
@@ -140,6 +150,9 @@ export async function PATCH(
         });
       }
     });
+
+    // Lead đã bị đổi trạng thái song song → không có gì được ghi (rollback) → 409.
+    if (raced) return jsonError(409, "status_changed_concurrently");
 
     // Purchase CAPI: bắn HẬU-COMMIT (after) khi lead LẦN ĐẦU vào trạng thái chốt
     // — không chặn response để sale thấy tức thì trên mobile. firePurchaseForLead

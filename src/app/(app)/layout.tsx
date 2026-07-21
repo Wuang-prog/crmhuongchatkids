@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { leads } from "@/db/schema";
 import { AppSidebar } from "@/components/app-sidebar";
 import { Topbar } from "@/components/topbar";
+import { PageTransition } from "@/components/page-transition";
 import { requireUser } from "@/lib/auth";
 import { getMemberProjectIds } from "@/lib/api";
 import { getSelectedProject } from "@/lib/scope";
@@ -80,7 +81,9 @@ export default async function AppLayout({
           selectedProjectId={selectedProjectId}
           badges={badges}
         />
-        <main className="flex-1 p-3 pb-20 md:p-6 md:pb-6">{children}</main>
+        <main className="flex-1 p-3 pb-20 md:p-6 md:pb-6">
+          <PageTransition>{children}</PageTransition>
+        </main>
       </div>
     </div>
   );

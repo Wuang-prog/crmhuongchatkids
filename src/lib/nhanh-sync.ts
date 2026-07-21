@@ -1,5 +1,5 @@
 import "server-only";
-import { desc, eq, inArray } from "drizzle-orm";
+import { desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { leads, shippingOrders } from "@/db/schema";
 import { listNhanhOrders, mapNhanhStatus, isNhanhMock } from "@/lib/nhanh";
@@ -60,7 +60,9 @@ export type SyncResult = {
  *   KHÔNG đụng cod_paid (đối soát tiền vẫn nhập tay).
  * - COD = calcTotalMoney − cọc − CK − credit (số cần thu khi giao).
  */
-export async function syncNhanhOrders(): Promise<SyncResult> {
+export async function syncNhanhOrders(
+  scopeProjectId?: number,
+): Promise<SyncResult> {
   const base: SyncResult = {
     ok: false,
     scanned: 0,
@@ -71,7 +73,10 @@ export async function syncNhanhOrders(): Promise<SyncResult> {
   };
   if (isNhanhMock()) return { ...base, reason: "nhanh_not_configured" };
 
-  // 1) Bản đồ SĐT -> lead (mới nhất theo phone) + ngày lead cũ nhất
+  // 1) Bản đồ SĐT -> lead (mới nhất theo phone) + ngày lead cũ nhất.
+  //    scopeProjectId: chỉ khớp lead của project đang chọn (đúng dữ liệu /reconcile hiển
+  //    thị) → không ghi shipping_orders cho project khác + tránh khớp nhầm SĐT trùng ở
+  //    project khác. Bỏ trống = toàn hệ (admin dọn tổng).
   const allLeads = await db
     .select({
       id: leads.id,
@@ -80,6 +85,7 @@ export async function syncNhanhOrders(): Promise<SyncResult> {
       createdAt: leads.createdAt,
     })
     .from(leads)
+    .where(scopeProjectId ? eq(leads.projectId, scopeProjectId) : undefined)
     .orderBy(desc(leads.createdAt));
   if (allLeads.length === 0) return { ...base, ok: true, reason: "no_leads" };
 
@@ -130,60 +136,77 @@ export async function syncNhanhOrders(): Promise<SyncResult> {
   if (matched.size === 0)
     return { ...base, ok: true, scanned, windows, reason: "no_match" };
 
-  // 3) Upsert thủ công (không có unique constraint) — nạp bản ghi đã có theo nhanhOrderId
+  // 3) Upsert thủ công (không có unique constraint trên nhanh_order_id). Bọc TRANSACTION
+  //    + advisory lock cấp giao dịch để TUẦN TỰ HÓA nhiều lần sync chạy chồng nhau: nếu
+  //    hai sync cùng thấy existMap rỗng cho 1 đơn mới, cả hai sẽ INSERT → /reconcile cộng
+  //    COD HAI LẦN. Có lock, sync thứ 2 chờ sync thứ 1 commit, đọc lại existMap (đã thấy
+  //    row vừa chèn) → UPDATE thay vì INSERT. existMap PHẢI đọc trong tx (sau lock).
   const ids = [...matched.keys()];
-  const existing = await db
-    .select({ id: shippingOrders.id, nhanhOrderId: shippingOrders.nhanhOrderId })
-    .from(shippingOrders)
-    .where(inArray(shippingOrders.nhanhOrderId, ids));
-  const existMap = new Map(existing.map((e) => [e.nhanhOrderId!, e.id]));
-
   let inserted = 0;
   let updated = 0;
-  for (const { order: o, leadId, projectId } of matched.values()) {
-    const cod = Math.max(
-      0,
-      o.calcTotalMoney - o.moneyDeposit - o.moneyTransfer - o.creditAmount,
-    );
-    const status = mapNhanhStatus(o.statusCode || o.statusName);
-    const note = [o.statusName || "—", o.saleName || "—", o.trafficSourceName || "—"]
-      .join(" · ");
-    const createdAt = parseVn(o.createdDateTime) ?? new Date();
-    const shippedAt = status === "da_giao" ? parseVn(o.deliveryDate, true) : null;
-    const common = {
-      leadId,
-      projectId,
-      carrier: o.carrierName,
-      status,
-      codAmount: cod,
-      customerName: o.customerName || "—",
-      customerMobile: o.customerMobile || "—",
-      customerAddress: o.customerAddress,
-      note,
-      isMock: false,
-      rawResponse: o.raw as object,
-      updatedAt: new Date(),
-    };
-    const existingId = existMap.get(o.id);
-    if (existingId) {
-      // Đã có (đơn CRM tự lên HOẶC lần sync trước) → cập nhật trạng thái/COD/raw.
-      // KHÔNG đụng cod_paid/cod_paid_by (giữ đối soát nhập tay).
-      await db
-        .update(shippingOrders)
-        .set({ status, codAmount: cod, note, carrier: o.carrierName, rawResponse: o.raw as object, updatedAt: new Date() })
-        .where(eq(shippingOrders.id, existingId));
-      updated++;
-    } else {
-      await db.insert(shippingOrders).values({
-        ...common,
-        nhanhOrderId: o.id,
-        createdBy: null, // null = đồng bộ từ Nhanh (phân biệt đơn CRM tự lên)
-        createdAt, // ngày tạo đơn THẬT trên Nhanh (để lọc kỳ đối soát đúng)
-        shippedAt,
-      });
-      inserted++;
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(732001)`);
+    const existing = await tx
+      .select({
+        id: shippingOrders.id,
+        nhanhOrderId: shippingOrders.nhanhOrderId,
+        createdBy: shippingOrders.createdBy,
+      })
+      .from(shippingOrders)
+      .where(inArray(shippingOrders.nhanhOrderId, ids));
+    const existMap = new Map(existing.map((e) => [e.nhanhOrderId!, e]));
+
+    for (const { order: o, leadId, projectId } of matched.values()) {
+      const cod = Math.max(
+        0,
+        o.calcTotalMoney - o.moneyDeposit - o.moneyTransfer - o.creditAmount,
+      );
+      const status = mapNhanhStatus(o.statusCode || o.statusName);
+      const note = [o.statusName || "—", o.saleName || "—", o.trafficSourceName || "—"]
+        .join(" · ");
+      const createdAt = parseVn(o.createdDateTime) ?? new Date();
+      const shippedAt = status === "da_giao" ? parseVn(o.deliveryDate, true) : null;
+      const found = existMap.get(o.id);
+      if (found) {
+        // KHÔNG ghi đè codAmount của đơn do CRM tự lên (createdBy != null): CRM tính COD
+        // theo công thức riêng CÓ phí ship (goods+ship−cọc), còn công thức sync ở đây
+        // KHÁC (chưa chắc calcTotalMoney gồm ship) → ghi đè sẽ lệch tiền âm thầm. Đơn do
+        // sync tạo (createdBy = null) thì cập nhật cả codAmount như cũ.
+        await tx
+          .update(shippingOrders)
+          .set({
+            status,
+            note,
+            carrier: o.carrierName,
+            rawResponse: o.raw as object,
+            updatedAt: new Date(),
+            ...(found.createdBy === null ? { codAmount: cod } : {}),
+          })
+          .where(eq(shippingOrders.id, found.id));
+        updated++;
+      } else {
+        await tx.insert(shippingOrders).values({
+          leadId,
+          projectId,
+          carrier: o.carrierName,
+          status,
+          codAmount: cod,
+          customerName: o.customerName || "—",
+          customerMobile: o.customerMobile || "—",
+          customerAddress: o.customerAddress,
+          note,
+          isMock: false,
+          rawResponse: o.raw as object,
+          updatedAt: new Date(),
+          nhanhOrderId: o.id,
+          createdBy: null, // null = đồng bộ từ Nhanh (phân biệt đơn CRM tự lên)
+          createdAt, // ngày tạo đơn THẬT trên Nhanh (để lọc kỳ đối soát đúng)
+          shippedAt,
+        });
+        inserted++;
+      }
     }
-  }
+  });
 
   return { ok: true, scanned, matched: matched.size, inserted, updated, windows };
 }

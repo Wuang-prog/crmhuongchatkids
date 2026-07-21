@@ -43,7 +43,13 @@ export function SyncNhanhButton() {
 
   const loading = busy || pending;
   return (
-    <Button variant="outline" size="sm" onClick={sync} disabled={loading} className="h-9">
+    <Button
+      variant="outline"
+      size="sm"
+      onClick={sync}
+      disabled={loading}
+      className="h-9 pointer-coarse:min-h-11"
+    >
       {loading ? <LoaderCircle className="animate-spin" /> : <RefreshCw />}
       Đồng bộ đơn Nhanh
     </Button>

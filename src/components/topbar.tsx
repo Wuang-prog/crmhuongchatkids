@@ -61,10 +61,10 @@ export function Topbar({
 
       {!hasRail && (
         <Link href="/" className="flex shrink-0 items-center gap-2" aria-label="HC CRM">
-          <span className="bg-primary text-primary-foreground flex size-8 items-center justify-center rounded-md">
+          <span className="bg-primary text-primary-foreground flex size-8 items-center justify-center rounded-md shadow-sm">
             <Phone className="size-4" aria-hidden />
           </span>
-          <span className="font-heading hidden font-semibold sm:inline">
+          <span className="font-heading hidden font-semibold tracking-tight sm:inline">
             HC CRM
           </span>
         </Link>

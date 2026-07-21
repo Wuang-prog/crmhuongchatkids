@@ -1,9 +1,11 @@
 import { and, desc, eq } from "drizzle-orm";
+import { Inbox } from "lucide-react";
 import { db } from "@/db";
 import { leads } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getProjectStaff, getSelectedProject, requireRolePage } from "@/lib/scope";
 import { findDuplicateSuspects, isValidVnPhone } from "@/lib/lead-quality";
+import { PageHeader } from "@/components/page-header";
 import { QueueClient } from "./queue-client";
 
 export const metadata = { title: "Hàng chờ chưa chia · HC CRM" };
@@ -40,16 +42,15 @@ export default async function QueuePage() {
   );
 
   return (
-    <div className="mx-auto max-w-3xl">
-      <div className="mb-4">
-        <h1 className="font-heading text-xl font-semibold">
-          Hàng chờ chưa chia
-        </h1>
-        <p className="text-muted-foreground mt-0.5 text-sm">
-          {project.name} · {rows.length} lead đang chờ
-          {rows.length === 200 && " (hiển thị 200 mới nhất)"}
-        </p>
-      </div>
+    <div>
+      <PageHeader
+        className="mb-4"
+        icon={Inbox}
+        title="Hàng chờ chưa chia"
+        description={`${project.name} · ${rows.length} lead đang chờ${
+          rows.length === 200 ? " (hiển thị 200 mới nhất)" : ""
+        }`}
+      />
       <QueueClient
         leads={rows.map((l) => ({
           id: l.id,

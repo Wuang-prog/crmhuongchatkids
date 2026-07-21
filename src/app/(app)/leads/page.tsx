@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { asc, count, desc, inArray } from "drizzle-orm";
-import { Download } from "lucide-react";
+import { Download, Users } from "lucide-react";
 import { db } from "@/db";
 import { leads, shippingOrders } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
@@ -21,6 +21,7 @@ import { findDuplicateSuspects, isValidVnPhone } from "@/lib/lead-quality";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DateField } from "@/components/date-field";
+import { PageHeader } from "@/components/page-header";
 import { LeadsTable, type LeadRow } from "./leads-table";
 
 export const metadata = { title: "Danh sách lead · HC CRM" };
@@ -107,20 +108,20 @@ export default async function LeadsPage({
 
   return (
     <div>
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h1 className="font-heading text-xl font-semibold">Danh sách lead</h1>
-          <p className="text-muted-foreground mt-0.5 text-sm">
-            {project.name} · {total} lead khớp bộ lọc
-          </p>
-        </div>
-        <Button asChild variant="outline" size="sm">
-          <a href={`/api/export/leads?project=${project.id}${qs ? `&${qs}` : ""}`}>
-            <Download />
-            Xuất CSV
-          </a>
-        </Button>
-      </div>
+      <PageHeader
+        className="mb-4"
+        icon={Users}
+        title="Danh sách lead"
+        description={`${project.name} · ${total} lead khớp bộ lọc`}
+        actions={
+          <Button asChild variant="outline" size="sm" className="pointer-coarse:h-11">
+            <a href={`/api/export/leads?project=${project.id}${qs ? `&${qs}` : ""}`}>
+              <Download />
+              Xuất CSV
+            </a>
+          </Button>
+        }
+      />
 
       <form
         method="GET"
@@ -135,7 +136,7 @@ export default async function LeadsPage({
         <select
           name="status"
           defaultValue={f.status ?? ""}
-          className="border-input bg-background h-9 rounded-md border px-2 text-sm"
+          className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none"
           aria-label="Trạng thái"
         >
           <option value="">Mọi trạng thái</option>
@@ -148,7 +149,7 @@ export default async function LeadsPage({
         <select
           name="assigned"
           defaultValue={f.assigned ?? ""}
-          className="border-input bg-background h-9 rounded-md border px-2 text-sm"
+          className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none"
           aria-label="Người được gán"
         >
           <option value="">Mọi người gán</option>
@@ -162,7 +163,7 @@ export default async function LeadsPage({
         <select
           name="act"
           defaultValue={f.act ?? ""}
-          className="border-input bg-background h-9 rounded-md border px-2 text-sm"
+          className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none"
           aria-label="Hoạt động"
         >
           <option value="">Mọi hoạt động</option>
@@ -188,7 +189,7 @@ export default async function LeadsPage({
         <select
           name="sort"
           defaultValue={f.sort ?? ""}
-          className="border-input bg-background h-9 rounded-md border px-2 text-sm"
+          className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none"
           aria-label="Sắp xếp"
         >
           <option value="">Mới nhất trước</option>

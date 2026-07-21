@@ -22,7 +22,7 @@ export function PeriodFilter({
         <select
           name="period"
           defaultValue={period}
-          className="border-input bg-background h-9 rounded-md border px-2 text-sm"
+          className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm outline-none focus-visible:ring-2 pointer-coarse:h-11"
         >
           {PERIOD_OPTIONS.map((o) => (
             <option key={o.value} value={o.value}>
@@ -39,7 +39,7 @@ export function PeriodFilter({
         <span className="text-muted-foreground text-[11px]">đến</span>
         <DateField name="to" defaultValue={to ?? ""} className="w-[150px]" />
       </label>
-      <Button type="submit" size="sm" className="h-9">
+      <Button type="submit" size="sm" className="h-9 pointer-coarse:h-11">
         Lọc
       </Button>
     </form>

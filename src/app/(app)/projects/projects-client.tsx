@@ -2,8 +2,17 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Copy, Eye, EyeOff, LoaderCircle, Plus } from "lucide-react";
+import {
+  Check,
+  Copy,
+  Eye,
+  EyeOff,
+  LoaderCircle,
+  Plus,
+  Webhook,
+} from "lucide-react";
 import { toast } from "sonner";
+import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -203,51 +212,60 @@ export function ProjectsClient({
 
   return (
     <div>
-      <div className="mb-4 flex items-end justify-between gap-2">
-        <div>
-          <h1 className="font-heading text-xl font-semibold">
-            Project &amp; webhook
-          </h1>
-          <p className="text-muted-foreground mt-0.5 text-sm">
-            Mỗi job 1 project — landing bắn lead vào URL webhook tương ứng.
-          </p>
-        </div>
-        {isAdmin && (
-          <Dialog open={open} onOpenChange={setOpen}>
-            <DialogTrigger asChild>
-              <Button size="sm">
-                <Plus />
-                Thêm project
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="max-w-sm">
-              <DialogHeader>
-                <DialogTitle className="font-heading">Tạo project</DialogTitle>
-              </DialogHeader>
-              <form action={submit} className="space-y-3">
-                <div className="space-y-1.5">
-                  <Label htmlFor="cp-name">Tên</Label>
-                  <Input id="cp-name" name="name" required placeholder="HC Kids" />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="cp-slug">Slug (URL webhook)</Label>
-                  <Input
-                    id="cp-slug"
-                    name="slug"
-                    required
-                    placeholder="hck"
-                    autoCapitalize="none"
-                  />
-                </div>
-                <Button type="submit" disabled={pending} className="w-full">
-                  {pending && <LoaderCircle className="animate-spin" />}
-                  Tạo (secret sinh tự động)
+      <PageHeader
+        icon={Webhook}
+        title="Project & webhook"
+        description="Mỗi job 1 project — landing bắn lead vào URL webhook tương ứng."
+        actions={
+          isAdmin && (
+            <Dialog open={open} onOpenChange={setOpen}>
+              <DialogTrigger asChild>
+                <Button size="sm">
+                  <Plus />
+                  Thêm project
                 </Button>
-              </form>
-            </DialogContent>
-          </Dialog>
-        )}
-      </div>
+              </DialogTrigger>
+              <DialogContent className="max-w-sm">
+                <DialogHeader>
+                  <DialogTitle className="font-heading">Tạo project</DialogTitle>
+                </DialogHeader>
+                <form action={submit} className="space-y-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="cp-name">Tên</Label>
+                    <Input
+                      id="cp-name"
+                      name="name"
+                      required
+                      placeholder="HC Kids"
+                      className="pointer-coarse:min-h-11"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="cp-slug">Slug (URL webhook)</Label>
+                    <Input
+                      id="cp-slug"
+                      name="slug"
+                      required
+                      placeholder="hck"
+                      autoCapitalize="none"
+                      className="pointer-coarse:min-h-11"
+                    />
+                  </div>
+                  <Button
+                    type="submit"
+                    disabled={pending}
+                    className="w-full pointer-coarse:min-h-11"
+                  >
+                    {pending && <LoaderCircle className="animate-spin" />}
+                    Tạo (secret sinh tự động)
+                  </Button>
+                </form>
+              </DialogContent>
+            </Dialog>
+          )
+        }
+        className="mb-4"
+      />
 
       <div className="space-y-3">
         {projects.map((p) => (

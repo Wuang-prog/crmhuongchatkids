@@ -11,6 +11,7 @@ import {
 import { requireUser } from "@/lib/auth";
 import { getMemberProjectIds } from "@/lib/api";
 import { createShipOrder } from "@/lib/nhanh";
+import { clampDeposit, computeCod, isValidMoney } from "@/lib/money";
 
 export type ShipInput = {
   leadId: number;
@@ -80,7 +81,7 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
   // Validate tiền: số nguyên ≥ 0 (chặn âm/float/NaN → lệch bigint & lệch số Nhanh).
   const money = (v: number | null | undefined, fallback: number, label: string) => {
     if (v == null) return { val: fallback };
-    if (!Number.isInteger(v) || v < 0) return { err: `${label} phải là số nguyên ≥ 0.` };
+    if (!isValidMoney(v)) return { err: `${label} phải là số nguyên ≥ 0.` };
     return { val: v };
   };
   const gRes = money(input.goodsAmount, lead.realValue ?? lead.value ?? 0, "Tiền hàng");
@@ -92,8 +93,8 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
   const shipFee = sRes.val!;
   // Cọc không vượt quá (hàng + ship): clamp để COD ≥ 0 VÀ dùng CÙNG số này cho payload
   // Nhanh → COD Nhanh = goods − deposit + ship = cod (không lệch, không âm phía Nhanh).
-  const deposit = Math.min(dRes.val!, goods + shipFee);
-  const cod = goods + shipFee - deposit;
+  const deposit = clampDeposit(dRes.val!, goods, shipFee);
+  const cod = computeCod(goods, shipFee, dRes.val!);
   const address = input.customerAddress.trim() || lead.address;
 
   // Cấu hình Nhanh cấp project (config UI sửa được); mặc định = giá trị thật đã tra:
@@ -153,11 +154,14 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
 
   if (!result.ok) {
     // Vẫn lưu bản ghi lỗi để tra cứu, nhưng không đổi trạng thái lead.
+    // codAmount = null: đơn KHÔNG lên được Nhanh (không có nhanhOrderId) → không có
+    // khoản COD nào để đối soát. Nếu lưu cod>0, /reconcile sẽ tính vào "COD chưa nhận"
+    // ẢO treo vĩnh viễn (webhook/sync không bao giờ khớp được vì thiếu nhanhOrderId).
     await db.insert(shippingOrders).values({
       leadId: lead.id,
       projectId: lead.projectId,
       status: "cho_xac_nhan",
-      codAmount: cod,
+      codAmount: null,
       customerName: name,
       customerMobile: mobile,
       customerAddress: address,

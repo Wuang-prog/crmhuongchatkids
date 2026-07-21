@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { LoaderCircle, Trash2, TriangleAlert, Undo2, X } from "lucide-react";
+import { LoaderCircle, SearchX, Trash2, TriangleAlert, Undo2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -28,6 +28,8 @@ import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
 import { STATUS_META, StatusBadge, type LeadStatusValue } from "@/lib/status-meta";
 import { ReturningBadge } from "@/app/(app)/queue/queue-client";
 import { UserAvatar } from "@/components/user-avatar";
+import { PhoneChip } from "@/components/phone-chip";
+import { EmptyState } from "@/components/empty-state";
 import { LeadActivityMeta } from "@/components/lead-activity-meta";
 import { LeadQualityBadges } from "@/components/lead-quality-badges";
 import type { LeadInteraction } from "@/lib/lead-interactions";
@@ -145,21 +147,24 @@ export function LeadsTable({
     });
   }
 
-  const empty = rows.length === 0;
+  if (rows.length === 0) {
+    return (
+      <EmptyState
+        icon={SearchX}
+        title="Không có lead nào khớp bộ lọc"
+        description="Thử nới bộ lọc, đổi trạng thái hoặc xóa lọc để xem tất cả lead."
+      />
+    );
+  }
 
   return (
     <>
       {/* Mobile: mỗi lead là 1 card dọc — không cuộn ngang, thao tác 1 tay */}
       <ul className="space-y-2 md:hidden">
-        {empty && (
-          <li className="border-border text-muted-foreground rounded-lg border border-dashed px-4 py-10 text-center text-sm">
-            Không có lead nào khớp bộ lọc.
-          </li>
-        )}
         {rows.map((l) => (
           <li key={l.id} className="flex items-stretch gap-2">
             {canManage && (
-              <label className="flex shrink-0 items-center pl-1">
+              <label className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center">
                 <Checkbox
                   checked={selected.has(l.id)}
                   onCheckedChange={() => toggle(l.id)}
@@ -169,7 +174,7 @@ export function LeadsTable({
             )}
             <Link
               href={`/lead/${l.id}`}
-              className="bg-card border-border hover:border-primary/40 block flex-1 rounded-lg border p-3 shadow-xs transition-colors"
+              className="bg-card border-border hover:border-primary/40 focus-visible:ring-ring/40 block flex-1 rounded-lg border p-3 shadow-xs transition-colors focus-visible:ring-2 focus-visible:outline-none"
               style={{
                 borderLeftColor: `var(${STATUS_META[l.status].cssVar})`,
                 borderLeftWidth: 3,
@@ -182,9 +187,7 @@ export function LeadsTable({
                 </div>
                 <StatusBadge status={l.status} />
               </div>
-              <p className="text-foreground mt-1 font-mono text-sm font-medium tabular-nums">
-                {l.phone}
-              </p>
+              <PhoneChip phone={l.phone} className="mt-1 text-sm" />
               <LeadQualityBadges
                 invalidPhone={l.invalidPhone}
                 dupOf={l.dupOf}
@@ -236,16 +239,6 @@ export function LeadsTable({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {empty && (
-              <TableRow>
-                <TableCell
-                  colSpan={canManage ? 10 : 9}
-                  className="text-muted-foreground h-24 text-center"
-                >
-                  Không có lead nào khớp bộ lọc.
-                </TableCell>
-              </TableRow>
-            )}
             {rows.map((l) => (
               <TableRow
                 key={l.id}
@@ -263,14 +256,14 @@ export function LeadsTable({
                 <TableCell>
                   <Link
                     href={`/lead/${l.id}`}
-                    className="font-medium underline-offset-2 hover:underline"
+                    className="focus-visible:ring-ring/40 rounded-sm font-medium underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:outline-none"
                   >
                     {l.name}
                   </Link>{" "}
                   {l.returning && <ReturningBadge />}
                 </TableCell>
-                <TableCell className="font-mono">
-                  {l.phone}
+                <TableCell>
+                  <PhoneChip variant="plain" phone={l.phone} />
                   <LeadQualityBadges
                     invalidPhone={l.invalidPhone}
                     dupOf={l.dupOf}
@@ -306,10 +299,10 @@ export function LeadsTable({
                     className="mt-0"
                   />
                 </TableCell>
-                <TableCell className="text-muted-foreground text-sm">
+                <TableCell className="text-muted-foreground text-sm tabular-nums">
                   {formatDateTime(l.createdAt)}
                 </TableCell>
-                <TableCell className="text-muted-foreground text-sm">
+                <TableCell className="text-muted-foreground text-sm tabular-nums">
                   {formatDate(l.deliveredAt)}
                 </TableCell>
               </TableRow>
@@ -326,7 +319,7 @@ export function LeadsTable({
             <Button
               variant="ghost"
               size="sm"
-              className="h-8"
+              className="h-9 pointer-coarse:h-11"
               onClick={() => setSelected(new Set())}
             >
               <X className="size-4" />
@@ -336,7 +329,7 @@ export function LeadsTable({
               <Button
                 variant="outline"
                 size="sm"
-                className="h-8"
+                className="h-9 pointer-coarse:h-11"
                 onClick={() => setRecallOpen(true)}
               >
                 <Undo2 className="size-4" />
@@ -347,7 +340,7 @@ export function LeadsTable({
               <Button
                 variant="destructive"
                 size="sm"
-                className="h-8"
+                className="h-9 px-4 pointer-coarse:h-11"
                 onClick={() => setDialogOpen(true)}
               >
                 <Trash2 className="size-4" />
@@ -388,7 +381,7 @@ export function LeadsTable({
               id="recall-to"
               value={recallTo}
               onChange={(e) => setRecallTo(e.target.value)}
-              className="border-input bg-background h-9 w-full rounded-md border px-2 text-sm"
+              className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 w-full rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
             >
               <option value="">↩︎ Về hàng chờ chưa chia</option>
               {telesales.map((t) => (
@@ -438,10 +431,7 @@ export function LeadsTable({
                 className="flex items-center justify-between gap-2 px-1 py-0.5"
               >
                 <span className="truncate">
-                  {l.name}{" "}
-                  <span className="text-muted-foreground font-mono">
-                    {l.phone}
-                  </span>
+                  {l.name} <PhoneChip variant="muted" phone={l.phone} />
                 </span>
                 <StatusBadge status={l.status} />
               </div>

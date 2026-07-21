@@ -1,7 +1,9 @@
-import { Check } from "lucide-react";
+import { Check, PackageSearch } from "lucide-react";
 import { formatDate, formatMoney } from "@/lib/format";
 import { ShippingBadge } from "@/lib/shipping-meta";
 import type { ShippingStatusValue } from "@/lib/shipping-meta";
+import { PhoneChip } from "@/components/phone-chip";
+import { EmptyState } from "@/components/empty-state";
 
 export type ReconcileOrder = {
   id: number;
@@ -23,9 +25,7 @@ function Row({ o }: { o: ReconcileOrder }) {
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="font-medium">{o.name}</span>
-          <span className="text-foreground font-mono text-xs font-medium tabular-nums">
-            {o.phone}
-          </span>
+          {o.phone && <PhoneChip phone={o.phone} variant="plain" />}
           <ShippingBadge status={o.status} mock={o.isMock} />
         </div>
         <p className="text-muted-foreground mt-0.5 text-xs">
@@ -50,9 +50,15 @@ function Row({ o }: { o: ReconcileOrder }) {
 export function ReconcileTable({ orders }: { orders: ReconcileOrder[] }) {
   if (orders.length === 0) {
     return (
-      <p className="text-muted-foreground border-border rounded-lg border border-dashed px-6 py-12 text-center text-sm">
-        Chưa có đơn nào khớp bộ lọc. Bấm “Đồng bộ đơn Nhanh” để kéo đơn mới nhất.
-      </p>
+      <EmptyState
+        icon={PackageSearch}
+        title="Chưa có đơn nào khớp bộ lọc"
+        description={
+          <>
+            Bấm <b>Đồng bộ đơn Nhanh</b> để kéo đơn mới nhất từ Nhanh.vn.
+          </>
+        }
+      />
     );
   }
   return (

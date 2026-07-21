@@ -32,17 +32,34 @@ export function LoginForm({ next }: { next: string }) {
         <ThemeToggle />
       </div>
 
-      {/* Panel thương hiệu — chỉ desktop */}
-      <aside className="bg-primary text-primary-foreground relative hidden flex-col justify-between overflow-hidden p-10 lg:flex xl:p-14">
-        <div className="flex items-center gap-2.5">
-          <span className="bg-primary-foreground/15 flex size-9 items-center justify-center rounded-md">
+      {/* Panel thương hiệu — chỉ desktop. Gradient cobalt (token-derived) + radial glow +
+          hạt grain rất mờ = chiều sâu luxury, không phẳng. */}
+      <aside
+        className="text-primary-foreground relative hidden flex-col justify-between overflow-hidden p-10 lg:flex xl:p-14"
+        style={{
+          backgroundImage:
+            "radial-gradient(115% 90% at 12% -10%, color-mix(in oklab, var(--primary) 78%, white) 0%, transparent 52%), linear-gradient(155deg, var(--primary) 0%, color-mix(in oklab, var(--primary) 62%, black) 100%)",
+        }}
+      >
+        {/* Vân lưới rất mờ tạo texture (không dùng ảnh) */}
+        <div
+          className="pointer-events-none absolute inset-0 opacity-[0.07]"
+          style={{
+            backgroundImage:
+              "linear-gradient(color-mix(in oklab, white 100%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in oklab, white 100%, transparent) 1px, transparent 1px)",
+            backgroundSize: "42px 42px",
+          }}
+          aria-hidden
+        />
+        <div className="relative flex items-center gap-2.5">
+          <span className="bg-primary-foreground/15 ring-primary-foreground/10 flex size-9 items-center justify-center rounded-md ring-1">
             <Phone className="size-5" aria-hidden />
           </span>
           <span className="font-heading text-lg font-semibold">HC CRM</span>
         </div>
 
-        <div className="max-w-md">
-          <h2 className="font-heading text-3xl leading-tight font-semibold">
+        <div className="relative max-w-md">
+          <h2 className="font-heading text-4xl leading-[1.15] font-semibold tracking-tight text-balance">
             Điều phối telesale gọn trong một màn hình.
           </h2>
           <ul className="mt-8 space-y-4">
@@ -59,14 +76,14 @@ export function LoginForm({ next }: { next: string }) {
           </ul>
         </div>
 
-        <p className="text-primary-foreground/60 font-mono text-[11px] tracking-[0.06em] uppercase">
+        <p className="text-primary-foreground/60 relative font-mono text-[11px] tracking-[0.06em] uppercase">
           Hệ thống nội bộ · dùng tài khoản được cấp
         </p>
       </aside>
 
       {/* Panel đăng nhập */}
       <div className="flex items-center justify-center px-4 py-12 sm:px-6">
-        <div className="w-full max-w-sm">
+        <div className="hc-reveal w-full max-w-sm">
           <div className="mb-8 flex items-center gap-2.5 lg:hidden">
             <span className="bg-primary text-primary-foreground flex size-9 items-center justify-center rounded-md">
               <Phone className="size-4" aria-hidden />
@@ -82,7 +99,9 @@ export function LoginForm({ next }: { next: string }) {
           </div>
 
           <div className="mb-6">
-            <h1 className="font-heading text-2xl font-semibold">Đăng nhập</h1>
+            <h1 className="font-heading text-2xl font-semibold tracking-tight">
+              Đăng nhập
+            </h1>
             <p className="text-muted-foreground mt-1 text-sm">
               Dùng tài khoản được cấp để vào hệ thống.
             </p>

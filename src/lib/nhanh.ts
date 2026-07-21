@@ -201,7 +201,17 @@ export function mapNhanhStatus(raw: unknown): LocalShippingStatus {
   const s = String(raw ?? "").toLowerCase();
   const code = Number(raw);
   const has = (...k: string[]) => k.some((x) => s.includes(x));
-  if ([63, 64].includes(code) || has("cancel", "hủy", "huy", "abort")) return "huy";
+  // "hủy" (có dấu) khớp thẳng; bản KHÔNG dấu "huy" phải dùng ranh giới TỪ \bhuy\b —
+  // nếu includes("huy") trần sẽ dính "c-huy-ển" (đang CHUYỂN = đang giao) → phân loại
+  // nhầm đơn đang giao thành đã hủy (sai trạng thái + rớt COD). (bug bắt được bằng test)
+  if (
+    [63, 64].includes(code) ||
+    s.includes("cancel") ||
+    s.includes("hủy") ||
+    /\bhuy\b/.test(s) ||
+    s.includes("abort")
+  )
+    return "huy";
   if (
     [61, 62, 71, 72, 73, 74].includes(code) ||
     has("return", "fail", "hoàn", "hoan", "thất bại", "that bai")

@@ -14,6 +14,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { PhoneChip } from "@/components/phone-chip";
 import { deleteLeads } from "@/app/(app)/leads/delete-actions";
 
 export function DeleteLeadButton({
@@ -74,7 +75,7 @@ export function DeleteLeadButton({
 
         <div className="border-border space-y-1 rounded-md border p-3 text-sm">
           <p className="font-medium">{name}</p>
-          <p className="text-muted-foreground font-mono">{phone}</p>
+          <PhoneChip phone={phone} variant="muted" className="block" />
           <p className="text-muted-foreground">Trạng thái: {statusLabel}</p>
         </div>
 

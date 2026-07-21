@@ -1,9 +1,11 @@
 import { desc, eq } from "drizzle-orm";
+import { SquareKanban } from "lucide-react";
 import { db } from "@/db";
 import { leads } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getProjectStaff, getSelectedProject, requireRolePage } from "@/lib/scope";
 import { getLeadInteractions } from "@/lib/lead-interactions";
+import { PageHeader } from "@/components/page-header";
 import { BoardClient, type BoardLead } from "./board-client";
 
 export const metadata = { title: "Kanban · HC CRM" };
@@ -45,13 +47,18 @@ export default async function BoardPage() {
 
   return (
     <div>
-      <div className="mb-4">
-        <h1 className="font-heading text-xl font-semibold">Kanban</h1>
-        <p className="text-muted-foreground mt-0.5 text-sm">
-          {project.name} · kéo thẻ bằng nút ⠿ để đổi trạng thái
-          {rows.length === BOARD_LIMIT && ` · hiển thị ${BOARD_LIMIT} lead gần nhất`}
-        </p>
-      </div>
+      <PageHeader
+        icon={SquareKanban}
+        title="Kanban"
+        description={
+          <>
+            {project.name} · kéo thẻ bằng nút ⠿ để đổi trạng thái
+            {rows.length === BOARD_LIMIT &&
+              ` · hiển thị ${BOARD_LIMIT} lead gần nhất`}
+          </>
+        }
+        className="mb-4"
+      />
       <BoardClient
         leads={boardLeads}
         telesales={telesales}

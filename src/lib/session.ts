@@ -14,13 +14,21 @@ let warnedWeakSecret = false;
 function getSecret(): Uint8Array {
   const secret = process.env.SESSION_SECRET;
   if (!secret) throw new Error("Thiếu biến môi trường SESSION_SECRET");
-  // JWT HS256: secret yếu → dễ brute-force chữ ký. Cảnh báo (KHÔNG throw — tránh
-  // sập prod nếu secret hiện tại ngắn); khuyến nghị random 32+ byte.
-  if (secret.length < 32 && !warnedWeakSecret) {
-    warnedWeakSecret = true;
-    console.error(
-      `[session] SESSION_SECRET chỉ ${secret.length} ký tự — YẾU. Nên đặt ≥32 ký tự ngẫu nhiên (openssl rand -base64 48).`,
-    );
+  // JWT HS256: secret yếu → brute-force được chữ ký → giả token {userId:1} = chiếm
+  // admin. Ở PRODUCTION fail-closed (throw) nếu <32 ký tự — điểm sập cả mô hình auth,
+  // KHÔNG được chạy tiếp với secret yếu. Ngoài prod chỉ cảnh báo (đỡ vướng dev).
+  if (secret.length < 32) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error(
+        "SESSION_SECRET quá yếu (<32 ký tự) — từ chối khởi động. Đặt random ≥32 ký tự (openssl rand -base64 48).",
+      );
+    }
+    if (!warnedWeakSecret) {
+      warnedWeakSecret = true;
+      console.error(
+        `[session] SESSION_SECRET chỉ ${secret.length} ký tự — YẾU. Nên đặt ≥32 ký tự ngẫu nhiên (openssl rand -base64 48).`,
+      );
+    }
   }
   return new TextEncoder().encode(secret);
 }
@@ -37,7 +45,10 @@ export async function verifySession(
   token: string,
 ): Promise<SessionPayload | null> {
   try {
-    const { payload } = await jwtVerify(token, getSecret());
+    // Pin thuật toán HS256 (defense-in-depth chống alg-confusion).
+    const { payload } = await jwtVerify(token, getSecret(), {
+      algorithms: ["HS256"],
+    });
     return {
       userId: payload.userId as number,
       username: payload.username as string,

@@ -7,6 +7,7 @@ import {
   Coins,
   CreditCard,
   LoaderCircle,
+  Megaphone,
   Plus,
   RefreshCw,
   Tag,
@@ -17,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { formatMoney, formatMoneyCompact } from "@/lib/format";
+import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatTile } from "@/components/stat-tile";
@@ -165,57 +167,60 @@ export function AdsClient({
   const rows = data?.rows ?? [];
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h1 className="font-heading text-xl font-semibold">Quảng cáo</h1>
-          <p className="text-muted-foreground mt-0.5 text-sm">
+    <div className="space-y-4">
+      <PageHeader
+        icon={Megaphone}
+        title="Quảng cáo"
+        description={
+          <>
             {projectName}
-            {data?.account?.name ? ` · ${data.account.name}` : ""} · đối chiếu
-            chi tiêu Meta với lead/đơn thật trong CRM
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Select
-            value={basis}
-            onValueChange={(v: string) => setBasis(v as "close" | "created")}
-          >
-            <SelectTrigger
-              size="sm"
-              className="w-44"
-              aria-label="Mốc tính đơn chốt/doanh thu"
+            {data?.account?.name ? ` · ${data.account.name}` : ""} · đối chiếu chi
+            tiêu Meta với lead/đơn thật trong CRM
+          </>
+        }
+        actions={
+          <>
+            <Select
+              value={basis}
+              onValueChange={(v: string) => setBasis(v as "close" | "created")}
             >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="close">Chốt: theo ngày chốt</SelectItem>
-              <SelectItem value="created">Chốt: theo ngày lead vào</SelectItem>
-            </SelectContent>
-          </Select>
-          <Select value={preset} onValueChange={setPreset}>
-            <SelectTrigger size="sm" className="w-40">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {PRESETS.map((p) => (
-                <SelectItem key={p.value} value={p.value}>
-                  {p.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Button
-            variant="outline"
-            size="icon"
-            className="size-9"
-            onClick={() => void load(preset, chips, basis)}
-            disabled={loading}
-            aria-label="Tải lại"
-          >
-            <RefreshCw className={loading ? "animate-spin" : ""} />
-          </Button>
-        </div>
-      </div>
+              <SelectTrigger
+                size="sm"
+                className="w-44"
+                aria-label="Mốc tính đơn chốt/doanh thu"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="close">Chốt: theo ngày chốt</SelectItem>
+                <SelectItem value="created">Chốt: theo ngày lead vào</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={preset} onValueChange={setPreset}>
+              <SelectTrigger size="sm" className="w-40">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {PRESETS.map((p) => (
+                  <SelectItem key={p.value} value={p.value}>
+                    {p.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button
+              variant="outline"
+              size="icon"
+              className="size-9"
+              onClick={() => void load(preset, chips, basis)}
+              disabled={loading}
+              aria-label="Tải lại"
+            >
+              <RefreshCw className={loading ? "animate-spin" : ""} />
+            </Button>
+          </>
+        }
+      />
 
       {data?.currencyWarning && (
         <p className="text-accent-warm border-accent-warm/30 bg-accent-warm/5 flex items-start gap-2 rounded-lg border px-3 py-2 text-sm">
@@ -270,7 +275,7 @@ export function AdsClient({
             value={chipInput}
             onChange={(e) => setChipInput(e.target.value)}
             placeholder="Dán campaign_id (Enter hoặc phẩy để thêm nhiều)"
-            className="h-9 font-mono text-xs"
+            className="h-9 font-mono text-xs pointer-coarse:min-h-11"
             autoCapitalize="none"
           />
           <Button type="submit" size="sm" variant="outline" disabled={!chipInput.trim()}>

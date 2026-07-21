@@ -1,6 +1,6 @@
 "use client";
 
-import { useOptimistic, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -25,6 +25,7 @@ import {
 } from "@/lib/status-meta";
 import { formatMoneyCompact, timeAgo } from "@/lib/format";
 import { LeadActivityMeta } from "@/components/lead-activity-meta";
+import { PhoneChip } from "@/components/phone-chip";
 import type { LeadInteraction } from "@/lib/lead-interactions";
 import { cn } from "@/lib/utils";
 
@@ -39,8 +40,6 @@ export type BoardLead = {
   returning: boolean;
   interaction?: LeadInteraction;
 };
-
-type Move = { id: number; status: LeadStatusValue };
 
 const RECALLABLE: LeadStatusValue[] = ["moi", "dang_goi", "hen_lai"];
 
@@ -80,9 +79,7 @@ function BoardCard({
             </Link>
             {lead.returning && <ReturningBadge />}
           </div>
-          <p className="text-foreground mt-0.5 font-mono text-xs font-medium tabular-nums">
-            {lead.phone}
-          </p>
+          <PhoneChip phone={lead.phone} variant="chip" className="mt-1" />
         </div>
         {canRecallThis && (
           <button
@@ -91,7 +88,7 @@ function BoardCard({
               e.stopPropagation();
               onRecall!();
             }}
-            className="text-muted-foreground/50 hover:text-primary -m-1 flex shrink-0 items-center justify-center rounded p-1 pointer-coarse:m-0 pointer-coarse:size-11"
+            className="text-muted-foreground/70 hover:text-primary focus-visible:ring-ring/40 -m-1 flex shrink-0 items-center justify-center rounded p-1 focus-visible:ring-2 focus-visible:outline-none pointer-coarse:m-0 pointer-coarse:size-11"
             aria-label={`Thu hồi ${lead.name} về hàng chờ`}
             title="Thu hồi về hàng chờ"
           >
@@ -101,7 +98,7 @@ function BoardCard({
         <button
           type="button"
           {...handleProps}
-          className="text-muted-foreground/50 hover:text-muted-foreground -m-1 flex shrink-0 cursor-grab touch-none items-center justify-center rounded p-1 pointer-coarse:m-0 pointer-coarse:size-11"
+          className="text-muted-foreground/70 hover:text-foreground focus-visible:ring-ring/40 -m-1 flex shrink-0 cursor-grab touch-none items-center justify-center rounded p-1 focus-visible:ring-2 focus-visible:outline-none pointer-coarse:m-0 pointer-coarse:size-11"
           aria-label={`Kéo ${lead.name} sang cột khác`}
         >
           <GripVertical className="size-4" aria-hidden />
@@ -237,11 +234,17 @@ export function BoardClient({
       }
     });
   }
-  const [optimisticLeads, applyMove] = useOptimistic(
-    leads,
-    (state, move: Move) =>
-      state.map((l) => (l.id === move.id ? { ...l, status: move.status } : l)),
-  );
+  // Optimistic bằng useState (KHÔNG useOptimistic): giữ thẻ ở cột mới ngay khi thả và
+  // KHÔNG revert khi transition kết thúc trước lúc router.refresh() kịp trả RSC mới
+  // (useOptimistic revert lúc đó → thẻ "nháy" ngược về cột cũ). Đồng bộ lại với server
+  // theo prop `leads` bằng "adjust state during render" (React docs) — KHÔNG setState
+  // trong effect (tránh cascading render). leads chỉ đổi tham chiếu sau router.refresh.
+  const [boardLeads, setBoardLeads] = useState(leads);
+  const [prevLeads, setPrevLeads] = useState(leads);
+  if (leads !== prevLeads) {
+    setPrevLeads(leads);
+    setBoardLeads(leads);
+  }
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -258,11 +261,15 @@ export function BoardClient({
     setActiveId(null);
     const leadId = Number(e.active.id);
     const target = e.over?.id as LeadStatusValue | undefined;
-    const lead = leads.find((l) => l.id === leadId);
+    const lead = boardLeads.find((l) => l.id === leadId);
     if (!target || !lead || lead.status === target) return;
 
+    const from = lead.status;
+    // optimistic: đưa thẻ sang cột đích ngay (giữ nguyên nếu server OK)
+    setBoardLeads((cur) =>
+      cur.map((l) => (l.id === leadId ? { ...l, status: target } : l)),
+    );
     startTransition(async () => {
-      applyMove({ id: leadId, status: target });
       const res = await fetch(`/api/leads/${leadId}/status`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -270,17 +277,21 @@ export function BoardClient({
       });
       if (res.ok) {
         toast.success(
-          `${lead.name}: ${STATUS_META[lead.status].label} → ${STATUS_META[target].label}`,
+          `${lead.name}: ${STATUS_META[from].label} → ${STATUS_META[target].label}`,
         );
       } else {
         const data = await res.json().catch(() => null);
         toast.error(`Đổi trạng thái thất bại (${data?.error ?? res.status})`);
+        // PATCH lỗi → trả thẻ về cột cũ
+        setBoardLeads((cur) =>
+          cur.map((l) => (l.id === leadId ? { ...l, status: from } : l)),
+        );
       }
-      router.refresh();
+      router.refresh(); // đồng bộ số liệu + trạng thái thật từ server
     });
   }
 
-  const activeLead = optimisticLeads.find((l) => l.id === activeId);
+  const activeLead = boardLeads.find((l) => l.id === activeId);
 
   return (
     <DndContext sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd}>
@@ -290,7 +301,7 @@ export function BoardClient({
             <Column
               key={s}
               status={s}
-              leads={optimisticLeads.filter((l) => l.status === s)}
+              leads={boardLeads.filter((l) => l.status === s)}
               onRecall={canRecall ? recall : undefined}
             />
           ))}

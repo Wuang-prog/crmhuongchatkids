@@ -5,6 +5,8 @@ import { db } from "@/db";
 import { projectAdConfigs } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getSelectedProject, requireRolePage } from "@/lib/scope";
+import { PageHeader } from "@/components/page-header";
+import { EmptyState } from "@/components/empty-state";
 import { AdsClient } from "./ads-client";
 
 export const metadata = { title: "Quảng cáo · HC CRM" };
@@ -25,15 +27,16 @@ export default async function AdsPage() {
   if (!ready) {
     return (
       <div className="mx-auto max-w-2xl">
-        <h1 className="font-heading text-xl font-semibold">Quảng cáo</h1>
-        <p className="text-muted-foreground mt-0.5 text-sm">{project.name}</p>
-        <div className="border-border mt-4 rounded-lg border border-dashed px-6 py-14 text-center">
-          <span className="bg-primary/10 text-primary mx-auto flex size-14 items-center justify-center rounded-full">
-            <Megaphone className="size-7" aria-hidden />
-          </span>
-          <p className="mt-3 font-medium">Chưa bật ads cho job này</p>
-          <p className="text-muted-foreground mx-auto mt-1 max-w-sm text-sm">
-            {user.role === "admin" ? (
+        <PageHeader
+          icon={Megaphone}
+          title="Quảng cáo"
+          description={project.name}
+        />
+        <EmptyState
+          icon={Megaphone}
+          title="Chưa bật ads cho job này"
+          description={
+            user.role === "admin" ? (
               <>
                 Vào{" "}
                 <Link
@@ -46,9 +49,10 @@ export default async function AdsPage() {
               </>
             ) : (
               "Nhờ admin cấu hình tài khoản ads Meta cho job này."
-            )}
-          </p>
-        </div>
+            )
+          }
+          className="mt-4"
+        />
       </div>
     );
   }

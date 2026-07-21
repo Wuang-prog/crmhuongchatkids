@@ -1,4 +1,5 @@
 import { and, count, eq, inArray } from "drizzle-orm";
+import { Undo2 } from "lucide-react";
 import { db } from "@/db";
 import { leads } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
@@ -7,6 +8,7 @@ import {
   getSelectedProject,
   requireRolePage,
 } from "@/lib/scope";
+import { PageHeader } from "@/components/page-header";
 import { RecallClient } from "./recall-client";
 
 export const metadata = { title: "Thu hồi & chia lại · HC CRM" };
@@ -37,16 +39,13 @@ export default async function RecallPage() {
   }));
 
   return (
-    <div className="mx-auto max-w-2xl">
-      <div className="mb-4">
-        <h1 className="font-heading text-xl font-semibold">
-          Thu hồi &amp; chia lại
-        </h1>
-        <p className="text-muted-foreground mt-0.5 text-sm">
-          {project.name} · gom lead treo (Mới / Đang gọi / Hẹn lại) của một
-          sale rồi chuyển cho người khác hoặc trả về hàng chờ.
-        </p>
-      </div>
+    <div className="mx-auto max-w-4xl xl:max-w-none">
+      <PageHeader
+        className="mb-4"
+        icon={Undo2}
+        title="Thu hồi & chia lại"
+        description={`${project.name} · gom lead treo (Mới / Đang gọi / Hẹn lại) của một sale rồi chuyển cho người khác hoặc trả về hàng chờ.`}
+      />
       <RecallClient projectId={project.id} telesales={withCounts} />
     </div>
   );

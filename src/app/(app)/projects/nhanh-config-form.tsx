@@ -94,6 +94,7 @@ export function NhanhConfigForm({
             onChange={(e) => setSource(e.target.value)}
             placeholder="TLsale"
             autoCapitalize="none"
+            className="pointer-coarse:min-h-11"
           />
           <datalist id={listId}>
             {SOURCE_SUGGESTIONS.map((s) => (
@@ -113,6 +114,7 @@ export function NhanhConfigForm({
               value={staffName}
               onChange={(e) => setStaffName(e.target.value)}
               placeholder="TLsale"
+              className="pointer-coarse:min-h-11"
             />
           </div>
           <div className="space-y-1.5">
@@ -123,6 +125,7 @@ export function NhanhConfigForm({
               onChange={(e) => setStaffId(e.target.value)}
               placeholder="3666391"
               inputMode="numeric"
+              className="font-mono tabular-nums pointer-coarse:min-h-11"
             />
           </div>
         </div>
@@ -130,7 +133,12 @@ export function NhanhConfigForm({
           Kho + hãng vận chuyển đặt mặc định trong lúc lên đơn (kho Hương Chất
           Kids). Đơn chốt bắn về đúng NV “TLsale” theo id ở trên.
         </p>
-        <Button onClick={save} disabled={saving} size="sm">
+        <Button
+          onClick={save}
+          disabled={saving}
+          size="sm"
+          className="pointer-coarse:min-h-11"
+        >
           {saving && <LoaderCircle className="animate-spin" />}
           Lưu
         </Button>

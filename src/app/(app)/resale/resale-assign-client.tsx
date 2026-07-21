@@ -13,6 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { PhoneChip } from "@/components/phone-chip";
 import { formatMoney, timeAgo } from "@/lib/format";
 
 type UnassignedLead = {
@@ -66,7 +67,7 @@ export function ResaleAssignClient({
         <HeartHandshake className="text-status-len-don size-4" aria-hidden />
         Chưa gán resale ({leads.length})
       </h2>
-      <div className="bg-card border-border mb-2 flex items-center gap-2 rounded-lg border p-2">
+      <div className="bg-card border-border mb-2 flex flex-wrap items-center gap-2 rounded-lg border p-2">
         <span className="text-muted-foreground px-1 text-sm">
           Đã chọn{" "}
           <span className="text-foreground font-semibold">{selected.size}</span>
@@ -113,7 +114,7 @@ export function ResaleAssignClient({
               />
               <div className="min-w-0 flex-1">
                 <p className="font-medium">{l.name}</p>
-                <p className="text-muted-foreground font-mono text-sm">{l.phone}</p>
+                {l.phone && <PhoneChip phone={l.phone} variant="plain" />}
               </div>
               <div className="shrink-0 text-right">
                 <p className="text-sm font-semibold tabular-nums">
