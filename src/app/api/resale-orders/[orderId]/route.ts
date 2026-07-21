@@ -15,31 +15,33 @@ import {
 } from "@/lib/api";
 import type { User } from "@/db/schema";
 
+type Denied = { error: string; code: number };
+
 /**
- * Quyền sửa/xóa đơn tái mua:
- * - CHƯA bắn CAPI: admin, ql (member project), resale (chủ đơn) đều sửa/xóa được.
+ * Quyền sửa/xóa đơn tái mua (đánh giá với capiSent ĐỌC DƯỚI ROW-LOCK trong transaction
+ * để không lọt cửa sổ CAPI bắn bất đồng bộ):
+ * - CHƯA bắn CAPI: admin, ql (member project), resale (chủ đơn).
  * - ĐÃ bắn CAPI (khóa): CHỈ admin — và ghi admin_audit (Meta giữ giá cũ, có dấu vết).
  */
-async function canModify(
+function permCheck(
   user: User,
   order: ResaleOrder,
-): Promise<{ ok: true } | { ok: false; error: string; code: number }> {
-  if (order.capiSent) {
-    return user.role === "admin"
-      ? { ok: true }
-      : { ok: false, error: "locked_after_capi", code: 403 };
+  capiSent: boolean,
+  qlMemberIds: number[],
+): Denied | null {
+  if (capiSent) {
+    return user.role === "admin" ? null : { error: "locked_after_capi", code: 403 };
   }
-  if (user.role === "admin") return { ok: true };
+  if (user.role === "admin") return null;
   if (user.role === "resale") {
     return order.resaleUserId === user.id
-      ? { ok: true }
-      : { ok: false, error: "not_your_order", code: 403 };
+      ? null
+      : { error: "not_your_order", code: 403 };
   }
   // ql: phải là member project của đơn
-  const memberIds = await getMemberProjectIds(user.id);
-  return memberIds.includes(order.projectId)
-    ? { ok: true }
-    : { ok: false, error: "not_member_of_project", code: 403 };
+  return qlMemberIds.includes(order.projectId)
+    ? null
+    : { error: "not_member_of_project", code: 403 };
 }
 
 function auditSnapshot(o: ResaleOrder) {
@@ -54,13 +56,14 @@ function auditSnapshot(o: ResaleOrder) {
   };
 }
 
-async function loadOrder(req: NextRequest, orderIdRaw: string) {
+async function loadOrder(orderIdRaw: string) {
   const orderId = Number(orderIdRaw);
-  if (!Number.isInteger(orderId)) return { error: jsonError(400, "invalid_order_id") };
+  if (!Number.isInteger(orderId))
+    return { error: jsonError(400, "invalid_order_id") as NextResponse };
   const order = await db.query.resaleOrders.findFirst({
     where: eq(resaleOrders.id, orderId),
   });
-  if (!order) return { error: jsonError(404, "order_not_found") };
+  if (!order) return { error: jsonError(404, "order_not_found") as NextResponse };
   return { order };
 }
 
@@ -72,11 +75,8 @@ export async function PATCH(
     const { user, error } = await requireApiUser("admin", "ql", "resale");
     if (error) return error;
     const { orderId: raw } = await params;
-    const { order, error: le } = await loadOrder(req, raw);
+    const { order, error: le } = await loadOrder(raw);
     if (le) return le;
-
-    const perm = await canModify(user, order);
-    if (!perm.ok) return jsonError(perm.code, perm.error);
 
     const body = await req.json().catch(() => null);
     let value = order.value;
@@ -94,14 +94,29 @@ export async function PATCH(
           : null;
     }
 
+    const qlMemberIds =
+      user.role === "ql" ? await getMemberProjectIds(user.id) : [];
+
     const now = new Date();
-    await db.transaction(async (tx) => {
+    const result = await db.transaction(async (tx): Promise<Denied | null> => {
+      // Khóa hàng + đọc capiSent MỚI NHẤT (chống race với fireResalePurchase trong after())
+      const [locked] = await tx
+        .select({ capiSent: resaleOrders.capiSent })
+        .from(resaleOrders)
+        .where(eq(resaleOrders.id, order.id))
+        .for("update");
+      if (!locked) return { error: "order_not_found", code: 404 };
+      const capiSent = locked.capiSent;
+
+      const denied = permCheck(user, order, capiSent, qlMemberIds);
+      if (denied) return denied;
+
       await tx
         .update(resaleOrders)
         .set({ value, note, updatedAt: now })
         .where(eq(resaleOrders.id, order.id));
       // Sửa SAU khi bắn CAPI (chỉ admin tới được đây): Meta giữ giá cũ → ghi vết.
-      if (order.capiSent) {
+      if (capiSent) {
         await tx.insert(adminAudit).values({
           actorUserId: user.id,
           action: "edit_resale_order_after_capi",
@@ -116,7 +131,9 @@ export async function PATCH(
           content: `CẢNH BÁO: admin sửa đơn tái mua ${order.value.toLocaleString("vi-VN")}→${value.toLocaleString("vi-VN")}₫ SAU khi đã bắn CAPI (${order.capiEventId}). Meta giữ giá cũ.`,
         });
       }
+      return null;
     });
+    if (result) return jsonError(result.code, result.error);
 
     return NextResponse.json({ ok: true, orderId: order.id });
   } catch (e) {
@@ -133,15 +150,25 @@ export async function DELETE(
     const { user, error } = await requireApiUser("admin", "ql", "resale");
     if (error) return error;
     const { orderId: raw } = await params;
-    const { order, error: le } = await loadOrder(req, raw);
+    const { order, error: le } = await loadOrder(raw);
     if (le) return le;
 
-    const perm = await canModify(user, order);
-    if (!perm.ok) return jsonError(perm.code, perm.error);
+    const qlMemberIds =
+      user.role === "ql" ? await getMemberProjectIds(user.id) : [];
 
-    const now = new Date();
-    await db.transaction(async (tx) => {
-      if (order.capiSent) {
+    const result = await db.transaction(async (tx): Promise<Denied | null> => {
+      const [locked] = await tx
+        .select({ capiSent: resaleOrders.capiSent })
+        .from(resaleOrders)
+        .where(eq(resaleOrders.id, order.id))
+        .for("update");
+      if (!locked) return { error: "order_not_found", code: 404 };
+      const capiSent = locked.capiSent;
+
+      const denied = permCheck(user, order, capiSent, qlMemberIds);
+      if (denied) return denied;
+
+      if (capiSent) {
         await tx.insert(adminAudit).values({
           actorUserId: user.id,
           action: "delete_resale_order_after_capi",
@@ -155,9 +182,11 @@ export async function DELETE(
         leadId: order.leadId,
         userId: user.id,
         type: "note",
-        content: `Xóa đơn tái mua ${order.value.toLocaleString("vi-VN")}₫${order.capiSent ? ` (đã bắn CAPI ${order.capiEventId} — Meta vẫn giữ event)` : ""}`,
+        content: `Xóa đơn tái mua ${order.value.toLocaleString("vi-VN")}₫${capiSent ? ` (đã bắn CAPI ${order.capiEventId} — Meta vẫn giữ event)` : ""}`,
       });
+      return null;
     });
+    if (result) return jsonError(result.code, result.error);
 
     return NextResponse.json({ ok: true });
   } catch (e) {
