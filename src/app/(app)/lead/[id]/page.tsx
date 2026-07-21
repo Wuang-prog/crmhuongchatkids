@@ -58,7 +58,9 @@ export default async function LeadDetailPage({
   const canWork = isManager || (user.role === "sale" && lead.assignedTo === user.id);
   const canCare =
     (lead.status === "chot" || lead.status === "len_don") &&
-    (isManager || (user.role === "sale" && lead.resaleUserId === user.id));
+    (isManager ||
+      ((user.role === "sale" || user.role === "resale") &&
+        lead.resaleUserId === user.id));
 
   const meta = (lead.sourceMeta as Record<string, unknown> | null) ?? {};
   const returning = Boolean(meta.returning);

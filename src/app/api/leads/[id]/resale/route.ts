@@ -19,7 +19,7 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const { user, error } = await requireApiUser("admin", "ql", "sale");
+    const { user, error } = await requireApiUser("admin", "ql", "sale", "resale");
     if (error) return error;
 
     const { id } = await params;

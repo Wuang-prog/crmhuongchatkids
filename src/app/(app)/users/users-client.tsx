@@ -396,7 +396,7 @@ export function UsersClient({
               const editable =
                 actorRole === "admin"
                   ? u.role !== "admin" || u.id === actorId
-                  : u.role === "sale";
+                  : u.role === "sale" || u.role === "resale";
               return (
                 <TableRow key={u.id}>
                   <TableCell className="font-mono text-sm">{u.username}</TableCell>

@@ -5,7 +5,7 @@ import { db } from "@/db";
 import { leads, type Lead } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getMemberProjectIds } from "@/lib/api";
-import { requireRolePage } from "@/lib/scope";
+import { getProjectsForUser, requireRolePage } from "@/lib/scope";
 import { formatDateTime, formatMoney, timeAgo } from "@/lib/format";
 import { STATUS_META, StatusBadge } from "@/lib/status-meta";
 import {
@@ -79,7 +79,12 @@ export default async function MyLeadsPage() {
   // QL cũng trực tiếp gọi lead (nhận về mình) → dùng chung màn "Lead của tôi" với sale.
   // admin cũng vào được (tránh ngõ cụt nếu admin tự nhận lead).
   requireRolePage(user, ["sale", "resale", "ql", "admin"]);
-  const memberIds = await getMemberProjectIds(user.id);
+  // admin thường không nằm project_members → scope theo mọi project admin thấy được
+  // (để lead admin tự nhận vẫn hiện). ql/sale/resale scope theo project mình là member.
+  const memberIds =
+    user.role === "admin"
+      ? (await getProjectsForUser(user)).map((p) => p.id)
+      : await getMemberProjectIds(user.id);
   // resale: chỉ chăm sóc, không có lead gọi (assigned_to) → bỏ hẳn query lead gọi.
   const isResale = user.role === "resale";
 
