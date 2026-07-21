@@ -73,6 +73,10 @@ export function buildNhanhV2Payload(
     customerDistrictName: input.customerDistrictName ?? "",
     customerWardLocationName: input.customerWardName ?? "",
     trafficSource: input.trafficSource,
+    // Thu hộ khi giao. COD Nhanh KHÔNG có field riêng → tự tính = tổng productList
+    // − moneyDeposit − moneyTransfer (+ customerShipFee khách trả). Vì thế productList
+    // price PHẢI khớp "tiền hàng" để COD Nhanh = codAmount lưu ở CRM.
+    paymentMethod: "COD",
     moneyTransfer: input.moneyTransfer ?? 0,
     moneyDeposit: input.moneyDeposit ?? 0,
     customerShipFee: input.shipFee ?? 0,

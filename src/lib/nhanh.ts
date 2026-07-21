@@ -85,19 +85,24 @@ function objValues<T>(data: unknown): T[] {
   return [];
 }
 
+// Data endpoint Nhanh v2 cần {page, icpp} — thiếu param trả "Invalid data".
+const V2_LIST_PARAMS = { page: 1, icpp: 50 };
+
 /** Danh sách hãng VC. Mock khi chưa cắm key; thật = POST /api/shipping/carrier. */
 export async function getNhanhCarriers(): Promise<NhanhCarrier[]> {
   if (isNhanhMock()) return MOCK_CARRIERS;
   try {
-    const j = (await postV2("/shipping/carrier", {})) as { data?: unknown };
+    const j = (await postV2("/shipping/carrier", V2_LIST_PARAMS)) as {
+      data?: unknown;
+    };
     const list = objValues<NhanhCarrier>(j?.data).map((c) => ({
       id: c.id,
       name: c.name,
     }));
     if (!list.length) return MOCK_CARRIERS;
-    return list.some((c) => c.id === 12)
-      ? list
-      : [{ id: 12, name: "Tự vận chuyển" }, ...list];
+    // Đưa "Tự Vận Chuyển" (id 12) lên đầu — mặc định công ty tự giao.
+    const self = list.find((c) => c.id === 12);
+    return self ? [self, ...list.filter((c) => c.id !== 12)] : list;
   } catch {
     return MOCK_CARRIERS;
   }
@@ -107,7 +112,7 @@ export async function getNhanhCarriers(): Promise<NhanhCarrier[]> {
 export async function getNhanhDepots(): Promise<NhanhDepot[]> {
   if (isNhanhMock()) return MOCK_DEPOTS;
   try {
-    const j = (await postV2("/store/depot", {})) as { data?: unknown };
+    const j = (await postV2("/store/depot", V2_LIST_PARAMS)) as { data?: unknown };
     const list = objValues<NhanhDepot>(j?.data).map((d) => ({
       id: d.id,
       name: d.name,
@@ -118,21 +123,31 @@ export async function getNhanhDepots(): Promise<NhanhDepot[]> {
   }
 }
 
-/** Map mã trạng thái đơn Nhanh -> nhóm nội bộ (đối chiếu lại khi go-live). */
+/**
+ * Map mã trạng thái đơn Nhanh v2/v3 -> nhóm nội bộ. Mã số THẬT theo tài liệu:
+ * 40 đóng gói · 54 đơn mới · 56 đã xác nhận · 59 đang chuyển · 60 THÀNH CÔNG (giao) ·
+ * 61 thất bại · 63 khách hủy · 64 hệ thống hủy. (Đối chiếu lại nếu Nhanh đổi.)
+ */
 export function mapNhanhStatus(raw: unknown): LocalShippingStatus {
   const s = String(raw ?? "").toLowerCase();
   const code = Number(raw);
-  if (["success", "delivered", "completed"].includes(s) || code === 70)
+  if (["success", "delivered", "completed"].includes(s) || code === 60)
     return "da_giao";
-  if (["returning", "returned", "return"].includes(s) || [72, 73, 74].includes(code))
+  if (
+    ["failed", "returning", "returned", "return"].includes(s) ||
+    [61, 62, 71, 72, 73, 74].includes(code)
+  )
     return "tra_hang";
-  if (["canceled", "cancelled", "aborted"].includes(s) || code === 60)
+  if (["canceled", "cancelled", "aborted"].includes(s) || [63, 64].includes(code))
     return "huy";
-  if (["shipping", "delivering", "transporting"].includes(s) || [54, 55, 56, 57, 58, 59].includes(code))
+  if (["shipping", "delivering", "transporting"].includes(s) || [57, 58, 59].includes(code))
     return "dang_giao";
-  if (["confirmed", "packing", "processing"].includes(s) || [42, 43].includes(code))
+  if (
+    ["confirmed", "packing", "processing"].includes(s) ||
+    [40, 42, 43, 56].includes(code)
+  )
     return "da_xac_nhan";
-  return "cho_xac_nhan";
+  return "cho_xac_nhan"; // 54 đơn mới + mặc định
 }
 
 /** Tạo đơn giao. Mock khi chưa cấu hình env; KHÔNG gọi mạng ở chế độ mock. */

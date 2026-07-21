@@ -50,7 +50,7 @@ export function ShipOrderDialog({
   const [city, setCity] = useState("");
   const [district, setDistrict] = useState("");
   const [ward, setWard] = useState("");
-  const [cod, setCod] = useState(defaultCod != null ? String(defaultCod) : "");
+  const [goods, setGoods] = useState(defaultCod != null ? String(defaultCod) : "");
   const [shipFee, setShipFee] = useState("");
   const [deposit, setDeposit] = useState("");
   const [source, setSource] = useState(defaultSource);
@@ -62,6 +62,11 @@ export function ShipOrderDialog({
   const [pending, startTransition] = useTransition();
 
   const num = (s: string) => (s.trim() === "" ? null : Number(s));
+  // COD khách trả khi nhận = tiền hàng + phí ship − đã cọc (số Nhanh thu hộ).
+  const codPreview = Math.max(
+    0,
+    (Number(goods) || 0) + (Number(shipFee) || 0) - (Number(deposit) || 0),
+  );
 
   function submit() {
     startTransition(async () => {
@@ -73,7 +78,7 @@ export function ShipOrderDialog({
         cityName: city,
         districtName: district,
         wardName: ward,
-        codAmount: num(cod),
+        goodsAmount: num(goods),
         shipFee: num(shipFee),
         moneyDeposit: num(deposit),
         carrierId: carrierId ? Number(carrierId) : null,
@@ -171,8 +176,8 @@ export function ShipOrderDialog({
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div className="space-y-1.5">
-              <Label htmlFor="ship-cod">COD (₫)</Label>
-              <Input id="ship-cod" type="number" inputMode="numeric" min={0} step={1000} value={cod} onChange={(e) => setCod(e.target.value)} />
+              <Label htmlFor="ship-goods">Tiền hàng (₫)</Label>
+              <Input id="ship-goods" type="number" inputMode="numeric" min={0} step={1000} value={goods} onChange={(e) => setGoods(e.target.value)} />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="ship-fee">Phí ship báo khách (₫)</Label>
@@ -200,8 +205,15 @@ export function ShipOrderDialog({
               </select>
             </div>
           </div>
+          <div className="bg-status-chot/10 border-status-chot/30 flex items-center justify-between rounded-md border px-3 py-2">
+            <span className="text-sm font-medium">COD khách trả khi nhận</span>
+            <span className="text-status-chot font-heading text-base font-semibold">
+              {formatMoney(codPreview)}
+            </span>
+          </div>
           <p className="text-muted-foreground text-xs">
-            COD mặc định = giá trị thật khi chốt ({formatMoney(defaultCod)}).
+            = tiền hàng + phí ship − đã cọc. Đây là số Nhanh thu hộ (mặc định tiền
+            hàng = giá trị thật khi chốt {formatMoney(defaultCod)}).
           </p>
           <div className="space-y-1.5">
             <Label htmlFor="ship-cnote">Ghi chú khách (in trên đơn)</Label>

@@ -1,12 +1,14 @@
 import { headers } from "next/headers";
 import { inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { projectAdConfigs } from "@/db/schema";
+import { nhanhSettings, projectAdConfigs } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getProjectsForUser, requireRolePage } from "@/lib/scope";
 import { isAdsCryptoReady } from "@/lib/crypto";
+import { isNhanhConfigured } from "@/lib/nhanh";
 import { ProjectsClient } from "./projects-client";
 import type { AdConfigView } from "./ad-config-form";
+import type { NhanhConfigView } from "./nhanh-config-form";
 
 export const metadata = { title: "Project & webhook · HC CRM" };
 
@@ -24,12 +26,11 @@ export default async function ProjectsPage() {
   // Cấu hình ads chỉ nạp cho admin (người duy nhất được sửa). KHÔNG giải mã
   // token ở đây — chỉ báo hasToken; token thô lấy qua action revealAdToken khi bấm.
   const adConfigs: Record<number, AdConfigView> = {};
+  const nhanhConfigs: Record<number, NhanhConfigView> = {};
   if (isAdmin && list.length > 0) {
+    const projectIds = list.map((p) => p.id);
     const rows = await db.query.projectAdConfigs.findMany({
-      where: inArray(
-        projectAdConfigs.projectId,
-        list.map((p) => p.id),
-      ),
+      where: inArray(projectAdConfigs.projectId, projectIds),
     });
     for (const c of rows) {
       adConfigs[c.projectId] = {
@@ -48,6 +49,18 @@ export default async function ProjectsPage() {
         capiTestEventCode: c.capiTestEventCode ?? "",
       };
     }
+    const nhanhConfigured = isNhanhConfigured();
+    const nRows = await db.query.nhanhSettings.findMany({
+      where: inArray(nhanhSettings.projectId, projectIds),
+    });
+    for (const n of nRows) {
+      nhanhConfigs[n.projectId] = {
+        sourceDefault: n.sourceDefault || "TLsale",
+        staffName: n.nhanhStaffName || "TLsale",
+        staffId: n.nhanhStaffId ?? "",
+        configured: nhanhConfigured,
+      };
+    }
   }
 
   return (
@@ -63,6 +76,8 @@ export default async function ProjectsPage() {
           webhookSecret: p.webhookSecret,
         }))}
         adConfigs={adConfigs}
+        nhanhConfigs={nhanhConfigs}
+        nhanhConfigured={isAdmin ? isNhanhConfigured() : false}
       />
     </div>
   );

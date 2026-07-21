@@ -21,7 +21,8 @@ export type ShipInput = {
   cityName?: string;
   districtName?: string;
   wardName?: string;
-  codAmount: number | null;
+  // Tiền hàng (giá trị SP) — mặc định = real_value khi chốt; COD tính từ đây.
+  goodsAmount?: number | null;
   shipFee?: number | null;
   moneyDeposit?: number | null; // tiền cọc/CK trước
   carrierId?: number | null; // 12 = tự vận chuyển
@@ -74,7 +75,25 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
   const mobile = input.customerMobile.trim() || lead.phone;
   if (!mobile) return { ok: false, error: "Thiếu số điện thoại giao hàng." };
 
-  const cod = input.codAmount ?? lead.realValue ?? lead.value ?? 0;
+  // COD = tiền hàng + phí ship − cọc. Đây LÀ số Nhanh thu hộ (Nhanh tự tính từ
+  // productList − cọc + phí ship), nên productList price = goods để 2 bên khớp.
+  // Validate tiền: số nguyên ≥ 0 (chặn âm/float/NaN → lệch bigint & lệch số Nhanh).
+  const money = (v: number | null | undefined, fallback: number, label: string) => {
+    if (v == null) return { val: fallback };
+    if (!Number.isInteger(v) || v < 0) return { err: `${label} phải là số nguyên ≥ 0.` };
+    return { val: v };
+  };
+  const gRes = money(input.goodsAmount, lead.realValue ?? lead.value ?? 0, "Tiền hàng");
+  const sRes = money(input.shipFee, 0, "Phí ship");
+  const dRes = money(input.moneyDeposit, 0, "Tiền cọc");
+  const firstErr = gRes.err ?? sRes.err ?? dRes.err;
+  if (firstErr) return { ok: false, error: firstErr };
+  const goods = gRes.val!;
+  const shipFee = sRes.val!;
+  // Cọc không vượt quá (hàng + ship): clamp để COD ≥ 0 VÀ dùng CÙNG số này cho payload
+  // Nhanh → COD Nhanh = goods − deposit + ship = cod (không lệch, không âm phía Nhanh).
+  const deposit = Math.min(dRes.val!, goods + shipFee);
+  const cod = goods + shipFee - deposit;
   const address = input.customerAddress.trim() || lead.address;
 
   // Cấu hình Nhanh cấp project (config UI sửa được); mặc định = giá trị thật đã tra:
@@ -91,8 +110,18 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
     : NHANH_DEFAULT_SALE_ID;
   const customerNote = (input.customerNote ?? input.note)?.trim() || undefined;
 
+  // Mã đơn gửi Nhanh phải DUY NHẤT mỗi lần lên đơn (chống Nhanh dedupe theo merchant id
+  // khi lên đơn LẠI → trùng nhanhOrderId → double-count COD ở /reconcile). Lần đầu = leadId,
+  // các lần sau thêm hậu tố -r{n} theo số đơn đã có.
+  const existingCount = await db.$count(
+    shippingOrders,
+    eq(shippingOrders.leadId, lead.id),
+  );
+  const appOrderId =
+    existingCount > 0 ? `${lead.id}-r${existingCount + 1}` : String(lead.id);
+
   const result = await createShipOrder({
-    appOrderId: String(lead.id),
+    appOrderId,
     customerName: name,
     customerMobile: mobile,
     customerAddress: address,
@@ -103,16 +132,21 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
     depotId: NHANH_DEFAULT_DEPOT_ID,
     trafficSource: input.source?.trim() || cfgSource, // nguồn cố định "TLsale"
     codMoney: cod,
-    shipFee: input.shipFee ?? null,
-    moneyDeposit: input.moneyDeposit ?? null,
+    shipFee,
+    moneyDeposit: deposit,
     carrierId: input.carrierId ?? null,
     customerNote,
     internalNote: input.internalNote?.trim() || undefined,
+    // 1 dòng SP giá = TRỌN `goods` (quantity 1) → tổng khớp tuyệt đối, không lệch làm
+    // tròn; số lượng nhét vào tên SP để kho vẫn thấy. COD Nhanh = goods − cọc + ship = cod.
     productList: [
       {
-        name: lead.product ?? "Sản phẩm",
-        quantity: lead.qty ?? 1,
-        price: lead.realValue ?? lead.value ?? 0,
+        name:
+          (lead.qty ?? 1) > 1
+            ? `${lead.product ?? "Sản phẩm"} (x${lead.qty})`
+            : (lead.product ?? "Sản phẩm"),
+        quantity: 1,
+        price: goods,
       },
     ],
   });

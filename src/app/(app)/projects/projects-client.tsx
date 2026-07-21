@@ -22,6 +22,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createProject } from "./actions";
 import { AdConfigForm, type AdConfigView } from "./ad-config-form";
+import { NhanhConfigForm, type NhanhConfigView } from "./nhanh-config-form";
 
 type ProjectRow = {
   id: number;
@@ -45,6 +46,13 @@ const EMPTY_AD_CONFIG: AdConfigView = {
   capiEnabled: false,
   capiTestEventCode: "",
 };
+
+const emptyNhanhConfig = (configured: boolean): NhanhConfigView => ({
+  sourceDefault: "TLsale",
+  staffName: "TLsale",
+  staffId: "",
+  configured,
+});
 
 function CopyButton({ value, label }: { value: string; label: string }) {
   const [copied, setCopied] = useState(false);
@@ -72,12 +80,14 @@ function ProjectCard({
   isAdmin,
   cryptoReady,
   adConfig,
+  nhanhConfig,
 }: {
   p: ProjectRow;
   baseUrl: string;
   isAdmin: boolean;
   cryptoReady: boolean;
   adConfig: AdConfigView;
+  nhanhConfig: NhanhConfigView;
 }) {
   const [reveal, setReveal] = useState(false);
   const webhookUrl = `${baseUrl}/api/webhook/lead/${p.slug}`;
@@ -140,11 +150,14 @@ function ProjectCard({
         </details>
 
         {isAdmin && (
-          <AdConfigForm
-            projectId={p.id}
-            cryptoReady={cryptoReady}
-            initial={adConfig}
-          />
+          <>
+            <AdConfigForm
+              projectId={p.id}
+              cryptoReady={cryptoReady}
+              initial={adConfig}
+            />
+            <NhanhConfigForm projectId={p.id} initial={nhanhConfig} />
+          </>
         )}
       </CardContent>
     </Card>
@@ -157,12 +170,16 @@ export function ProjectsClient({
   baseUrl,
   projects,
   adConfigs,
+  nhanhConfigs,
+  nhanhConfigured,
 }: {
   isAdmin: boolean;
   cryptoReady: boolean;
   baseUrl: string;
   projects: ProjectRow[];
   adConfigs: Record<number, AdConfigView>;
+  nhanhConfigs: Record<number, NhanhConfigView>;
+  nhanhConfigured: boolean;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -241,6 +258,7 @@ export function ProjectsClient({
             isAdmin={isAdmin}
             cryptoReady={cryptoReady}
             adConfig={adConfigs[p.id] ?? EMPTY_AD_CONFIG}
+            nhanhConfig={nhanhConfigs[p.id] ?? emptyNhanhConfig(nhanhConfigured)}
           />
         ))}
       </div>
