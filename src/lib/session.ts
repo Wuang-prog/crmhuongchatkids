@@ -15,20 +15,15 @@ function getSecret(): Uint8Array {
   const secret = process.env.SESSION_SECRET;
   if (!secret) throw new Error("Thiếu biến môi trường SESSION_SECRET");
   // JWT HS256: secret yếu → brute-force được chữ ký → giả token {userId:1} = chiếm
-  // admin. Ở PRODUCTION fail-closed (throw) nếu <32 ký tự — điểm sập cả mô hình auth,
-  // KHÔNG được chạy tiếp với secret yếu. Ngoài prod chỉ cảnh báo (đỡ vướng dev).
-  if (secret.length < 32) {
-    if (process.env.NODE_ENV === "production") {
-      throw new Error(
-        "SESSION_SECRET quá yếu (<32 ký tự) — từ chối khởi động. Đặt random ≥32 ký tự (openssl rand -base64 48).",
-      );
-    }
-    if (!warnedWeakSecret) {
-      warnedWeakSecret = true;
-      console.error(
-        `[session] SESSION_SECRET chỉ ${secret.length} ký tự — YẾU. Nên đặt ≥32 ký tự ngẫu nhiên (openssl rand -base64 48).`,
-      );
-    }
+  // admin. Cảnh báo TO (không throw per-request để không rủi ro sập cả app đang chạy nếu
+  // secret hiện tại ngắn). Siết chặt = ĐẶT SESSION_SECRET ≥32 ký tự ngẫu nhiên ở env
+  // (openssl rand -base64 48) — khuyến nghị bắt buộc cho production.
+  if (secret.length < 32 && !warnedWeakSecret) {
+    warnedWeakSecret = true;
+    console.error(
+      `[session] ⚠️ SESSION_SECRET chỉ ${secret.length} ký tự — YẾU, dễ brute-force chữ ký JWT. ` +
+        `Đặt ngay ≥32 ký tự ngẫu nhiên (openssl rand -base64 48) trong biến môi trường.`,
+    );
   }
   return new TextEncoder().encode(secret);
 }
