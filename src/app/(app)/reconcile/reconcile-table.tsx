@@ -22,6 +22,7 @@ export type ReconcileOrder = {
   createdAt: string;
   codPaid: boolean;
   codPaidAt: string | null;
+  note: string | null; // "trạng thái Nhanh · sale · nguồn" (đơn đồng bộ từ Nhanh)
 };
 
 function todayInput(): string {
@@ -61,7 +62,9 @@ function Row({ o }: { o: ReconcileOrder }) {
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="font-medium">{o.name}</span>
-          <span className="text-muted-foreground font-mono text-xs">{o.phone}</span>
+          <span className="text-foreground font-mono text-xs font-medium tabular-nums">
+            {o.phone}
+          </span>
           <ShippingBadge status={o.status} mock={o.isMock} />
         </div>
         <p className="text-muted-foreground mt-0.5 text-xs">
@@ -69,6 +72,9 @@ function Row({ o }: { o: ReconcileOrder }) {
           {" · "}tạo {formatDate(o.createdAt)}
           {o.nhanhOrderId && ` · ${o.nhanhOrderId}`}
         </p>
+        {o.note && (
+          <p className="text-muted-foreground mt-0.5 truncate text-[11px]">{o.note}</p>
+        )}
       </div>
       <div className="flex items-center gap-2">
         {o.codPaid ? (

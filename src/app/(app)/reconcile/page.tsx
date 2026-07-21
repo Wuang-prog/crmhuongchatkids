@@ -10,6 +10,7 @@ import { PeriodFilter } from "@/components/period-filter";
 import { StatTile } from "@/components/stat-tile";
 import { cn } from "@/lib/utils";
 import { ReconcileTable, type ReconcileOrder } from "./reconcile-table";
+import { SyncNhanhButton } from "./sync-button";
 
 export const metadata = { title: "Đối soát COD · HC CRM" };
 
@@ -48,7 +49,9 @@ export default async function ReconcilePage({
       .select({
         paid: shippingOrders.codPaid,
         n: sql<number>`count(*)::int`,
-        total: sql<number>`coalesce(sum(${shippingOrders.codAmount}), 0)::bigint`,
+        // Tổng COD chỉ tính đơn CÒN HIỆU LỰC — bỏ Hủy/Hoàn (không có tiền thu).
+        nColl: sql<number>`count(*) filter (where ${shippingOrders.status} not in ('huy','tra_hang'))::int`,
+        totalColl: sql<number>`coalesce(sum(${shippingOrders.codAmount}) filter (where ${shippingOrders.status} not in ('huy','tra_hang')), 0)::bigint`,
       })
       .from(shippingOrders)
       .where(and(...base))
@@ -63,8 +66,11 @@ export default async function ReconcilePage({
 
   const paidRow = sums.find((r) => r.paid);
   const unpaidRow = sums.find((r) => !r.paid);
-  const unpaidTotal = Number(unpaidRow?.total ?? 0);
-  const paidTotal = Number(paidRow?.total ?? 0);
+  // Tiền tile: chỉ đơn còn hiệu lực (bỏ hủy/hoàn). Đếm tab: tất cả đơn (khớp danh sách).
+  const unpaidTotal = Number(unpaidRow?.totalColl ?? 0);
+  const paidTotal = Number(paidRow?.totalColl ?? 0);
+  const unpaidNColl = Number(unpaidRow?.nColl ?? 0);
+  const paidNColl = Number(paidRow?.nColl ?? 0);
   const unpaidN = Number(unpaidRow?.n ?? 0);
   const paidN = Number(paidRow?.n ?? 0);
 
@@ -79,6 +85,8 @@ export default async function ReconcilePage({
     createdAt: o.createdAt.toISOString(),
     codPaid: o.codPaid,
     codPaidAt: o.codPaidAt?.toISOString() ?? null,
+    // đơn đồng bộ từ Nhanh (createdBy = null) → note = "trạng thái Nhanh · sale · nguồn"
+    note: o.createdBy === null ? (o.note ?? null) : null,
   }));
 
   const qsBase = new URLSearchParams({
@@ -114,10 +122,13 @@ export default async function ReconcilePage({
             Đối soát COD
           </h1>
           <p className="text-muted-foreground mt-0.5 text-sm">
-            {project.name} · {label} · đơn có COD, theo ngày tạo đơn
+            {project.name} · {label} · đơn Nhanh khớp SĐT lead, theo ngày tạo đơn
           </p>
         </div>
-        <PeriodFilter period={sp.period ?? "month"} from={sp.from} to={sp.to} />
+        <div className="flex flex-wrap items-end gap-2">
+          <SyncNhanhButton />
+          <PeriodFilter period={sp.period ?? "month"} from={sp.from} to={sp.to} />
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
@@ -127,14 +138,14 @@ export default async function ReconcilePage({
           accent
           label="COD chưa nhận"
           value={formatMoney(unpaidTotal)}
-          sub={`${unpaidN} đơn`}
+          sub={`${unpaidNColl} đơn · bỏ hủy/hoàn`}
         />
         <StatTile
           icon={Coins}
           tone="green"
           label="COD đã nhận"
           value={formatMoney(paidTotal)}
-          sub={`${paidN} đơn`}
+          sub={`${paidNColl} đơn`}
         />
       </div>
 

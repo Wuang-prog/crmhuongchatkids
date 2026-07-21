@@ -1,0 +1,51 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { LoaderCircle, RefreshCw } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+
+/**
+ * Nút đồng bộ đơn Nhanh (khớp SĐT lead CRM) về đối soát COD. Admin/QL.
+ * Gọi POST /api/nhanh/sync-orders → kéo đơn từ Nhanh, upsert, rồi refresh trang.
+ */
+export function SyncNhanhButton() {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [busy, setBusy] = useState(false);
+
+  function sync() {
+    setBusy(true);
+    startTransition(async () => {
+      try {
+        const res = await fetch("/api/nhanh/sync-orders", { method: "POST" });
+        const j = await res.json().catch(() => ({}));
+        if (!res.ok || j.ok === false) {
+          toast.error(
+            j.reason === "nhanh_not_configured"
+              ? "Chưa cấu hình API Nhanh."
+              : `Đồng bộ lỗi (${j.error ?? res.status}).`,
+          );
+        } else {
+          toast.success(
+            `Đồng bộ xong · khớp ${j.matched ?? 0} đơn (thêm ${j.inserted ?? 0}, cập nhật ${j.updated ?? 0}) từ ${j.scanned ?? 0} đơn Nhanh.`,
+          );
+          router.refresh();
+        }
+      } catch {
+        toast.error("Không gọi được đồng bộ.");
+      } finally {
+        setBusy(false);
+      }
+    });
+  }
+
+  const loading = busy || pending;
+  return (
+    <Button variant="outline" size="sm" onClick={sync} disabled={loading} className="h-9">
+      {loading ? <LoaderCircle className="animate-spin" /> : <RefreshCw />}
+      Đồng bộ đơn Nhanh
+    </Button>
+  );
+}

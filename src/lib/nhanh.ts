@@ -123,31 +123,103 @@ export async function getNhanhDepots(): Promise<NhanhDepot[]> {
   }
 }
 
+// ─── Liệt kê đơn (order/index) — để đồng bộ đơn Nhanh khớp SĐT lead CRM về đối soát COD ──
+export type NhanhOrderRow = {
+  id: string;
+  customerMobile: string;
+  customerName: string;
+  customerAddress: string | null;
+  calcTotalMoney: number;
+  moneyDeposit: number;
+  moneyTransfer: number;
+  creditAmount: number;
+  statusCode: string; // "Success"/"Shipping"/"CarrierCanceled"/...
+  statusName: string; // "Thành công"/"HVC hủy"/...
+  saleName: string;
+  trafficSourceName: string;
+  carrierName: string | null;
+  createdDateTime: string; // "YYYY-MM-DD HH:mm:ss" giờ VN
+  deliveryDate: string | null; // "YYYY-MM-DD"
+  raw: unknown;
+};
+
 /**
- * Map mã trạng thái đơn Nhanh v2/v3 -> nhóm nội bộ. Mã số THẬT theo tài liệu:
- * 40 đóng gói · 54 đơn mới · 56 đã xác nhận · 59 đang chuyển · 60 THÀNH CÔNG (giao) ·
- * 61 thất bại · 63 khách hủy · 64 hệ thống hủy. (Đối chiếu lại nếu Nhanh đổi.)
+ * Liệt kê đơn Nhanh trong khoảng ngày (≤10 ngày/lần theo giới hạn API), 1 trang.
+ * Trả rỗng khi mock/chưa cấu hình. fromDate/toDate dạng "YYYY-MM-DD".
+ */
+export async function listNhanhOrders(
+  fromDate: string,
+  toDate: string,
+  page = 1,
+  icpp = 100,
+): Promise<{ orders: NhanhOrderRow[]; totalPages: number; totalRecords: number }> {
+  if (isNhanhMock()) return { orders: [], totalPages: 0, totalRecords: 0 };
+  const j = (await postV2("/order/index", { fromDate, toDate, page, icpp })) as {
+    code?: number;
+    data?: {
+      orders?: unknown;
+      totalPages?: number;
+      totalRecords?: number;
+    };
+  } | null;
+  if (!j || j.code !== 1 || !j.data) return { orders: [], totalPages: 0, totalRecords: 0 };
+  const arr = objValues<Record<string, unknown>>(j.data.orders);
+  const orders: NhanhOrderRow[] = arr.map((o) => ({
+    id: String(o.id ?? ""),
+    customerMobile: String(o.customerMobile ?? ""),
+    customerName: String(o.customerName ?? ""),
+    customerAddress: (o.customerAddress as string) ?? null,
+    calcTotalMoney: Number(o.calcTotalMoney ?? 0),
+    moneyDeposit: Number(o.moneyDeposit ?? 0),
+    moneyTransfer: Number(o.moneyTransfer ?? 0),
+    creditAmount: Number(o.creditAmount ?? 0),
+    statusCode: String(o.statusCode ?? ""),
+    statusName: String(o.statusName ?? ""),
+    saleName: String(o.saleName ?? ""),
+    trafficSourceName: String(o.trafficSourceName ?? ""),
+    carrierName: (o.carrierName as string) ?? null,
+    createdDateTime: String(o.createdDateTime ?? ""),
+    deliveryDate: (o.deliveryDate as string) ?? null,
+    raw: o,
+  }));
+  return {
+    orders,
+    totalPages: Number(j.data.totalPages ?? 1),
+    totalRecords: Number(j.data.totalRecords ?? 0),
+  };
+}
+
+/**
+ * Map trạng thái đơn Nhanh -> nhóm nội bộ. Nhận CẢ:
+ *  • mã số (webhook): 40 đóng gói · 54 mới · 56 xác nhận · 59 đang chuyển · 60 GIAO ·
+ *    61 thất bại · 63/64 hủy.
+ *  • statusCode chữ (order/index): Success/Shipping/Returning/CarrierCanceled/… (khớp CHỨA).
+ *  • statusName tiếng Việt: Thành công/Đang chuyển/HVC hủy/Đang hoàn/… (khớp CHỨA).
+ * Thứ tự kiểm QUAN TRỌNG: hủy → hoàn/trả → giao → đang giao → xác nhận → mặc định chờ.
  */
 export function mapNhanhStatus(raw: unknown): LocalShippingStatus {
   const s = String(raw ?? "").toLowerCase();
   const code = Number(raw);
-  if (["success", "delivered", "completed"].includes(s) || code === 60)
-    return "da_giao";
+  const has = (...k: string[]) => k.some((x) => s.includes(x));
+  if ([63, 64].includes(code) || has("cancel", "hủy", "huy", "abort")) return "huy";
   if (
-    ["failed", "returning", "returned", "return"].includes(s) ||
-    [61, 62, 71, 72, 73, 74].includes(code)
+    [61, 62, 71, 72, 73, 74].includes(code) ||
+    has("return", "fail", "hoàn", "hoan", "thất bại", "that bai")
   )
     return "tra_hang";
-  if (["canceled", "cancelled", "aborted"].includes(s) || [63, 64].includes(code))
-    return "huy";
-  if (["shipping", "delivering", "transporting"].includes(s) || [57, 58, 59].includes(code))
+  if (code === 60 || has("success", "delivered", "complete", "thành công", "thanh cong"))
+    return "da_giao";
+  if (
+    [57, 58, 59].includes(code) ||
+    has("shipping", "delivering", "transport", "đang chuyển", "dang chuyen", "đang giao")
+  )
     return "dang_giao";
   if (
-    ["confirmed", "packing", "processing"].includes(s) ||
-    [40, 42, 43, 56].includes(code)
+    [40, 42, 43, 56].includes(code) ||
+    has("confirm", "packing", "pack", "đóng gói", "dong goi", "xác nhận", "xac nhan")
   )
     return "da_xac_nhan";
-  return "cho_xac_nhan"; // 54 đơn mới + mặc định
+  return "cho_xac_nhan"; // "New"/"Mới" + mặc định
 }
 
 /** Tạo đơn giao. Mock khi chưa cấu hình env; KHÔNG gọi mạng ở chế độ mock. */
