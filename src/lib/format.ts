@@ -108,6 +108,81 @@ export function vnMonthStartAgo(n: number): Date {
   return new Date(`${yy}-${String(mm).padStart(2, "0")}-01T00:00:00+07:00`);
 }
 
+/** 00:00 Thứ 2 của tuần hiện tại theo giờ VN (tuần bắt đầu Thứ 2). */
+export function vnWeekStart(): Date {
+  const str = vnDateString(); // YYYY-MM-DD theo VN
+  const anchor = new Date(`${str}T00:00:00Z`); // mốc UTC để lấy thứ trong tuần của NGÀY LỊCH
+  const dow = anchor.getUTCDay(); // 0=CN..6=T7
+  const daysFromMon = (dow + 6) % 7; // T2→0, CN→6
+  anchor.setUTCDate(anchor.getUTCDate() - daysFromMon);
+  return new Date(`${anchor.toISOString().slice(0, 10)}T00:00:00+07:00`);
+}
+
+/** 00:00 ngày đầu quý hiện tại theo giờ VN (dương lịch). */
+export function vnQuarterStart(): Date {
+  const [y, m] = vnDateString().split("-").map(Number);
+  const qMonth = Math.floor((m - 1) / 3) * 3 + 1;
+  return new Date(`${y}-${String(qMonth).padStart(2, "0")}-01T00:00:00+07:00`);
+}
+
+/** 00:00 mùng 1 tháng 1 năm hiện tại theo giờ VN. */
+export function vnYearStart(): Date {
+  return new Date(`${vnDateString().slice(0, 4)}-01-01T00:00:00+07:00`);
+}
+
+export type PeriodKey =
+  | "today"
+  | "week"
+  | "month"
+  | "quarter"
+  | "year"
+  | "custom";
+
+export const PERIOD_OPTIONS: { value: PeriodKey; label: string }[] = [
+  { value: "today", label: "Hôm nay" },
+  { value: "week", label: "Tuần này" },
+  { value: "month", label: "Tháng này" },
+  { value: "quarter", label: "Quý này" },
+  { value: "year", label: "Năm nay" },
+  { value: "custom", label: "Tùy chọn" },
+];
+
+/** Chuẩn hóa kỳ báo cáo (preset hoặc from/to tùy chọn) → khoảng [from, to] giờ VN. */
+export function resolvePeriod(
+  period?: string,
+  from?: string,
+  to?: string,
+): { from: Date; to: Date; key: PeriodKey; label: string } {
+  const end = vnEndOfToday();
+  switch (period) {
+    case "today":
+      return { from: vnDayStart(), to: end, key: "today", label: "Hôm nay" };
+    case "week":
+      return { from: vnWeekStart(), to: end, key: "week", label: "Tuần này" };
+    case "quarter":
+      return {
+        from: vnQuarterStart(),
+        to: end,
+        key: "quarter",
+        label: "Quý này",
+      };
+    case "year":
+      return { from: vnYearStart(), to: end, key: "year", label: "Năm nay" };
+    case "custom": {
+      const f = from ? new Date(`${from}T00:00:00+07:00`) : vnMonthStart();
+      const t = to ? new Date(`${to}T23:59:59.999+07:00`) : end;
+      return {
+        from: isNaN(f.getTime()) ? vnMonthStart() : f,
+        to: isNaN(t.getTime()) ? end : t,
+        key: "custom",
+        label: "Tùy chọn",
+      };
+    }
+    default:
+      return { from: vnMonthStart(), to: end, key: "month", label: "Tháng này" };
+  }
+}
+
 export const ROLE_LABEL: Record<string, string> = {
   admin: "Admin",
   ql: "Quản lý",
