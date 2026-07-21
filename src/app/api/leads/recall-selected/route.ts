@@ -36,7 +36,9 @@ export async function POST(req: NextRequest) {
       where: inArray(leads.id, leadIds),
       columns: { id: true, projectId: true, status: true, assignedTo: true },
     });
-    if (targetLeads.length === 0) return jsonError(400, "some_leads_not_found");
+    if (targetLeads.length !== leadIds.length) {
+      return jsonError(400, "some_leads_not_found");
+    }
 
     // CHẶN thu hồi lead đã chốt (cùng họ lỗi race) — báo rõ id.
     const closed = targetLeads.filter(
