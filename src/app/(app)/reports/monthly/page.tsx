@@ -1,4 +1,4 @@
-import { and, count, eq, gte, sql } from "drizzle-orm";
+import { and, count, eq, gte, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { leads } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
@@ -46,24 +46,37 @@ export default async function MonthlyReportPage({
   const telesaleId = Number.isInteger(Number(ts)) && ts ? Number(ts) : null;
   const since = vnMonthStartAgo(MONTHS - 1);
 
-  const conds = [
-    eq(leads.projectId, project.id),
-    gte(leads.createdAt, since),
-    ...(telesaleId ? [eq(leads.assignedTo, telesaleId)] : []),
-  ];
+  const tsFilter = telesaleId ? [eq(leads.assignedTo, telesaleId)] : [];
 
-  const [rows, telesales] = await Promise.all([
+  const [receivedRows, closedRows, telesales] = await Promise.all([
+    // Lead NHẬN — theo tháng TẠO lead (created_at = ngày khách đặt/lead vào).
     db
       .select({
         month: sql<string>`to_char(date_trunc('month', ${leads.createdAt} at time zone 'Asia/Ho_Chi_Minh'), 'YYYY-MM')`,
         received: count(),
-        closed: sql<number>`count(*) filter (where ${leads.closedAt} is not null)::int`,
-        revenue: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})) filter (where ${leads.closedAt} is not null), 0)::bigint`,
       })
       .from(leads)
-      .where(and(...conds))
-      .groupBy(sql`1`)
-      .orderBy(sql`1`),
+      .where(
+        and(eq(leads.projectId, project.id), gte(leads.createdAt, since), ...tsFilter),
+      )
+      .groupBy(sql`1`),
+    // CHỐT + DOANH THU — theo tháng CHỐT (closed_at = ngày chốt, doanh thu ghi nhận).
+    db
+      .select({
+        month: sql<string>`to_char(date_trunc('month', ${leads.closedAt} at time zone 'Asia/Ho_Chi_Minh'), 'YYYY-MM')`,
+        closed: count(),
+        revenue: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})), 0)::bigint`,
+      })
+      .from(leads)
+      .where(
+        and(
+          eq(leads.projectId, project.id),
+          isNotNull(leads.closedAt),
+          gte(leads.closedAt, since),
+          ...tsFilter,
+        ),
+      )
+      .groupBy(sql`1`),
     getProjectStaff(project.id),
   ]);
 
@@ -80,13 +93,14 @@ export default async function MonthlyReportPage({
     const key = `${shifted.getUTCFullYear()}-${String(
       shifted.getUTCMonth() + 1,
     ).padStart(2, "0")}`;
-    const found = rows.find((r) => r.month === key);
+    const rec = receivedRows.find((r) => r.month === key);
+    const cl = closedRows.find((r) => r.month === key);
     months.push({
       key,
       label: `${key.slice(5, 7)}/${key.slice(2, 4)}`,
-      received: found?.received ?? 0,
-      closed: Number(found?.closed ?? 0),
-      revenue: Number(found?.revenue ?? 0),
+      received: rec?.received ?? 0,
+      closed: Number(cl?.closed ?? 0),
+      revenue: Number(cl?.revenue ?? 0),
     });
   }
 
@@ -109,8 +123,8 @@ export default async function MonthlyReportPage({
           </h1>
           <p className="text-muted-foreground mt-0.5 text-sm">
             {project.name} · 12 tháng gần nhất
-            {selectedTs && ` · ${selectedTs.displayName}`} · số chốt tính theo
-            cohort tháng nhận lead
+            {selectedTs && ` · ${selectedTs.displayName}`} · chốt &amp; doanh thu
+            theo tháng CHỐT · lead nhận theo tháng tạo
           </p>
         </div>
         <form method="GET" className="flex items-center gap-2">
