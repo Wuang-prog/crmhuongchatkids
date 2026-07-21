@@ -6,6 +6,8 @@ import { shippingOrders } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getSelectedProject, requireRolePage } from "@/lib/scope";
 import { formatMoney, resolvePeriod } from "@/lib/format";
+import { mapNhanhStatus } from "@/lib/nhanh";
+import { SHIPPING_META } from "@/lib/shipping-meta";
 import { PeriodFilter } from "@/components/period-filter";
 import { StatTile } from "@/components/stat-tile";
 import { cn } from "@/lib/utils";
@@ -52,7 +54,7 @@ export default async function ReconcilePage({
         ? base
         : [...base, inArray(shippingOrders.status, [...PENDING_STATUS])];
 
-  const [agg, list] = await Promise.all([
+  const [agg, breakdown, list] = await Promise.all([
     db
       .select({
         nReceived: sql<number>`count(*) filter (where ${shippingOrders.status} = 'da_giao')::int`,
@@ -63,6 +65,17 @@ export default async function ReconcilePage({
       })
       .from(shippingOrders)
       .where(and(...base)),
+    // Phân bố theo trạng thái THẬT của Nhanh (statusName trong rawResponse) — mọi trạng thái.
+    db
+      .select({
+        st: sql<string>`coalesce(${shippingOrders.rawResponse}->>'statusName', 'Khác')`,
+        n: sql<number>`count(*)::int`,
+        cod: sql<number>`coalesce(sum(${shippingOrders.codAmount}), 0)::bigint`,
+      })
+      .from(shippingOrders)
+      .where(and(...base))
+      .groupBy(sql`coalesce(${shippingOrders.rawResponse}->>'statusName', 'Khác')`)
+      .orderBy(sql`count(*) desc`),
     db.query.shippingOrders.findMany({
       where: and(...listWhere),
       orderBy: desc(shippingOrders.createdAt),
@@ -150,6 +163,36 @@ export default async function ReconcilePage({
           sub={`${nReceived} đơn · đã giao`}
         />
       </div>
+
+      {breakdown.length > 0 && (
+        <div className="border-border rounded-lg border p-3">
+          <p className="text-muted-foreground mb-2 font-mono text-[11px] tracking-[0.06em] uppercase">
+            Phân bố trạng thái ({nAll} đơn)
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {breakdown.map((b) => {
+              const cv = SHIPPING_META[mapNhanhStatus(b.st)].cssVar;
+              return (
+                <span
+                  key={b.st}
+                  className="inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs whitespace-nowrap"
+                  style={{
+                    color: `var(${cv})`,
+                    backgroundColor: `color-mix(in oklab, var(${cv}) 10%, transparent)`,
+                    borderColor: `color-mix(in oklab, var(${cv}) 28%, transparent)`,
+                  }}
+                >
+                  <span className="font-medium">{b.st}</span>
+                  <span className="font-semibold tabular-nums">{b.n}</span>
+                  <span className="tabular-nums opacity-70">
+                    {formatMoney(b.cod)}
+                  </span>
+                </span>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-2">
         {tab("pending", "Chưa nhận", nPending)}
