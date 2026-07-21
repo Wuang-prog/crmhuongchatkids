@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   ChartColumn,
   FileUp,
+  HandCoins,
   HeartHandshake,
   Inbox,
   LayoutDashboard,
@@ -45,6 +46,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/sales", label: "Bán hàng", Icon: ShoppingCart },
         { href: "/recall", label: "Thu hồi & chia lại", Icon: Undo2 },
         { href: "/resale", label: "Chăm sóc sau bán", Icon: HeartHandshake },
+        { href: "/reconcile", label: "Đối soát COD", Icon: HandCoins },
       ],
     },
     {
@@ -85,6 +87,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/sales", label: "Bán hàng", Icon: ShoppingCart },
         { href: "/recall", label: "Thu hồi & chia lại", Icon: Undo2 },
         { href: "/resale", label: "Chăm sóc sau bán", Icon: HeartHandshake },
+        { href: "/reconcile", label: "Đối soát COD", Icon: HandCoins },
       ],
     },
     {

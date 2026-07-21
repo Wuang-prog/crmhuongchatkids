@@ -182,6 +182,11 @@ export const shippingOrders = pgTable(
     note: text("note"),
     // true = đơn tạo ở chế độ MOCK (chưa cắm key thật) — để lọc/dọn khi go-live
     isMock: boolean("is_mock").notNull().default(false),
+    // Đối soát COD: đã nhận tiền COD từ bên vận chuyển chưa. Nhập TAY khi chưa có Nhanh;
+    // khi Nhanh chạy sẽ tự set (cod_paid_by = null = do hệ thống/Nhanh, != null = nhập tay).
+    codPaid: boolean("cod_paid").notNull().default(false),
+    codPaidAt: timestamp("cod_paid_at", { withTimezone: true }),
+    codPaidBy: integer("cod_paid_by").references(() => users.id),
     rawRequest: jsonb("raw_request"),
     rawResponse: jsonb("raw_response"),
     createdBy: integer("created_by").references(() => users.id),
