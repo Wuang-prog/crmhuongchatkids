@@ -47,13 +47,12 @@ export function StatusBadge({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs font-medium whitespace-nowrap",
+        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap",
         className,
       )}
       style={{
         color: `var(${meta.cssVar})`,
-        backgroundColor: `color-mix(in oklab, var(${meta.cssVar}) 10%, transparent)`,
-        borderColor: `color-mix(in oklab, var(${meta.cssVar}) 30%, transparent)`,
+        backgroundColor: `color-mix(in oklab, var(${meta.cssVar}) 14%, transparent)`,
       }}
     >
       <meta.Icon className="size-3" aria-hidden />

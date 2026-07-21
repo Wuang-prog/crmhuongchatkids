@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { and, desc, eq, gt, gte, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, lte, sql } from "drizzle-orm";
 import { Coins, HandCoins, Wallet } from "lucide-react";
 import { db } from "@/db";
 import { shippingOrders } from "@/db/schema";
@@ -30,8 +30,14 @@ export default async function ReconcilePage({
 
   const sp = await searchParams;
   const { from, to, label } = resolvePeriod(sp.period, sp.from, sp.to);
-  const codFilter = sp.cod === "paid" || sp.cod === "all" ? sp.cod : "unpaid";
+  const codFilter =
+    sp.cod === "received" || sp.cod === "all" ? sp.cod : "pending";
   const pid = project.id;
+
+  // ĐÃ NHẬN = đơn ĐÃ GIAO thành công (Nhanh "Thành công") — tự động, KHÔNG đánh dấu tay.
+  // CHƯA NHẬN = đơn còn trên đường (đang giao / đã xác nhận / chờ xác nhận).
+  // Hủy/Hoàn: hiện ở tab "Tất cả" nhưng KHÔNG tính tiền (không có COD thu).
+  const PENDING_STATUS = ["dang_giao", "da_xac_nhan", "cho_xac_nhan"] as const;
 
   const base = [
     eq(shippingOrders.projectId, pid),
@@ -40,22 +46,23 @@ export default async function ReconcilePage({
     lte(shippingOrders.createdAt, to),
   ];
   const listWhere =
-    codFilter === "all"
-      ? base
-      : [...base, eq(shippingOrders.codPaid, codFilter === "paid")];
+    codFilter === "received"
+      ? [...base, eq(shippingOrders.status, "da_giao")]
+      : codFilter === "all"
+        ? base
+        : [...base, inArray(shippingOrders.status, [...PENDING_STATUS])];
 
-  const [sums, list] = await Promise.all([
+  const [agg, list] = await Promise.all([
     db
       .select({
-        paid: shippingOrders.codPaid,
-        n: sql<number>`count(*)::int`,
-        // Tổng COD chỉ tính đơn CÒN HIỆU LỰC — bỏ Hủy/Hoàn (không có tiền thu).
-        nColl: sql<number>`count(*) filter (where ${shippingOrders.status} not in ('huy','tra_hang'))::int`,
-        totalColl: sql<number>`coalesce(sum(${shippingOrders.codAmount}) filter (where ${shippingOrders.status} not in ('huy','tra_hang')), 0)::bigint`,
+        nReceived: sql<number>`count(*) filter (where ${shippingOrders.status} = 'da_giao')::int`,
+        totalReceived: sql<number>`coalesce(sum(${shippingOrders.codAmount}) filter (where ${shippingOrders.status} = 'da_giao'), 0)::bigint`,
+        nPending: sql<number>`count(*) filter (where ${shippingOrders.status} in ('dang_giao','da_xac_nhan','cho_xac_nhan'))::int`,
+        totalPending: sql<number>`coalesce(sum(${shippingOrders.codAmount}) filter (where ${shippingOrders.status} in ('dang_giao','da_xac_nhan','cho_xac_nhan')), 0)::bigint`,
+        nAll: sql<number>`count(*)::int`,
       })
       .from(shippingOrders)
-      .where(and(...base))
-      .groupBy(shippingOrders.codPaid),
+      .where(and(...base)),
     db.query.shippingOrders.findMany({
       where: and(...listWhere),
       orderBy: desc(shippingOrders.createdAt),
@@ -64,15 +71,12 @@ export default async function ReconcilePage({
     }),
   ]);
 
-  const paidRow = sums.find((r) => r.paid);
-  const unpaidRow = sums.find((r) => !r.paid);
-  // Tiền tile: chỉ đơn còn hiệu lực (bỏ hủy/hoàn). Đếm tab: tất cả đơn (khớp danh sách).
-  const unpaidTotal = Number(unpaidRow?.totalColl ?? 0);
-  const paidTotal = Number(paidRow?.totalColl ?? 0);
-  const unpaidNColl = Number(unpaidRow?.nColl ?? 0);
-  const paidNColl = Number(paidRow?.nColl ?? 0);
-  const unpaidN = Number(unpaidRow?.n ?? 0);
-  const paidN = Number(paidRow?.n ?? 0);
+  const a = agg[0];
+  const pendingTotal = Number(a?.totalPending ?? 0);
+  const receivedTotal = Number(a?.totalReceived ?? 0);
+  const nPending = Number(a?.nPending ?? 0);
+  const nReceived = Number(a?.nReceived ?? 0);
+  const nAll = Number(a?.nAll ?? 0);
 
   const orders: ReconcileOrder[] = list.map((o) => ({
     id: o.id,
@@ -83,8 +87,6 @@ export default async function ReconcilePage({
     status: o.status,
     isMock: o.isMock,
     createdAt: o.createdAt.toISOString(),
-    codPaid: o.codPaid,
-    codPaidAt: o.codPaidAt?.toISOString() ?? null,
     // đơn đồng bộ từ Nhanh (createdBy = null) → note = "trạng thái Nhanh · sale · nguồn"
     note: o.createdBy === null ? (o.note ?? null) : null,
   }));
@@ -137,31 +139,31 @@ export default async function ReconcilePage({
           tone="amber"
           accent
           label="COD chưa nhận"
-          value={formatMoney(unpaidTotal)}
-          sub={`${unpaidNColl} đơn · bỏ hủy/hoàn`}
+          value={formatMoney(pendingTotal)}
+          sub={`${nPending} đơn · đang giao`}
         />
         <StatTile
           icon={Coins}
           tone="green"
           label="COD đã nhận"
-          value={formatMoney(paidTotal)}
-          sub={`${paidNColl} đơn`}
+          value={formatMoney(receivedTotal)}
+          sub={`${nReceived} đơn · đã giao`}
         />
       </div>
 
       <div className="flex flex-wrap gap-2">
-        {tab("unpaid", "Chưa nhận", unpaidN)}
-        {tab("paid", "Đã nhận", paidN)}
-        {tab("all", "Tất cả", unpaidN + paidN)}
+        {tab("pending", "Chưa nhận", nPending)}
+        {tab("received", "Đã nhận", nReceived)}
+        {tab("all", "Tất cả", nAll)}
       </div>
 
       <ReconcileTable orders={orders} />
 
       <p className="text-muted-foreground text-xs leading-relaxed">
-        Bản tạm nhập tay khi chưa nối Nhanh.vn. Đánh dấu “Đã nhận” khi bên vận
-        chuyển trả tiền COD. <b>Khi Nhanh.vn chạy thật</b>, hệ thống sẽ tự cập nhật
-        trạng thái nhận tiền vào cùng cột này (không phải làm lại) — mục nhập tay có
-        ghi người bấm để phân biệt.
+        Đơn kéo từ Nhanh.vn (khớp SĐT lead), theo ngày tạo đơn. <b>COD đã nhận</b> =
+        đơn Nhanh <b>Thành công (đã giao)</b> — tự động, không cần đánh dấu tay.{" "}
+        <b>Chưa nhận</b> = đơn còn đang giao/chờ xác nhận. Đơn Hủy/Hoàn hiện ở “Tất
+        cả” nhưng không tính vào tiền. Bấm <b>Đồng bộ đơn Nhanh</b> để cập nhật mới nhất.
       </p>
     </div>
   );

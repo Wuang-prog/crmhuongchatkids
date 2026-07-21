@@ -30,7 +30,13 @@
   --chart-3: oklch(0.595 0.101 195.6);
   --chart-4: oklch(0.64 0.179 299.9);
   --chart-5: oklch(0.5 0.139 149.7);
-  --radius: 0.5rem;
+  --radius: 0.625rem;
+  /* Tactile depth (Cobalt Premium) — bóng 2 lớp + sheen sáng đỉnh, cảm giác khối nổi.
+   * Map ra utility shadow-tactile / shadow-tactile-lifted ở globals.css (@theme inline). */
+  --tactile: 0 1px 2px oklch(0.24 0.02 258 / 0.05), 0 4px 10px -4px oklch(0.24 0.02 258 / 0.1),
+    inset 0 1px 0 oklch(1 0 0 / 0.7);
+  --tactile-lifted: 0 1px 2px oklch(0.24 0.02 258 / 0.05), 0 10px 26px -10px oklch(0.24 0.02 258 / 0.16),
+    inset 0 1px 0 oklch(1 0 0 / 0.75);
   --sidebar: oklch(0.97 0.005 250);
   --sidebar-foreground: oklch(0.24 0.02 258);
   --sidebar-primary: oklch(0.58 0.2 256);
@@ -101,6 +107,11 @@
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.66 0.17 256);
   --graphite: oklch(0.14 0.012 260);
+  /* Dark — bóng sâu hơn, sheen mờ (không tái dùng giá trị light) */
+  --tactile: 0 1px 2px oklch(0 0 0 / 0.4), 0 6px 16px -8px oklch(0 0 0 / 0.5),
+    inset 0 1px 0 oklch(1 0 0 / 0.05);
+  --tactile-lifted: 0 1px 2px oklch(0 0 0 / 0.4), 0 12px 28px -12px oklch(0 0 0 / 0.6),
+    inset 0 1px 0 oklch(1 0 0 / 0.06);
 
   --status-cho-chia: oklch(0.64 0.025 250);
   --status-moi: oklch(0.7 0.16 256);

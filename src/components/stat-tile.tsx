@@ -29,25 +29,25 @@ export function StatTile({
           ? "bg-muted text-muted-foreground"
           : "bg-primary/10 text-primary";
   return (
-    <div className="bg-card ring-foreground/10 rounded-xl p-3.5 shadow-xs ring-1">
+    <div className="from-card to-muted/40 ring-foreground/10 rounded-xl bg-gradient-to-b p-3.5 shadow-tactile ring-1">
       <div className="flex items-center gap-2">
         {Icon && (
           <span
             className={cn(
-              "flex size-6 shrink-0 items-center justify-center rounded-md",
+              "flex size-7 shrink-0 items-center justify-center rounded-lg",
               toneCls,
             )}
           >
-            <Icon className="size-3.5" aria-hidden />
+            <Icon className="size-4" aria-hidden />
           </span>
         )}
-        <span className="text-muted-foreground truncate font-mono text-[10px] tracking-[0.06em] uppercase">
+        <span className="text-muted-foreground truncate text-xs font-medium">
           {label}
         </span>
       </div>
       <p
         className={cn(
-          "mt-1.5 text-2xl leading-none font-semibold tabular-nums",
+          "font-heading mt-2.5 text-3xl leading-none font-semibold tabular-nums",
           accent && "text-accent-warm",
         )}
       >
