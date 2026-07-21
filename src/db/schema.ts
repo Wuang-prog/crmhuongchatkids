@@ -124,6 +124,8 @@ export const leads = pgTable(
     capiPurchaseSent: boolean("capi_purchase_sent").notNull().default(false),
     capiPurchaseEventId: text("capi_purchase_event_id"),
     capiPurchaseAt: timestamp("capi_purchase_at", { withTimezone: true }),
+    // true khi real_value bị đổi SAU khi đã bắn CAPI (Meta giữ giá cũ) → badge nhắc đối chiếu
+    capiValueChanged: boolean("capi_value_changed").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

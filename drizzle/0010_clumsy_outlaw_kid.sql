@@ -1,0 +1,1 @@
+ALTER TABLE "leads" ADD COLUMN "capi_value_changed" boolean DEFAULT false NOT NULL;

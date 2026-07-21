@@ -83,6 +83,19 @@ export async function PATCH(
         ? null
         : lead.closedAt;
 
+    // A.2: chốt BẮT BUỘC có giá trị thật > 0 (báo cáo & CAPI không được nhận 0₫).
+    if (isClosed) {
+      const eff = realValue !== undefined ? realValue : lead.realValue;
+      if (eff === null || eff <= 0) {
+        return jsonError(400, "real_value_required");
+      }
+    }
+    // A.3: đổi real_value SAU khi đã bắn CAPI → Meta giữ giá cũ → cờ để badge nhắc đối chiếu.
+    const capiValueChanged =
+      realValue !== undefined &&
+      lead.capiPurchaseSent &&
+      realValue !== lead.realValue;
+
     // Tách role resale: KHÔNG còn tự gán resale_user_id = sale đã chốt. Lead chốt vào
     // hàng chờ resale (resale_user_id = null) để QL chia TAY cho tài khoản resale.
     await db.transaction(async (tx) => {
@@ -93,6 +106,7 @@ export async function PATCH(
           closedAt,
           ...(henLaiAt !== undefined && { henLaiAt }),
           ...(realValue !== undefined && { realValue }),
+          ...(capiValueChanged && { capiValueChanged: true }),
           ...(nameIn && { name: nameIn }),
           ...(addressIn !== undefined && { address: addressIn || null }),
           ...(typeof note === "string" && note.trim() && { note: note.trim() }),
@@ -109,11 +123,7 @@ export async function PATCH(
 
       // Cảnh báo nếu đổi giá trị thật SAU khi đã bắn CAPI: Meta giữ giá cũ (event_id
       // deterministic → dedup, không tự sửa được) nên báo cáo sẽ lệch Meta.
-      if (
-        realValue !== undefined &&
-        lead.capiPurchaseSent &&
-        realValue !== lead.realValue
-      ) {
+      if (capiValueChanged) {
         await tx.insert(leadActivities).values({
           leadId: lead.id,
           userId: user.id,

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { and, desc, eq, isNotNull, ne } from "drizzle-orm";
-import { MapPin, Package } from "lucide-react";
+import { MapPin, Package, TriangleAlert } from "lucide-react";
 import { db } from "@/db";
 import { leads } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
@@ -200,6 +200,13 @@ export default async function LeadDetailPage({
               )}
             </span>
           </p>
+          {lead.capiValueChanged && (
+            <p className="text-accent-warm bg-accent-warm/10 flex items-start gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium">
+              <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+              Giá trị đã đổi SAU khi gửi Meta — Meta giữ giá cũ, đối chiếu số Meta
+              với báo cáo CRM khi cần.
+            </p>
+          )}
           {adInfo && (
             <p className="text-muted-foreground font-mono text-xs">{adInfo}</p>
           )}

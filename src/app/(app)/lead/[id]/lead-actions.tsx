@@ -80,6 +80,9 @@ export function LeadActions({
 
   const showHenLai = targetStatus === "hen_lai";
   const showValue = targetStatus === "chot" || targetStatus === "len_don";
+  // A.2: chốt BẮT BUỘC giá trị thật > 0 (không cho doanh thu/CAPI về 0₫).
+  const valueNum = value.trim() === "" ? NaN : Number(value);
+  const valueOk = !showValue || valueNum > 0;
   const changed =
     targetStatus !== status ||
     note.trim() !== "" ||
@@ -243,17 +246,28 @@ export function LeadActions({
 
         {showValue && (
           <div className="space-y-1.5">
-            <Label htmlFor="real-value">Giá trị thật khi chốt (₫)</Label>
+            <Label htmlFor="real-value">
+              Giá trị thật khi chốt (₫) <span className="text-destructive">*</span>
+            </Label>
             <Input
               id="real-value"
               type="number"
               inputMode="numeric"
-              min={0}
+              min={1}
               step={1000}
+              required
               placeholder="vd 550000"
               value={value}
               onChange={(e) => setValue(e.target.value)}
+              aria-invalid={!valueOk}
+              className={cn(!valueOk && "border-destructive")}
             />
+            {!valueOk && (
+              <p className="text-destructive text-xs">
+                Bắt buộc nhập giá trị thật &gt; 0 khi chốt (doanh thu &amp; CAPI không
+                nhận 0₫).
+              </p>
+            )}
           </div>
         )}
 
@@ -270,7 +284,7 @@ export function LeadActions({
 
         <Button
           onClick={save}
-          disabled={pending || !changed}
+          disabled={pending || !changed || !valueOk}
           className="h-11 w-full"
         >
           {pending && <LoaderCircle className="animate-spin" />}
