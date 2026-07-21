@@ -52,7 +52,11 @@ export default async function BoardPage() {
           {rows.length === BOARD_LIMIT && ` · hiển thị ${BOARD_LIMIT} lead gần nhất`}
         </p>
       </div>
-      <BoardClient leads={boardLeads} telesales={telesales} />
+      <BoardClient
+        leads={boardLeads}
+        telesales={telesales}
+        canRecall={user.role === "admin" || user.role === "ql"}
+      />
     </div>
   );
 }

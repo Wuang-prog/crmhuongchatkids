@@ -15,7 +15,7 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
-import { GripVertical } from "lucide-react";
+import { GripVertical, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { ReturningBadge } from "@/app/(app)/queue/queue-client";
 import {
@@ -42,16 +42,22 @@ export type BoardLead = {
 
 type Move = { id: number; status: LeadStatusValue };
 
+const RECALLABLE: LeadStatusValue[] = ["moi", "dang_goi", "hen_lai"];
+
 function BoardCard({
   lead,
   dragging,
   handleProps,
+  onRecall,
 }: {
   lead: BoardLead;
   dragging?: boolean;
   handleProps?: React.HTMLAttributes<HTMLButtonElement>;
+  onRecall?: () => void;
 }) {
   const meta = STATUS_META[lead.status];
+  const canRecallThis =
+    !!onRecall && RECALLABLE.includes(lead.status) && !!lead.assigneeName;
   return (
     <div
       className={cn(
@@ -78,6 +84,20 @@ function BoardCard({
             {lead.phone}
           </p>
         </div>
+        {canRecallThis && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onRecall!();
+            }}
+            className="text-muted-foreground/50 hover:text-primary -m-1 flex shrink-0 items-center justify-center rounded p-1 pointer-coarse:m-0 pointer-coarse:size-11"
+            aria-label={`Thu hồi ${lead.name} về hàng chờ`}
+            title="Thu hồi về hàng chờ"
+          >
+            <Undo2 className="size-4" aria-hidden />
+          </button>
+        )}
         <button
           type="button"
           {...handleProps}
@@ -102,13 +122,23 @@ function BoardCard({
   );
 }
 
-function DraggableCard({ lead }: { lead: BoardLead }) {
+function DraggableCard({
+  lead,
+  onRecall,
+}: {
+  lead: BoardLead;
+  onRecall?: (id: number) => void;
+}) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: lead.id,
   });
   return (
     <li ref={setNodeRef} className={cn(isDragging && "opacity-40")}>
-      <BoardCard lead={lead} handleProps={{ ...attributes, ...listeners }} />
+      <BoardCard
+        lead={lead}
+        handleProps={{ ...attributes, ...listeners }}
+        onRecall={onRecall ? () => onRecall(lead.id) : undefined}
+      />
     </li>
   );
 }
@@ -116,9 +146,11 @@ function DraggableCard({ lead }: { lead: BoardLead }) {
 function Column({
   status,
   leads,
+  onRecall,
 }: {
   status: LeadStatusValue;
   leads: BoardLead[];
+  onRecall?: (id: number) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({
     id: status,
@@ -161,7 +193,7 @@ function Column({
       </div>
       <ul className="flex-1 space-y-2 overflow-y-auto p-2 pt-0.5">
         {leads.map((l) => (
-          <DraggableCard key={l.id} lead={l} />
+          <DraggableCard key={l.id} lead={l} onRecall={onRecall} />
         ))}
       </ul>
     </div>
@@ -170,13 +202,32 @@ function Column({
 
 export function BoardClient({
   leads,
+  canRecall = false,
 }: {
   leads: BoardLead[];
   telesales: { id: number; displayName: string }[];
+  canRecall?: boolean; // QL/admin — thu hồi lẻ về hàng chờ ngay trên card
 }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [activeId, setActiveId] = useState<number | null>(null);
+
+  function recall(leadId: number) {
+    startTransition(async () => {
+      const res = await fetch("/api/leads/recall-selected", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ leadIds: [leadId], toUserId: null }),
+      });
+      if (res.ok) {
+        toast.success("Đã thu hồi về hàng chờ");
+        router.refresh();
+      } else {
+        const d = await res.json().catch(() => null);
+        toast.error(`Thu hồi thất bại (${d?.error ?? res.status})`);
+      }
+    });
+  }
   const [optimisticLeads, applyMove] = useOptimistic(
     leads,
     (state, move: Move) =>
@@ -231,6 +282,7 @@ export function BoardClient({
               key={s}
               status={s}
               leads={optimisticLeads.filter((l) => l.status === s)}
+              onRecall={canRecall ? recall : undefined}
             />
           ))}
         </div>

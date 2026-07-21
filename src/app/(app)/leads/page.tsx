@@ -192,7 +192,12 @@ export default async function LeadsPage({
         </div>
       </form>
 
-      <LeadsTable rows={tableRows} isAdmin={user.role === "admin"} />
+      <LeadsTable
+        rows={tableRows}
+        isAdmin={user.role === "admin"}
+        canRecall={user.role === "admin" || user.role === "ql"}
+        telesales={telesales}
+      />
 
       {totalPages > 1 && (
         <div className="mt-4 flex items-center justify-center gap-1">

@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { LoaderCircle, Trash2, TriangleAlert, X } from "lucide-react";
+import { LoaderCircle, Trash2, TriangleAlert, Undo2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -51,15 +51,22 @@ export type LeadRow = {
 export function LeadsTable({
   rows,
   isAdmin,
+  canRecall = false,
+  telesales = [],
 }: {
   rows: LeadRow[];
   isAdmin: boolean;
+  canRecall?: boolean; // QL/admin — thu hồi lẻ lead đã chọn
+  telesales?: { id: number; displayName: string }[];
 }) {
   const router = useRouter();
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [dialogOpen, setDialogOpen] = useState(false);
   const [confirmText, setConfirmText] = useState("");
+  const [recallOpen, setRecallOpen] = useState(false);
+  const [recallTo, setRecallTo] = useState(""); // "" = về hàng chờ; id = chia cho sale
   const [pending, startTransition] = useTransition();
+  const canManage = isAdmin || canRecall;
 
   const toggle = (id: number) =>
     setSelected((prev) => {
@@ -80,6 +87,44 @@ export function LeadsTable({
   const capiCount = selectedRows.filter((r) => r.capiSent).length;
   const shipCount = selectedRows.filter((r) => r.hasShipping).length;
   const confirmOk = confirmText.trim().toUpperCase() === "XOA";
+  // Thu hồi: bỏ qua lead đã chốt (không rút được — cùng họ lỗi race)
+  const closedSelected = selectedRows.filter(
+    (r) => r.status === "chot" || r.status === "len_don",
+  );
+  const recallableRows = selectedRows.filter(
+    (r) => r.status !== "chot" && r.status !== "len_don",
+  );
+
+  function onRecall() {
+    const ids = recallableRows.map((r) => r.id);
+    if (ids.length === 0) return;
+    const toUserId = recallTo ? Number(recallTo) : null;
+    startTransition(async () => {
+      const res = await fetch("/api/leads/recall-selected", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ leadIds: ids, toUserId }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const target = toUserId
+          ? telesales.find((t) => t.id === toUserId)?.displayName
+          : null;
+        toast.success(
+          target
+            ? `Đã thu hồi & chia ${data.recalled} lead cho ${target}`
+            : `Đã thu hồi ${data.recalled} lead về hàng chờ`,
+        );
+        setSelected(new Set());
+        setRecallOpen(false);
+        setRecallTo("");
+        router.refresh();
+      } else {
+        const d = await res.json().catch(() => null);
+        toast.error(`Thu hồi thất bại (${d?.error ?? res.status})`);
+      }
+    });
+  }
 
   function onDelete() {
     startTransition(async () => {
@@ -109,7 +154,7 @@ export function LeadsTable({
         )}
         {rows.map((l) => (
           <li key={l.id} className="flex items-stretch gap-2">
-            {isAdmin && (
+            {canManage && (
               <label className="flex shrink-0 items-center pl-1">
                 <Checkbox
                   checked={selected.has(l.id)}
@@ -161,7 +206,7 @@ export function LeadsTable({
         <Table className="min-w-[860px]">
           <TableHeader>
             <TableRow>
-              {isAdmin && (
+              {canManage && (
                 <TableHead className="w-10">
                   <Checkbox
                     checked={allOnPage}
@@ -185,7 +230,7 @@ export function LeadsTable({
             {empty && (
               <TableRow>
                 <TableCell
-                  colSpan={isAdmin ? 10 : 9}
+                  colSpan={canManage ? 10 : 9}
                   className="text-muted-foreground h-24 text-center"
                 >
                   Không có lead nào khớp bộ lọc.
@@ -197,7 +242,7 @@ export function LeadsTable({
                 key={l.id}
                 data-state={selected.has(l.id) ? "selected" : undefined}
               >
-                {isAdmin && (
+                {canManage && (
                   <TableCell>
                     <Checkbox
                       checked={selected.has(l.id)}
@@ -256,13 +301,11 @@ export function LeadsTable({
         </Table>
       </div>
 
-      {/* Thanh thao tác nổi khi có lead được chọn (admin) */}
-      {isAdmin && selected.size > 0 && (
+      {/* Thanh thao tác nổi khi có lead được chọn (QL: thu hồi · admin: + xóa) */}
+      {canManage && selected.size > 0 && (
         <div className="fixed inset-x-0 bottom-4 z-40 flex justify-center px-4">
-          <div className="bg-card border-border flex items-center gap-3 rounded-full border px-4 py-2 shadow-lg">
-            <span className="text-sm font-medium">
-              Đã chọn {selected.size}
-            </span>
+          <div className="bg-card border-border flex flex-wrap items-center justify-center gap-2 rounded-2xl border px-4 py-2 shadow-lg">
+            <span className="text-sm font-medium">Đã chọn {selected.size}</span>
             <Button
               variant="ghost"
               size="sm"
@@ -272,18 +315,91 @@ export function LeadsTable({
               <X className="size-4" />
               Bỏ chọn
             </Button>
-            <Button
-              variant="destructive"
-              size="sm"
-              className="h-8"
-              onClick={() => setDialogOpen(true)}
-            >
-              <Trash2 className="size-4" />
-              Xóa {selected.size} lead
-            </Button>
+            {canRecall && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8"
+                onClick={() => setRecallOpen(true)}
+              >
+                <Undo2 className="size-4" />
+                Thu hồi
+              </Button>
+            )}
+            {isAdmin && (
+              <Button
+                variant="destructive"
+                size="sm"
+                className="h-8"
+                onClick={() => setDialogOpen(true)}
+              >
+                <Trash2 className="size-4" />
+                Xóa
+              </Button>
+            )}
           </div>
         </div>
       )}
+
+      {/* Dialog thu hồi lẻ */}
+      <Dialog open={recallOpen} onOpenChange={setRecallOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="font-heading flex items-center gap-2">
+              <Undo2 className="text-primary size-5" />
+              Thu hồi {recallableRows.length} lead
+            </DialogTitle>
+            <DialogDescription>
+              Rút lead khỏi sale đang giữ → về hàng chờ hoặc chia thẳng cho sale
+              khác trong 1 thao tác.
+            </DialogDescription>
+          </DialogHeader>
+
+          {closedSelected.length > 0 && (
+            <div className="border-destructive/40 bg-destructive/5 text-destructive flex items-start gap-1.5 rounded-md border p-2.5 text-xs">
+              <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
+              {closedSelected.length} lead đã chốt/lên đơn — <b>không thu hồi được</b>,
+              sẽ bỏ qua.
+            </div>
+          )}
+
+          <div className="space-y-1.5">
+            <label htmlFor="recall-to" className="text-sm font-medium">
+              Thu hồi tới
+            </label>
+            <select
+              id="recall-to"
+              value={recallTo}
+              onChange={(e) => setRecallTo(e.target.value)}
+              className="border-input bg-background h-9 w-full rounded-md border px-2 text-sm"
+            >
+              <option value="">↩︎ Về hàng chờ chưa chia</option>
+              {telesales.map((t) => (
+                <option key={t.id} value={t.id}>
+                  Chia thẳng cho {t.displayName}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setRecallOpen(false)}
+              disabled={pending}
+            >
+              Hủy
+            </Button>
+            <Button
+              onClick={onRecall}
+              disabled={pending || recallableRows.length === 0}
+            >
+              {pending && <LoaderCircle className="animate-spin" />}
+              Thu hồi {recallableRows.length > 0 ? recallableRows.length : ""}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="max-w-lg">
