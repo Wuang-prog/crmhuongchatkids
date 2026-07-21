@@ -1,6 +1,6 @@
 import { PERIOD_OPTIONS } from "@/lib/format";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { DateField } from "@/components/date-field";
 
 /**
  * Bộ lọc kỳ dùng chung cho báo cáo (GET form): preset Hôm nay/Tuần/Tháng/Quý/Năm
@@ -33,11 +33,11 @@ export function PeriodFilter({
       </label>
       <label className="flex flex-col gap-0.5">
         <span className="text-muted-foreground text-[11px]">Từ (tùy chọn)</span>
-        <Input type="date" lang="vi-VN" name="from" defaultValue={from ?? ""} className="h-9" />
+        <DateField name="from" defaultValue={from ?? ""} className="w-[150px]" />
       </label>
       <label className="flex flex-col gap-0.5">
         <span className="text-muted-foreground text-[11px]">đến</span>
-        <Input type="date" lang="vi-VN" name="to" defaultValue={to ?? ""} className="h-9" />
+        <DateField name="to" defaultValue={to ?? ""} className="w-[150px]" />
       </label>
       <Button type="submit" size="sm" className="h-9">
         Lọc

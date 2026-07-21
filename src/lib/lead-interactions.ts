@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import { db } from "@/db";
 import { leadActivities } from "@/db/schema";
 
@@ -61,6 +61,9 @@ export async function getLeadInteractions(
         and(
           inArray(leadActivities.leadId, leadIds),
           eq(leadActivities.type, "note"),
+          // Card chỉ hiện note do NGƯỜI ghi (userId != null); log hệ thống (CAPI/Nhanh,
+          // userId = null) KHÔNG lọt ra card — vẫn xem được đầy đủ ở Nhật ký của lead.
+          isNotNull(leadActivities.userId),
         ),
       )
       .orderBy(leadActivities.leadId, desc(leadActivities.createdAt)),

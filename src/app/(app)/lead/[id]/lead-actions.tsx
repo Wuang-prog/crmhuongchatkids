@@ -12,6 +12,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { DateField } from "@/components/date-field";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -213,12 +214,11 @@ export function LeadActions({
         {showHenLai && (
           <div className="space-y-1.5">
             <Label htmlFor="hen-lai">Hẹn gọi lại lúc</Label>
-            <Input
+            <DateField
               id="hen-lai"
               type="datetime-local"
-              lang="vi-VN"
               value={henLai}
-              onChange={(e) => setHenLai(e.target.value)}
+              onChange={setHenLai}
             />
           </div>
         )}

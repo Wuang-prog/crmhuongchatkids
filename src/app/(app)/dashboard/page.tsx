@@ -15,7 +15,7 @@ import { db } from "@/db";
 import { leads, resaleOrders } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import {
-  formatMoneyCompact,
+  formatMoney,
   vnDateString,
   vnDayStart,
   vnEndOfToday,
@@ -275,10 +275,10 @@ export default async function DashboardPage() {
           tone="amber"
           accent
           label="Doanh số tháng"
-          value={formatMoneyCompact(totalRevenue)}
+          value={formatMoney(totalRevenue)}
           sub={
             resaleRevenue > 0
-              ? `đơn đầu ${formatMoneyCompact(monthRevenue)} · tái mua ${formatMoneyCompact(resaleRevenue)}`
+              ? `đơn đầu ${formatMoney(monthRevenue)} · tái mua ${formatMoney(resaleRevenue)}`
               : undefined
           }
         />

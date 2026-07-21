@@ -182,7 +182,7 @@ export function LeadsTable({
                 </div>
                 <StatusBadge status={l.status} />
               </div>
-              <p className="text-muted-foreground mt-1 font-mono text-sm">
+              <p className="text-foreground mt-1 font-mono text-sm font-medium tabular-nums">
                 {l.phone}
               </p>
               <LeadQualityBadges

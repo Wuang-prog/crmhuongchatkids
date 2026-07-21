@@ -4,7 +4,6 @@ import { leads, resaleOrders } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import {
   formatMoney,
-  formatMoneyCompact,
   vnMonthStartAgo,
 } from "@/lib/format";
 import {
@@ -202,10 +201,10 @@ export default async function MonthlyReportPage({
           tone="amber"
           accent
           label="Doanh số · 12 tháng"
-          value={formatMoneyCompact(showResale ? totals.total : totals.revenue)}
+          value={formatMoney(showResale ? totals.total : totals.revenue)}
           sub={
             showResale && totals.resaleRevenue > 0
-              ? `đơn đầu ${formatMoneyCompact(totals.revenue)} · tái mua ${formatMoneyCompact(totals.resaleRevenue)}`
+              ? `đơn đầu ${formatMoney(totals.revenue)} · tái mua ${formatMoney(totals.resaleRevenue)}`
               : undefined
           }
         />

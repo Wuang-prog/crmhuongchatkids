@@ -201,7 +201,7 @@ export function QueueClient({
                   <span className="font-medium">{l.name}</span>
                   {l.returning && <ReturningBadge />}
                 </div>
-                <p className="text-muted-foreground mt-0.5 font-mono text-sm">
+                <p className="text-foreground mt-0.5 font-mono text-sm font-medium tabular-nums">
                   {l.phone}
                 </p>
                 <LeadQualityBadges

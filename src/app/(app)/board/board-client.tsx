@@ -80,7 +80,7 @@ function BoardCard({
             </Link>
             {lead.returning && <ReturningBadge />}
           </div>
-          <p className="text-muted-foreground mt-0.5 font-mono text-xs">
+          <p className="text-foreground mt-0.5 font-mono text-xs font-medium tabular-nums">
             {lead.phone}
           </p>
         </div>
@@ -168,28 +168,37 @@ function Column({
       )}
     >
       <div
-        className="flex items-center gap-1.5 rounded-t-lg border-b px-2.5 pt-2.5 pb-2"
+        className="flex flex-col gap-0.5 rounded-t-lg border-b px-2.5 pt-2 pb-2"
         style={{
           backgroundColor: `color-mix(in oklab, var(${meta.cssVar}) 10%, transparent)`,
           borderBottomColor: `color-mix(in oklab, var(${meta.cssVar}) 28%, transparent)`,
         }}
       >
-        <meta.Icon
-          className="size-3.5 shrink-0"
-          style={{ color: `var(${meta.cssVar})` }}
-          aria-hidden
-        />
-        <span className="min-w-0 truncate text-sm font-medium">{meta.label}</span>
-        <span
-          className="ml-auto shrink-0 rounded-md px-1.5 py-0.5 font-mono text-xs font-medium tabular-nums"
-          style={{
-            color: `var(${meta.cssVar})`,
-            backgroundColor: `color-mix(in oklab, var(${meta.cssVar}) 16%, transparent)`,
-          }}
-        >
-          {leads.length}
-          {total > 0 && ` · ${formatMoneyCompact(total)}`}
-        </span>
+        <div className="flex items-center gap-1.5">
+          <meta.Icon
+            className="size-3.5 shrink-0"
+            style={{ color: `var(${meta.cssVar})` }}
+            aria-hidden
+          />
+          {/* Nhãn trạng thái hiện ĐỦ (không cắt) — chỉ số đếm nằm cùng dòng */}
+          <span className="min-w-0 flex-1 truncate text-sm font-medium">
+            {meta.label}
+          </span>
+          <span
+            className="shrink-0 rounded-md px-1.5 py-0.5 font-mono text-xs font-medium tabular-nums"
+            style={{
+              color: `var(${meta.cssVar})`,
+              backgroundColor: `color-mix(in oklab, var(${meta.cssVar}) 16%, transparent)`,
+            }}
+          >
+            {leads.length}
+          </span>
+        </div>
+        {total > 0 && (
+          <span className="text-muted-foreground pl-5 font-mono text-[11px] tabular-nums">
+            {formatMoneyCompact(total)}
+          </span>
+        )}
       </div>
       <ul className="flex-1 space-y-2 overflow-y-auto p-2 pt-0.5">
         {leads.map((l) => (

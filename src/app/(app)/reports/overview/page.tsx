@@ -3,7 +3,7 @@ import { db } from "@/db";
 import { leads, resaleOrders } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import {
-  formatMoneyCompact,
+  formatMoney,
   vnDateString,
   vnDayStart,
   vnMonthStart,
@@ -185,10 +185,10 @@ export default async function OverviewPage() {
           tone="amber"
           accent
           label="Doanh số tháng"
-          value={formatMoneyCompact(totalRevenue)}
+          value={formatMoney(totalRevenue)}
           sub={
             resaleRevenue > 0
-              ? `đơn đầu ${formatMoneyCompact(firstRevenue)} · tái mua ${formatMoneyCompact(resaleRevenue)}`
+              ? `đơn đầu ${formatMoney(firstRevenue)} · tái mua ${formatMoney(resaleRevenue)}`
               : undefined
           }
         />
@@ -235,10 +235,10 @@ export default async function OverviewPage() {
                 />
                 <Stat
                   label="Doanh số tháng"
-                  value={formatMoneyCompact(revenue)}
+                  value={formatMoney(revenue)}
                   sub={
                     resaleRev > 0
-                      ? `tái mua ${formatMoneyCompact(resaleRev)}`
+                      ? `tái mua ${formatMoney(resaleRev)}`
                       : undefined
                   }
                   accent

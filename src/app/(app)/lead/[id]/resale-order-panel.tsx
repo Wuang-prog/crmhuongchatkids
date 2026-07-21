@@ -28,6 +28,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { DateField } from "@/components/date-field";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -273,12 +274,10 @@ export function ResaleOrderPanel({
             {!editing && (
               <div className="space-y-1.5">
                 <Label htmlFor="ro-date">Ngày chốt</Label>
-                <Input
+                <DateField
                   id="ro-date"
-                  type="date"
-                  lang="vi-VN"
                   value={date}
-                  onChange={(e) => setDate(e.target.value)}
+                  onChange={setDate}
                 />
               </div>
             )}

@@ -13,6 +13,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { DateField } from "@/components/date-field";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -85,20 +86,19 @@ export function ResaleForm({
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="delivered">Ngày giao hàng</Label>
-            <Input
+            <DateField
               id="delivered"
-              type="date"
               value={delivered}
-              onChange={(e) => setDelivered(e.target.value)}
+              onChange={setDelivered}
             />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="next-care">Hẹn chăm sóc tiếp</Label>
-            <Input
+            <DateField
               id="next-care"
               type="datetime-local"
               value={nextAt}
-              onChange={(e) => setNextAt(e.target.value)}
+              onChange={setNextAt}
             />
           </div>
         </div>

@@ -7,7 +7,6 @@ import { getSelectedProject, requireRolePage } from "@/lib/scope";
 import {
   formatDateTime,
   formatMoney,
-  formatMoneyCompact,
   resolvePeriod,
   vnDateString,
 } from "@/lib/format";
@@ -183,10 +182,10 @@ export default async function SalesPage({
           tone="amber"
           accent
           label="Doanh số kỳ"
-          value={formatMoneyCompact(firstRev + resaleRev)}
+          value={formatMoney(firstRev + resaleRev)}
           sub={
             resaleRev > 0
-              ? `đơn đầu ${formatMoneyCompact(firstRev)} · tái mua ${formatMoneyCompact(resaleRev)}`
+              ? `đơn đầu ${formatMoney(firstRev)} · tái mua ${formatMoney(resaleRev)}`
               : undefined
           }
         />
@@ -237,10 +236,10 @@ export default async function SalesPage({
                   </span>
                 </TableCell>
                 <TableCell>
-                  <span className="font-medium">{r.name}</span>{" "}
-                  <span className="text-muted-foreground font-mono text-xs">
+                  <div className="font-medium">{r.name}</div>
+                  <div className="text-foreground font-mono text-xs tabular-nums">
                     {r.phone}
-                  </span>
+                  </div>
                 </TableCell>
                 <TableCell className="max-w-40 truncate">{r.product ?? "—"}</TableCell>
                 <TableCell className="text-muted-foreground">{r.staff ?? "—"}</TableCell>

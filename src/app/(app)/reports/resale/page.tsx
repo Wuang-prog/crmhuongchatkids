@@ -12,7 +12,6 @@ import {
   formatDate,
   formatDateTime,
   formatMoney,
-  formatMoneyCompact,
   vnDateString,
   vnEndOfToday,
   vnMonthStart,
@@ -21,6 +20,7 @@ import {
 import { StatTile } from "@/components/stat-tile";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DateField } from "@/components/date-field";
 import {
   Table,
   TableBody,
@@ -220,11 +220,11 @@ export default async function ResaleReportPage({
           <form method="GET" className="flex items-end gap-2">
             <label className="flex flex-col gap-0.5">
               <span className="text-muted-foreground text-[11px]">Từ</span>
-              <Input type="date" lang="vi-VN" name="from" defaultValue={fromStr} className="h-9" />
+              <DateField name="from" defaultValue={fromStr} className="w-[150px]" />
             </label>
             <label className="flex flex-col gap-0.5">
               <span className="text-muted-foreground text-[11px]">đến</span>
-              <Input type="date" lang="vi-VN" name="to" defaultValue={toStr} className="h-9" />
+              <DateField name="to" defaultValue={toStr} className="w-[150px]" />
             </label>
             <Button type="submit" size="sm" className="h-9">
               Lọc
@@ -250,7 +250,7 @@ export default async function ResaleReportPage({
           tone="amber"
           accent
           label="Doanh thu tái mua"
-          value={formatMoneyCompact(totals.value)}
+          value={formatMoney(totals.value)}
         />
       </div>
 
@@ -388,7 +388,7 @@ export default async function ResaleReportPage({
                     {m.up > 0 ? formatMoney(m.up) : "—"}
                   </TableCell>
                   <TableCell className="text-right font-medium tabular-nums">
-                    {formatMoneyCompact(m.cumUp)}
+                    {formatMoney(m.cumUp)}
                   </TableCell>
                 </TableRow>
               ))}

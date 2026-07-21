@@ -20,6 +20,7 @@ import { getLeadInteractions } from "@/lib/lead-interactions";
 import { findDuplicateSuspects, isValidVnPhone } from "@/lib/lead-quality";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DateField } from "@/components/date-field";
 import { LeadsTable, type LeadRow } from "./leads-table";
 
 export const metadata = { title: "Danh sách lead · HC CRM" };
@@ -170,19 +171,19 @@ export default async function LeadsPage({
         </select>
         <label className="col-span-1 flex flex-col gap-0.5">
           <span className="text-muted-foreground text-[11px]">Tạo từ</span>
-          <Input type="date" lang="vi-VN"name="from" defaultValue={f.from ?? ""} className="h-9" />
+          <DateField name="from" defaultValue={f.from ?? ""} className="w-[150px]" />
         </label>
         <label className="col-span-1 flex flex-col gap-0.5">
           <span className="text-muted-foreground text-[11px]">đến</span>
-          <Input type="date" lang="vi-VN"name="to" defaultValue={f.to ?? ""} className="h-9" />
+          <DateField name="to" defaultValue={f.to ?? ""} className="w-[150px]" />
         </label>
         <label className="col-span-1 flex flex-col gap-0.5">
           <span className="text-muted-foreground text-[11px]">Giao từ</span>
-          <Input type="date" lang="vi-VN"name="dfrom" defaultValue={f.dfrom ?? ""} className="h-9" />
+          <DateField name="dfrom" defaultValue={f.dfrom ?? ""} className="w-[150px]" />
         </label>
         <label className="col-span-1 flex flex-col gap-0.5">
           <span className="text-muted-foreground text-[11px]">đến</span>
-          <Input type="date" lang="vi-VN"name="dto" defaultValue={f.dto ?? ""} className="h-9" />
+          <DateField name="dto" defaultValue={f.dto ?? ""} className="w-[150px]" />
         </label>
         <select
           name="sort"

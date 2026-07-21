@@ -18,6 +18,7 @@ import {
 import { STATUS_META, StatusBadge } from "@/lib/status-meta";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DateField } from "@/components/date-field";
 import { ResaleAssignClient } from "./resale-assign-client";
 
 export const metadata = { title: "Chăm sóc sau bán · HC CRM" };
@@ -55,7 +56,7 @@ function ResaleRow({ lead, highlight }: { lead: Lead; highlight?: boolean }) {
         <span className="font-medium">{lead.name}</span>
         <StatusBadge status={lead.status} />
       </div>
-      <p className="text-muted-foreground mt-0.5 font-mono text-sm">
+      <p className="text-foreground mt-0.5 font-mono text-sm font-medium tabular-nums">
         {lead.phone}
       </p>
       <div className="text-muted-foreground mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs">
@@ -187,19 +188,19 @@ export default async function ResalePage({
         >
           <label className="flex flex-col gap-0.5">
             <span className="text-muted-foreground text-[11px]">Tạo từ</span>
-            <Input type="date" lang="vi-VN" name="from" defaultValue={f.from ?? ""} className="h-9" />
+            <DateField name="from" defaultValue={f.from ?? ""} className="w-[150px]" />
           </label>
           <label className="flex flex-col gap-0.5">
             <span className="text-muted-foreground text-[11px]">đến</span>
-            <Input type="date" lang="vi-VN" name="to" defaultValue={f.to ?? ""} className="h-9" />
+            <DateField name="to" defaultValue={f.to ?? ""} className="w-[150px]" />
           </label>
           <label className="flex flex-col gap-0.5">
             <span className="text-muted-foreground text-[11px]">Giao từ</span>
-            <Input type="date" lang="vi-VN" name="dfrom" defaultValue={f.dfrom ?? ""} className="h-9" />
+            <DateField name="dfrom" defaultValue={f.dfrom ?? ""} className="w-[150px]" />
           </label>
           <label className="flex flex-col gap-0.5">
             <span className="text-muted-foreground text-[11px]">đến</span>
-            <Input type="date" lang="vi-VN" name="dto" defaultValue={f.dto ?? ""} className="h-9" />
+            <DateField name="dto" defaultValue={f.dto ?? ""} className="w-[150px]" />
           </label>
           <Button type="submit" size="sm" className="h-9">
             Lọc

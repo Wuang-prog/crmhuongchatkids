@@ -5,7 +5,7 @@ import { db } from "@/db";
 import { shippingOrders } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getSelectedProject, requireRolePage } from "@/lib/scope";
-import { formatMoneyCompact, resolvePeriod } from "@/lib/format";
+import { formatMoney, resolvePeriod } from "@/lib/format";
 import { PeriodFilter } from "@/components/period-filter";
 import { StatTile } from "@/components/stat-tile";
 import { cn } from "@/lib/utils";
@@ -126,14 +126,14 @@ export default async function ReconcilePage({
           tone="amber"
           accent
           label="COD chưa nhận"
-          value={formatMoneyCompact(unpaidTotal)}
+          value={formatMoney(unpaidTotal)}
           sub={`${unpaidN} đơn`}
         />
         <StatTile
           icon={Coins}
           tone="green"
           label="COD đã nhận"
-          value={formatMoneyCompact(paidTotal)}
+          value={formatMoney(paidTotal)}
           sub={`${paidN} đơn`}
         />
       </div>

@@ -56,7 +56,7 @@ function LeadCard({
           <StatusBadge status={lead.status} />
           {returning && <ReturningBadge />}
         </div>
-        <p className="text-muted-foreground mt-0.5 font-mono text-sm">
+        <p className="text-foreground mt-0.5 font-mono text-sm font-medium tabular-nums">
           {lead.phone}
         </p>
         <LeadQualityBadges

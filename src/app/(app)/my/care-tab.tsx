@@ -11,6 +11,7 @@ import {
   vnEndOfToday,
 } from "@/lib/format";
 import { Input } from "@/components/ui/input";
+import { DateField } from "@/components/date-field";
 
 export type CareLead = {
   id: number;
@@ -46,7 +47,7 @@ function CareRow({ lead, highlight }: { lead: CareLead; highlight?: boolean }) {
         <span className="font-medium">{lead.name}</span>
         <StatusBadge status={lead.status} />
       </div>
-      <p className="text-muted-foreground mt-0.5 font-mono text-sm">
+      <p className="text-foreground mt-0.5 font-mono text-sm font-medium tabular-nums">
         {lead.phone}
       </p>
       <div className="text-muted-foreground mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs">
@@ -127,24 +128,37 @@ export function CareTab({ careLeads }: { careLeads: CareLead[] }) {
       )}
 
       <section>
-        <div className="bg-card border-border mb-3 grid grid-cols-2 items-end gap-2 rounded-lg border p-3 sm:grid-cols-4">
-          <label className="flex flex-col gap-0.5">
-            <span className="text-muted-foreground text-[11px]">Tạo từ</span>
-            <Input type="date" lang="vi-VN" value={from} onChange={(e) => setFrom(e.target.value)} className="h-9" />
-          </label>
-          <label className="flex flex-col gap-0.5">
-            <span className="text-muted-foreground text-[11px]">đến</span>
-            <Input type="date" lang="vi-VN" value={to} onChange={(e) => setTo(e.target.value)} className="h-9" />
-          </label>
-          <label className="flex flex-col gap-0.5">
-            <span className="text-muted-foreground text-[11px]">Giao từ</span>
-            <Input type="date" lang="vi-VN" value={dfrom} onChange={(e) => setDfrom(e.target.value)} className="h-9" />
-          </label>
-          <label className="flex flex-col gap-0.5">
-            <span className="text-muted-foreground text-[11px]">đến</span>
-            <Input type="date" lang="vi-VN" value={dto} onChange={(e) => setDto(e.target.value)} className="h-9" />
-          </label>
-        </div>
+        {/* Lọc theo ngày GẤP GỌN (mặc định đóng) — để danh sách khách hiện ngay khi mở,
+            không bị 4 ô ngày đẩy xuống dưới nếp gấp trên mobile. */}
+        <details className="mb-3">
+          <summary className="text-muted-foreground flex cursor-pointer list-none items-center gap-1.5 text-sm font-medium select-none">
+            <CalendarClock className="size-3.5" aria-hidden />
+            Lọc theo ngày
+            {(from || to || dfrom || dto) && (
+              <span className="bg-accent-warm/15 text-accent-warm rounded px-1.5 text-[11px]">
+                đang lọc
+              </span>
+            )}
+          </summary>
+          <div className="bg-card border-border mt-2 grid grid-cols-2 items-end gap-2 rounded-lg border p-3 sm:grid-cols-4">
+            <label className="flex flex-col gap-0.5">
+              <span className="text-muted-foreground text-[11px]">Tạo từ</span>
+              <DateField value={from} onChange={setFrom} className="w-full" />
+            </label>
+            <label className="flex flex-col gap-0.5">
+              <span className="text-muted-foreground text-[11px]">đến</span>
+              <DateField value={to} onChange={setTo} className="w-full" />
+            </label>
+            <label className="flex flex-col gap-0.5">
+              <span className="text-muted-foreground text-[11px]">Giao từ</span>
+              <DateField value={dfrom} onChange={setDfrom} className="w-full" />
+            </label>
+            <label className="flex flex-col gap-0.5">
+              <span className="text-muted-foreground text-[11px]">đến</span>
+              <DateField value={dto} onChange={setDto} className="w-full" />
+            </label>
+          </div>
+        </details>
         <div className="space-y-2">
           {rest.map((l) => (
             <CareRow key={l.id} lead={l} />

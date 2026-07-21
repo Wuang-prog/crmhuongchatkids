@@ -9,6 +9,7 @@ import { ShippingBadge } from "@/lib/shipping-meta";
 import type { ShippingStatusValue } from "@/lib/shipping-meta";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DateField } from "@/components/date-field";
 
 export type ReconcileOrder = {
   id: number;
@@ -94,13 +95,10 @@ function Row({ o }: { o: ReconcileOrder }) {
           </>
         ) : (
           <>
-            <Input
-              type="date"
-              lang="vi-VN"
+            <DateField
               value={date}
-              onChange={(e) => setDate(e.target.value)}
-              className="h-8 w-36"
-              aria-label="Ngày nhận COD"
+              onChange={setDate}
+              className="w-36"
             />
             <Button
               size="sm"
