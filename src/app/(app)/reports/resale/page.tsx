@@ -16,6 +16,7 @@ import {
   vnDateString,
   vnEndOfToday,
   vnMonthStart,
+  vnMonthStartAgo,
 } from "@/lib/format";
 import { StatTile } from "@/components/stat-tile";
 import { Button } from "@/components/ui/button";
@@ -62,7 +63,10 @@ export default async function ResaleReportPage({
   const fromStr = vnDateString(from);
   const toStr = f.to ?? vnDateString(vnEndOfToday());
 
-  const [resaleStaff, assignedRows, orderRows, detail] = await Promise.all([
+  const since12 = vnMonthStartAgo(11); // hồi quy 12 tháng (độc lập bộ lọc kỳ)
+
+  const [resaleStaff, assignedRows, orderRows, detail, chiaMonthly, upMonthly] =
+    await Promise.all([
     getProjectResaleStaff(project.id),
     // Lead ĐƯỢC CHIA trong kỳ (resale_assigned_at) theo từng resale
     db
@@ -111,7 +115,64 @@ export default async function ResaleReportPage({
         resaleUser: { columns: { displayName: true } },
       },
     }),
+    // HỒI QUY 12 tháng — khách được chia + doanh số đơn GỐC theo tháng CHIA
+    db
+      .select({
+        month: sql<string>`to_char(date_trunc('month', ${leads.resaleAssignedAt} at time zone 'Asia/Ho_Chi_Minh'), 'YYYY-MM')`,
+        khach: sql<number>`count(*)::int`,
+        goc: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})), 0)::bigint`,
+      })
+      .from(leads)
+      .where(
+        and(
+          eq(leads.projectId, project.id),
+          isNotNull(leads.resaleAssignedAt),
+          gte(leads.resaleAssignedAt, since12),
+        ),
+      )
+      .groupBy(sql`1`),
+    // HỒI QUY 12 tháng — doanh số UP theo tháng CHỐT đơn tái mua
+    db
+      .select({
+        month: sql<string>`to_char(date_trunc('month', ${resaleOrders.closedAt} at time zone 'Asia/Ho_Chi_Minh'), 'YYYY-MM')`,
+        up: sql<number>`coalesce(sum(${resaleOrders.value}), 0)::bigint`,
+      })
+      .from(resaleOrders)
+      .where(
+        and(
+          eq(resaleOrders.projectId, project.id),
+          gte(resaleOrders.closedAt, since12),
+        ),
+      )
+      .groupBy(sql`1`),
   ]);
+
+  // Dựng 12 tháng liên tục + luỹ kế doanh số up
+  const regMonths: {
+    key: string;
+    label: string;
+    khach: number;
+    goc: number;
+    up: number;
+    cumUp: number;
+  }[] = [];
+  let cumUp = 0;
+  for (let i = 11; i >= 0; i--) {
+    const shifted = new Date(vnMonthStartAgo(i).getTime() + 7 * 3600_000);
+    const key = `${shifted.getUTCFullYear()}-${String(shifted.getUTCMonth() + 1).padStart(2, "0")}`;
+    const c = chiaMonthly.find((r) => r.month === key);
+    const u = upMonthly.find((r) => r.month === key);
+    const up = Number(u?.up ?? 0);
+    cumUp += up;
+    regMonths.push({
+      key,
+      label: `${key.slice(5, 7)}/${key.slice(2, 4)}`,
+      khach: Number(c?.khach ?? 0),
+      goc: Number(c?.goc ?? 0),
+      up,
+      cumUp,
+    });
+  }
 
   const assignedByRid = new Map(assignedRows.map((r) => [r.rid, Number(r.n)]));
   const orderByRid = new Map(
@@ -298,6 +359,45 @@ export default async function ResaleReportPage({
           Đơn tái mua ghi nhận theo <b>ngày chốt</b> · {formatDateTime(from)} –{" "}
           {formatDateTime(to)}. Cột “Sale chốt đơn gốc” = người đang gán đơn gốc của
           khách (để đối chiếu chia thưởng 2 bên).
+        </p>
+      </div>
+
+      {/* Hồi quy resale 12 tháng — độc lập bộ lọc kỳ ở trên */}
+      <div>
+        <h2 className="mb-2 text-sm font-semibold">Hồi quy resale · 12 tháng</h2>
+        <div className="border-border overflow-x-auto rounded-lg border">
+          <Table className="min-w-[560px]">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Tháng</TableHead>
+                <TableHead className="text-right">Khách nhận</TableHead>
+                <TableHead className="text-right">DS đơn gốc</TableHead>
+                <TableHead className="text-right">DS up</TableHead>
+                <TableHead className="text-right">Luỹ kế up</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {regMonths.map((m) => (
+                <TableRow key={m.key}>
+                  <TableCell className="font-mono">{m.label}</TableCell>
+                  <TableCell className="text-right tabular-nums">{m.khach}</TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {m.goc > 0 ? formatMoney(m.goc) : "—"}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {m.up > 0 ? formatMoney(m.up) : "—"}
+                  </TableCell>
+                  <TableCell className="text-right font-medium tabular-nums">
+                    {formatMoneyCompact(m.cumUp)}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+        <p className="text-muted-foreground mt-2 text-xs">
+          Khách nhận &amp; DS đơn gốc theo <b>tháng được chia</b> cho resale · DS up
+          theo <b>tháng chốt</b> đơn tái mua · Luỹ kế up = cộng dồn DS up từ đầu bảng.
         </p>
       </div>
     </div>
