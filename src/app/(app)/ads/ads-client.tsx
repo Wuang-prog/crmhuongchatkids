@@ -71,12 +71,10 @@ type Totals = {
   cpl: number | null;
   cpa: number | null;
   roas: number | null;
-  // Doanh thu theo NGÀY CHỐT (closed_at trong kỳ) — card Doanh thu hiện số này.
-  // full = toàn bộ đơn chốt trong kỳ; trackedClose = phần từ campaign theo dõi.
+  // Doanh thu card = TOÀN BỘ đơn chốt trong kỳ (theo ngày chốt). crmRevenue/crmClosed
+  // (ở trên) = phần "theo dõi" → "ngoài danh sách" = full − theo dõi.
   fullRevenue: number;
   fullClosed: number;
-  trackedCloseRevenue: number;
-  trackedCloseClosed: number;
 };
 type ApiResp = {
   ok: boolean;
@@ -293,12 +291,9 @@ export function AdsClient({
             accent
             label="Doanh thu chốt kỳ"
             value={moneyCompact(t.fullRevenue)}
-            sub={`${t.fullClosed} đơn chốt (theo ngày chốt)${
-              t.fullClosed > t.trackedCloseClosed ||
-              t.fullRevenue !== t.trackedCloseRevenue
-                ? ` · ngoài dõi ${moneyCompact(
-                    t.fullRevenue - t.trackedCloseRevenue,
-                  )}`
+            sub={`${t.fullClosed} đơn chốt trong kỳ${
+              t.fullClosed > t.crmClosed || t.fullRevenue !== t.crmRevenue
+                ? ` · ngoài dõi ${moneyCompact(t.fullRevenue - t.crmRevenue)}`
                 : ""
             }`}
           />
@@ -306,15 +301,16 @@ export function AdsClient({
       )}
       {t && (
         <p className="text-muted-foreground text-xs leading-relaxed">
-          <span className="font-medium">Doanh thu chốt kỳ</span> = doanh thu các đơn
-          CHỐT trong kỳ, tính theo <span className="font-medium">ngày chốt</span> (khớp
-          Báo cáo tháng &amp; Dashboard). Các chỉ số còn lại — Chi tiêu · Lead pixel ·
-          Lead/Đơn · CPL · CPA · ROAS — tính theo{" "}
-          <span className="font-medium">ngày lead vào</span>{" "}
+          <span className="font-medium">Đơn chốt · CPA · ROAS · Doanh thu</span> tính
+          theo <span className="font-medium">ngày CHỐT</span> (khớp Báo cáo tháng &amp;
+          Dashboard — hôm nay tiêu ads rồi CHỐT ra bao nhiêu đơn/tiền trong ngày, kể cả
+          lead cũ). <span className="font-medium">Lead thật · CPL</span> tính theo{" "}
+          <span className="font-medium">ngày lead vào</span>. Chỉ số CRM tính{" "}
           {chips.length > 0
             ? `trên ${chips.length} campaign đang theo dõi`
-            : "trên toàn bộ campaign"}{" "}
-          để đo hiệu quả quảng cáo (gắn với chi tiêu ads).
+            : "trên toàn bộ campaign"}
+          ; riêng <span className="font-medium">Doanh thu chốt kỳ</span> gồm TOÀN BỘ đơn
+          chốt trong kỳ (cả đơn ngoài danh sách theo dõi).
         </p>
       )}
 

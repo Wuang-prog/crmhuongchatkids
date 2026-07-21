@@ -71,7 +71,6 @@ export async function GET(req: NextRequest) {
 
   // Đối chiếu NỘI BỘ: lead thật + đơn chốt + doanh thu từ DB CRM, gom theo
   // campaign_id (source_meta.campaign_id), cùng khung thời gian VN với Meta.
-  const closedStatuses = sql`status in ('chot','len_don')`;
   const cidExpr = sql<string>`${leads.sourceMeta}->>'campaign_id'`;
   const range = presetToVnRange(preset);
   const baseConds = [eq(leads.projectId, projectId)];
@@ -79,27 +78,52 @@ export async function GET(req: NextRequest) {
     baseConds.push(gte(leads.createdAt, new Date(`${range.from}T00:00:00+07:00`)));
     baseConds.push(lte(leads.createdAt, new Date(`${range.to}T23:59:59.999+07:00`)));
   }
-  // conds cho BẢNG per-campaign (lọc theo danh sách theo dõi nếu có).
+  // conds cho LEAD (theo ngày VÀO = created_at) — đo lượng lead ads mang về.
   const conds = [...baseConds];
   if (campaignIds.length > 0) {
     conds.push(inArray(cidExpr, campaignIds));
   }
+  // conds cho CHỐT/DOANH THU (theo ngày CHỐT = closed_at) — đúng cách chủ shop đọc:
+  // hôm nay tiêu bao nhiêu ads → CHỐT ra bao nhiêu đơn/tiền TRONG NGÀY (kể cả lead
+  // cũ chốt hôm nay). Nhờ vậy Đơn chốt · CPA · ROAS · Doanh thu cùng 1 mốc thời gian.
+  const closeConds = [eq(leads.projectId, projectId), isNotNull(leads.closedAt)];
+  if (range) {
+    closeConds.push(gte(leads.closedAt, new Date(`${range.from}T00:00:00+07:00`)));
+    closeConds.push(lte(leads.closedAt, new Date(`${range.to}T23:59:59.999+07:00`)));
+  }
+  const closeConds2 = [...closeConds];
+  if (campaignIds.length > 0) {
+    closeConds2.push(inArray(cidExpr, campaignIds));
+  }
 
-  const crmRows = await db
-    .select({
-      cid: cidExpr,
-      leads: sql<number>`count(*)::int`,
-      closed: sql<number>`count(*) filter (where ${closedStatuses})::int`,
-      revenue: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})) filter (where ${closedStatuses}), 0)::bigint`,
-    })
-    .from(leads)
-    .where(and(...conds))
-    .groupBy(cidExpr);
+  const [leadRows, closeRows] = await Promise.all([
+    db
+      .select({ cid: cidExpr, leads: sql<number>`count(*)::int` })
+      .from(leads)
+      .where(and(...conds))
+      .groupBy(cidExpr),
+    db
+      .select({
+        cid: cidExpr,
+        closed: sql<number>`count(*)::int`,
+        revenue: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})), 0)::bigint`,
+      })
+      .from(leads)
+      .where(and(...closeConds2))
+      .groupBy(cidExpr),
+  ]);
 
   const crmByCid = new Map<string, { leads: number; closed: number; revenue: number }>();
-  for (const r of crmRows) {
-    crmByCid.set(r.cid ?? "(không có campaign)", {
-      leads: Number(r.leads),
+  const getCid = (k: string) =>
+    crmByCid.get(k) ?? { leads: 0, closed: 0, revenue: 0 };
+  for (const r of leadRows) {
+    const k = r.cid ?? "(không có campaign)";
+    crmByCid.set(k, { ...getCid(k), leads: Number(r.leads) });
+  }
+  for (const r of closeRows) {
+    const k = r.cid ?? "(không có campaign)";
+    crmByCid.set(k, {
+      ...getCid(k),
       closed: Number(r.closed),
       revenue: Number(r.revenue),
     });
@@ -145,15 +169,9 @@ export async function GET(req: NextRequest) {
     { spend: 0, leadPixel: 0, crmLeads: 0, crmClosed: 0, crmRevenue: 0 },
   );
 
-  // DOANH THU = theo NGÀY CHỐT (closed_at trong kỳ) — số TÀI CHÍNH, khớp Báo cáo
-  // tháng/Dashboard. KHÁC các chỉ số ads phía trên (theo lead SINH trong kỳ = đo
-  // hiệu quả quảng cáo, vì gắn với chi tiêu). fullClose = toàn bộ đơn chốt trong kỳ;
-  // trackedClose = phần từ campaign đang theo dõi → "ngoài danh sách" = full − theo dõi.
-  const closeConds = [eq(leads.projectId, projectId), isNotNull(leads.closedAt)];
-  if (range) {
-    closeConds.push(gte(leads.closedAt, new Date(`${range.from}T00:00:00+07:00`)));
-    closeConds.push(lte(leads.closedAt, new Date(`${range.to}T23:59:59.999+07:00`)));
-  }
+  // DOANH THU card = TOÀN BỘ đơn chốt trong kỳ (không lọc campaign, theo ngày chốt).
+  // totals.crmRevenue/crmClosed ở trên đã là phần "theo dõi" (close-date) → phần
+  // "ngoài danh sách" = full − theo dõi.
   const [fullClose] = await db
     .select({
       closed: sql<number>`count(*)::int`,
@@ -161,16 +179,6 @@ export async function GET(req: NextRequest) {
     })
     .from(leads)
     .where(and(...closeConds));
-  const [trackedClose] =
-    campaignIds.length > 0
-      ? await db
-          .select({
-            closed: sql<number>`count(*)::int`,
-            revenue: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})), 0)::bigint`,
-          })
-          .from(leads)
-          .where(and(...closeConds, inArray(cidExpr, campaignIds)))
-      : [{ closed: Number(fullClose.closed), revenue: Number(fullClose.revenue) }];
 
   const body = {
     ok: true,
@@ -188,12 +196,10 @@ export async function GET(req: NextRequest) {
       cpl: totals.crmLeads > 0 && totals.spend > 0 ? totals.spend / totals.crmLeads : null,
       cpa: totals.crmClosed > 0 && totals.spend > 0 ? totals.spend / totals.crmClosed : null,
       roas: totals.spend > 0 && totals.crmRevenue > 0 ? totals.crmRevenue / totals.spend : null,
-      // Doanh thu theo NGÀY CHỐT (card Doanh thu hiện số này). trackedClose = phần
-      // từ campaign theo dõi → breakdown "theo dõi / ngoài danh sách" (cùng ngày chốt).
+      // Doanh thu card = TOÀN BỘ đơn chốt trong kỳ (theo ngày chốt); crmRevenue/
+      // crmClosed = phần "theo dõi" → "ngoài danh sách" = full − theo dõi.
       fullRevenue: Number(fullClose.revenue),
       fullClosed: Number(fullClose.closed),
-      trackedCloseRevenue: Number(trackedClose.revenue),
-      trackedCloseClosed: Number(trackedClose.closed),
     },
     cached: false,
   };
