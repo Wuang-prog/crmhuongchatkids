@@ -11,7 +11,6 @@ import { formatDateTime, formatMoney } from "@/lib/format";
 import { STATUS_META, StatusBadge } from "@/lib/status-meta";
 import { ShippingBadge } from "@/lib/shipping-meta";
 import { getNhanhCarriers, isNhanhMock } from "@/lib/nhanh";
-import { deriveTrafficSource } from "@/lib/nhanh-order";
 import { nhanhSettings } from "@/db/schema";
 import { ReturningBadge } from "@/app/(app)/queue/queue-client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -141,14 +140,8 @@ export default async function LeadDetailPage({
         where: eq(nhanhSettings.projectId, lead.projectId),
       })
     : null;
-  const shipDefaultSource = deriveTrafficSource(
-    meta,
-    nSet ?? {
-      sourceFacebook: "Facebook Ads",
-      sourceDefault: "Website",
-      sourceImported: "Khác",
-    },
-  );
+  // Nguồn đơn CRM cố định "TLsale" (config sửa được); sale chỉnh lại khi lên đơn.
+  const shipDefaultSource = nSet?.sourceDefault?.trim() || "TLsale";
   // CAPI: chỉ hiện cho đơn chốt KHÔNG phải import cũ (import đã bắn từ hệ kia)
   const showCapi =
     (lead.status === "chot" || lead.status === "len_don") && meta.imported !== true;

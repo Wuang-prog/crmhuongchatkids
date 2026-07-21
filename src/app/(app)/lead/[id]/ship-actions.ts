@@ -11,7 +11,6 @@ import {
 import { requireUser } from "@/lib/auth";
 import { getMemberProjectIds } from "@/lib/api";
 import { createShipOrder } from "@/lib/nhanh";
-import { deriveTrafficSource } from "@/lib/nhanh-order";
 
 export type ShipInput = {
   leadId: number;
@@ -78,18 +77,18 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
   const cod = input.codAmount ?? lead.realValue ?? lead.value ?? 0;
   const address = input.customerAddress.trim() || lead.address;
 
-  // Cấu hình Nhanh cấp project: nguồn đơn (derive) + mã NV cố định (TLsale → saleId).
+  // Cấu hình Nhanh cấp project (config UI sửa được); mặc định = giá trị thật đã tra:
+  // nguồn "TLsale" (id 31), NV tlsale (id 3666391), kho Hương Chất Kids (216221).
   const settings = await db.query.nhanhSettings.findFirst({
     where: eq(nhanhSettings.projectId, lead.projectId),
   });
-  const derivedSource = deriveTrafficSource(
-    lead.sourceMeta as Record<string, unknown> | null,
-    settings ?? {
-      sourceFacebook: "Facebook Ads",
-      sourceDefault: "Website",
-      sourceImported: "Khác",
-    },
-  );
+  const NHANH_DEFAULT_SOURCE = "TLsale";
+  const NHANH_DEFAULT_SALE_ID = 3666391;
+  const NHANH_DEFAULT_DEPOT_ID = 216221;
+  const cfgSource = settings?.sourceDefault?.trim() || NHANH_DEFAULT_SOURCE;
+  const cfgSaleId = settings?.nhanhStaffId
+    ? Number(settings.nhanhStaffId)
+    : NHANH_DEFAULT_SALE_ID;
   const customerNote = (input.customerNote ?? input.note)?.trim() || undefined;
 
   const result = await createShipOrder({
@@ -100,9 +99,9 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
     customerCityName: input.cityName?.trim() || null,
     customerDistrictName: input.districtName?.trim() || null,
     customerWardName: input.wardName?.trim() || null,
-    // Mã NV Nhanh cố định (tra id sau khi có token) — chưa có thì để null.
-    nhanhSaleId: settings?.nhanhStaffId ? Number(settings.nhanhStaffId) : null,
-    trafficSource: input.source?.trim() || derivedSource,
+    nhanhSaleId: cfgSaleId,
+    depotId: NHANH_DEFAULT_DEPOT_ID,
+    trafficSource: input.source?.trim() || cfgSource, // nguồn cố định "TLsale"
     codMoney: cod,
     shipFee: input.shipFee ?? null,
     moneyDeposit: input.moneyDeposit ?? null,

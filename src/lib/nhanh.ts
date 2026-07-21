@@ -13,7 +13,8 @@ import {
   type NhanhOrderInput,
 } from "@/lib/nhanh-order";
 
-const NHANH_V2_BASE = "https://open.nhanh.vn/api";
+// Base v2 THẬT (đã xác thực bằng token app 77954). Data endpoints + order/add đều ở đây.
+const NHANH_V2_BASE = "https://pos.open.nhanh.vn/api";
 
 export type LocalShippingStatus = ShippingOrder["status"];
 
@@ -77,15 +78,23 @@ const MOCK_CARRIERS: NhanhCarrier[] = [
 ];
 const MOCK_DEPOTS: NhanhDepot[] = [{ id: 0, name: "Kho mặc định" }];
 
-/** Danh sách hãng VC. Mock khi chưa cắm key; thật = GET /api/shipping/carrier. */
+// v2 trả data dạng OBJECT keyed theo id ({ "2": {...}, "5": {...} }) → Object.values.
+function objValues<T>(data: unknown): T[] {
+  if (Array.isArray(data)) return data as T[];
+  if (data && typeof data === "object") return Object.values(data as object) as T[];
+  return [];
+}
+
+/** Danh sách hãng VC. Mock khi chưa cắm key; thật = POST /api/shipping/carrier. */
 export async function getNhanhCarriers(): Promise<NhanhCarrier[]> {
   if (isNhanhMock()) return MOCK_CARRIERS;
   try {
-    const j = (await postV2("/shipping/carrier", {})) as {
-      data?: { id: number; name: string }[];
-    };
-    const list = j?.data ?? [];
-    // luôn bổ sung "Tự vận chuyển" (carrierId=12) theo tài liệu v2
+    const j = (await postV2("/shipping/carrier", {})) as { data?: unknown };
+    const list = objValues<NhanhCarrier>(j?.data).map((c) => ({
+      id: c.id,
+      name: c.name,
+    }));
+    if (!list.length) return MOCK_CARRIERS;
     return list.some((c) => c.id === 12)
       ? list
       : [{ id: 12, name: "Tự vận chuyển" }, ...list];
@@ -94,14 +103,16 @@ export async function getNhanhCarriers(): Promise<NhanhCarrier[]> {
   }
 }
 
-/** Danh sách kho. Mock khi chưa cắm key; thật = GET /api/store/depot. */
+/** Danh sách kho. Mock khi chưa cắm key; thật = POST /api/store/depot. */
 export async function getNhanhDepots(): Promise<NhanhDepot[]> {
   if (isNhanhMock()) return MOCK_DEPOTS;
   try {
-    const j = (await postV2("/store/depot", {})) as {
-      data?: { id: number; name: string }[];
-    };
-    return j?.data ?? MOCK_DEPOTS;
+    const j = (await postV2("/store/depot", {})) as { data?: unknown };
+    const list = objValues<NhanhDepot>(j?.data).map((d) => ({
+      id: d.id,
+      name: d.name,
+    }));
+    return list.length ? list : MOCK_DEPOTS;
   } catch {
     return MOCK_DEPOTS;
   }
