@@ -1,9 +1,15 @@
-// Webhook nhận cập nhật từ Nhanh.vn: TRẠNG THÁI đơn + SỰ KIỆN THANH TOÁN (COD).
-// Xác thực: Nhanh gửi `webhooksVerifyToken` TRONG BODY (không phải header) —
-// đối chiếu env NHANH_WEBHOOK_TOKEN (16–128 ký tự chữ-số, khai báo khi tạo app).
+// Webhook nhận cập nhật từ Nhanh.vn: TRẠNG THÁI đơn (+ sự kiện thanh toán COD sau này).
 //
-// Mã trạng thái THẬT (mapNhanhStatus): 60 giao thành công · 61 thất bại · 63/64 hủy ·
-// 59 đang chuyển · 56 xác nhận · 40 đóng gói · 54 đơn mới.
+// CHỊU CẢ v2.0 LẪN v3.0 (2 bản khác cấu trúc — đọc token/orderId/status ở nhiều vị trí):
+//  • Xác thực token: v3 gửi ở HEADER `Authorization`; v2 gửi ở BODY `webhooksVerifyToken`.
+//    Đọc CẢ HAI, đối chiếu env NHANH_WEBHOOK_TOKEN (timing-safe).
+//  • Request VERIFY (Nhanh test callback khi lưu webhook): event `webhooksEnabled` —
+//    KHÔNG mang dữ liệu đơn → trả 200 (để Nhanh lưu được) nhưng VẪN kiểm token; request
+//    CÓ DỮ LIỆU mà thiếu/sai token → 401. Không nới thành "ai POST cũng ghi được".
+//  • orderId: v3 `data.info.id` · v2 `data.orderId` · (fallback `b.orderId`).
+//  • status: v3 `data.info.status` (int 40/54/56/59/60/61/63/64) · v2 `data.status`
+//    (chuỗi "New/Confirming/Success/..."). mapNhanhStatus xử được cả số lẫn chuỗi.
+//  ⚠️ v2.0 (cả API đẩy đơn lẫn webhook) NGƯNG HỖ TRỢ SAU 30-11-2026 → nên bật webhook v3.0.
 //
 // COD: HIỆN GIỮ NHẬP TAY (đã chốt với QL). Webhook KHÔNG tự set cod_paid vì tên field
 // COD của Nhanh chưa xác nhận với payload thật → chỉ log breadcrumb + lưu rawResponse.
@@ -42,6 +48,26 @@ function detectCodHint(
   return null;
 }
 
+/** Token webhook do Nhanh gửi — v3 ở header Authorization, v2 ở body webhooksVerifyToken. */
+function extractToken(req: NextRequest, b: Record<string, unknown>): string {
+  const header = (req.headers.get("authorization") ?? "")
+    .replace(/^Bearer\s+/i, "")
+    .trim();
+  if (header) return header;
+  return typeof b.webhooksVerifyToken === "string" ? b.webhooksVerifyToken : "";
+}
+
+/**
+ * So khớp token timing-safe. Guard theo độ dài BYTE (Buffer), không phải String.length
+ * (UTF-16 code unit) — tránh token cùng số ký tự nhưng khác số byte (ký tự đa byte) làm
+ * timingSafeEqual ném RangeError, đồng thời bỏ luôn length-oracle.
+ */
+function tokenMatches(given: string, expected: string): boolean {
+  const g = Buffer.from(given);
+  const e = Buffer.from(expected);
+  return g.length === e.length && timingSafeEqual(g, e);
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => null);
@@ -58,20 +84,28 @@ export async function POST(req: NextRequest) {
       );
       return jsonError(503, "webhook_not_configured");
     }
-    const given = String(b.webhooksVerifyToken ?? "");
-    const ok =
-      given.length === expected.length &&
-      timingSafeEqual(Buffer.from(given), Buffer.from(expected));
-    if (!ok) return jsonError(401, "invalid_token");
+    const tokenValid = tokenMatches(extractToken(req, b), expected);
 
-    // orderId Nhanh có thể nằm ở b.orderId hoặc b.data.orderId
+    // ── Request VERIFY khi Nhanh lưu/test webhook: event webhooksEnabled/Disabled ──
+    // KHÔNG mang dữ liệu đơn → không ghi gì → trả 200 để Nhanh lưu được webhook. Vẫn
+    // đòi token đúng để lộ misconfig ngay lúc bật (tránh mọi event thật sau đó 401).
+    const event = typeof b.event === "string" ? b.event : "";
+    if (event === "webhooksEnabled" || event === "webhooksDisabled") {
+      if (!tokenValid) return jsonError(401, "invalid_token");
+      return NextResponse.json({ ok: true, verified: true });
+    }
+
+    // Mọi request CÓ DỮ LIỆU thật: bắt buộc token hợp lệ (không nới lỏng).
+    if (!tokenValid) return jsonError(401, "invalid_token");
+
+    // orderId: v3 data.info.id · v2 data.orderId · fallback data.id / b.orderId
     const data = (b.data ?? b) as Record<string, unknown>;
+    const info = (data.info ?? {}) as Record<string, unknown>;
+    const rawOrderId = info.id ?? data.orderId ?? data.id ?? b.orderId;
     const nhanhOrderId =
-      b.orderId != null
-        ? String(b.orderId)
-        : data.orderId != null
-          ? String(data.orderId)
-          : null;
+      rawOrderId != null && String(rawOrderId).trim() !== ""
+        ? String(rawOrderId)
+        : null;
     if (!nhanhOrderId) return jsonError(400, "order_id_required");
 
     const order = await db.query.shippingOrders.findFirst({
@@ -81,8 +115,10 @@ export async function POST(req: NextRequest) {
     // Không tìm thấy đơn (vd đơn tạo ngoài CRM) → 200 để Nhanh không retry mãi.
     if (!order) return NextResponse.json({ ok: true, ignored: true });
 
-    // ── Trạng thái: chỉ map khi payload thực sự có mã trạng thái ──
-    const rawStatus = data.statusCode ?? data.status ?? b.statusCode ?? b.status;
+    // ── Trạng thái: v3 info.status (int) · v2 data.status (chuỗi) · fallback statusCode.
+    //    mapNhanhStatus xử cả số lẫn chuỗi; không nhận diện được → cho_xac_nhan (an toàn). ──
+    const rawStatus =
+      info.status ?? data.statusCode ?? data.status ?? b.statusCode ?? b.status;
     const hasStatus = rawStatus != null && String(rawStatus).trim() !== "";
     const nextStatus: ShippingStatusValue | null = hasStatus
       ? mapNhanhStatus(rawStatus)
