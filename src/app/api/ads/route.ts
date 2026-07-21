@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { and, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, lte, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { leads, projectAdConfigs } from "@/db/schema";
 import { getMemberProjectIds, jsonError, requireApiUser } from "@/lib/api";
@@ -145,15 +145,32 @@ export async function GET(req: NextRequest) {
     { spend: 0, leadPixel: 0, crmLeads: 0, crmClosed: 0, crmRevenue: 0 },
   );
 
-  // Tổng TOÀN BỘ đơn chốt trong kỳ (KHÔNG lọc campaign) — để card Doanh thu hiện
-  // đủ doanh thu thật; phần "ngoài danh sách theo dõi" = full − theo dõi.
-  const [fullAgg] = await db
+  // DOANH THU = theo NGÀY CHỐT (closed_at trong kỳ) — số TÀI CHÍNH, khớp Báo cáo
+  // tháng/Dashboard. KHÁC các chỉ số ads phía trên (theo lead SINH trong kỳ = đo
+  // hiệu quả quảng cáo, vì gắn với chi tiêu). fullClose = toàn bộ đơn chốt trong kỳ;
+  // trackedClose = phần từ campaign đang theo dõi → "ngoài danh sách" = full − theo dõi.
+  const closeConds = [eq(leads.projectId, projectId), isNotNull(leads.closedAt)];
+  if (range) {
+    closeConds.push(gte(leads.closedAt, new Date(`${range.from}T00:00:00+07:00`)));
+    closeConds.push(lte(leads.closedAt, new Date(`${range.to}T23:59:59.999+07:00`)));
+  }
+  const [fullClose] = await db
     .select({
-      closed: sql<number>`count(*) filter (where ${closedStatuses})::int`,
-      revenue: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})) filter (where ${closedStatuses}), 0)::bigint`,
+      closed: sql<number>`count(*)::int`,
+      revenue: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})), 0)::bigint`,
     })
     .from(leads)
-    .where(and(...baseConds));
+    .where(and(...closeConds));
+  const [trackedClose] =
+    campaignIds.length > 0
+      ? await db
+          .select({
+            closed: sql<number>`count(*)::int`,
+            revenue: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})), 0)::bigint`,
+          })
+          .from(leads)
+          .where(and(...closeConds, inArray(cidExpr, campaignIds)))
+      : [{ closed: Number(fullClose.closed), revenue: Number(fullClose.revenue) }];
 
   const body = {
     ok: true,
@@ -171,9 +188,12 @@ export async function GET(req: NextRequest) {
       cpl: totals.crmLeads > 0 && totals.spend > 0 ? totals.spend / totals.crmLeads : null,
       cpa: totals.crmClosed > 0 && totals.spend > 0 ? totals.spend / totals.crmClosed : null,
       roas: totals.spend > 0 && totals.crmRevenue > 0 ? totals.crmRevenue / totals.spend : null,
-      // Doanh thu/đơn chốt TOÀN BỘ kỳ (card Doanh thu hiện số này; crmRevenue/crmClosed = phần theo dõi)
-      fullRevenue: Number(fullAgg.revenue),
-      fullClosed: Number(fullAgg.closed),
+      // Doanh thu theo NGÀY CHỐT (card Doanh thu hiện số này). trackedClose = phần
+      // từ campaign theo dõi → breakdown "theo dõi / ngoài danh sách" (cùng ngày chốt).
+      fullRevenue: Number(fullClose.revenue),
+      fullClosed: Number(fullClose.closed),
+      trackedCloseRevenue: Number(trackedClose.revenue),
+      trackedCloseClosed: Number(trackedClose.closed),
     },
     cached: false,
   };
