@@ -21,11 +21,17 @@ import {
   vnEndOfToday,
   vnMonthStart,
 } from "@/lib/format";
-import { getProjectsForUser, requireRolePage } from "@/lib/scope";
+import {
+  getProjectTeam,
+  getSelectedProject,
+  requireRolePage,
+} from "@/lib/scope";
 import { cn } from "@/lib/utils";
 import { Daily30Chart } from "@/components/charts";
 import { StatTile } from "@/components/stat-tile";
+import { AutoRefresh } from "@/components/auto-refresh";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { TeamPanel, type TeamRow } from "./team-panel";
 
 export const metadata = { title: "Dashboard · HC CRM" };
 
@@ -78,8 +84,8 @@ function ActionCard({
 export default async function DashboardPage() {
   const user = await requireUser();
   requireRolePage(user, ["admin", "ql"]);
-  const projects = await getProjectsForUser(user);
-  if (projects.length === 0) {
+  const { projects, project } = await getSelectedProject(user);
+  if (projects.length === 0 || !project) {
     return <p className="text-muted-foreground">Chưa có project nào.</p>;
   }
   const projectIds = projects.map((p) => p.id);
@@ -170,6 +176,59 @@ export default async function DashboardPage() {
   const myNeedCall = Number(myNeedCallR[0]?.n ?? 0);
   const resaleRevenue = Number(resaleRevR[0]?.revenue ?? 0);
 
+  // Đội ngũ job đang chọn: mỗi nhân viên đang giữ bao nhiêu data (gọi/hẹn/chăm/tổng)
+  const team = await getProjectTeam(project.id);
+  const teamIds = team.map((t) => t.id);
+  let teamRows: TeamRow[] = [];
+  if (teamIds.length > 0) {
+    const [assignedRows, careRows] = await Promise.all([
+      db
+        .select({ uid: leads.assignedTo, status: leads.status, n: count() })
+        .from(leads)
+        .where(
+          and(
+            eq(leads.projectId, project.id),
+            inArray(leads.assignedTo, teamIds),
+            inArray(leads.status, ["moi", "dang_goi", "hen_lai"]),
+          ),
+        )
+        .groupBy(leads.assignedTo, leads.status),
+      db
+        .select({ uid: leads.resaleUserId, n: count() })
+        .from(leads)
+        .where(
+          and(
+            eq(leads.projectId, project.id),
+            inArray(leads.resaleUserId, teamIds),
+            inArray(leads.status, ["chot", "len_don"]),
+          ),
+        )
+        .groupBy(leads.resaleUserId),
+    ]);
+    const careByUid = new Map(careRows.map((r) => [r.uid, Number(r.n)]));
+    teamRows = team
+      .map((t) => {
+        const mine = assignedRows.filter((r) => r.uid === t.id);
+        const dangGoi = mine
+          .filter((r) => r.status === "moi" || r.status === "dang_goi")
+          .reduce((s, r) => s + Number(r.n), 0);
+        const henLai = mine
+          .filter((r) => r.status === "hen_lai")
+          .reduce((s, r) => s + Number(r.n), 0);
+        const dangCham = careByUid.get(t.id) ?? 0;
+        return {
+          id: t.id,
+          name: t.displayName,
+          role: t.role,
+          dangGoi,
+          henLai,
+          dangCham,
+          tong: dangGoi + henLai + dangCham,
+        };
+      })
+      .sort((a, b) => b.tong - a.tong);
+  }
+
   const todayN = Number(todayR[0]?.n ?? 0);
   const monthN = Number(monthR[0]?.n ?? 0);
   const monthClosed = Number(monthClosedR[0]?.n ?? 0);
@@ -224,6 +283,10 @@ export default async function DashboardPage() {
           }
         />
       </div>
+
+      <AutoRefresh seconds={60} />
+
+      <TeamPanel projectName={project.name} rows={teamRows} />
 
       <div>
         <p className="text-muted-foreground mb-2 font-mono text-[11px] tracking-[0.08em] uppercase">

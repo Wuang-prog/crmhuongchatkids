@@ -1,0 +1,98 @@
+import { PhoneCall } from "lucide-react";
+import { UserAvatar } from "@/components/user-avatar";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ROLE_LABEL } from "@/lib/format";
+import { cn } from "@/lib/utils";
+
+export type TeamRow = {
+  id: number;
+  name: string;
+  role: string;
+  dangGoi: number; // moi + dang_goi (assigned)
+  henLai: number; // hen_lai (assigned)
+  dangCham: number; // resale_user_id (chot/len_don)
+  tong: number; // tổng data đang giữ
+};
+
+function Metric({
+  label,
+  n,
+  cls,
+  bold,
+}: {
+  label: string;
+  n: number;
+  cls?: string;
+  bold?: boolean;
+}) {
+  return (
+    <span className="inline-flex items-center gap-1">
+      <span className="text-muted-foreground text-[11px]">{label}</span>
+      <span
+        className={cn(
+          "tabular-nums",
+          bold ? "font-semibold" : "font-medium",
+          cls,
+        )}
+      >
+        {n}
+      </span>
+    </span>
+  );
+}
+
+export function TeamPanel({
+  projectName,
+  rows,
+}: {
+  projectName: string;
+  rows: TeamRow[];
+}) {
+  const totalStaff = rows.length;
+  const totalData = rows.reduce((s, r) => s + r.tong, 0);
+
+  return (
+    <Card>
+      <CardHeader className="flex-row items-center justify-between space-y-0">
+        <CardTitle className="font-heading flex items-center gap-1.5 text-sm">
+          <PhoneCall className="text-primary size-4" aria-hidden />
+          Đội ngũ · {projectName}
+        </CardTitle>
+        <span className="text-muted-foreground text-xs">
+          {totalStaff} người · {totalData} lead đang giữ
+        </span>
+      </CardHeader>
+      <CardContent className="space-y-1.5">
+        {rows.length === 0 && (
+          <p className="text-muted-foreground py-3 text-center text-sm">
+            Chưa có nhân viên nào trong job này.
+          </p>
+        )}
+        {rows.map((r) => (
+          <div
+            key={r.id}
+            className="border-border flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 rounded-md border px-2.5 py-2"
+          >
+            <span className="flex min-w-0 items-center gap-2">
+              <UserAvatar name={r.name} className="size-7 shrink-0" />
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-medium">
+                  {r.name}
+                </span>
+                <span className="text-muted-foreground/80 font-mono text-[10px] tracking-[0.05em] uppercase">
+                  {ROLE_LABEL[r.role] ?? r.role}
+                </span>
+              </span>
+            </span>
+            <span className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1">
+              <Metric label="Gọi" n={r.dangGoi} cls="text-primary" />
+              <Metric label="Hẹn" n={r.henLai} cls="text-status-hen-lai" />
+              <Metric label="Chăm" n={r.dangCham} cls="text-status-len-don" />
+              <Metric label="Tổng" n={r.tong} bold />
+            </span>
+          </div>
+        ))}
+      </CardContent>
+    </Card>
+  );
+}

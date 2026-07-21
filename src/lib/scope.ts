@@ -74,6 +74,28 @@ export async function getProjectStaff(
     .orderBy(asc(users.id));
 }
 
+/** Toàn đội active của project (sale + resale + ql) kèm role — cho khối "Đội ngũ". */
+export async function getProjectTeam(
+  projectId: number,
+): Promise<Pick<User, "id" | "displayName" | "role">[]> {
+  return db
+    .select({
+      id: users.id,
+      displayName: users.displayName,
+      role: users.role,
+    })
+    .from(users)
+    .innerJoin(projectMembers, eq(projectMembers.userId, users.id))
+    .where(
+      and(
+        eq(projectMembers.projectId, projectId),
+        inArray(users.role, ["sale", "resale", "ql"]),
+        eq(users.active, true),
+      ),
+    )
+    .orderBy(asc(users.id));
+}
+
 /** Nhân sự resale active của project — dropdown CHIA CHĂM SÓC (giao hàng chờ resale). */
 export async function getProjectResaleStaff(
   projectId: number,
