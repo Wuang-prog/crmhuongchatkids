@@ -11,6 +11,11 @@ import {
 } from "@/lib/api";
 import { firePurchaseForLead } from "@/lib/purchase-capi";
 
+// Purchase CAPI chạy trong after() với retry 1s+3s+9s + 4 lần fetch (8s/lần). Không khai
+// maxDuration thì hàm bị cắt theo mặc định → Meta đã nhận event mà CRM chưa kịp set cờ
+// capi_purchase_sent (hoặc chưa gửi được lần nào) → doanh thu không về Meta.
+export const maxDuration = 60;
+
 const SETTABLE = leadStatus.enumValues.filter((s) => s !== "cho_chia");
 
 /**
@@ -53,6 +58,14 @@ export async function PATCH(
       !(SETTABLE as string[]).includes(status)
     ) {
       return jsonError(400, "invalid_status");
+    }
+
+    // 'len_don' là trạng thái do HỆ THỐNG set khi đơn Nhanh tạo THÀNH CÔNG
+    // (ship-actions.ts). Cho bấm tay thì lead hiện "đã lên đơn" mà KHÔNG có vận đơn/COD
+    // nào → đối soát thủng, doanh thu ghi nhận mà hàng không đi. Giữ nguyên (len_don →
+    // len_don, để còn sửa ghi chú/giá trị) thì vẫn cho.
+    if (status === "len_don" && lead.status !== "len_don") {
+      return jsonError(400, "len_don_requires_order");
     }
 
     const henLaiAt = parseDateField(body?.henLaiAt);

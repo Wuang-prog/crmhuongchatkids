@@ -93,12 +93,16 @@ export default async function DashboardPage() {
   if (projects.length === 0 || !project) {
     return <p className="text-muted-foreground">Chưa có project nào.</p>;
   }
-  const projectIds = projects.map((p) => p.id);
+
   const dayStart = vnDayStart();
   const monthStart = vnMonthStart();
   const endToday = vnEndOfToday();
   const d30 = new Date(dayStart.getTime() - 29 * 86400_000);
-  const inProj = inArray(leads.projectId, projectIds);
+  // KPI bám ĐÚNG job đang chọn ở switcher — trước đây gộp mọi job nên sidebar hiện
+  // "Hàng chờ 70" (job đang chọn) còn dashboard hiện "71" (cả 2 job) cạnh nhau, và
+  // "Doanh số tháng" là tổng HCMAB+HC3DO trong khi switcher ghi HCMAB. Riêng biểu đồ
+  // 30 ngày vẫn vẽ nhiều job (có chú giải tên job, không gây hiểu nhầm).
+  const inProj = eq(leads.projectId, project.id);
 
   const [
     todayR,
@@ -174,7 +178,7 @@ export default async function DashboardPage() {
       .from(resaleOrders)
       .where(
         and(
-          inArray(resaleOrders.projectId, projectIds),
+          eq(resaleOrders.projectId, project.id),
           gte(resaleOrders.closedAt, monthStart),
         ),
       ),
@@ -264,7 +268,7 @@ export default async function DashboardPage() {
       <PageHeader
         icon={LayoutDashboard}
         title="Dashboard"
-        description={`${projects.length} job · tổng quan tháng này`}
+        description={`${project.name} · tổng quan tháng này`}
       />
 
       {/* Hàng KPI */}

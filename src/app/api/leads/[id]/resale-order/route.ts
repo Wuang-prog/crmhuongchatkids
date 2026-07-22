@@ -57,6 +57,16 @@ export async function POST(
     if (value <= 0) return jsonError(400, "invalid_value");
     const closedAt = parseDateField(body?.closedAt);
     if (closedAt === "invalid") return jsonError(400, "invalid_closedAt");
+    // Kẹp ngày chốt trong [hôm nay − 60 ngày, hôm nay]. Báo cáo thưởng resale
+    // (/reports/resale) group ĐÚNG theo closed_at, nên client gửi ngày tự do =
+    // dồn/đẩy đơn sang kỳ khác để ăn thưởng. Cần ghi đơn cũ hơn → nhờ admin.
+    if (closedAt) {
+      const nowMs = Date.now();
+      const floorMs = nowMs - 60 * 86_400_000;
+      if (closedAt.getTime() > nowMs || closedAt.getTime() < floorMs) {
+        return jsonError(400, "closedAt_out_of_range");
+      }
+    }
     const noteRaw: unknown = body?.note;
     const note =
       typeof noteRaw === "string" && noteRaw.trim() ? noteRaw.trim() : null;

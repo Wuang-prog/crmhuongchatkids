@@ -30,10 +30,12 @@ export const config = {
      * Bảo vệ mọi route TRỪ:
      * - /login
      * - /api/webhook/* (xác thực bằng x-webhook-secret riêng)
-     * - /api/nhanh/oauth (callback OAuth Nhanh — Nhanh redirect về, không có session)
      * - file tĩnh của Next, favicon, manifest, icons
      * (đã gỡ miễn trừ /api/ads/agent/* — route agent đã xóa 23/07/2026)
+     * (đã gỡ miễn trừ /api/nhanh/oauth — route công cụ debug 1 lần, XÓA 23/07/2026:
+     *  công khai + dùng NHANH_SECRET_KEY gọi Nhanh mà không cần đăng nhập. Token v3
+     *  đã lấy xong và nằm ở env, không cần đổi lại.)
      */
-    "/((?!login(?:/|$)|api/webhook/|api/nhanh/oauth|_next/static|_next/image|favicon\\.ico|manifest\\.webmanifest|icons/).*)",
+    "/((?!login(?:/|$)|api/webhook/|_next/static|_next/image|favicon\\.ico|manifest\\.webmanifest|icons/).*)",
   ],
 };

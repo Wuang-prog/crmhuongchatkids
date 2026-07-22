@@ -16,7 +16,7 @@
 // Sau khi soi payload đơn thật đầu tiên sẽ xác định đúng field rồi mới bật auto.
 import { timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { leadActivities, leads, shippingOrders } from "@/db/schema";
 import { jsonError } from "@/lib/api";

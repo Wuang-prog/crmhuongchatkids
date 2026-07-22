@@ -34,20 +34,28 @@ export function CapiStatus({
   const [pending, startTransition] = useTransition();
   const [tries, setTries] = useState(0);
 
-  const waiting =
-    !sent &&
+  // Date.now() KHÔNG được gọi trong thân render (hàm bất tịnh → kết quả nhảy mỗi lần
+  // re-render). Render chỉ dùng dữ liệu THUẦN (prop + state); phép so với thời gian
+  // hiện tại đẩy hết vào effect bên dưới.
+  const withinWindow =
     closedAt != null &&
-    Date.now() - Date.parse(closedAt) < PENDING_WINDOW_MS &&
+    Number.isFinite(Date.parse(closedAt)) &&
     tries < MAX_AUTO_REFRESH;
+  // Dùng cho JSX (thuần từ prop + state, không có hàm bất tịnh).
+  const waiting = !sent && withinWindow;
 
   useEffect(() => {
+    const waiting =
+      !sent &&
+      withinWindow &&
+      Date.now() - Date.parse(closedAt!) < PENDING_WINDOW_MS;
     if (!waiting) return;
     const t = setTimeout(() => {
       setTries((n) => n + 1);
       router.refresh();
     }, 2500);
     return () => clearTimeout(t);
-  }, [waiting, tries, router]);
+  }, [sent, withinWindow, closedAt, tries, router]);
 
   function resend() {
     startTransition(async () => {

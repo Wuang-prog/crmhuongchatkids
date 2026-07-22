@@ -12,7 +12,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ThemeToggle } from "@/components/theme-toggle";
 import { login, type LoginState } from "./actions";
 
 const initialState: LoginState = {};
@@ -28,10 +27,6 @@ export function LoginForm({ next }: { next: string }) {
 
   return (
     <main className="grid min-h-dvh lg:grid-cols-2">
-      <div className="absolute top-4 right-4 z-10">
-        <ThemeToggle />
-      </div>
-
       {/* Panel thương hiệu — chỉ desktop. Gradient cobalt (token-derived) + radial glow +
           hạt grain rất mờ = chiều sâu luxury, không phẳng. */}
       <aside

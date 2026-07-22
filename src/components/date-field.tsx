@@ -68,7 +68,8 @@ export function DateField({
           "border-input bg-background h-9 w-full rounded-md border px-3 text-sm outline-none",
           "focus-visible:border-ring focus-visible:ring-ring/40 focus-visible:ring-2",
           // ẩn chữ locale của native input nhưng GIỮ biểu tượng lịch bấm được
-          "text-transparent [color-scheme:light] dark:[color-scheme:dark]",
+          // app 1 chế độ TỐI → biểu tượng lịch của trình duyệt cũng phải tối
+          "text-transparent [color-scheme:dark]",
           "[&::-webkit-datetime-edit]:opacity-0",
           "[&::-webkit-calendar-picker-indicator]:opacity-100 [&::-webkit-calendar-picker-indicator]:cursor-pointer",
         )}

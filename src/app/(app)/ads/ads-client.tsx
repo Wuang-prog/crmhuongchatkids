@@ -20,7 +20,6 @@ import {
 import { formatMoney, formatMoneyCompact } from "@/lib/format";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatTile } from "@/components/stat-tile";
 import { Input } from "@/components/ui/input";
 import {
@@ -234,7 +233,7 @@ export function AdsClient({
         <p className="text-accent-warm border-accent-warm/30 bg-accent-warm/5 flex items-start gap-2 rounded-lg border px-3 py-2 text-sm">
           <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
           Tài khoản ads ở múi giờ {data.timezoneWarning} (không phải giờ VN) — chi
-          tiêu Meta và lead CRM có thể lệch ở biên ngày (nhất là "Hôm nay").
+          tiêu Meta và lead CRM có thể lệch ở biên ngày (nhất là “Hôm nay”).
         </p>
       )}
 

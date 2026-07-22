@@ -11,7 +11,6 @@ import {
   type SidebarUser,
 } from "@/components/app-sidebar";
 import { ProjectSwitcher } from "@/components/project-switcher";
-import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -93,7 +92,6 @@ export function Topbar({
       </form>
 
       <div className="ml-auto flex shrink-0 items-center gap-1">
-        <ThemeToggle />
         <AccountMenu displayName={user.displayName} role={user.role} />
       </div>
     </header>

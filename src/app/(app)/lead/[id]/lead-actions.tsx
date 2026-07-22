@@ -185,13 +185,23 @@ export function LeadActions({
             {LEAD_STATUSES.filter((s) => s !== "cho_chia").map((s) => {
               const meta = STATUS_META[s];
               const active = targetStatus === s;
+              // "Lên đơn" KHÔNG bấm tay được — hệ thống tự set khi đẩy đơn sang Nhanh
+              // thành công. Bấm tay = lead báo đã lên đơn mà không có vận đơn nào.
+              const locked = s === "len_don" && status !== "len_don";
               return (
                 <button
                   key={s}
                   type="button"
+                  disabled={locked}
+                  title={
+                    locked
+                      ? "Tự động chuyển khi đẩy đơn sang Nhanh.vn thành công"
+                      : undefined
+                  }
                   onClick={() => setTargetStatus(s)}
                   className={cn(
                     "flex min-h-10 flex-col items-center justify-center gap-0.5 rounded-lg border px-1 py-1 text-xs font-medium transition-colors pointer-coarse:min-h-11",
+                    "disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-border",
                     active
                       ? "border-transparent"
                       : "border-border bg-card text-muted-foreground hover:border-primary/40",

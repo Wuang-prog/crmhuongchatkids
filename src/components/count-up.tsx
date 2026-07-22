@@ -28,16 +28,25 @@ export function CountUp({
   className?: string;
 }) {
   const [n, setN] = useState(value);
+  const [seenValue, setSeenValue] = useState(value);
   const raf = useRef<number | undefined>(undefined);
+
+  // Prop đổi (router.refresh mang số mới về) → đồng bộ NGAY trong render, đúng pattern
+  // "adjusting state when a prop changes" của React. Nhờ vậy nhánh reduced-motion bên
+  // dưới không cần setState trong effect nữa mà số vẫn luôn đúng.
+  if (seenValue !== value) {
+    setSeenValue(value);
+    setN(value);
+  }
 
   useEffect(() => {
     const reduce =
       typeof window !== "undefined" &&
       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    if (reduce || !Number.isFinite(value) || value === 0) {
-      setN(value);
-      return;
-    }
+    // Không đếm (reduced-motion / số 0 / NaN): giá trị đúng đã nằm sẵn trong state
+    // (useState(value) + key đổi theo value ở chỗ dùng) → KHÔNG setState trong effect
+    // (gây cascading render, eslint react-hooks/set-state-in-effect).
+    if (reduce || !Number.isFinite(value) || value === 0) return;
     const start = performance.now();
     const from = 0;
     const tick = (now: number) => {

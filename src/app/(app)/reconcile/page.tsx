@@ -1,17 +1,14 @@
 import Link from "next/link";
 import { and, desc, eq, gt, gte, inArray, isNotNull, lte, sql } from "drizzle-orm";
-import { Coins, HandCoins, Wallet } from "lucide-react";
+import { CircleAlert, Coins, HandCoins, Truck, Wallet } from "lucide-react";
 import { db } from "@/db";
 import { shippingOrders } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getSelectedProject, requireRolePage } from "@/lib/scope";
 import { formatMoney, resolvePeriod } from "@/lib/format";
-import { mapNhanhStatus } from "@/lib/nhanh";
-import { SHIPPING_META } from "@/lib/shipping-meta";
 import { PeriodFilter } from "@/components/period-filter";
 import { StatTile } from "@/components/stat-tile";
 import { PageHeader } from "@/components/page-header";
-import { SectionLabel } from "@/components/section-label";
 import { cn } from "@/lib/utils";
 import { ReconcileTable, type ReconcileOrder } from "./reconcile-table";
 import { SyncNhanhButton } from "./sync-button";
@@ -59,7 +56,7 @@ export default async function ReconcilePage({
         ? base
         : [...base, inArray(shippingOrders.status, [...PENDING_STATUS])];
 
-  const [agg, breakdown, list] = await Promise.all([
+  const [agg, list] = await Promise.all([
     db
       .select({
         nReceived: sql<number>`count(*) filter (where ${shippingOrders.status} = 'da_giao')::int`,
@@ -67,20 +64,22 @@ export default async function ReconcilePage({
         nPending: sql<number>`count(*) filter (where ${shippingOrders.status} in ('dang_giao','da_xac_nhan','cho_xac_nhan'))::int`,
         totalPending: sql<number>`coalesce(sum(${shippingOrders.codAmount}) filter (where ${shippingOrders.status} in ('dang_giao','da_xac_nhan','cho_xac_nhan')), 0)::bigint`,
         nAll: sql<number>`count(*)::int`,
+        // TIỀN ĐÃ VỀ THẬT. Đối chiếu payload v3 THẬT ngày 23/07/2026 (43 đơn prod):
+        //  • businessPayment ≈ cod_amount trừ phí, CÓ NGAY từ lúc tạo đơn kể cả đơn hủy
+        //    → đây là tiền shop SẼ nhận, KHÔNG phải tiền đã nhận. Cộng nó lên = số ảo
+        //    to hơn cả doanh thu (đo được 123.424.000₫ trong khi đã giao chỉ 60.753.500₫).
+        //  • businessPaymentStatus = cờ ĐÃ THANH TOÁN. Hiện = 0 ở CẢ 43/43 đơn kể cả 17
+        //    đơn đã giao → Nhanh CHƯA hoàn đồng nào (hoặc chưa bật gửi tín hiệu này).
+        // Vì vậy CHỈ cộng khi status > 0. Ra 0₫ là ĐÚNG sự thật, không phải lỗi.
+        nPaid: sql<number>`count(*) filter (where coalesce((${shippingOrders.rawResponse}->'_v3'->>'businessPaymentStatus')::numeric, 0) > 0)::int`,
+        totalPaid: sql<number>`coalesce(sum((${shippingOrders.rawResponse}->'_v3'->>'businessPayment')::numeric) filter (where coalesce((${shippingOrders.rawResponse}->'_v3'->>'businessPaymentStatus')::numeric, 0) > 0), 0)::bigint`,
+        // Đơn hỏng (thất bại/hủy/hoàn) — tiền KHÔNG bao giờ về, cần thấy tỉ lệ để chỉnh
+        // chất lượng chốt chứ không phải khoe như một khoản doanh thu.
+        nLost: sql<number>`count(*) filter (where ${shippingOrders.status} in ('tra_hang','huy'))::int`,
+        totalLost: sql<number>`coalesce(sum(${shippingOrders.codAmount}) filter (where ${shippingOrders.status} in ('tra_hang','huy')), 0)::bigint`,
       })
       .from(shippingOrders)
       .where(and(...base)),
-    // Phân bố theo trạng thái THẬT của Nhanh (statusName trong rawResponse) — mọi trạng thái.
-    db
-      .select({
-        st: sql<string>`coalesce(${shippingOrders.rawResponse}->>'statusName', 'Khác')`,
-        n: sql<number>`count(*)::int`,
-        cod: sql<number>`coalesce(sum(${shippingOrders.codAmount}), 0)::bigint`,
-      })
-      .from(shippingOrders)
-      .where(and(...base))
-      .groupBy(sql`coalesce(${shippingOrders.rawResponse}->>'statusName', 'Khác')`)
-      .orderBy(sql`count(*) desc`),
     db.query.shippingOrders.findMany({
       where: and(...listWhere),
       orderBy: desc(shippingOrders.createdAt),
@@ -95,6 +94,11 @@ export default async function ReconcilePage({
   const nPending = Number(a?.nPending ?? 0);
   const nReceived = Number(a?.nReceived ?? 0);
   const nAll = Number(a?.nAll ?? 0);
+  const paidTotal = Number(a?.totalPaid ?? 0);
+  const nPaid = Number(a?.nPaid ?? 0);
+  const lostTotal = Number(a?.totalLost ?? 0);
+  const nLost = Number(a?.nLost ?? 0);
+  const lostRate = nAll > 0 ? Math.round((nLost / nAll) * 100) : 0;
 
   const orders: ReconcileOrder[] = list.map((o) => ({
     id: o.id,
@@ -151,75 +155,47 @@ export default async function ReconcilePage({
         }
       />
 
-      <div className="grid grid-cols-2 gap-3">
+      {/* 3 mốc TIỀN theo đúng đời thật của một đồng COD: còn trên đường → đã giao
+          (hãng còn giữ tiền) → tiền về tài khoản. Cộng 1 ô rủi ro. Đã BỎ dải 6 card
+          "phân bố trạng thái" vì nó lặp y nguyên 2 con số ở trên + 3 tab bên dưới. */}
+      <div className="hc-stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatTile
+          icon={Truck}
+          tone="amber"
+          label="Đang trên đường"
+          value={formatMoney(pendingTotal)}
+          sub={`${nPending} đơn · chưa giao xong`}
+        />
         <StatTile
           icon={Wallet}
-          tone="amber"
-          accent
-          label="COD chưa nhận"
-          value={formatMoney(pendingTotal)}
-          sub={`${nPending} đơn · đang giao`}
+          label="Đã giao · chờ hoàn tiền"
+          value={formatMoney(receivedTotal)}
+          sub={`${nReceived} đơn · hãng còn giữ`}
         />
         <StatTile
           icon={Coins}
-          tone="green"
-          label="COD đã nhận"
-          value={formatMoney(receivedTotal)}
-          sub={`${nReceived} đơn · đã giao`}
+          tone={nPaid > 0 ? "green" : "muted"}
+          accent={nPaid > 0}
+          label="Nhanh đã hoàn tiền"
+          value={nPaid > 0 ? formatMoney(paidTotal) : "—"}
+          sub={
+            nPaid > 0
+              ? `${nPaid} đơn đã về tài khoản`
+              : "Nhanh chưa gửi tín hiệu hoàn tiền"
+          }
+        />
+        <StatTile
+          icon={CircleAlert}
+          tone={nLost > 0 ? "red" : undefined}
+          label="Hỏng · không thu được"
+          value={formatMoney(lostTotal)}
+          sub={`${nLost} đơn · ${lostRate}% tổng đơn`}
         />
       </div>
 
-      {breakdown.length > 0 && (
-        <div className="space-y-2">
-          <SectionLabel>
-            Phân bố trạng thái · <span className="tabular-nums">{nAll}</span> đơn
-          </SectionLabel>
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
-            {breakdown.map((b) => {
-              const meta = SHIPPING_META[mapNhanhStatus(b.st)];
-              const Icon = meta.Icon;
-              const cv = meta.cssVar;
-              return (
-                <div
-                  key={b.st}
-                  className="from-card to-muted/40 ring-foreground/10 rounded-xl bg-gradient-to-b p-3 shadow-tactile ring-1"
-                >
-                  <div className="flex items-center gap-2">
-                    <span
-                      className="flex size-7 shrink-0 items-center justify-center rounded-lg"
-                      style={{
-                        color: `var(${cv})`,
-                        backgroundColor: `color-mix(in oklab, var(${cv}) 14%, transparent)`,
-                      }}
-                    >
-                      <Icon className="size-4" aria-hidden />
-                    </span>
-                    <span className="text-muted-foreground truncate text-xs font-medium">
-                      {b.st}
-                    </span>
-                  </div>
-                  <p
-                    className="font-heading mt-2 text-2xl leading-none font-semibold tabular-nums"
-                    style={{ color: `var(${cv})` }}
-                  >
-                    {b.n}
-                    <span className="text-muted-foreground ml-1 text-sm font-normal">
-                      đơn
-                    </span>
-                  </p>
-                  <p className="text-muted-foreground mt-1 text-xs tabular-nums">
-                    {formatMoney(b.cod)}
-                  </p>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      <div className="flex flex-wrap gap-2">
-        {tab("pending", "Chưa nhận", nPending)}
-        {tab("received", "Đã nhận", nReceived)}
+      <div className="flex flex-wrap items-center gap-2">
+        {tab("pending", "Đang giao", nPending)}
+        {tab("received", "Đã giao", nReceived)}
         {tab("all", "Tất cả", nAll)}
       </div>
 
@@ -227,11 +203,10 @@ export default async function ReconcilePage({
         <ReconcileTable orders={orders} />
       </div>
 
-      <p className="text-muted-foreground text-xs leading-relaxed">
-        Đơn kéo từ Nhanh.vn (khớp SĐT lead), theo ngày tạo đơn. <b>COD đã nhận</b> =
-        đơn Nhanh <b>Thành công (đã giao)</b> — tự động, không cần đánh dấu tay.{" "}
-        <b>Chưa nhận</b> = đơn còn đang giao/chờ xác nhận. Đơn Hủy/Hoàn hiện ở “Tất
-        cả” nhưng không tính vào tiền. Bấm <b>Đồng bộ đơn Nhanh</b> để cập nhật mới nhất.
+      <p className="text-muted-foreground text-xs">
+        Chỉ lấy đơn Nhanh có SĐT trùng lead trong CRM này, theo ngày tạo đơn.{" "}
+        <b>Đã giao</b> = hàng tới tay khách nhưng hãng vận chuyển CÒN GIỮ tiền.{" "}
+        <b>Nhanh đã hoàn tiền</b> = tiền thật đã về tài khoản shop.
       </p>
     </div>
   );

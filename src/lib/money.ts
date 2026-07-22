@@ -20,7 +20,14 @@ export function computeCod(
   return goods + shipFee - clampDeposit(deposit, goods, shipFee);
 }
 
-/** Số tiền VND hợp lệ để lưu/gửi: số nguyên ≥ 0 (chặn âm/float/NaN → lệch bigint). */
+/** Trần tiền 1 đơn (VND) — chặn gõ thừa số 0 làm hỏng đối soát + báo cáo. */
+export const MAX_MONEY_VND = 2_000_000_000;
+
+/**
+ * Số tiền VND hợp lệ để lưu/gửi: số nguyên trong [0, 2 tỷ].
+ * Chặn âm/float/NaN (lệch bigint) VÀ chặn số phi lý (gõ thừa 0 → COD sai gấp 10 lần,
+ * shipper đi thu tiền theo số đó).
+ */
 export function isValidMoney(v: number): boolean {
-  return Number.isInteger(v) && v >= 0;
+  return Number.isInteger(v) && v >= 0 && v <= MAX_MONEY_VND;
 }

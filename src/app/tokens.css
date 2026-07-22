@@ -1,136 +1,84 @@
-/* Hallmark · genre: modern-minimal · macrostructure: Workbench (app shell — dựng ở 1C) · theme: Cobalt
+/* Hallmark · genre: modern-minimal · macrostructure: Workbench (app shell) · theme: Cobalt Noir
  * nav: N3 side-rail (sidebar CRM) · tone: technical/instrument-panel · anchor hue: 256 (electric cobalt)
  * fonts: Be Vietnam Pro (display) + Inter (body) + IBM Plex Mono (mono)
  *   — thay Space Grotesk/JetBrains Mono của Cobalt gốc vì 2 font đó KHÔNG có subset vietnamese
- * axes: paper=cool-light · display=grotesk-sans · accent=cool (cobalt 256)
+ *
+ * ⚫ MỘT CHẾ ĐỘ DUY NHẤT: TỐI (chốt 23/07/2026). Đã gỡ bảng màu sáng + next-themes +
+ * nút đổi sáng/tối. Token nằm thẳng ở :root nên KHÔNG có nháy trắng lúc tải trang
+ * (trước đây next-themes phải chạy JS mới gắn class .dark → chớp nền sáng 1 nhịp).
+ * color-scheme: dark để ô ngày/giờ, select, thanh cuộn, autofill của TRÌNH DUYỆT cũng tối.
  */
 
 :root {
-  --background: oklch(0.985 0.004 250);
-  --foreground: oklch(0.24 0.02 258);
-  --card: oklch(0.998 0.002 250);
-  --card-foreground: oklch(0.24 0.02 258);
-  --popover: oklch(0.998 0.002 250);
-  --popover-foreground: oklch(0.24 0.02 258);
-  --primary: oklch(0.58 0.2 256);
-  --primary-foreground: oklch(0.985 0.004 250);
-  --secondary: oklch(0.96 0.006 250);
-  --secondary-foreground: oklch(0.3 0.02 258);
-  --muted: oklch(0.955 0.006 250);
-  --muted-foreground: oklch(0.5 0.02 257);
-  --accent: oklch(0.945 0.01 252);
-  --accent-foreground: oklch(0.24 0.02 258);
-  --destructive: oklch(0.577 0.215 27);
-  --border: oklch(0.91 0.008 250);
-  --input: oklch(0.91 0.008 250);
-  --ring: oklch(0.58 0.2 256);
-  /* Bảng màu chart đã qua validator dataviz (CVD-safe, thứ tự CỐ ĐỊNH cobalt→cam→teal→tím→lục) */
-  --chart-1: oklch(0.581 0.2 256.2);
-  --chart-2: oklch(0.661 0.152 61.8);
-  --chart-3: oklch(0.595 0.101 195.6);
-  --chart-4: oklch(0.64 0.179 299.9);
-  --chart-5: oklch(0.5 0.139 149.7);
-  --radius: 0.625rem;
-  /* Tactile depth (Cobalt Premium) — bóng 2 lớp + sheen sáng đỉnh, cảm giác khối nổi.
-   * Map ra utility shadow-tactile / shadow-tactile-lifted ở globals.css (@theme inline). */
-  --tactile: 0 1px 2px oklch(0.24 0.02 258 / 0.05), 0 4px 10px -4px oklch(0.24 0.02 258 / 0.1),
-    inset 0 1px 0 oklch(1 0 0 / 0.7);
-  --tactile-lifted: 0 1px 2px oklch(0.24 0.02 258 / 0.05), 0 10px 26px -10px oklch(0.24 0.02 258 / 0.16),
-    inset 0 1px 0 oklch(1 0 0 / 0.75);
-  --sidebar: oklch(0.97 0.005 250);
-  --sidebar-foreground: oklch(0.24 0.02 258);
-  --sidebar-primary: oklch(0.58 0.2 256);
-  --sidebar-primary-foreground: oklch(0.985 0.004 250);
-  --sidebar-accent: oklch(0.945 0.01 252);
-  --sidebar-accent-foreground: oklch(0.24 0.02 258);
-  --sidebar-border: oklch(0.91 0.008 250);
-  --sidebar-ring: oklch(0.58 0.2 256);
-  --graphite: oklch(0.22 0.016 260);
+  color-scheme: dark;
 
-  /* 7 trạng thái lead — luôn đi kèm icon + label. L hạ để chữ trên tint đạt WCAG AA. */
-  --status-cho-chia: oklch(0.53 0.03 250); /* xám slate — Inbox (hàng chờ QL chia) */
-  --status-moi: oklch(0.535 0.18 256); /* cobalt — Sparkle */
-  --status-dang-goi: oklch(0.535 0.12 65); /* cam — PhoneCall */
-  --status-hen-lai: oklch(0.55 0.18 300); /* tím — AlarmClock */
-  --status-chot: oklch(0.515 0.142 150); /* xanh lá — BadgeCheck */
-  --status-len-don: oklch(0.52 0.089 205); /* teal — PackageCheck */
-  --status-bo: oklch(0.54 0.08 25); /* đỏ trầm — XCircle */
-
-  /* Accent phụ ẤM (amber) — chỉ 1 màu phá thế đơn sắc cobalt: số nổi bật,
-   * "hôm nay cần chăm", cảnh báo nhẹ. Không rải cầu vồng. */
-  --accent-warm: oklch(0.56 0.145 60); /* amber — đạt AA cho chữ nhỏ trên nền sáng */
-  --accent-warm-foreground: oklch(0.22 0.03 60); /* chữ tối trên nền amber đặc */
-
-  /* Palette ĐỊNH DANH (project + avatar) — 8 hue tách nhau, né vùng cobalt 256.
-   * Tối ưu qua solver: chữ trên tint16 đạt WCAG AA + tách biệt dưới CVD (deuter/protan/tritan).
-   * Light: L~0.43–0.49 (dịu, đủ tương phản chữ). */
-  --id-1: oklch(0.43 0.07 359); /* đỏ trầm */
-  --id-2: oklch(0.46 0.117 53); /* amber */
-  --id-3: oklch(0.49 0.1 104); /* lục ám vàng */
-  --id-4: oklch(0.43 0.07 134); /* olive */
-  --id-5: oklch(0.445 0.076 195); /* teal */
-  --id-6: oklch(0.49 0.089 220); /* sky */
-  --id-7: oklch(0.46 0.16 292); /* violet */
-  --id-8: oklch(0.49 0.115 335); /* fuchsia */
-}
-
-.dark {
-  --background: oklch(0.17 0.014 260);
-  --foreground: oklch(0.93 0.008 250);
-  --card: oklch(0.21 0.016 260);
-  --card-foreground: oklch(0.93 0.008 250);
-  --popover: oklch(0.21 0.016 260);
-  --popover-foreground: oklch(0.93 0.008 250);
-  --primary: oklch(0.66 0.17 256);
-  --primary-foreground: oklch(0.985 0.004 250);
-  --secondary: oklch(0.26 0.016 260);
-  --secondary-foreground: oklch(0.93 0.008 250);
-  --muted: oklch(0.26 0.016 260);
-  --muted-foreground: oklch(0.68 0.015 255);
-  --accent: oklch(0.28 0.02 258);
-  --accent-foreground: oklch(0.93 0.008 250);
+  --background: oklch(0.145 0.012 260);
+  --foreground: oklch(0.94 0.008 250);
+  --card: oklch(0.196 0.015 260);
+  --card-foreground: oklch(0.94 0.008 250);
+  --popover: oklch(0.205 0.016 260);
+  --popover-foreground: oklch(0.94 0.008 250);
+  --primary: oklch(0.68 0.175 256);
+  --primary-foreground: oklch(0.145 0.012 260);
+  --secondary: oklch(0.25 0.016 260);
+  --secondary-foreground: oklch(0.94 0.008 250);
+  --muted: oklch(0.245 0.016 260);
+  --muted-foreground: oklch(0.7 0.015 255);
+  --accent: oklch(0.275 0.02 258);
+  --accent-foreground: oklch(0.94 0.008 250);
   --destructive: oklch(0.7 0.19 22);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 12%);
-  --ring: oklch(0.66 0.17 256);
+  --border: oklch(1 0 0 / 11%);
+  --input: oklch(1 0 0 / 14%);
+  --ring: oklch(0.68 0.175 256);
+
+  /* Bảng màu chart đã qua validator dataviz (CVD-safe, thứ tự CỐ ĐỊNH cobalt→cam→teal→tím→lục) */
   --chart-1: oklch(0.66 0.169 255.9);
   --chart-2: oklch(0.641 0.146 63);
   --chart-3: oklch(0.634 0.108 203.6);
   --chart-4: oklch(0.659 0.15 300.1);
   --chart-5: oklch(0.52 0.13 150.1);
-  --sidebar: oklch(0.19 0.015 260);
-  --sidebar-foreground: oklch(0.93 0.008 250);
-  --sidebar-primary: oklch(0.66 0.17 256);
-  --sidebar-primary-foreground: oklch(0.985 0.004 250);
-  --sidebar-accent: oklch(0.28 0.02 258);
-  --sidebar-accent-foreground: oklch(0.93 0.008 250);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.66 0.17 256);
-  --graphite: oklch(0.14 0.012 260);
-  /* Dark — bóng sâu hơn, sheen mờ (không tái dùng giá trị light) */
-  --tactile: 0 1px 2px oklch(0 0 0 / 0.4), 0 6px 16px -8px oklch(0 0 0 / 0.5),
-    inset 0 1px 0 oklch(1 0 0 / 0.05);
-  --tactile-lifted: 0 1px 2px oklch(0 0 0 / 0.4), 0 12px 28px -12px oklch(0 0 0 / 0.6),
+  --radius: 0.625rem;
+
+  /* Tactile depth — nền tối thì "khối nổi" đến từ VIỀN SÁNG đỉnh + bóng sâu, không phải
+   * bóng xám. Map ra utility shadow-tactile / shadow-tactile-lifted ở globals.css. */
+  --tactile: 0 1px 2px oklch(0 0 0 / 0.45), 0 6px 16px -8px oklch(0 0 0 / 0.55),
     inset 0 1px 0 oklch(1 0 0 / 0.06);
+  --tactile-lifted: 0 1px 2px oklch(0 0 0 / 0.45), 0 14px 32px -12px oklch(0 0 0 / 0.65),
+    inset 0 1px 0 oklch(1 0 0 / 0.09);
 
-  --status-cho-chia: oklch(0.64 0.025 250);
-  --status-moi: oklch(0.7 0.16 256);
-  --status-dang-goi: oklch(0.74 0.14 65);
-  --status-hen-lai: oklch(0.68 0.16 300);
-  --status-chot: oklch(0.68 0.14 150);
-  --status-len-don: oklch(0.68 0.1 205);
-  --status-bo: oklch(0.64 0.09 25);
+  --sidebar: oklch(0.172 0.014 260);
+  --sidebar-foreground: oklch(0.94 0.008 250);
+  --sidebar-primary: oklch(0.68 0.175 256);
+  --sidebar-primary-foreground: oklch(0.145 0.012 260);
+  --sidebar-accent: oklch(0.275 0.02 258);
+  --sidebar-accent-foreground: oklch(0.94 0.008 250);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.68 0.175 256);
+  --graphite: oklch(0.12 0.01 260);
 
-  /* Dark — chỉnh sáng riêng, KHÔNG tái dùng giá trị light */
-  --accent-warm: oklch(0.78 0.14 68);
-  --accent-warm-foreground: oklch(0.22 0.03 60);
+  /* 7 trạng thái lead — luôn đi kèm icon + label, không bao giờ chỉ dựa vào màu.
+   * L đẩy lên ~0.7 để chữ/biểu tượng trên nền đen đạt tương phản WCAG AA. */
+  --status-cho-chia: oklch(0.66 0.025 250); /* xám slate — Inbox (hàng chờ QL chia) */
+  --status-moi: oklch(0.71 0.16 256); /* cobalt — Sparkle */
+  --status-dang-goi: oklch(0.75 0.14 65); /* cam — PhoneCall */
+  --status-hen-lai: oklch(0.7 0.16 300); /* tím — AlarmClock */
+  --status-chot: oklch(0.7 0.145 150); /* xanh lá — BadgeCheck */
+  --status-len-don: oklch(0.7 0.1 205); /* teal — PackageCheck */
+  --status-bo: oklch(0.66 0.09 25); /* đỏ trầm — XCircle */
 
-  --id-1: oklch(0.665 0.09 15);
-  --id-2: oklch(0.68 0.15 37);
-  --id-3: oklch(0.74 0.12 100);
-  --id-4: oklch(0.71 0.06 130);
-  --id-5: oklch(0.665 0.09 191);
-  --id-6: oklch(0.695 0.121 212);
-  --id-7: oklch(0.74 0.135 304);
-  --id-8: oklch(0.68 0.12 311);
+  /* Accent phụ ẤM (amber) — chỉ 1 màu phá thế đơn sắc cobalt: số nổi bật,
+   * "hôm nay cần chăm", cảnh báo nhẹ. Không rải cầu vồng. */
+  --accent-warm: oklch(0.79 0.14 68);
+  --accent-warm-foreground: oklch(0.2 0.03 60); /* chữ tối trên nền amber đặc */
+
+  /* Palette ĐỊNH DANH (project + avatar) — 8 hue tách nhau, né vùng cobalt 256.
+   * Tách biệt dưới CVD (deuter/protan/tritan), chữ trên tint đạt WCAG AA trên nền tối. */
+  --id-1: oklch(0.665 0.09 15); /* đỏ trầm */
+  --id-2: oklch(0.68 0.15 37); /* amber */
+  --id-3: oklch(0.74 0.12 100); /* lục ám vàng */
+  --id-4: oklch(0.71 0.06 130); /* olive */
+  --id-5: oklch(0.665 0.09 191); /* teal */
+  --id-6: oklch(0.695 0.121 212); /* sky */
+  --id-7: oklch(0.74 0.135 304); /* violet */
+  --id-8: oklch(0.68 0.12 311); /* fuchsia */
 }

@@ -4,7 +4,10 @@
 @import "shadcn/tailwind.css";
 @import "./tokens.css";
 
-@custom-variant dark (&:is(.dark *));
+/* App CHỈ có chế độ tối (chốt 23/07/2026) → biến thể `dark:` LUÔN đúng, không còn phụ
+ * thuộc class .dark do JS gắn. Giữ nguyên biến thể (thay vì đi xóa 45 chỗ dùng `dark:`
+ * trong shadcn/ui) để không đụng vào component gốc và không sót chỗ nào. */
+@custom-variant dark (&);
 /* Touch target: chỉ áp cho thiết bị con trỏ THÔ (mobile/tablet cảm ứng) — desktop
  * giữ nguyên mật độ. Dùng: pointer-coarse:h-11 / pointer-coarse:size-11 … */
 @custom-variant pointer-coarse (@media (pointer: coarse));

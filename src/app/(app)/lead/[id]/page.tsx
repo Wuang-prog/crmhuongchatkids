@@ -166,7 +166,11 @@ export default async function LeadDetailPage({
           </span>
         )}
       </p>
+      {/* key ĐỔI khi số/tên/địa chỉ chốt đổi → React remount dialog → useState đọc lại
+          prop MỚI. Không có key: sale sửa "Giá trị thật khi chốt" rồi bấm Lên đơn ngay
+          (không F5) thì dialog vẫn giữ số CŨ → COD đẩy sang Nhanh SAI TIỀN. */}
       <ShipOrderDialog
+        key={`${shipCod ?? 0}|${lead.name}|${lead.phone}|${lead.address ?? ""}`}
         leadId={lead.id}
         defaultName={lead.name}
         defaultMobile={lead.phone}

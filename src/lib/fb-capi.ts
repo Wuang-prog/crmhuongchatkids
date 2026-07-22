@@ -12,7 +12,7 @@ function sha256(input: string): string {
 
 /** 0987… → 84987…; 84… giữ nguyên; bỏ ký tự không phải số. */
 export function normalizePhoneVN(raw: string): string {
-  let d = (raw || "").replace(/\D/g, "");
+  const d = (raw || "").replace(/\D/g, "");
   if (!d) return "";
   if (d.startsWith("84")) return d;
   if (d.startsWith("0")) return "84" + d.slice(1);
@@ -42,6 +42,10 @@ export type SendCapiArgs = {
 export type CapiResult = { ok: boolean; status: number; body: unknown };
 
 const RETRY_DELAYS_MS = [1000, 3000, 9000];
+// fetch tới Meta KHÔNG được treo vô hạn: chạy trong after() nên nếu Meta ngậm kết nối,
+// hàm serverless bị cắt trước khi kịp set cờ capi_purchase_sent → doanh thu KHÔNG về
+// Meta mà CRM cũng không biết. 8s/lần + 13s ngủ = tối đa ~45s, vẫn dưới maxDuration 60s.
+const FETCH_TIMEOUT_MS = 8000;
 
 export async function sendCapiEvent(args: SendCapiArgs): Promise<CapiResult> {
   const user_data: Record<string, unknown> = {};
@@ -75,6 +79,7 @@ export async function sendCapiEvent(args: SendCapiArgs): Promise<CapiResult> {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       });
       const rb = await res.json().catch(() => ({}));
       last = { ok: res.ok, status: res.status, body: rb };

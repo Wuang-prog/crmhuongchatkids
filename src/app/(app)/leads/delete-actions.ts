@@ -7,8 +7,6 @@ import {
   adminAudit,
   leadActivities,
   leads,
-  resaleOrders,
-  shippingOrders,
 } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 

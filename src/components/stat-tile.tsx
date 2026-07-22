@@ -26,16 +26,18 @@ export function StatTile({
   countFormat?: "int" | "money" | "moneyCompact";
   sub?: React.ReactNode;
   accent?: boolean;
-  tone?: "primary" | "amber" | "green" | "muted";
+  tone?: "primary" | "amber" | "green" | "muted" | "red";
 }) {
   const toneCls =
     tone === "amber"
       ? "bg-accent-warm/12 text-accent-warm"
       : tone === "green"
         ? "bg-status-chot/12 text-status-chot"
-        : tone === "muted"
-          ? "bg-muted text-muted-foreground"
-          : "bg-primary/10 text-primary";
+        : tone === "red"
+          ? "bg-status-bo/14 text-status-bo"
+          : tone === "muted"
+            ? "bg-muted text-muted-foreground"
+            : "bg-primary/10 text-primary";
   return (
     <div
       className={cn(

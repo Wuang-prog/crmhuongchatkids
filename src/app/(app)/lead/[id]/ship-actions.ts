@@ -240,6 +240,31 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
       createdBy: user.id,
     });
 
+    // ĐỒNG BỘ NGƯỢC "tiền hàng" -> giá trị thật khi chốt. Trước đây sale sửa Tiền hàng
+    // trong dialog thì COD đi theo số mới nhưng leads.real_value GIỮ số cũ → báo cáo
+    // doanh thu và tiền thực thu trôi xa nhau vĩnh viễn, không ai biết. Nay 2 nơi là
+    // MỘT số. Đã bắn CAPI rồi thì Meta giữ giá cũ → gắn cờ + ghi vết như route status.
+    if (goods > 0 && goods !== lead.realValue) {
+      const capiStale = lead.capiPurchaseSent;
+      await tx
+        .update(leads)
+        .set({
+          realValue: goods,
+          ...(capiStale && { capiValueChanged: true }),
+          updatedAt: now,
+        })
+        .where(eq(leads.id, lead.id));
+      await tx.insert(leadActivities).values({
+        leadId: lead.id,
+        userId: user.id,
+        type: "note",
+        content:
+          `Giá trị thật khi chốt cập nhật theo đơn giao: ` +
+          `${(lead.realValue ?? 0).toLocaleString("vi-VN")}₫ → ${goods.toLocaleString("vi-VN")}₫` +
+          (capiStale ? " · CẢNH BÁO: đã bắn Purchase CAPI, Meta giữ giá cũ." : ""),
+      });
+    }
+
     // chốt -> lên đơn (nếu chưa)
     if (lead.status !== "len_don") {
       await tx
