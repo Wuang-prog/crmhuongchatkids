@@ -99,9 +99,9 @@ export function MonthlyLeadsChart({
 }: {
   data: { label: string; received: number; closed: number }[];
 }) {
-  if (allZero(data, ["received", "closed"])) return <ChartEmpty height={240} />;
+  if (allZero(data, ["received", "closed"])) return <ChartEmpty height={200} />;
   return (
-    <ResponsiveContainer width="100%" height={240}>
+    <ResponsiveContainer width="100%" height={200}>
       <BarChart data={data} margin={{ top: 4, right: 4, left: -18, bottom: 0 }} barGap={2}>
         <CartesianGrid {...GRID} />
         <XAxis dataKey="label" {...AXIS} />
@@ -143,9 +143,9 @@ export function MonthlyRevenueChart({
 }: {
   data: { label: string; revenue: number }[];
 }) {
-  if (allZero(data, ["revenue"])) return <ChartEmpty height={220} />;
+  if (allZero(data, ["revenue"])) return <ChartEmpty height={185} />;
   return (
-    <ResponsiveContainer width="100%" height={220}>
+    <ResponsiveContainer width="100%" height={185}>
       <BarChart data={data} margin={{ top: 4, right: 4, left: -6, bottom: 0 }}>
         <CartesianGrid {...GRID} />
         <XAxis dataKey="label" {...AXIS} />
@@ -175,9 +175,9 @@ export function Daily30Chart({
   series: { key: string; name: string }[];
 }) {
   if (allZero(data, series.map((s) => s.key)))
-    return <ChartEmpty height={240} />;
+    return <ChartEmpty height={200} />;
   return (
-    <ResponsiveContainer width="100%" height={240}>
+    <ResponsiveContainer width="100%" height={200}>
       <AreaChart data={data} margin={{ top: 4, right: 6, left: -18, bottom: 0 }}>
         <defs>
           {series.map((s) => {

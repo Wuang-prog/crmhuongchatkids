@@ -26,7 +26,7 @@ import { LeadsTable, type LeadRow } from "./leads-table";
 
 export const metadata = { title: "Danh sách lead · HC CRM" };
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 10;
 
 export default async function LeadsPage({
   searchParams,
