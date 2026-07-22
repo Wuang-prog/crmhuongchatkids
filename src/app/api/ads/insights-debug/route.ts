@@ -277,8 +277,26 @@ export async function GET(req: NextRequest) {
 
   // 1) Danh sách campaign của account → lọc theo prefix tên → lấy campaign_id "của shop".
   const campList = await fbGetAll(
-    `${base}/${acct}/campaigns?fields=id,name&limit=500&${at}`,
+    `${base}/${acct}/campaigns?fields=id,name,effective_status&limit=500&${at}`,
   );
+
+  // ?listCampaigns=1 — liệt kê TOÀN BỘ campaign (chưa lọc prefix) để quyết cách tách HC3DO.
+  if (sp.get("listCampaigns") === "1") {
+    return NextResponse.json({
+      ok: campList.ok,
+      listCampaigns: true,
+      account: acctRes?.name ?? acct,
+      total: campList.ok ? campList.data.length : 0,
+      campaigns: campList.ok
+        ? campList.data.map((c) => ({
+            id: String(c.id ?? ""),
+            name: String(c.name ?? ""),
+            status: String(c.effective_status ?? ""),
+          }))
+        : [],
+      error: campList.ok ? null : campList.error,
+    });
+  }
   const myCampaigns = campList.ok
     ? campList.data
         .map((c) => ({ id: String(c.id ?? ""), name: String(c.name ?? "") }))
