@@ -103,7 +103,10 @@ export async function getNhanhCarriers(): Promise<NhanhCarrier[]> {
     // Đưa "Tự Vận Chuyển" (id 12) lên đầu — mặc định công ty tự giao.
     const self = list.find((c) => c.id === 12);
     return self ? [self, ...list.filter((c) => c.id !== 12)] : list;
-  } catch {
+  } catch (e) {
+    // KHÔNG giấu lỗi: Nhanh lỗi (token hết hạn/timeout) mà trả mock âm thầm → sale lên
+    // đơn với hãng mặc định sai mà không ai biết. Log để phát hiện sự cố tích hợp.
+    console.error("[nhanh] getNhanhCarriers lỗi — tạm dùng danh sách mock:", e);
     return MOCK_CARRIERS;
   }
 }
@@ -118,7 +121,8 @@ export async function getNhanhDepots(): Promise<NhanhDepot[]> {
       name: d.name,
     }));
     return list.length ? list : MOCK_DEPOTS;
-  } catch {
+  } catch (e) {
+    console.error("[nhanh] getNhanhDepots lỗi — tạm dùng kho mock:", e);
     return MOCK_DEPOTS;
   }
 }

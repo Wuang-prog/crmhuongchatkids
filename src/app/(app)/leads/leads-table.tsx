@@ -90,8 +90,6 @@ export function LeadsTable({
     });
 
   const selectedRows = rows.filter((r) => selected.has(r.id));
-  const capiCount = selectedRows.filter((r) => r.capiSent).length;
-  const shipCount = selectedRows.filter((r) => r.hasShipping).length;
   const confirmOk = confirmText.trim().toUpperCase() === "XOA";
   // Thu hồi: bỏ qua lead đã chốt (không rút được — cùng họ lỗi race)
   const closedSelected = selectedRows.filter(
@@ -137,6 +135,11 @@ export function LeadsTable({
       const res = await deleteLeads({ leadIds: [...selected] });
       if (res.ok) {
         toast.success(`Đã xóa ${res.deleted} lead`);
+        if (res.blocked.length > 0) {
+          toast.warning(
+            `${res.blocked.length} lead có dữ liệu tiền — GIỮ lại (không xóa để bảo toàn số liệu).`,
+          );
+        }
         setSelected(new Set());
         setConfirmText("");
         setDialogOpen(false);
@@ -146,6 +149,14 @@ export function LeadsTable({
       }
     });
   }
+
+  // Lead "sạch" (xóa được) theo dữ liệu client biết — server vẫn là nơi chốt chặn thật.
+  // Có dấu vết tiền = đã chốt/lên đơn HOẶC đã gửi Meta HOẶC có đơn giao → GIỮ lại.
+  const blockedSelected = selectedRows.filter(
+    (r) =>
+      r.status === "chot" || r.status === "len_don" || r.capiSent || r.hasShipping,
+  );
+  const cleanCount = selectedRows.length - blockedSelected.length;
 
   if (rows.length === 0) {
     return (
@@ -416,58 +427,67 @@ export function LeadsTable({
           <DialogHeader>
             <DialogTitle className="font-heading flex items-center gap-2">
               <TriangleAlert className="text-destructive size-5" />
-              Xóa {selected.size} lead vĩnh viễn?
+              Xóa lead vĩnh viễn?
             </DialogTitle>
             <DialogDescription>
-              Xóa cứng các lead cùng toàn bộ nhật ký và đơn giao — không hồi phục
-              được.
+              Chỉ xóa lead “sạch” (chưa chốt, không đơn giao/tái mua, chưa gửi
+              Meta). Lead có dữ liệu tiền được GIỮ lại để bảo toàn số liệu — không
+              hồi phục được.
             </DialogDescription>
           </DialogHeader>
 
           <div className="border-border max-h-48 space-y-1 overflow-y-auto rounded-md border p-2 text-sm">
-            {selectedRows.map((l) => (
-              <div
-                key={l.id}
-                className="flex items-center justify-between gap-2 px-1 py-0.5"
-              >
-                <span className="truncate">
-                  {l.name} <PhoneChip variant="muted" phone={l.phone} />
-                </span>
-                <StatusBadge status={l.status} />
-              </div>
-            ))}
+            {selectedRows.map((l) => {
+              const kept = blockedSelected.some((b) => b.id === l.id);
+              return (
+                <div
+                  key={l.id}
+                  className="flex items-center justify-between gap-2 px-1 py-0.5"
+                >
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    {kept && (
+                      <span className="text-accent-warm bg-accent-warm/10 shrink-0 rounded px-1 py-0.5 text-[10px] font-medium">
+                        GIỮ
+                      </span>
+                    )}
+                    <span className="truncate">{l.name}</span>
+                    <PhoneChip variant="muted" phone={l.phone} />
+                  </span>
+                  <StatusBadge status={l.status} />
+                </div>
+              );
+            })}
           </div>
 
-          {(capiCount > 0 || shipCount > 0) && (
-            <div className="border-destructive/40 bg-destructive/5 text-destructive space-y-1 rounded-md border p-3 text-xs">
-              {capiCount > 0 && (
-                <p className="flex items-start gap-1.5">
-                  <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
-                  {capiCount} lead đã bắn Purchase về Meta — xóa{" "}
-                  <b>không thu hồi</b> được event đã gửi.
-                </p>
-              )}
-              {shipCount > 0 && (
-                <p className="flex items-start gap-1.5">
-                  <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
-                  {shipCount} lead có đơn giao — đơn sẽ bị xóa khỏi CRM.
-                </p>
-              )}
+          {blockedSelected.length > 0 && (
+            <div className="border-accent-warm/40 bg-accent-warm/10 text-accent-warm rounded-md border p-3 text-xs">
+              <p className="flex items-start gap-1.5">
+                <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
+                <span>
+                  <b>{blockedSelected.length}</b> lead có dữ liệu tiền (đã chốt /
+                  đơn giao / đã gửi Meta) — <b>GIỮ lại</b>, không xóa.{" "}
+                  {cleanCount > 0
+                    ? `Chỉ ${cleanCount} lead sạch sẽ bị xóa.`
+                    : "Không có lead sạch nào để xóa."}
+                </span>
+              </p>
             </div>
           )}
 
-          <div className="space-y-1.5">
-            <label htmlFor="confirm-xoa" className="text-sm">
-              Gõ <b>XOA</b> để xác nhận:
-            </label>
-            <Input
-              id="confirm-xoa"
-              value={confirmText}
-              onChange={(e) => setConfirmText(e.target.value)}
-              autoComplete="off"
-              placeholder="XOA"
-            />
-          </div>
+          {cleanCount > 0 && (
+            <div className="space-y-1.5">
+              <label htmlFor="confirm-xoa" className="text-sm">
+                Gõ <b>XOA</b> để xác nhận xóa {cleanCount} lead sạch:
+              </label>
+              <Input
+                id="confirm-xoa"
+                value={confirmText}
+                onChange={(e) => setConfirmText(e.target.value)}
+                autoComplete="off"
+                placeholder="XOA"
+              />
+            </div>
+          )}
 
           <DialogFooter>
             <Button
@@ -480,10 +500,10 @@ export function LeadsTable({
             <Button
               variant="destructive"
               onClick={onDelete}
-              disabled={pending || !confirmOk}
+              disabled={pending || !confirmOk || cleanCount === 0}
             >
               {pending && <LoaderCircle className="animate-spin" />}
-              Xóa {selected.size} lead
+              Xóa {cleanCount} lead
             </Button>
           </DialogFooter>
         </DialogContent>

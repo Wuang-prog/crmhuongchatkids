@@ -1,5 +1,5 @@
 import "server-only";
-import { desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { leads, shippingOrders } from "@/db/schema";
 import { listNhanhOrders, mapNhanhStatus, isNhanhMock } from "@/lib/nhanh";
@@ -204,6 +204,17 @@ export async function syncNhanhOrders(
           shippedAt,
         });
         inserted++;
+      }
+
+      // Đơn ĐÃ GIAO qua đồng bộ (không qua webhook) → set leads.delivered_at để lead
+      // vào ĐÚNG hàng chờ chăm resale (trước đây chỉ webhook/COD/tay set → đơn chỉ giao
+      // qua nút "Đồng bộ" khiến lead kẹt "chờ giao" vĩnh viễn). CHỈ set khi đang null
+      // (WHERE isNull) → không đè mốc giao đã có từ webhook.
+      if (status === "da_giao") {
+        await tx
+          .update(leads)
+          .set({ deliveredAt: shippedAt ?? new Date(), updatedAt: new Date() })
+          .where(and(eq(leads.id, leadId), isNull(leads.deliveredAt)));
       }
     }
   });
