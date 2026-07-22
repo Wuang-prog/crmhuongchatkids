@@ -221,16 +221,19 @@ export function AdConfigForm({
         </div>
         <div className="space-y-1.5">
           <Label htmlFor={`camp-${projectId}`}>
-            Campaign ID theo dõi (tùy chọn, cách nhau dấu phẩy)
+            Từ khóa / campaign theo dõi (tùy chọn, cách nhau dấu phẩy)
           </Label>
           <Input
             id={`camp-${projectId}`}
             value={campaigns}
             onChange={(e) => setCampaigns(e.target.value)}
-            placeholder="120xxx,120yyy — để trống = cả tài khoản"
+            placeholder="CANXI, D3K2 (từ khóa tên) hoặc 120xxx (id) — trống = cả tài khoản"
             autoCapitalize="none"
             className="pointer-coarse:min-h-11"
           />
+          <p className="text-muted-foreground text-xs">
+            Từ khóa tự khớp mọi campaign có tên chứa từ đó (kể cả camp mới cùng mẫu tên).
+          </p>
         </div>
         <label className="flex items-center gap-2 text-sm">
           <Switch checked={enabled} onCheckedChange={setEnabled} aria-label="Bật ads" />

@@ -173,6 +173,92 @@ export async function fetchCampaignInsights(
   }
 }
 
+export type CampaignRef = { id: string; name: string };
+export type CampaignListResult =
+  | { ok: true; campaigns: CampaignRef[] }
+  | { ok: false; error: string };
+
+/**
+ * Danh sách MỌI campaign của tài khoản (id + tên), KHÔNG lọc theo spend — để map theo
+ * TỪ KHÓA tên (kể cả campaign 0 chi tiêu trong kỳ vẫn khớp được). Chỉ đọc (GET).
+ * Phân trang tới 3 lần (≤1500 camp — dư cho mọi tài khoản nội bộ).
+ */
+export async function fetchCampaignList(
+  adAccountId: string,
+  token: string,
+): Promise<CampaignListResult> {
+  const acct = normalizeAdAccountId(adAccountId);
+  const campaigns: CampaignRef[] = [];
+  let url:
+    | string
+    | undefined = `https://graph.facebook.com/${GRAPH_VERSION}/${acct}/campaigns?fields=id,name&limit=500&access_token=${encodeURIComponent(token)}`;
+  try {
+    for (let page = 0; url && page < 3; page++) {
+      const res = await fetch(url, { cache: "no-store" });
+      const json: {
+        data?: Array<{ id?: string; name?: string }>;
+        paging?: { next?: string };
+        error?: { message?: string };
+      } = await res.json().catch(() => ({}));
+      if (!res.ok || json.error) {
+        return { ok: false, error: json.error?.message || `Meta lỗi HTTP ${res.status}` };
+      }
+      for (const c of json.data ?? []) {
+        if (c.id) campaigns.push({ id: c.id, name: c.name || "" });
+      }
+      url = json.paging?.next;
+    }
+    return { ok: true, campaigns };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Không gọi được Meta API." };
+  }
+}
+
+/**
+ * Chuẩn hóa tên bỏ dấu + thường hóa để so khớp từ khóa "mềm" (gõ có/không dấu đều khớp).
+ */
+function normLoose(s: string): string {
+  return s
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/đ/gi, "d")
+    .toLowerCase()
+    .trim();
+}
+
+/**
+ * Tách "terms" (mỗi dòng chip) thành: ID trực tiếp (toàn số) + từ khóa (còn lại).
+ * Từ khóa khớp TÊN campaign kiểu CHỨA (không dấu, không phân biệt hoa/thường).
+ * Trả danh sách ID campaign khớp (dedup) + map term→số campaign khớp (để hiện cho user).
+ */
+export function resolveTermsToCampaignIds(
+  terms: string[],
+  campaigns: CampaignRef[],
+): { ids: string[]; matchByTerm: Record<string, number> } {
+  const ids = new Set<string>();
+  const matchByTerm: Record<string, number> = {};
+  for (const raw of terms) {
+    const term = raw.trim();
+    if (!term) continue;
+    if (/^\d{5,}$/.test(term)) {
+      // Token toàn số dài → coi là campaign_id (tương thích cấu hình cũ).
+      ids.add(term);
+      matchByTerm[term] = 1;
+      continue;
+    }
+    const needle = normLoose(term);
+    let n = 0;
+    for (const c of campaigns) {
+      if (normLoose(c.name).includes(needle)) {
+        ids.add(c.id);
+        n++;
+      }
+    }
+    matchByTerm[term] = n;
+  }
+  return { ids: [...ids], matchByTerm };
+}
+
 export type TestResult =
   | { ok: true; name: string; currency: string; timezone?: string }
   | { ok: false; error: string };

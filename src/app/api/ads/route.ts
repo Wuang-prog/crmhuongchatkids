@@ -6,7 +6,9 @@ import { getMemberProjectIds, jsonError, requireApiUser } from "@/lib/api";
 import { decryptSecret } from "@/lib/crypto";
 import {
   fetchCampaignInsights,
+  fetchCampaignList,
   isValidAdPreset,
+  resolveTermsToCampaignIds,
   type AdPreset,
 } from "@/lib/meta-ads";
 import { presetToVnRange } from "@/lib/format";
@@ -36,13 +38,17 @@ export async function GET(req: NextRequest) {
 
   const presetRaw = sp.get("preset");
   const preset: AdPreset = isValidAdPreset(presetRaw) ? presetRaw : "today";
-  const campaignIds = parseIds(sp.get("campaign_ids"));
+  // "terms" = danh sách TỪ KHÓA (tên campaign) HOẶC campaign_id (toàn số) — cách nhau
+  // dấu phẩy. Server tự map từ khóa → mọi campaign khớp tên (kể cả camp mới cùng mẫu
+  // đặt tên). Nhận cả param cũ `campaign_ids` để không vỡ link/cache cũ.
+  const terms = parseIds(sp.get("terms") ?? sp.get("campaign_ids"));
   // basis: đo Đơn chốt/CPA/ROAS/Doanh thu theo ngày CHỐT (mặc định — chủ shop đọc theo
   // ngày) hoặc ngày LEAD VÀO (created-cohort, ROI thuần: lead ads kỳ này chốt bao nhiêu).
   const basis: "close" | "created" =
     sp.get("basis") === "created" ? "created" : "close";
 
-  const cacheKey = `${projectId}:${preset}:${basis}:${campaignIds.slice().sort().join(",")}`;
+  // Cache theo TERMS (không phải id đã resolve — resolve phụ thuộc danh sách camp sống).
+  const cacheKey = `${projectId}:${preset}:${basis}:${terms.slice().sort().join(",")}`;
   const hit = cache.get(cacheKey);
   if (hit && Date.now() - hit.at < TTL) {
     return NextResponse.json({ ...(hit.body as object), cached: true });
@@ -65,6 +71,30 @@ export async function GET(req: NextRequest) {
   // Khung ngày VN (dùng CHUNG cho cả Meta lẫn CRM → spend & lead/đơn cùng 1 mốc).
   const range = presetToVnRange(preset);
 
+  // ── MAP TỪ KHÓA → campaign_id ──────────────────────────────────────────────
+  // Nếu có term chữ (từ khóa), kéo DANH SÁCH campaign của tài khoản rồi khớp tên
+  // (chứa, không dấu). Term toàn số = campaign_id dùng thẳng. Không term = cả tài khoản.
+  let campaignIds: string[] = [];
+  let matchByTerm: Record<string, number> = {};
+  if (terms.length > 0) {
+    const hasKeyword = terms.some((t) => !/^\d{5,}$/.test(t.trim()));
+    if (hasKeyword) {
+      const list = await fetchCampaignList(cfg.fbAdAccountId, token);
+      if (!list.ok) {
+        return NextResponse.json({ ok: false, error: list.error }, { status: 502 });
+      }
+      const r = resolveTermsToCampaignIds(terms, list.campaigns);
+      campaignIds = r.ids;
+      matchByTerm = r.matchByTerm;
+    } else {
+      campaignIds = terms;
+      matchByTerm = Object.fromEntries(terms.map((t) => [t, 1]));
+    }
+    // Có từ khóa nhưng KHÔNG khớp campaign nào → sentinel để lọc ra RỖNG (không phải
+    // "bỏ lọc = hiện tất cả" gây hiểu nhầm là từ khóa khớp mọi thứ).
+    if (campaignIds.length === 0) campaignIds = ["__no_match__"];
+  }
+
   // Meta insights (spend / lead pixel theo campaign) — đo đúng khung `range`.
   const meta = await fetchCampaignInsights(
     cfg.fbAdAccountId,
@@ -80,13 +110,18 @@ export async function GET(req: NextRequest) {
   // Đối chiếu NỘI BỘ: lead thật + đơn chốt + doanh thu từ DB CRM, gom theo
   // campaign_id (source_meta.campaign_id), cùng khung thời gian VN với Meta.
   const cidExpr = sql<string>`${leads.sourceMeta}->>'campaign_id'`;
+  // Lead ads THẬT = webhook từ landing. Loại lead import CSV (lịch sử — không do spend
+  // trong kỳ sinh ra) khỏi CPL/CPA/ROAS, nếu không mẫu số phồng → CPL sai (vd last_7d
+  // 189→59). CHỈ áp cho số ghép với spend (per-campaign + totals); card "Doanh thu chốt
+  // kỳ" (fullClose, dùng baseConds/closeConds) GIỮ NGUYÊN tổng đơn — tiền thật mọi nguồn.
+  const notImported = sql`not (${leads.sourceMeta} ? 'imported')`;
   const baseConds = [eq(leads.projectId, projectId)];
   if (range) {
     baseConds.push(gte(leads.createdAt, new Date(`${range.from}T00:00:00+07:00`)));
     baseConds.push(lte(leads.createdAt, new Date(`${range.to}T23:59:59.999+07:00`)));
   }
-  // conds cho LEAD (theo ngày VÀO = created_at) — đo lượng lead ads mang về.
-  const conds = [...baseConds];
+  // conds cho LEAD (theo ngày VÀO = created_at) — đo lượng lead ads mang về (webhook thật).
+  const conds = [...baseConds, notImported];
   if (campaignIds.length > 0) {
     conds.push(inArray(cidExpr, campaignIds));
   }
@@ -98,7 +133,8 @@ export async function GET(req: NextRequest) {
     closeConds.push(gte(leads.closedAt, new Date(`${range.from}T00:00:00+07:00`)));
     closeConds.push(lte(leads.closedAt, new Date(`${range.to}T23:59:59.999+07:00`)));
   }
-  const closeConds2 = [...closeConds];
+  // Per-campaign chốt/doanh thu (ghép spend → CPA/ROAS): loại import như crmLeads.
+  const closeConds2 = [...closeConds, notImported];
   if (campaignIds.length > 0) {
     closeConds2.push(inArray(cidExpr, campaignIds));
   }
@@ -213,6 +249,10 @@ export async function GET(req: NextRequest) {
     preset,
     basis,
     account: { name: meta.accountName, currency: meta.currency },
+    // Từ khóa đang theo dõi + số campaign mỗi từ khóa khớp (hiện cho user, hết đoán ID).
+    terms,
+    matchByTerm,
+    matchedCampaigns: campaignIds.filter((id) => id !== "__no_match__").length,
     currencyWarning: meta.currency.toUpperCase() !== "VND" ? meta.currency : null,
     // TK ads khác múi giờ VN → khung ngày Meta lệch khung lọc CRM (biên ngày).
     timezoneWarning:

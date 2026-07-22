@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { formatMoney, formatMoneyCompact } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { StatTile } from "@/components/stat-tile";
@@ -83,6 +84,9 @@ type ApiResp = {
   error?: string;
   basis?: "close" | "created";
   account?: { name: string; currency: string };
+  terms?: string[];
+  matchByTerm?: Record<string, number>;
+  matchedCampaigns?: number;
   currencyWarning?: string | null;
   timezoneWarning?: string | null;
   rows?: Row[];
@@ -120,7 +124,7 @@ export function AdsClient({
           preset: p,
           basis: b,
         });
-        if (ids.length) qs.set("campaign_ids", ids.join(","));
+        if (ids.length) qs.set("terms", ids.join(","));
         const res = await fetch(`/api/ads?${qs}`);
         const json: ApiResp = await res.json();
         if (!res.ok || !json.ok) throw new Error(json.error || "Không tải được dữ liệu ads");
@@ -248,43 +252,57 @@ export function AdsClient({
         </p>
       )}
 
-      {/* Bộ lọc campaign. Trước đây phơi 11 chip campaign_id 18 CHỮ SỐ chiếm 2 dòng —
-          không ai đọc được "120247451485330634" là chiến dịch nào. API đã trả sẵn
-          campaignName ở rows nên chip hiện TÊN, id chỉ còn trong tooltip. Ô dán id +
-          nút thêm gấp vào <details> vì chỉ dùng lúc set-up, không phải việc hằng ngày. */}
-      <details className="group bg-card border-border rounded-lg border px-3 py-2.5">
+      {/* Theo dõi bằng TỪ KHÓA tên campaign (vd "HCMAB", "CANXI", "D3K2") — server tự
+          khớp MỌI campaign có tên chứa từ khóa, kể cả camp mới cùng mẫu đặt tên. Hết
+          phải dán từng campaign_id 18 số. Vẫn dán được id (toàn số) nếu muốn ghim đích. */}
+      <details className="group bg-card border-border rounded-lg border px-3 py-2.5" open>
         <summary className="marker:content-none flex cursor-pointer list-none flex-wrap items-center gap-1.5 select-none">
           <ChevronRight
             className="text-muted-foreground size-3.5 shrink-0 transition-transform duration-150 group-open:rotate-90"
             aria-hidden
           />
-          <span className="text-muted-foreground text-sm">Đang theo dõi:</span>
+          <span className="text-muted-foreground text-sm">Theo dõi từ khóa:</span>
           {chips.length === 0 ? (
             <span className="text-muted-foreground text-sm">
-              cả tài khoản (chưa lọc campaign)
+              cả tài khoản (chưa lọc)
             </span>
           ) : (
             <span className="text-foreground text-sm font-medium">
-              {chips.length} campaign
+              {chips.length} từ khóa
+              {data?.matchedCampaigns != null && (
+                <span className="text-muted-foreground font-normal">
+                  {" "}
+                  → khớp {data.matchedCampaigns} campaign
+                </span>
+              )}
             </span>
           )}
         </summary>
 
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-          {chips.map((id) => {
-            const name = rows.find((r) => r.campaignId === id)?.campaignName;
+          {chips.map((term) => {
+            const isId = /^\d{5,}$/.test(term);
+            const matched = data?.matchByTerm?.[term];
             return (
               <span
-                key={id}
-                title={id}
-                className="bg-primary/10 text-primary inline-flex max-w-[22rem] items-center gap-1 rounded-full py-0.5 pr-1 pl-2.5 text-xs"
+                key={term}
+                className={cn(
+                  "inline-flex max-w-[24rem] items-center gap-1 rounded-full py-0.5 pr-1 pl-2.5 text-xs",
+                  matched === 0
+                    ? "bg-accent-warm/15 text-accent-warm"
+                    : "bg-primary/12 text-primary",
+                )}
+                title={isId ? `campaign_id: ${term}` : `từ khóa: ${term}`}
               >
-                <span className="truncate">{name ?? id}</span>
+                <span className="truncate">{term}</span>
+                <span className="shrink-0 opacity-70">
+                  {isId ? "· id" : matched != null ? `· ${matched}` : ""}
+                </span>
                 <button
                   type="button"
-                  onClick={() => setChips((prev) => prev.filter((x) => x !== id))}
-                  aria-label={`Bỏ ${name ?? id}`}
-                  className="hover:bg-primary/20 shrink-0 rounded-full p-0.5 transition-colors"
+                  onClick={() => setChips((prev) => prev.filter((x) => x !== term))}
+                  aria-label={`Bỏ ${term}`}
+                  className="hover:bg-foreground/10 ml-0.5 shrink-0 rounded-full p-0.5 transition-colors"
                 >
                   <X className="size-3" />
                 </button>
@@ -303,8 +321,8 @@ export function AdsClient({
           <Input
             value={chipInput}
             onChange={(e) => setChipInput(e.target.value)}
-            placeholder="Dán campaign_id (Enter hoặc phẩy để thêm nhiều)"
-            className="h-9 font-mono text-xs pointer-coarse:min-h-11"
+            placeholder="Từ khóa tên campaign (vd CANXI) hoặc campaign_id — Enter/phẩy để thêm"
+            className="h-9 pointer-coarse:min-h-11"
             autoCapitalize="none"
           />
           <Button type="submit" size="sm" variant="outline" disabled={!chipInput.trim()}>
@@ -316,6 +334,10 @@ export function AdsClient({
             </Button>
           )}
         </form>
+        <p className="text-muted-foreground mt-2 text-xs">
+          Chip <span className="text-accent-warm">cam</span> = từ khóa chưa khớp campaign
+          nào trong kỳ. Số sau từ khóa = số campaign khớp tên.
+        </p>
       </details>
 
       {error && (
