@@ -122,6 +122,58 @@ function labelAd(
   };
 }
 
+// SKILL CHẨN ĐOÁN TẦNG LỖI — mỗi ad tự soi hỏng ở đâu (theo thứ tự ưu tiên gốc→ngọn):
+//  PIXEL (gốc) → CONTENT → TARGET → LANDING. Chỉ dựa SỐ thật (không đoán).
+type DiagLayer = { layer: "PIXEL" | "CONTENT" | "TARGET" | "LANDING"; note: string };
+function diagnose(
+  a: {
+    label: AdLabel;
+    ctr: number;
+    leadPixel: number;
+    crmLeads: number;
+    cvrLanding: number | null;
+  },
+  medCvr: number,
+  systemicLowCvr: boolean,
+  targetSeg: string | null,
+): DiagLayer[] {
+  const layers: DiagLayer[] = [];
+  const cvr = a.cvrLanding ?? 0;
+  const cvrPct = (cvr * 100).toFixed(1);
+  // 1) PIXEL (GỐC — cảnh báo đầu): Meta đếm nhiều lead nhưng CRM thật ít → tối ưu tín hiệu rác.
+  if (a.leadPixel >= 3 && (a.crmLeads === 0 || a.leadPixel >= a.crmLeads * 2)) {
+    layers.push({
+      layer: "PIXEL",
+      note: `Pixel đếm ${a.leadPixel} lead nhưng CRM thật ${a.crmLeads}${a.crmLeads > 0 ? ` (lệch ${(a.leadPixel / a.crmLeads).toFixed(1)}×)` : ""} → Pixel Lead fire LỎNG, Meta tối ưu theo tín hiệu rác. Sửa pixel TRƯỚC.`,
+    });
+  }
+  if (a.label === "insufficient") return layers; // chưa đủ data → chỉ báo pixel nếu có
+  // 2) CONTENT: phân biệt hút-click-sai vs creative-yếu.
+  if (a.ctr >= 1.5 && a.cvrLanding != null && cvr < medCvr) {
+    layers.push({
+      layer: "CONTENT",
+      note: `CTR ${a.ctr.toFixed(1)}% CAO nhưng CVR ${cvrPct}% thấp → creative hút click SAI / câu view.`,
+    });
+  } else if (a.ctr > 0 && a.ctr < 0.7) {
+    layers.push({
+      layer: "CONTENT",
+      note: `CTR ${a.ctr.toFixed(1)}% THẤP → creative yếu (ít người bấm).`,
+    });
+  }
+  // 3) TARGET: segment ngốn spend mà lead đáy (từ breakdown chính ad đó).
+  if (targetSeg) {
+    layers.push({ layer: "TARGET", note: `Target lệch — ${targetSeg}.` });
+  }
+  // 4) LANDING: CVR thấp ĐỒNG LOẠT mọi ad (systemic) + ad này CTR ổn nhưng CVR thấp → nghi landing.
+  if (systemicLowCvr && a.ctr >= 1 && a.cvrLanding != null && cvr < medCvr * 0.7) {
+    layers.push({
+      layer: "LANDING",
+      note: `CVR thấp đồng loạt nhiều ad (CTR ${a.ctr.toFixed(1)}% vẫn ổn) → nghi LANDING/PIXEL toàn hệ, không riêng ad này.`,
+    });
+  }
+  return layers;
+}
+
 export async function GET(req: NextRequest) {
   const { user, error } = await requireApiUser("admin");
   if (error) return error;
@@ -179,17 +231,34 @@ export async function GET(req: NextRequest) {
         .filter((p) => p.status === "granted")
         .map((p) => p.permission),
     );
-    const canWrite = granted.has("ads_management");
+    const hasScope = granted.has("ads_management");
+    // VAI TRÒ GHI THẬT trên ad account (không chỉ scope app): user_tasks = tasks user token
+    // được phép trên account. MANAGE/ADVERTISE = ghi được; chỉ ANALYZE = read-only (Analyst).
+    const acctInfo = (await fetch(
+      `https://graph.facebook.com/${GRAPH_VERSION}/${normalizeAdAccountId(cfg.fbAdAccountId)}?fields=name,user_tasks&access_token=${encodeURIComponent(token)}`,
+      { cache: "no-store" },
+    )
+      .then((r) => r.json())
+      .catch(() => null)) as { user_tasks?: string[] } | null;
+    const tasks: string[] = acctInfo?.user_tasks ?? [];
+    const canManageAccount = tasks.some(
+      (t) => t === "MANAGE" || t === "ADVERTISE",
+    );
+    const canWrite = hasScope && canManageAccount; // GHI được = scope + vai trò account
     return NextResponse.json({
       ok: true,
       checkPerms: true,
       canWrite,
-      ads_management: canWrite,
+      ads_management: hasScope,
       ads_read: granted.has("ads_read"),
+      accountRole: tasks,
+      canManageAccount,
       allGranted: [...granted],
       note: canWrite
-        ? "Token CÓ ads_management → PHẦN 3 (bật/tắt ad qua Meta) BUILD ĐƯỢC."
-        : "Token CHỈ ads_read (THIẾU ads_management) → PHẦN 3 CHƯA ghi được. Cần cấp lại token có scope ads_management.",
+        ? `GHI ĐƯỢC: scope ads_management + vai trò account [${tasks.join(",")}] (MANAGE/ADVERTISE).`
+        : !hasScope
+          ? "Thiếu scope ads_management → cấp lại token có scope này."
+          : `Có scope NHƯNG vai trò account = [${tasks.join(",") || "read-only (ANALYZE)"}] → cần MANAGE/ADVERTISE trong Business Manager rồi cấp lại token.`,
     });
   }
 
@@ -393,6 +462,56 @@ export async function GET(req: NextRequest) {
     ...labelAd(a, bench),
   }));
 
+  // SYSTEMIC: CVR thấp đồng loạt (≥50% ad đủ data dưới nửa TB) → nghi landing/pixel toàn hệ.
+  const eligScored = perAdScored.filter(
+    (a) => a.linkClicks >= 50 && a.crmLeads >= 3,
+  );
+  const systemicLowCvr =
+    eligScored.length >= 3 &&
+    eligScored.filter((a) => (a.cvrLanding ?? 0) < bench.medCvr * 0.5).length /
+      eligScored.length >=
+      0.5;
+
+  // TARGET breakdown CHỈ cho ad 🔴 (giới hạn ≤6 → chặn số call Meta). Tìm segment
+  // (gender/age) ngốn spend cao mà lead đáy (cost/pixel-lead cao nhất).
+  const cutAds = perAdScored.filter((a) => a.label === "cut").slice(0, 6);
+  const targetByAd = new Map<string, string>();
+  await Promise.all(
+    cutAds.map(async (a) => {
+      const [g, ag] = await Promise.all([
+        whaleBreakdown(a.adId, "gender"),
+        whaleBreakdown(a.adId, "age"),
+      ]);
+      type Seg = { segment: string; spend: number; leadPixel: number };
+      const segs: Seg[] = [
+        ...((g as { rows?: Seg[] }).rows ?? []),
+        ...((ag as { rows?: Seg[] }).rows ?? []),
+      ].filter((s) => s.spend > 0);
+      if (!segs.length) return;
+      const worst = segs
+        .slice()
+        .sort(
+          (x, y) => y.spend / (y.leadPixel + 1) - x.spend / (x.leadPixel + 1),
+        )[0];
+      if (worst && worst.spend >= a.spend * 0.15) {
+        targetByAd.set(
+          a.adId,
+          `${worst.segment} ngốn ${Math.round(worst.spend).toLocaleString("vi-VN")}₫ · ${worst.leadPixel} pixel-lead`,
+        );
+      }
+    }),
+  );
+
+  const perAdDiag = perAdScored.map((a) => ({
+    ...a,
+    diagnosis: diagnose(
+      a,
+      bench.medCvr,
+      systemicLowCvr,
+      targetByAd.get(a.adId) ?? null,
+    ),
+  }));
+
   // 7) byCampaignMine — tổng mỗi campaign của shop (Meta gộp từ perAd + CRM theo campaign).
   const byCampaignMine = myCampaigns
     .map((mc) => {
@@ -436,7 +555,8 @@ export async function GET(req: NextRequest) {
     adError: adRes.ok ? null : adRes.error,
     byCampaignMine,
     benchmarks: bench, // trung vị CVR/ROAS/spend (ngưỡng chấm điểm)
-    perAd: perAdScored,
+    systemicLowCvr, // CVR thấp đồng loạt → nghi landing/pixel toàn hệ
+    perAd: perAdDiag,
     whales,
     breakdowns: { age, gender, region, publisher_platform, platform_position },
     breakdownErrors: errors,
