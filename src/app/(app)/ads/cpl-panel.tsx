@@ -9,8 +9,18 @@ import {
   Power,
   ShieldCheck,
   TrendingUp,
+  TriangleAlert,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { DateField } from "@/components/date-field";
 import { formatMoney, vnDateString } from "@/lib/format";
 
@@ -32,6 +42,7 @@ type Ad = {
   cvrLanding: number | null;
   cpl: number | null;
   roas: number | null;
+  status?: string; // ACTIVE | PAUSED | ... (để hiện nút Tắt vs Bật)
   label: AdLabel;
   reason: string;
 };
@@ -107,6 +118,42 @@ export function CplPanel({ projectId }: { projectId: number }) {
       setPerms({ ok: false, error: String(e) });
     } finally {
       setPermLoading(false);
+    }
+  }
+
+  // PHẦN 3 (ghi Meta): xác nhận 2 bước — bấm nút mở dialog, xác nhận mới gọi /api/ads/action.
+  const [confirmTarget, setConfirmTarget] = useState<{
+    ad: Ad;
+    action: "pause" | "activate" | "scale";
+    factor?: number;
+    verb: string;
+  } | null>(null);
+  const [acting, setActing] = useState(false);
+
+  async function doAction() {
+    if (!confirmTarget) return;
+    const { ad, action, factor } = confirmTarget;
+    setActing(true);
+    try {
+      const res = await fetch("/api/ads/action", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ projectId, adId: ad.adId, action, factor }),
+      });
+      const d = await res.json().catch(() => null);
+      if (res.ok && d?.ok) {
+        toast.success(
+          `${confirmTarget.verb} OK: ${d.adName || ad.adId} (${d.before} → ${d.after})`,
+        );
+        setConfirmTarget(null);
+        load();
+      } else {
+        toast.error(`Thất bại: ${d?.error ?? res.status}`);
+      }
+    } catch (e) {
+      toast.error(`Lỗi: ${String(e)}`);
+    } finally {
+      setActing(false);
     }
   }
 
@@ -225,16 +272,27 @@ export function CplPanel({ projectId }: { projectId: number }) {
                           variant="outline"
                           className="h-7 px-2 text-xs"
                           disabled={!canWrite}
-                          title={canWrite ? "Tắt ad này" : "Chờ duyệt PHẦN 3 + token ads_management"}
+                          onClick={() =>
+                            setConfirmTarget(
+                              a.status === "PAUSED"
+                                ? { ad: a, action: "activate", verb: "Bật lại ad" }
+                                : { ad: a, action: "pause", verb: "Tắt ad" },
+                            )
+                          }
+                          title={canWrite ? "Bật/tắt ad này" : "Chờ token ads_management"}
                         >
-                          <Power className="size-3" /> Tắt
+                          <Power className="size-3" />
+                          {a.status === "PAUSED" ? "Bật" : "Tắt"}
                         </Button>
                         <Button
                           size="sm"
                           variant="outline"
                           className="h-7 px-2 text-xs"
                           disabled={!canWrite}
-                          title={canWrite ? "Giảm 50% ngân sách adset" : "Chờ duyệt PHẦN 3"}
+                          onClick={() =>
+                            setConfirmTarget({ ad: a, action: "scale", factor: 0.5, verb: "Giảm 50% ngân sách" })
+                          }
+                          title={canWrite ? "Giảm 50% daily_budget adset" : "Chờ token"}
                         >
                           <Minus className="size-3" /> −50%
                         </Button>
@@ -243,7 +301,10 @@ export function CplPanel({ projectId }: { projectId: number }) {
                           variant="outline"
                           className="h-7 px-2 text-xs"
                           disabled={!canWrite}
-                          title={canWrite ? "Tăng ngân sách (scale)" : "Chờ duyệt PHẦN 3"}
+                          onClick={() =>
+                            setConfirmTarget({ ad: a, action: "scale", factor: 1.5, verb: "Scale +50% ngân sách" })
+                          }
+                          title={canWrite ? "Tăng 50% daily_budget (trần +100%/lần)" : "Chờ token"}
                         >
                           <TrendingUp className="size-3" /> Scale
                         </Button>
@@ -258,10 +319,70 @@ export function CplPanel({ projectId }: { projectId: number }) {
       )}
 
       <p className="text-muted-foreground text-xs">
-        Nút Tắt / −50% / Scale còn <b>KHÓA</b> — chỉ mở khi token có{" "}
-        <b>ads_management</b> (bấm “Kiểm quyền token”) và PHẦN 3 (ghi Meta) được duyệt.
-        Mỗi thao tác sẽ có xác nhận 2 bước + ghi audit, từng ad một.
+        {canWrite ? (
+          <>
+            Token <b>ads_management</b> OK — nút đã mở. Mỗi thao tác: xác nhận 2 bước +
+            ghi audit, <b>từng ad một</b> (không hàng loạt). Scale trần +100%/lần.
+          </>
+        ) : (
+          <>
+            Nút Tắt / −50% / Scale còn <b>KHÓA</b> — bấm “Kiểm quyền token”; chỉ mở khi
+            token có <b>ads_management</b>. Xác nhận 2 bước + audit, từng ad một.
+          </>
+        )}
       </p>
+
+      {/* Xác nhận 2 bước — bấm nút mở dialog, xác nhận mới gọi Meta */}
+      <Dialog
+        open={!!confirmTarget}
+        onOpenChange={(o: boolean) => !o && setConfirmTarget(null)}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="font-heading flex items-center gap-2">
+              <TriangleAlert className="text-accent-warm size-5" aria-hidden />
+              Xác nhận: {confirmTarget?.verb}?
+            </DialogTitle>
+            <DialogDescription>
+              Ghi lên Meta (từng ad 1) — có lưu audit. Kiểm kỹ số trước khi xác nhận.
+            </DialogDescription>
+          </DialogHeader>
+          {confirmTarget && (
+            <div className="border-border space-y-1 rounded-md border p-3 text-sm">
+              <div className="font-medium">
+                {confirmTarget.ad.adName || confirmTarget.ad.adId}
+              </div>
+              <div className="text-muted-foreground text-xs">
+                {confirmTarget.ad.campaignName}
+              </div>
+              <div className="text-muted-foreground mt-1 flex flex-wrap gap-x-3 text-xs">
+                <span>spend {formatMoney(confirmTarget.ad.spend)}</span>
+                <span>CVR {pct(confirmTarget.ad.cvrLanding)}</span>
+                <span>
+                  CPL{" "}
+                  {confirmTarget.ad.cpl == null
+                    ? "—"
+                    : formatMoney(confirmTarget.ad.cpl)}
+                </span>
+                <span>ROAS {x(confirmTarget.ad.roas)}</span>
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setConfirmTarget(null)}
+              disabled={acting}
+            >
+              Hủy
+            </Button>
+            <Button onClick={doAction} disabled={acting}>
+              {acting && <LoaderCircle className="animate-spin" />}
+              Xác nhận {confirmTarget?.verb}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }

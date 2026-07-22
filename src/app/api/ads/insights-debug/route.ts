@@ -380,7 +380,18 @@ export async function GET(req: NextRequest) {
     medRoas: median(eligible.map((a) => a.roas ?? 0)),
     medSpend: median(perAd.map((a) => a.spend)),
   };
-  const perAdScored = perAd.map((a) => ({ ...a, ...labelAd(a, bench) }));
+  // Trạng thái ad (ACTIVE/PAUSED) — để UI hiện nút Tắt vs Bật đúng (PHẦN 3). Read-only.
+  const adsStatus = await fbGetAll(
+    `${base}/${acct}/ads?fields=id,status&limit=500&${at}`,
+  );
+  const statusMap = new Map(
+    adsStatus.ok ? adsStatus.data.map((a) => [String(a.id), String(a.status)]) : [],
+  );
+  const perAdScored = perAd.map((a) => ({
+    ...a,
+    status: statusMap.get(a.adId) ?? "?",
+    ...labelAd(a, bench),
+  }));
 
   // 7) byCampaignMine — tổng mỗi campaign của shop (Meta gộp từ perAd + CRM theo campaign).
   const byCampaignMine = myCampaigns
