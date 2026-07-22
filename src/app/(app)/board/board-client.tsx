@@ -60,8 +60,8 @@ function BoardCard({
   return (
     <div
       className={cn(
-        "bg-card border-border rounded-lg border p-2.5 shadow-sm transition-colors",
-        dragging && "ring-primary shadow-md ring-2",
+        "bg-card border-border hc-glow rounded-lg border p-2.5 shadow-tactile",
+        dragging && "ring-primary shadow-tactile-lifted ring-2",
       )}
       style={{
         borderLeftColor: `var(${meta.cssVar})`,
