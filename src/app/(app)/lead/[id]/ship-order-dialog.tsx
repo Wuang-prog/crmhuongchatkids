@@ -164,7 +164,7 @@ export function ShipOrderDialog({
           {reship ? "Lên đơn lại" : "Lên đơn Nhanh.vn"}
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[88vh] max-w-md overflow-y-auto">
+      <DialogContent className="max-h-[88vh] max-w-md overflow-x-hidden overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="font-heading flex items-center gap-2">
             <Truck className="size-4" aria-hidden />
@@ -236,8 +236,8 @@ export function ShipOrderDialog({
               {lines.map((l) => {
                 const p = products.find((x) => String(x.nhanhId) === l.productId);
                 return (
-                  <div key={l.key} className="border-border space-y-1.5 rounded-md border p-2">
-                    <div className="flex items-center gap-2">
+                  <div key={l.key} className="border-border min-w-0 space-y-1.5 rounded-md border p-2">
+                    <div className="flex min-w-0 items-center gap-2">
                       <select
                         value={l.productId}
                         onChange={(e) => {
@@ -250,7 +250,7 @@ export function ShipOrderDialog({
                             ...(np && np.price ? { price: String(np.price) } : {}),
                           });
                         }}
-                        className="border-input bg-background h-9 min-w-0 flex-1 rounded-md border px-2 text-sm pointer-coarse:min-h-11"
+                        className="border-input bg-background h-9 w-full min-w-0 flex-1 truncate rounded-md border px-2 text-sm pointer-coarse:min-h-11"
                         aria-label="Mã sản phẩm"
                       >
                         <option value="">Giữ theo lead: {productLabel}</option>
@@ -357,7 +357,7 @@ export function ShipOrderDialog({
                 id="ship-carrier"
                 value={carrierId}
                 onChange={(e) => setCarrierId(e.target.value)}
-                className="border-input bg-background h-9 w-full rounded-md border px-2 text-sm pointer-coarse:min-h-11"
+                className="border-input bg-background h-9 w-full min-w-0 truncate rounded-md border px-2 text-sm pointer-coarse:min-h-11"
               >
                 {carriers.map((c) => (
                   <option key={c.id} value={c.id}>
