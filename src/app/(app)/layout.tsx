@@ -66,22 +66,26 @@ export default async function AppLayout({
     };
   }
 
+  // Khung CỐ ĐỊNH chiều cao màn (h-dvh, cửa sổ KHÔNG cuộn); chrome (sidebar/topbar) đứng
+  // yên, chỉ VÙNG NỘI DUNG <main> tự cuộn trong khung — kiểu app SaaS (Linear/Notion).
+  // Trang vừa màn = không thanh cuộn; trang dài (list/bảng) chỉ cuộn TRONG main, không
+  // đẩy cả cửa sổ. Áp cho MỌI trang cùng lúc.
   return (
-    <div className="flex min-h-dvh">
+    <div className="flex h-dvh overflow-hidden">
       <AppSidebar
         user={sidebarUser}
         projects={sidebarProjects}
         selectedProjectId={selectedProjectId}
         badges={badges}
       />
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <Topbar
           user={sidebarUser}
           projects={sidebarProjects}
           selectedProjectId={selectedProjectId}
           badges={badges}
         />
-        <main className="flex-1 p-3 pb-20 md:p-6 md:pb-6">
+        <main className="flex-1 overflow-y-auto p-3 pb-20 md:p-6 md:pb-6">
           <PageTransition>{children}</PageTransition>
         </main>
       </div>

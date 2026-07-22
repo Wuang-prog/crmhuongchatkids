@@ -189,9 +189,9 @@ export default async function LeadDetailPage({
             : "space-y-3"
         }
       >
-        {/* CỘT TRÁI: thông tin + khách cũ + nhật ký CHẢY LIỀN 1 div (không để panel phải
-            cao kéo giãn hàng → không còn hố trắng khổng lồ giữa thông tin và nhật ký). */}
-        <div className="min-w-0 space-y-3">
+        {/* CỘT TRÁI: thông tin + khách cũ + nhật ký. Desktop: chiều cao trần = màn hình,
+            NHẬT KÝ dài cuộn NỘI BỘ (trang không cuộn — kiểu app Linear/Attio). */}
+        <div className="min-w-0 space-y-3 lg:max-h-[calc(100dvh-11rem)] lg:overflow-y-auto lg:pr-1">
         <Card>
           <CardContent className="space-y-2.5 pt-0">
           <PhoneChip
@@ -295,7 +295,7 @@ export default async function LeadDetailPage({
         </div>
 
         {hasActionPanel && (
-          <div className="space-y-3 lg:sticky lg:top-20">
+          <div className="space-y-3 lg:max-h-[calc(100dvh-11rem)] lg:overflow-y-auto lg:pr-1">
             {canWork && (
               <LeadActions
                 leadId={lead.id}
