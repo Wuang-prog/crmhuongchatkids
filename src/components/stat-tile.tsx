@@ -49,20 +49,20 @@ export function StatTile({
         {Icon && (
           <span
             className={cn(
-              "flex size-7 shrink-0 items-center justify-center rounded-lg",
+              "flex size-8 shrink-0 items-center justify-center rounded-lg shadow-[inset_0_1px_0_oklch(1_0_0/0.1)] ring-1 ring-inset ring-white/5",
               toneCls,
             )}
           >
             <Icon className="size-4" aria-hidden />
           </span>
         )}
-        <span className="text-muted-foreground truncate text-xs font-medium">
+        <span className="text-muted-foreground/80 truncate text-[11px] font-medium tracking-[0.02em] uppercase">
           {label}
         </span>
       </div>
       <p
         className={cn(
-          "font-heading text-2xl leading-none font-semibold tabular-nums sm:text-[1.75rem]",
+          "font-heading text-2xl leading-none font-semibold tracking-[-0.01em] tabular-nums sm:text-[1.75rem]",
           accent && "text-accent-warm",
         )}
       >

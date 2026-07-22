@@ -151,6 +151,31 @@
     }
   }
 
+  /* Nền app: vệt sáng cobalt RẤT MỜ ở đỉnh phải — "nguồn sáng" cho toàn app, bớt phẳng,
+   * chiều sâu kiểu Linear/Vercel. Cố định theo khung (không cuộn), không cản chuột. */
+  .hc-app-bg {
+    position: relative;
+    isolation: isolate;
+  }
+  .hc-app-bg::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(
+        90% 55% at 82% -6%,
+        color-mix(in oklab, var(--primary) 10%, transparent),
+        transparent 58%
+      ),
+      radial-gradient(
+        70% 50% at 8% 104%,
+        color-mix(in oklab, var(--primary) 5%, transparent),
+        transparent 60%
+      );
+  }
+
   /* Reveal 1 khối khi vào màn */
   .hc-reveal {
     animation: hc-fade-up 0.44s cubic-bezier(0.16, 1, 0.3, 1) both;

@@ -71,7 +71,7 @@ export default async function AppLayout({
   // Trang vừa màn = không thanh cuộn; trang dài (list/bảng) chỉ cuộn TRONG main, không
   // đẩy cả cửa sổ. Áp cho MỌI trang cùng lúc.
   return (
-    <div className="flex h-dvh overflow-hidden">
+    <div className="hc-app-bg flex h-dvh overflow-hidden">
       <AppSidebar
         user={sidebarUser}
         projects={sidebarProjects}

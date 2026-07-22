@@ -40,11 +40,12 @@
   --radius: 0.625rem;
 
   /* Tactile depth — nền tối thì "khối nổi" đến từ VIỀN SÁNG đỉnh + bóng sâu, không phải
-   * bóng xám. Map ra utility shadow-tactile / shadow-tactile-lifted ở globals.css. */
-  --tactile: 0 1px 2px oklch(0 0 0 / 0.45), 0 6px 16px -8px oklch(0 0 0 / 0.55),
-    inset 0 1px 0 oklch(1 0 0 / 0.06);
-  --tactile-lifted: 0 1px 2px oklch(0 0 0 / 0.45), 0 14px 32px -12px oklch(0 0 0 / 0.65),
-    inset 0 1px 0 oklch(1 0 0 / 0.09);
+   * bóng xám. Viền sáng đỉnh mạnh hơn (0.09) = mép bắt sáng như Linear/Vercel; thêm 1
+   * hairline sáng ngay dưới mép để cạnh trên sắc. Map ra shadow-tactile ở globals.css. */
+  --tactile: 0 0 0 1px oklch(1 0 0 / 0.02), 0 1px 2px oklch(0 0 0 / 0.5),
+    0 8px 20px -10px oklch(0 0 0 / 0.55), inset 0 1px 0 oklch(1 0 0 / 0.09);
+  --tactile-lifted: 0 0 0 1px oklch(1 0 0 / 0.03), 0 2px 4px oklch(0 0 0 / 0.5),
+    0 18px 40px -14px oklch(0 0 0 / 0.7), inset 0 1px 0 oklch(1 0 0 / 0.12);
 
   --sidebar: oklch(0.172 0.014 260);
   --sidebar-foreground: oklch(0.94 0.008 250);
