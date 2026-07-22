@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { formatMoney, formatMoneyCompact } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { saveAdKeywords } from "@/app/(app)/projects/ad-actions";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { StatTile } from "@/components/stat-tile";
@@ -146,6 +147,20 @@ export function AdsClient({
       if (debounce.current) clearTimeout(debounce.current);
     };
   }, [preset, chips, basis, load]);
+
+  // LƯU từ khóa vào config job để F5 KHÔNG mất (chip trước đây chỉ là state → reload mất).
+  // Bỏ qua lần mount đầu (chips = config đã lưu, không cần ghi lại). Debounce 600ms.
+  const firstChipSync = useRef(true);
+  useEffect(() => {
+    if (firstChipSync.current) {
+      firstChipSync.current = false;
+      return;
+    }
+    const id = setTimeout(() => {
+      void saveAdKeywords({ projectId, terms: chips.join(",") });
+    }, 600);
+    return () => clearTimeout(id);
+  }, [chips, projectId]);
 
   function addChips(raw: string) {
     const toAdd = raw.split(",").map((s) => s.trim()).filter(Boolean);

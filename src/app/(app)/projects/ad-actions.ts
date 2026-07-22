@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { projectAdConfigs, projects } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
+import { getMemberProjectIds } from "@/lib/api";
 import {
   decryptSecret,
   encryptSecret,
@@ -18,6 +19,36 @@ async function requireAdmin() {
   const user = await requireUser();
   if (user.role !== "admin") throw new Error("forbidden");
   return user;
+}
+
+/**
+ * Lưu TỪ KHÓA / campaign theo dõi (field campaignIds) — để chip trên /ads KHÔNG mất khi
+ * F5. Admin + QL (member project) sửa được (chỉ là bộ lọc báo cáo, không đụng token/account).
+ * CHỈ cập nhật khi config đã tồn tại (ads đã bật) — /ads chỉ hiện khi ready nên chắc chắn có.
+ */
+export async function saveAdKeywords(input: {
+  projectId: number;
+  terms: string;
+}): Promise<Res> {
+  const user = await requireUser();
+  if (user.role !== "admin" && user.role !== "ql") {
+    return { ok: false, error: "Không đủ quyền." };
+  }
+  if (user.role === "ql") {
+    const memberIds = await getMemberProjectIds(user.id);
+    if (!memberIds.includes(input.projectId)) {
+      return { ok: false, error: "Không thuộc job này." };
+    }
+  }
+  await db
+    .update(projectAdConfigs)
+    .set({
+      campaignIds: input.terms.trim() || null,
+      updatedBy: user.id,
+      updatedAt: new Date(),
+    })
+    .where(eq(projectAdConfigs.projectId, input.projectId));
+  return { ok: true };
 }
 
 /** Lưu cấu hình ads + CAPI cho project. Token rỗng -> giữ token cũ (không ghi đè). */
