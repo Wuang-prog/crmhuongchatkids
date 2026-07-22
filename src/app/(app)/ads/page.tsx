@@ -95,6 +95,7 @@ export default async function AdsPage() {
             reason: d.reason,
             layers: d.layers as { layer: string; note: string }[] | null,
             metrics: d.metrics as Record<string, number | string | null> | null,
+            llmSuggestion: d.llmSuggestion,
             shadow: d.shadow,
             executed: d.executed,
             createdAt: d.createdAt.toISOString(),

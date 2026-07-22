@@ -1,15 +1,13 @@
 import "server-only";
-import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
-  agentConfig,
   agentDecisions,
   leads,
   projectAdConfigs,
 } from "@/db/schema";
 import { decryptSecret } from "@/lib/crypto";
 import { normalizeAdAccountId } from "@/lib/meta-ads";
-import { vnDateString } from "@/lib/format";
 
 // ════════════════════════════════════════════════════════════════════════════
 // ADS AGENT — logic tối ưu ad TỰ ĐỘNG. QUYẾT ĐỊNH BẰNG RULE SỐ CỨNG (không để LLM
@@ -76,6 +74,8 @@ export type ScoredAd = {
   cvr: number | null;
   cpl: number | null;
   roas: number | null;
+  ageHours: number | null; // tuổi ad (từ created_time) — guard chống giết ad non
+  sinceDate: string | null; // date_start của ad (đo TOÀN ĐỜI từ ngày này → nay)
   label: AgentLabel;
 };
 
@@ -118,18 +118,17 @@ function diagnose(
   return layers;
 }
 
-/** Lấy ad đã chấm điểm cho 1 project (HCMAB/KBHC), khớp CRM lead thật theo ad_id. */
+/** Lấy ad đã chấm điểm cho 1 project (HCMAB/KBHC), đo TOÀN ĐỜI camp (date_preset=maximum).
+ *  Khớp CRM lead thật theo ad_id — ALL-TIME (ad_id là khóa DUY NHẤT của Meta → toàn bộ lead
+ *  của ad này = trọn đời ad; không cần chặn cửa sổ ngày). ROAS/CPL/CVR chín & ổn định hơn. */
 async function getScoredAds(
   projectId: number,
   adAccountId: string,
   token: string,
-  since: string,
-  until: string,
   prefixes: string[],
 ): Promise<ScoredAd[]> {
   const acct = normalizeAdAccountId(adAccountId);
   const at = `access_token=${encodeURIComponent(token)}`;
-  const tr = encodeURIComponent(JSON.stringify({ since, until }));
 
   // camp của shop theo prefix
   const camps = await fbGetAll(`${GRAPH}/${acct}/campaigns?fields=id,name&limit=500&${at}`);
@@ -139,13 +138,17 @@ async function getScoredAds(
   if (!myIds.length) return [];
   const filter = `&filtering=${encodeURIComponent(JSON.stringify([{ field: "campaign.id", operator: "IN", value: myIds }]))}`;
 
+  // LIFETIME: date_preset=maximum → mỗi ad row có date_start (bắt đầu chạy) → date_stop (nay).
   const adRows = await fbGetAll(
-    `${GRAPH}/${acct}/insights?level=ad&fields=campaign_id,campaign_name,adset_id,ad_id,ad_name,spend,ctr,inline_link_clicks,actions&time_range=${tr}&limit=500${filter}&${at}`,
+    `${GRAPH}/${acct}/insights?level=ad&fields=campaign_id,campaign_name,adset_id,ad_id,ad_name,spend,ctr,inline_link_clicks,actions,date_start,date_stop&date_preset=maximum&limit=500${filter}&${at}`,
   );
-  const statusRows = await fbGetAll(`${GRAPH}/${acct}/ads?fields=id,status&limit=500&${at}`);
+  const statusRows = await fbGetAll(`${GRAPH}/${acct}/ads?fields=id,status,created_time&limit=500&${at}`);
   const statusMap = new Map(statusRows.map((s) => [String(s.id), String(s.status)]));
+  const createdMap = new Map(
+    statusRows.map((s) => [String(s.id), s.created_time ? String(s.created_time) : null]),
+  );
 
-  // CRM lead thật theo ad_id (webhook, loại import, cohort created trong cửa sổ)
+  // CRM lead thật theo ad_id — ALL-TIME (khớp trọn đời ad), loại import.
   const adIdExpr = sql<string>`${leads.sourceMeta}->>'ad_id'`;
   const closed = sql`${leads.status} in ('chot','len_don')`;
   const notImported = sql`not (${leads.sourceMeta} ? 'imported')`;
@@ -156,13 +159,7 @@ async function getScoredAds(
       revenue: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})) filter (where ${closed}), 0)::bigint`,
     })
     .from(leads)
-    .where(
-      and(
-        notImported,
-        gte(leads.createdAt, new Date(`${since}T00:00:00+07:00`)),
-        lte(leads.createdAt, new Date(`${until}T23:59:59.999+07:00`)),
-      ),
-    )
+    .where(notImported)
     .groupBy(adIdExpr);
   const crmByAd = new Map(crm.map((r) => [r.k ?? "", { leads: Number(r.leads), revenue: Number(r.revenue) }]));
 
@@ -186,6 +183,13 @@ async function getScoredAds(
       cvr: linkClicks > 0 ? c.leads / linkClicks : null,
       cpl: c.leads > 0 && spend > 0 ? spend / c.leads : null,
       roas: spend > 0 && c.revenue > 0 ? c.revenue / spend : null,
+      ageHours: (() => {
+        const ct = createdMap.get(adId);
+        if (!ct) return null;
+        const t = new Date(ct).getTime();
+        return isNaN(t) ? null : (Date.now() - t) / 3600_000;
+      })(),
+      sinceDate: row.date_start ? String(row.date_start) : null,
       label: "hold",
     };
   });
@@ -204,10 +208,11 @@ export type AgentDecisionRow = {
   adName: string;
   adsetId: string;
   campaignName: string;
-  action: "pause" | "scale" | "none";
+  action: "pause" | "scale" | "activate" | "none";
   reason: string;
   layers: { layer: string; note: string }[];
   metrics: Record<string, number | string | null>;
+  llmSuggestion?: string | null; // đề xuất fix (số thật, LLM soạn) — gắn sau, GĐ shadow
 };
 
 type Cfg = {
@@ -217,6 +222,10 @@ type Cfg = {
   minLeads: number;
   dailySpendCap: number | null;
   prefixes: string;
+  roasTarget: number;
+  roasFloor: number;
+  cplTarget: number;
+  minAgeHours: number;
 };
 
 /** RULE ENGINE — quyết định bằng SỐ CỨNG (không LLM). */
@@ -235,7 +244,10 @@ function decideActions(
     if (elig.length < 3) return false;
     return elig.filter((a) => (a.cvr ?? 0) < medCvr * 0.5).length / elig.length >= 0.5;
   })();
+  const medSpend = median(ads.map((a) => a.spend));
   const capExceeded = cfg.dailySpendCap != null && todaySpend >= cfg.dailySpendCap;
+  const fmt = (n: number) => Math.round(n).toLocaleString("vi-VN");
+  const pct = (v: number | null) => ((v ?? 0) * 100).toFixed(1);
 
   const out: AgentDecisionRow[] = [];
   for (const a of ads) {
@@ -249,28 +261,53 @@ function decideActions(
       cvr: a.cvr,
       cpl: a.cpl,
       roas: a.roas,
+      ageHours: a.ageHours != null ? Math.round(a.ageHours) : null,
+      since: a.sinceDate, // đo từ ngày này (toàn đời)
       label: a.label,
       status: a.status,
+      scalePct: cfg.scalePct,
     };
-    let action: "pause" | "scale" | "none" = "none";
+    const roas = a.roas ?? 0;
+    const cpl = a.cpl;
+    // MỤC TIÊU tuyệt đối: ROAS > roasTarget VÀ CPL < cplTarget (cả 2 cần có số).
+    const targetMet = a.roas != null && roas > cfg.roasTarget && cpl != null && cpl < cfg.cplTarget;
+    const badMet = a.roas != null && roas < cfg.roasFloor && cpl != null && cpl > cfg.cplTarget;
+
+    let action: "pause" | "scale" | "activate" | "none" = "none";
     let reason = "";
 
     if (a.linkClicks < cfg.minClicks || a.crmLeads < cfg.minLeads) {
-      reason = `Chưa đủ data (${a.linkClicks} click, ${a.crmLeads} lead < ngưỡng ${cfg.minClicks}/${cfg.minLeads}) → không hành động.`;
-    } else if (a.label === "cut" && a.status === "ACTIVE") {
-      action = "pause";
-      reason = `🔴 CVR ${(((a.cvr ?? 0) * 100)).toFixed(1)}% đáy + spend ${Math.round(a.spend).toLocaleString("vi-VN")}₫ lớn + đủ volume → TẮT.`;
-    } else if (a.label === "scale" && a.status === "ACTIVE") {
-      if (recentScaleAdIds.has(a.adId)) {
-        reason = `🟢 đủ điều kiện scale nhưng ĐANG COOLDOWN (đã scale trong ${cfg.scaleCooldownHours}h) → chờ Meta học lại.`;
-      } else if (capExceeded) {
-        reason = `🟢 đủ điều kiện scale nhưng spend hôm nay ${Math.round(todaySpend).toLocaleString("vi-VN")}₫ ≥ trần ${cfg.dailySpendCap?.toLocaleString("vi-VN")}₫ → DỪNG scale.`;
+      reason = `Chưa đủ data (${a.linkClicks} click, ${a.crmLeads} lead < ${cfg.minClicks}/${cfg.minLeads}) → không hành động.`;
+    } else if (a.ageHours != null && a.ageHours < cfg.minAgeHours) {
+      // CHẶN SỐ NON: ad chưa đủ tuổi → ROAS/CPL chưa chín, không pause/scale.
+      reason = `Ad mới chạy ${Math.round(a.ageHours)}h < ${cfg.minAgeHours}h → CHƯA quyết (đang gom lead).`;
+    } else if (a.status === "PAUSED") {
+      if (targetMet) {
+        action = "activate";
+        reason = `⏸→▶ Ad đang TẮT nhưng ROAS ${roas.toFixed(1)}>${cfg.roasTarget} & CPL ${fmt(cpl!)}₫<${fmt(cfg.cplTarget)}₫ → đề xuất BẬT LẠI.`;
       } else {
-        action = "scale";
-        reason = `🟢 ROAS ${(a.roas ?? 0).toFixed(1)} & CVR ${(((a.cvr ?? 0) * 100)).toFixed(1)}% ≥ TB → SCALE +${cfg.scalePct}% budget.`;
+        reason = `PAUSED, chỉ số chưa đạt (ROAS ${roas.toFixed(1)} / CPL ${cpl != null ? fmt(cpl) + "₫" : "—"}) → giữ tắt.`;
       }
-    } else {
-      reason = `🟡 quanh TB → giữ.`;
+    } else if (a.status === "ACTIVE") {
+      if ((a.label === "cut" || badMet) && a.spend >= medSpend) {
+        // PAUSE: 🔴 CVR đáy (median) HOẶC ROAS<floor & CPL>target — đều cần spend lớn.
+        action = "pause";
+        reason =
+          a.label === "cut"
+            ? `🔴 CVR ${pct(a.cvr)}% đáy + spend ${fmt(a.spend)}₫ lớn → TẮT.`
+            : `ROAS ${roas.toFixed(1)}<${cfg.roasFloor} & CPL ${fmt(cpl!)}₫>${fmt(cfg.cplTarget)}₫ + spend lớn → TẮT.`;
+      } else if (targetMet) {
+        if (recentScaleAdIds.has(a.adId))
+          reason = `🟢 đạt target nhưng ĐANG COOLDOWN (đã scale trong ${cfg.scaleCooldownHours}h) → chờ Meta học.`;
+        else if (capExceeded)
+          reason = `🟢 đạt target nhưng spend hôm nay ${fmt(todaySpend)}₫ ≥ trần ${fmt(cfg.dailySpendCap!)}₫ → DỪNG scale.`;
+        else {
+          action = "scale";
+          reason = `🟢 ROAS ${roas.toFixed(1)}>${cfg.roasTarget} & CPL ${fmt(cpl!)}₫<${fmt(cfg.cplTarget)}₫ → SCALE +${cfg.scalePct}%.`;
+        }
+      } else {
+        reason = `Quanh mục tiêu (ROAS ${roas.toFixed(1)} / CPL ${cpl != null ? fmt(cpl) + "₫" : "—"}) → giữ.`;
+      }
     }
 
     out.push({
@@ -288,13 +325,113 @@ function decideActions(
   return out;
 }
 
+/** Spend HÔM NAY của account (cho trần dailySpendCap — lifetime spend không đo được/ngày). */
+async function fetchTodaySpend(acctNorm: string, at: string): Promise<number> {
+  const rows = await fbGetAll(
+    `${GRAPH}/${acctNorm}/insights?level=account&fields=spend&date_preset=today&${at}`,
+  );
+  return rows.reduce((s, r) => s + num(r.spend), 0);
+}
+
+type Seg = { seg: string; spend: number; clicks: number; leadPixel: number; ctr: number };
+
+/** Breakdown LIFETIME theo age×gender và region cho 1 ad — SỐ THẬT để LLM soạn fix cụ thể.
+ *  2 call/ad → chỉ gọi cho ad được gắn cờ (pause/có layer), cap top N ở runAgent (rate limit). */
+async function fetchBreakdowns(
+  adId: string,
+  at: string,
+): Promise<{ demo: Seg[]; region: Seg[] }> {
+  const f = "spend,inline_link_clicks,actions,ctr";
+  const mk = (row: Row, label: string): Seg => ({
+    seg: label,
+    spend: num(row.spend),
+    clicks: num(row.inline_link_clicks),
+    leadPixel: leadFromActions(row.actions),
+    ctr: num(row.ctr),
+  });
+  const [demoRows, regionRows] = await Promise.all([
+    fbGetAll(`${GRAPH}/${adId}/insights?date_preset=maximum&breakdowns=age,gender&fields=${f}&limit=200&${at}`),
+    fbGetAll(`${GRAPH}/${adId}/insights?date_preset=maximum&breakdowns=region&fields=${f}&limit=200&${at}`),
+  ]);
+  return {
+    demo: demoRows.map((r) => mk(r, `${r.age ?? "?"}·${r.gender ?? "?"}`)),
+    region: regionRows.map((r) => mk(r, String(r.region ?? "?"))),
+  };
+}
+
+/** LLM soạn ĐỀ XUẤT FIX ngắn, SỐ THẬT (Groq chính, OpenRouter phụ). KHÔNG quyết định — chỉ
+ *  diễn giải để chủ set tay. Thiếu cả 2 key → null (rule vẫn chạy, panel để trống). */
+async function draftFix(
+  ad: ScoredAd,
+  bd: { demo: Seg[]; region: Seg[] },
+  layers: { layer: string; note: string }[],
+): Promise<string | null> {
+  const groq = process.env.GROQ_API_KEY;
+  const openrouter = process.env.OPENROUTER_API_KEY;
+  if (!groq && !openrouter) return null;
+
+  const total = ad.spend || 1;
+  const line = (s: Seg) => {
+    const cvr = s.clicks > 0 ? (s.leadPixel / s.clicks) * 100 : 0;
+    const cpl = s.leadPixel > 0 ? s.spend / s.leadPixel : 0;
+    return `${s.seg}: chi ${Math.round(s.spend).toLocaleString("vi-VN")}₫ (${Math.round((s.spend / total) * 100)}% budget), CTR ${s.ctr.toFixed(1)}%, CVR ${cvr.toFixed(1)}%, CPL ${cpl ? Math.round(cpl).toLocaleString("vi-VN") + "₫" : "—"}`;
+  };
+  const top = (arr: Seg[]) =>
+    [...arr].filter((s) => s.spend > 0).sort((a, b) => b.spend - a.spend).slice(0, 6);
+
+  const context = [
+    `Ad "${ad.adName}" (toàn đời): chi ${Math.round(ad.spend).toLocaleString("vi-VN")}₫, CTR ${ad.ctr.toFixed(1)}%, pixel-lead ${ad.leadPixel}, CRM-lead ${ad.crmLeads}, CPL ${ad.cpl ? Math.round(ad.cpl).toLocaleString("vi-VN") + "₫" : "—"}, ROAS ${ad.roas != null ? ad.roas.toFixed(1) : "—"}.`,
+    `Tuổi×giới:`,
+    ...top(bd.demo).map((s) => "  " + line(s)),
+    `Vùng:`,
+    ...top(bd.region).map((s) => "  " + line(s)),
+    layers.length ? `Tầng nghi lỗi: ${layers.map((l) => l.layer).join(", ")}.` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const system =
+    "Bạn là chuyên gia tối ưu Facebook Ads. Từ SỐ THẬT dưới đây, viết TỐI ĐA 3 đề xuất, MỖI đề xuất ĐÚNG 1 dòng theo mẫu: [vấn đề + số thật] → [hành động cụ thể]. Chỉ tiếng Việt, KHÔNG câu mở đầu/kết, KHÔNG markdown, KHÔNG văn vẻ. Ví dụ: 'Tuổi 45-54 ngốn 7.2M/CVR 0.3% → thu hẹp còn 25-44'. Nếu số không đủ rõ để kết luận, ghi đúng 1 dòng: 'Chưa đủ tín hiệu breakdown để đề xuất chắc chắn.'";
+
+  const payload = {
+    messages: [
+      { role: "system", content: system },
+      { role: "user", content: context },
+    ],
+    temperature: 0.2,
+    max_tokens: 300,
+  };
+  async function call(url: string, key: string, model: string): Promise<string | null> {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+      body: JSON.stringify({ ...payload, model }),
+    }).catch(() => null);
+    if (!res || !res.ok) return null;
+    const j = await res.json().catch(() => null);
+    const txt = j?.choices?.[0]?.message?.content;
+    return typeof txt === "string" && txt.trim() ? txt.trim() : null;
+  }
+  if (groq) {
+    const r = await call("https://api.groq.com/openai/v1/chat/completions", groq, "llama-3.3-70b-versatile");
+    if (r) return r;
+  }
+  if (openrouter) {
+    const r = await call("https://openrouter.ai/api/v1/chat/completions", openrouter, "meta-llama/llama-3.3-70b-instruct");
+    if (r) return r;
+  }
+  return null;
+}
+
 /** CHẠY AGENT 1 lượt (mọi project có ad config). SHADOW: chỉ ghi agent_decisions, KHÔNG Meta. */
 export async function runAgent(): Promise<{
   ok: boolean;
   skipped?: string;
   shadow: boolean;
   logged: number;
-  summary: { pause: number; scale: number; none: number };
+  llmEnabled: boolean;
+  llmDrafted: number;
+  summary: { pause: number; scale: number; activate: number; none: number };
 }> {
   const cfg = (await db.query.agentConfig.findFirst()) ?? null;
   const c: Cfg & { enabled: boolean; shadow: boolean; runEveryMinutes: number } = {
@@ -307,8 +444,15 @@ export async function runAgent(): Promise<{
     dailySpendCap: cfg?.dailySpendCap ?? null,
     prefixes: cfg?.prefixes ?? "HCMAB,KBHC",
     runEveryMinutes: cfg?.runEveryMinutes ?? 30,
+    roasTarget: cfg?.roasTarget ?? 3,
+    roasFloor: cfg?.roasFloor ?? 1,
+    cplTarget: cfg?.cplTarget ?? 300000,
+    minAgeHours: cfg?.minAgeHours ?? 24,
   };
-  if (!c.enabled) return { ok: true, skipped: "agent_disabled", shadow: c.shadow, logged: 0, summary: { pause: 0, scale: 0, none: 0 } };
+  const llmEnabled = Boolean(process.env.GROQ_API_KEY || process.env.OPENROUTER_API_KEY);
+  let llmDrafted = 0;
+  if (!c.enabled)
+    return { ok: true, skipped: "agent_disabled", shadow: c.shadow, logged: 0, llmEnabled, llmDrafted, summary: { pause: 0, scale: 0, activate: 0, none: 0 } };
 
   const prefixes = c.prefixes.split(",").map((s) => s.trim()).filter(Boolean);
   const configs = await db
@@ -316,11 +460,7 @@ export async function runAgent(): Promise<{
     .from(projectAdConfigs)
     .where(eq(projectAdConfigs.enabled, true));
 
-  const until = vnDateString();
-  // Cửa sổ chấm điểm = 3 ngày gần nhất: đủ data để nhãn (50 click/3 lead) không rơi hết
-  // vào "insufficient" như cửa sổ 1 ngày, mà vẫn đủ tươi để phản ứng nhanh.
-  const since = vnDateString(new Date(Date.now() - 3 * 86400_000));
-  const summary = { pause: 0, scale: 0, none: 0 };
+  const summary = { pause: 0, scale: 0, activate: 0, none: 0 };
   let logged = 0;
 
   // dedup account: nhiều project chung 1 ad account → chỉ chạy 1 lần/account.
@@ -334,7 +474,8 @@ export async function runAgent(): Promise<{
     } catch {
       continue;
     }
-    const ads = await getScoredAds(cf.projectId, cf.adAccountId, token, since, until, prefixes);
+    const at = `access_token=${encodeURIComponent(token)}`;
+    const ads = await getScoredAds(cf.projectId, cf.adAccountId, token, prefixes);
     if (!ads.length) continue;
 
     // cooldown: ad đã có quyết định 'scale' trong scaleCooldownHours giờ qua.
@@ -344,17 +485,43 @@ export async function runAgent(): Promise<{
       .from(agentDecisions)
       .where(and(eq(agentDecisions.action, "scale"), gte(agentDecisions.createdAt, coolFrom), inArray(agentDecisions.adId, ads.map((a) => a.adId))));
     const recentScaleAdIds = new Set(recent.map((r) => r.adId));
-    const todaySpend = ads.reduce((s, a) => s + a.spend, 0);
+    // Trần spend/NGÀY: lifetime không đo được theo ngày → 1 call spend hôm nay (chỉ khi có set trần).
+    const todaySpend = c.dailySpendCap != null ? await fetchTodaySpend(normalizeAdAccountId(cf.adAccountId), at) : 0;
 
     const decisions = decideActions(ads, c, cf.projectId, recentScaleAdIds, todaySpend);
     for (const d of decisions) {
       if (d.action === "pause") summary.pause++;
       else if (d.action === "scale") summary.scale++;
+      else if (d.action === "activate") summary.activate++;
       else summary.none++;
     }
-    // Chỉ LOG quyết định CÓ hành động (pause/scale) — 'none' không log để nhật ký gọn
-    // (muốn xem hết thì đọc panel; ở đây chỉ ghi việc agent ĐỊNH làm).
+    // Chỉ LOG quyết định CÓ hành động (pause/scale/activate) — 'none' không log cho gọn.
     const toLog = decisions.filter((d) => d.action !== "none");
+
+    // LLM soạn đề xuất fix (số thật từ breakdown) — chỉ ad gắn cờ (pause hoặc có tầng lỗi),
+    // cap top 6 theo spend/lượt để né rate limit Meta. Thiếu key → bỏ qua, rule vẫn ghi.
+    if (llmEnabled && toLog.length) {
+      const byId = new Map(ads.map((a) => [a.adId, a]));
+      const cands = toLog
+        .filter((d) => d.action === "pause" || (d.layers?.length ?? 0) > 0)
+        .sort((a, b) => Number(b.metrics.spend) - Number(a.metrics.spend))
+        .slice(0, 6);
+      for (const d of cands) {
+        const a = byId.get(d.adId);
+        if (!a) continue;
+        try {
+          const bd = await fetchBreakdowns(d.adId, at);
+          const s = await draftFix(a, bd, d.layers);
+          if (s) {
+            d.llmSuggestion = s;
+            llmDrafted++;
+          }
+        } catch {
+          /* rate limit / lỗi mạng → bỏ qua ad này, rule vẫn ghi bình thường */
+        }
+      }
+    }
+
     if (toLog.length) {
       await db.insert(agentDecisions).values(
         toLog.map((d) => ({
@@ -367,6 +534,7 @@ export async function runAgent(): Promise<{
           reason: d.reason,
           layers: d.layers,
           metrics: d.metrics,
+          llmSuggestion: d.llmSuggestion ?? null,
           shadow: c.shadow, // GĐ1: true → CHƯA ghi Meta
           executed: false,
         })),
@@ -376,5 +544,5 @@ export async function runAgent(): Promise<{
     // GĐ2 (sau khi shadow chuẩn + duyệt): if (!c.shadow) → gọi /api/ads/action từng ad.
   }
 
-  return { ok: true, shadow: c.shadow, logged, summary };
+  return { ok: true, shadow: c.shadow, logged, llmEnabled, llmDrafted, summary };
 }

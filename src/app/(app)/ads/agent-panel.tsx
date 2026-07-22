@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bot, LoaderCircle, Play, Minus, Power } from "lucide-react";
+import { Bot, LoaderCircle, Play, Minus, Power, PlayCircle, TrendingUp } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { formatDateTime, formatMoney } from "@/lib/format";
@@ -17,6 +17,7 @@ type Decision = {
   reason: string;
   layers: { layer: string; note: string }[] | null;
   metrics: Record<string, number | string | null> | null;
+  llmSuggestion: string | null;
   shadow: boolean;
   executed: boolean;
   createdAt: string;
@@ -30,6 +31,10 @@ type Config = {
   minLeads: number;
   dailySpendCap: number | null;
   prefixes: string;
+  roasTarget: number;
+  roasFloor: number;
+  cplTarget: number;
+  minAgeHours: number;
 } | null;
 
 const LAYER_COLOR: Record<string, string> = {
@@ -55,8 +60,11 @@ export function AgentPanel({
       const r = await fetch("/api/ads/agent/run");
       const d = await r.json();
       if (d.ok) {
+        const llm = d.llmEnabled
+          ? ` · LLM soạn ${d.llmDrafted} đề xuất`
+          : " · LLM tắt (thiếu GROQ_API_KEY)";
         toast.success(
-          `Agent chạy: ${d.logged} quyết định (${d.summary.pause} tắt · ${d.summary.scale} scale)${d.shadow ? " · SHADOW (chưa ghi Meta)" : ""}`,
+          `Agent chạy: ${d.logged} quyết định (${d.summary.pause} tắt · ${d.summary.scale} scale · ${d.summary.activate ?? 0} bật)${d.shadow ? " · SHADOW (chưa ghi Meta)" : ""}${llm}`,
         );
         router.refresh();
       } else {
@@ -89,10 +97,12 @@ export function AgentPanel({
 
       {config && (
         <p className="text-muted-foreground text-xs">
-          Rule: scale +{config.scalePct}% · cooldown {config.scaleCooldownHours}h ·
-          đủ-data ≥{config.minClicks} click & ≥{config.minLeads} lead · trần spend/ngày{" "}
-          {config.dailySpendCap != null ? formatMoney(config.dailySpendCap) : "chưa set"} ·
-          prefix {config.prefixes} · cron */30'. Quyết bằng RULE SỐ (LLM chỉ diễn giải).
+          Đo <b>toàn đời camp</b> (lifetime). Scale +{config.scalePct}% khi ROAS &gt;{" "}
+          {config.roasTarget} &amp; CPL &lt; {formatMoney(config.cplTarget)} · pause khi 🔴 hoặc ROAS &lt;{" "}
+          {config.roasFloor} &amp; CPL cao · bật lại ad PAUSED đạt ngưỡng · chặn ad &lt;{config.minAgeHours}h ·
+          cooldown {config.scaleCooldownHours}h · đủ-data ≥{config.minClicks} click &amp; ≥{config.minLeads} lead ·
+          trần/ngày {config.dailySpendCap != null ? formatMoney(config.dailySpendCap) : "chưa set"} · prefix{" "}
+          {config.prefixes}. Quyết bằng RULE SỐ; LLM chỉ soạn đề xuất fix (chủ set tay).
         </p>
       )}
 
@@ -125,7 +135,11 @@ export function AgentPanel({
                       </span>
                     ) : d.action === "scale" ? (
                       <span className="text-status-chot inline-flex items-center gap-1 font-medium">
-                        +{Number(d.metrics?.scalePct) || ""}Scale
+                        <TrendingUp className="size-3" /> Scale +{Number(d.metrics?.scalePct) || 30}%
+                      </span>
+                    ) : d.action === "activate" ? (
+                      <span className="text-status-chot inline-flex items-center gap-1 font-medium">
+                        <PlayCircle className="size-3" /> Bật lại
                       </span>
                     ) : d.action === "reduce" ? (
                       <span className="text-accent-warm inline-flex items-center gap-1 font-medium">
@@ -151,6 +165,11 @@ export function AgentPanel({
                   </td>
                   <td className="text-muted-foreground max-w-[360px] px-2 py-2 text-xs">
                     {d.reason}
+                    {d.metrics?.since && (
+                      <span className="text-muted-foreground/70 ml-1">
+                        (đo từ {String(d.metrics.since)})
+                      </span>
+                    )}
                     {d.layers && d.layers.length > 0 && (
                       <div className="mt-1 flex flex-wrap gap-1">
                         {d.layers.map((l, i) => (
@@ -164,6 +183,16 @@ export function AgentPanel({
                             {l.layer}
                           </span>
                         ))}
+                      </div>
+                    )}
+                    {d.llmSuggestion && (
+                      <div className="border-primary/40 bg-primary/5 mt-1.5 rounded border-l-2 py-1 pr-1 pl-2">
+                        <div className="text-primary/80 mb-0.5 text-[10px] font-semibold tracking-wide">
+                          ĐỀ XUẤT FIX (LLM · chủ set tay)
+                        </div>
+                        <div className="text-foreground/80 whitespace-pre-line text-[11px] leading-snug">
+                          {d.llmSuggestion}
+                        </div>
                       </div>
                     )}
                   </td>

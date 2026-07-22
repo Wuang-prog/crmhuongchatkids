@@ -7,6 +7,7 @@ import {
   boolean,
   integer,
   bigint,
+  real,
   timestamp,
   jsonb,
   primaryKey,
@@ -442,6 +443,13 @@ export const agentConfig = pgTable("agent_config", {
   dailySpendCap: bigint("daily_spend_cap", { mode: "number" }),
   prefixes: text("prefixes").notNull().default("HCMAB,KBHC"), // chỉ đụng camp prefix này
   runEveryMinutes: integer("run_every_minutes").notNull().default(30),
+  // MỤC TIÊU tuyệt đối (không chỉ trung vị): scale khi ROAS > roasTarget & CPL < cplTarget;
+  // pause thêm khi ROAS < roasFloor & CPL > cplTarget; activate khi PAUSED mà đạt target.
+  roasTarget: real("roas_target").notNull().default(3), // ROAS > 3 → scale/activate
+  roasFloor: real("roas_floor").notNull().default(1), // ROAS < 1 (+ CPL cao) → pause
+  cplTarget: bigint("cpl_target", { mode: "number" }).notNull().default(300000), // CPL < 300k tốt
+  // Ad phải chạy ≥ minAgeHours mới cho pause/scale (chống giết ad non chưa kịp chốt lead).
+  minAgeHours: integer("min_age_hours").notNull().default(24),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
