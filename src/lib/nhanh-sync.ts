@@ -158,14 +158,40 @@ export async function syncNhanhOrders(
     .orderBy(desc(leads.createdAt));
   if (allLeads.length === 0) return { ...base, ok: true, reason: "no_leads" };
 
-  const phoneMap = new Map<string, { leadId: number; projectId: number }>();
+  // MỘT SĐT có thể có NHIỀU lead (khách cũ mua lại — cờ source_meta.returning). Trước
+  // đây chỉ giữ lead MỚI NHẤT mỗi SĐT, nên mọi đơn Nhanh của số đó — kể cả đơn từ 3
+  // tháng trước — đều dồn về lead mới nhất: COD gắn sai lead, và delivered_at của lead
+  // mới bị set bởi đơn CŨ (lead nhảy vào hàng chờ chăm sóc sớm hơn thực tế).
+  // Nay giữ CẢ DANH SÁCH lead theo SĐT rồi chọn lead có ngày tạo GẦN NGÀY TẠO ĐƠN nhất
+  // mà không muộn hơn đơn (đơn không thể có trước lead sinh ra nó); không có lead nào
+  // sớm hơn đơn thì lùi về lead cũ nhất.
+  const phoneMap = new Map<
+    string,
+    { leadId: number; projectId: number; createdAt: Date }[]
+  >();
   let oldest = allLeads[0].createdAt;
   for (const l of allLeads) {
     if (l.createdAt < oldest) oldest = l.createdAt;
     const p = normPhone(l.phone);
-    if (p && !phoneMap.has(p)) {
-      phoneMap.set(p, { leadId: l.id, projectId: l.projectId }); // desc → phần tử đầu = mới nhất
+    if (!p) continue;
+    const arr = phoneMap.get(p);
+    const entry = { leadId: l.id, projectId: l.projectId, createdAt: l.createdAt };
+    if (arr) arr.push(entry);
+    else phoneMap.set(p, [entry]);
+  }
+
+  /** Lead khớp nhất với 1 đơn: tạo TRƯỚC đơn và gần đơn nhất (fallback: lead cũ nhất). */
+  function pickLead(phone: string, orderAt: Date | null) {
+    const arr = phoneMap.get(phone);
+    if (!arr || arr.length === 0) return null;
+    if (arr.length === 1 || !orderAt) return arr[0];
+    let best = null as (typeof arr)[number] | null;
+    for (const c of arr) {
+      if (c.createdAt > orderAt) continue; // lead sinh SAU đơn → không thể là nguồn
+      if (!best || c.createdAt > best.createdAt) best = c;
     }
+    if (best) return best;
+    return arr.reduce((a, b) => (a.createdAt <= b.createdAt ? a : b));
   }
 
   const startStr = vnDateStr(oldest);
@@ -194,8 +220,17 @@ export async function syncNhanhOrders(
       totalPages = tp;
       for (const o of orders) {
         scanned++;
-        const hit = phoneMap.get(normPhone(o.customerMobile));
-        if (hit && o.id) matched.set(o.id, { order: o, ...hit });
+        const hit = pickLead(
+          normPhone(o.customerMobile),
+          parseVn(o.createdDateTime),
+        );
+        if (hit && o.id) {
+          matched.set(o.id, {
+            order: o,
+            leadId: hit.leadId,
+            projectId: hit.projectId,
+          });
+        }
       }
       page++;
     } while (page <= totalPages && page <= MAX_PAGES);

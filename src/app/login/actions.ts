@@ -5,7 +5,8 @@ import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { users } from "@/db/schema";
-import { verifyPassword } from "@/lib/auth";
+import { randomBytes } from "node:crypto";
+import { hashPassword, verifyPassword } from "@/lib/auth";
 import {
   clearFails,
   isRateLimited,
@@ -19,6 +20,13 @@ import {
 } from "@/lib/session";
 
 export type LoginState = { error?: string };
+
+/** Hash mồi cho nhánh "không tìm thấy user" — tính 1 lần/instance, không ai biết plaintext. */
+let cachedDummyHash: string | null = null;
+function dummyHash(): string {
+  cachedDummyHash ??= hashPassword(randomBytes(24).toString("base64"));
+  return cachedDummyHash;
+}
 
 /**
  * Đích redirect sau login. CHỈ chấp nhận path nội bộ tuyệt đối an toàn:
@@ -62,7 +70,13 @@ export async function login(
     where: eq(users.username, username),
   });
 
-  if (!user || !user.active || !verifyPassword(password, user.passwordHash)) {
+  // Hash mồi: user KHÔNG tồn tại thì vẫn chạy bcrypt trên một hash thật (của chuỗi ngẫu
+  // nhiên, không ai đoán được). Không có nó, nhánh "không có user" trả lời gần như tức
+  // thì còn nhánh "có user, sai mật khẩu" mất ~100ms vì phải bcrypt → chênh lệch đủ để
+  // dò ra tên đăng nhập nào CÓ THẬT rồi dồn sức đoán mật khẩu đúng tài khoản đó.
+  const passwordOk = verifyPassword(password, user?.passwordHash ?? dummyHash());
+
+  if (!user || !user.active || !passwordOk) {
     recordFail(rateKey);
     recordFail(userKey);
     return { error: "Sai tên đăng nhập hoặc mật khẩu." };

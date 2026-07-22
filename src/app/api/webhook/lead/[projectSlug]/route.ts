@@ -48,12 +48,23 @@ export async function POST(
     const qty = qtyParsed === "invalid" ? null : qtyParsed;
     const valueParsed = parseOptionalInt(body.value);
     const value = valueParsed === "invalid" ? null : valueParsed;
-    const sourceMeta =
+    // source_meta giữ NGUYÊN khối tracking từ landing (không parse/chuẩn hóa) NHƯNG có
+    // trần kích thước: endpoint này công khai, ai có secret cũng nhồi được khối JSON
+    // khổng lồ vào cột jsonb → phình DB + mọi truy vấn đọc lead chậm theo. 16KB dư sức
+    // cho utm/fbc/fbp/campaign; vượt thì bỏ khối meta chứ KHÔNG chặn lead (SĐT mới là vàng).
+    const MAX_META_BYTES = 16_384;
+    let sourceMeta =
       body.source_meta &&
       typeof body.source_meta === "object" &&
       !Array.isArray(body.source_meta)
         ? (body.source_meta as Record<string, unknown>)
         : {};
+    if (Buffer.byteLength(JSON.stringify(sourceMeta)) > MAX_META_BYTES) {
+      console.warn(
+        `[webhook lead] source_meta vượt ${MAX_META_BYTES}B (project ${project.slug}) — bỏ khối meta, vẫn tạo lead.`,
+      );
+      sourceMeta = { meta_too_large: true };
+    }
     // Cờ returning do server quyết định — không tin landing gửi lên
     delete sourceMeta.returning;
 

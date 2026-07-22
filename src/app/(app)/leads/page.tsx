@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { asc, count, desc, inArray } from "drizzle-orm";
-import { Download, Users } from "lucide-react";
+import { ChevronRight, Download, Users } from "lucide-react";
 import { db } from "@/db";
 import { leads, shippingOrders } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
@@ -107,6 +107,13 @@ export default async function LeadsPage({
     dupOf: dupMap.get(l.id) ?? null,
   }));
 
+  // Đếm điều kiện đang bật để (a) hiện số trên nút "Xóa lọc", (b) tự bung khối nâng cao
+  // khi có lọc nâng cao đang áp — nếu không người dùng sẽ tưởng danh sách bị thiếu lead.
+  const advancedKeys = [f.assigned, f.act, f.sort, f.from, f.to, f.dfrom, f.dto];
+  const advancedCount = advancedKeys.filter(Boolean).length;
+  const advancedOn = advancedCount > 0;
+  const activeCount = advancedCount + [f.q, f.status].filter(Boolean).length;
+
   return (
     <div className="lg:flex lg:h-[calc(100dvh-6.5rem)] lg:flex-col">
       <PageHeader
@@ -124,87 +131,112 @@ export default async function LeadsPage({
         }
       />
 
+      {/* Khối lọc GẤP LẠI. Trước đây 9 control luôn bung, ngốn ~180px desktop và 320px
+          (38% màn) trên điện thoại — sale phải cuộn qua cả rừng ô trống mới thấy lead
+          đầu tiên. Nay hàng đầu chỉ giữ 2 thứ dùng mỗi ngày (tìm SĐT/tên + trạng thái),
+          phần còn lại nằm trong <details> — HTML thuần nên vẫn là server component,
+          không cần JS. Tự MỞ SẴN khi đang có lọc nâng cao (không giấu mất bộ lọc đang
+          áp), kèm số đếm để biết có bao nhiêu điều kiện đang bật. */}
       <form
         method="GET"
-        className="bg-card border-border mb-3 grid grid-cols-2 gap-2 rounded-lg border p-3 md:grid-cols-4 lg:grid-cols-8 lg:flex-none"
+        className="bg-card border-border mb-3 rounded-lg border p-2.5 lg:flex-none"
       >
-        <Input
-          name="q"
-          defaultValue={f.q ?? ""}
-          placeholder="SĐT / tên"
-          className="col-span-2 h-9 pointer-coarse:h-11"
-        />
-        <select
-          name="status"
-          defaultValue={f.status ?? ""}
-          className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
-          aria-label="Trạng thái"
-        >
-          <option value="">Mọi trạng thái</option>
-          {LEAD_STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {STATUS_META[s].label}
-            </option>
-          ))}
-        </select>
-        <select
-          name="assigned"
-          defaultValue={f.assigned ?? ""}
-          className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
-          aria-label="Người được gán"
-        >
-          <option value="">Mọi người gán</option>
-          <option value="none">Chưa gán</option>
-          {telesales.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.displayName}
-            </option>
-          ))}
-        </select>
-        <select
-          name="act"
-          defaultValue={f.act ?? ""}
-          className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
-          aria-label="Hoạt động"
-        >
-          <option value="">Mọi hoạt động</option>
-          <option value="none">Chưa có hoạt động</option>
-          <option value="touched">Đã có hoạt động</option>
-        </select>
-        <label className="col-span-1 flex flex-col gap-0.5">
-          <span className="text-muted-foreground text-[11px]">Tạo từ</span>
-          <DateField name="from" defaultValue={f.from ?? ""} className="w-[150px]" />
-        </label>
-        <label className="col-span-1 flex flex-col gap-0.5">
-          <span className="text-muted-foreground text-[11px]">đến</span>
-          <DateField name="to" defaultValue={f.to ?? ""} className="w-[150px]" />
-        </label>
-        <label className="col-span-1 flex flex-col gap-0.5">
-          <span className="text-muted-foreground text-[11px]">Giao từ</span>
-          <DateField name="dfrom" defaultValue={f.dfrom ?? ""} className="w-[150px]" />
-        </label>
-        <label className="col-span-1 flex flex-col gap-0.5">
-          <span className="text-muted-foreground text-[11px]">đến</span>
-          <DateField name="dto" defaultValue={f.dto ?? ""} className="w-[150px]" />
-        </label>
-        <select
-          name="sort"
-          defaultValue={f.sort ?? ""}
-          className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
-          aria-label="Sắp xếp"
-        >
-          <option value="">Mới nhất trước</option>
-          <option value="oldest">Cũ nhất trước</option>
-          <option value="value">Giá trị cao trước</option>
-        </select>
-        <div className="col-span-2 flex gap-2 md:col-span-3 lg:col-span-7 lg:justify-end">
+        <div className="flex flex-wrap items-center gap-2">
+          <Input
+            name="q"
+            defaultValue={f.q ?? ""}
+            placeholder="Tìm SĐT / tên khách…"
+            className="h-9 min-w-0 flex-1 pointer-coarse:h-11"
+          />
+          <select
+            name="status"
+            defaultValue={f.status ?? ""}
+            className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
+            aria-label="Trạng thái"
+          >
+            <option value="">Mọi trạng thái</option>
+            {LEAD_STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {STATUS_META[s].label}
+              </option>
+            ))}
+          </select>
           <Button type="submit" size="sm" className="pointer-coarse:h-11">
             Lọc
           </Button>
-          <Button asChild variant="ghost" size="sm" className="pointer-coarse:h-11">
-            <Link href="/leads">Xóa lọc</Link>
-          </Button>
+          {activeCount > 0 && (
+            <Button asChild variant="ghost" size="sm" className="pointer-coarse:h-11">
+              <Link href="/leads">Xóa lọc ({activeCount})</Link>
+            </Button>
+          )}
         </div>
+
+        <details open={advancedOn} className="group mt-0">
+          <summary className="text-muted-foreground hover:text-foreground marker:content-none mt-2 inline-flex cursor-pointer list-none items-center gap-1 text-xs font-medium select-none">
+            <ChevronRight
+              className="size-3.5 transition-transform duration-150 group-open:rotate-90"
+              aria-hidden
+            />
+            Lọc nâng cao
+            {advancedCount > 0 && (
+              <span className="bg-primary/15 text-primary ml-0.5 rounded-full px-1.5 py-px text-[10px] tabular-nums">
+                {advancedCount}
+              </span>
+            )}
+          </summary>
+          <div className="mt-2 grid grid-cols-2 gap-2 md:grid-cols-4 lg:grid-cols-6">
+            <select
+              name="assigned"
+              defaultValue={f.assigned ?? ""}
+              className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
+              aria-label="Người được gán"
+            >
+              <option value="">Mọi người gán</option>
+              <option value="none">Chưa gán</option>
+              {telesales.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.displayName}
+                </option>
+              ))}
+            </select>
+            <select
+              name="act"
+              defaultValue={f.act ?? ""}
+              className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
+              aria-label="Hoạt động"
+            >
+              <option value="">Mọi hoạt động</option>
+              <option value="none">Chưa có hoạt động</option>
+              <option value="touched">Đã có hoạt động</option>
+            </select>
+            <select
+              name="sort"
+              defaultValue={f.sort ?? ""}
+              className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
+              aria-label="Sắp xếp"
+            >
+              <option value="">Mới nhất trước</option>
+              <option value="oldest">Cũ nhất trước</option>
+              <option value="value">Giá trị cao trước</option>
+            </select>
+            <label className="flex flex-col gap-0.5">
+              <span className="text-muted-foreground text-[11px]">Tạo từ</span>
+              <DateField name="from" defaultValue={f.from ?? ""} />
+            </label>
+            <label className="flex flex-col gap-0.5">
+              <span className="text-muted-foreground text-[11px]">Tạo đến</span>
+              <DateField name="to" defaultValue={f.to ?? ""} />
+            </label>
+            <label className="flex flex-col gap-0.5">
+              <span className="text-muted-foreground text-[11px]">Giao từ</span>
+              <DateField name="dfrom" defaultValue={f.dfrom ?? ""} />
+            </label>
+            <label className="flex flex-col gap-0.5">
+              <span className="text-muted-foreground text-[11px]">Giao đến</span>
+              <DateField name="dto" defaultValue={f.dto ?? ""} />
+            </label>
+          </div>
+        </details>
       </form>
 
       <div className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">

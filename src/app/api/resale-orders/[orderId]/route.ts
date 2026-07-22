@@ -27,21 +27,24 @@ function permCheck(
   user: User,
   order: ResaleOrder,
   capiSent: boolean,
-  qlMemberIds: number[],
+  memberIds: number[],
 ): Denied | null {
   if (capiSent) {
     return user.role === "admin" ? null : { error: "locked_after_capi", code: 403 };
   }
   if (user.role === "admin") return null;
+  // Bị gỡ khỏi project = mất quyền thao tác đơn của project đó — áp cho CẢ ql LẪN
+  // resale. Trước đây nhánh resale chỉ so resale_user_id nên người đã bị gỡ khỏi job
+  // vẫn sửa/xóa được đơn tái mua cũ của mình, lệch với mọi route khác trong hệ.
+  if (!memberIds.includes(order.projectId)) {
+    return { error: "not_member_of_project", code: 403 };
+  }
   if (user.role === "resale") {
     return order.resaleUserId === user.id
       ? null
       : { error: "not_your_order", code: 403 };
   }
-  // ql: phải là member project của đơn
-  return qlMemberIds.includes(order.projectId)
-    ? null
-    : { error: "not_member_of_project", code: 403 };
+  return null;
 }
 
 function auditSnapshot(o: ResaleOrder) {
@@ -101,8 +104,9 @@ export async function PATCH(
           : null;
     }
 
-    const qlMemberIds =
-      user.role === "ql" ? await getMemberProjectIds(user.id) : [];
+    // Cần cho CẢ ql lẫn resale (admin bỏ qua vì toàn quyền).
+    const memberIds =
+      user.role === "admin" ? [] : await getMemberProjectIds(user.id);
 
     const now = new Date();
     const result = await db.transaction(async (tx): Promise<Denied | null> => {
@@ -115,7 +119,7 @@ export async function PATCH(
       if (!locked) return { error: "order_not_found", code: 404 };
       const capiSent = locked.capiSent;
 
-      const denied = permCheck(user, order, capiSent, qlMemberIds);
+      const denied = permCheck(user, order, capiSent, memberIds);
       if (denied) return denied;
 
       await tx
@@ -160,8 +164,9 @@ export async function DELETE(
     const { order, error: le } = await loadOrder(raw);
     if (le) return le;
 
-    const qlMemberIds =
-      user.role === "ql" ? await getMemberProjectIds(user.id) : [];
+    // Cần cho CẢ ql lẫn resale (admin bỏ qua vì toàn quyền).
+    const memberIds =
+      user.role === "admin" ? [] : await getMemberProjectIds(user.id);
 
     const result = await db.transaction(async (tx): Promise<Denied | null> => {
       const [locked] = await tx
@@ -172,7 +177,7 @@ export async function DELETE(
       if (!locked) return { error: "order_not_found", code: 404 };
       const capiSent = locked.capiSent;
 
-      const denied = permCheck(user, order, capiSent, qlMemberIds);
+      const denied = permCheck(user, order, capiSent, memberIds);
       if (denied) return denied;
 
       if (capiSent) {

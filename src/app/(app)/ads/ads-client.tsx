@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BadgeCheck,
+  ChevronRight,
   CircleAlert,
   Coins,
   CreditCard,
@@ -237,32 +238,51 @@ export function AdsClient({
         </p>
       )}
 
-      {/* Bộ lọc chip campaign — "Đang theo dõi" */}
-      <div className="bg-card border-border rounded-lg border p-3">
-        <div className="flex flex-wrap items-center gap-2">
+      {/* Bộ lọc campaign. Trước đây phơi 11 chip campaign_id 18 CHỮ SỐ chiếm 2 dòng —
+          không ai đọc được "120247451485330634" là chiến dịch nào. API đã trả sẵn
+          campaignName ở rows nên chip hiện TÊN, id chỉ còn trong tooltip. Ô dán id +
+          nút thêm gấp vào <details> vì chỉ dùng lúc set-up, không phải việc hằng ngày. */}
+      <details className="group bg-card border-border rounded-lg border px-3 py-2.5">
+        <summary className="marker:content-none flex cursor-pointer list-none flex-wrap items-center gap-1.5 select-none">
+          <ChevronRight
+            className="text-muted-foreground size-3.5 shrink-0 transition-transform duration-150 group-open:rotate-90"
+            aria-hidden
+          />
           <span className="text-muted-foreground text-sm">Đang theo dõi:</span>
-          {chips.length === 0 && (
+          {chips.length === 0 ? (
             <span className="text-muted-foreground text-sm">
               cả tài khoản (chưa lọc campaign)
             </span>
-          )}
-          {chips.map((id) => (
-            <span
-              key={id}
-              className="bg-primary/10 text-primary inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-xs"
-            >
-              {id}
-              <button
-                type="button"
-                onClick={() => setChips((prev) => prev.filter((x) => x !== id))}
-                aria-label={`Bỏ ${id}`}
-                className="hover:text-foreground"
-              >
-                <X className="size-3" />
-              </button>
+          ) : (
+            <span className="text-foreground text-sm font-medium">
+              {chips.length} campaign
             </span>
-          ))}
+          )}
+        </summary>
+
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+          {chips.map((id) => {
+            const name = rows.find((r) => r.campaignId === id)?.campaignName;
+            return (
+              <span
+                key={id}
+                title={id}
+                className="bg-primary/10 text-primary inline-flex max-w-[22rem] items-center gap-1 rounded-full py-0.5 pr-1 pl-2.5 text-xs"
+              >
+                <span className="truncate">{name ?? id}</span>
+                <button
+                  type="button"
+                  onClick={() => setChips((prev) => prev.filter((x) => x !== id))}
+                  aria-label={`Bỏ ${name ?? id}`}
+                  className="hover:bg-primary/20 shrink-0 rounded-full p-0.5 transition-colors"
+                >
+                  <X className="size-3" />
+                </button>
+              </span>
+            );
+          })}
         </div>
+
         <form
           className="mt-2 flex gap-2"
           onSubmit={(e) => {
@@ -286,7 +306,7 @@ export function AdsClient({
             </Button>
           )}
         </form>
-      </div>
+      </details>
 
       {error && (
         <p className="text-destructive flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm">

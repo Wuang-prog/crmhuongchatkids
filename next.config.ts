@@ -33,6 +33,11 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false, // ẩn X-Powered-By: Next.js
+  // App KHÔNG dùng next/image ở bất kỳ đâu (đã grep toàn src), nhưng Next vẫn mở sẵn
+  // endpoint /_next/image chạy qua sharp → dính 4 CVE libvips (GHSA-f88m-g3jw-g9cj) mà
+  // bản Next mới nhất 16.2.11 chưa vá (npm audit fix --force sẽ hạ Next về 9.3.3 —
+  // không chấp nhận được). Tắt tối ưu ảnh = cắt hẳn code path đó, không mất tính năng nào.
+  images: { unoptimized: true },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
