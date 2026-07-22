@@ -21,7 +21,7 @@ function Row({ o }: { o: ReconcileOrder }) {
   // ĐÃ NHẬN = đơn đã giao thành công (tự động, không đánh dấu tay).
   const received = o.status === "da_giao";
   return (
-    <div className="border-border flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border p-3">
+    <div className="border-border hc-row hc-glow flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border p-3">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="font-medium">{o.name}</span>

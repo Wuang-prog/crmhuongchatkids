@@ -165,6 +165,16 @@ export function AdsClient({
 
   const t = data?.totals;
   const rows = data?.rows ?? [];
+  // "Kỳ rỗng" = không tiêu đồng nào VÀ không lead nào (cả pixel lẫn CRM) VÀ không đơn.
+  // Chỉ khi cả 4 cùng 0 mới thay 8 ô bằng 1 dòng — có 1 chỉ số khác 0 là vẫn hiện đủ ô.
+  const emptyPeriod =
+    !!t &&
+    t.spend === 0 &&
+    t.leadPixel === 0 &&
+    t.crmLeads === 0 &&
+    t.fullClosed === 0;
+  const presetLabel =
+    PRESETS.find((p) => p.value === preset)?.label ?? preset;
 
   return (
     <div className="space-y-4">
@@ -315,9 +325,21 @@ export function AdsClient({
         </p>
       )}
 
+      {/* Kỳ không có chi tiêu lẫn lead: 8 ô toàn số 0 / dấu "—" là 8 ô rác, đọc mất công
+          mà không nói được gì. Thay bằng MỘT dòng nói thẳng "chưa có dữ liệu". */}
+      {t && emptyPeriod && (
+        <div className="border-border/70 bg-card/50 text-muted-foreground flex items-center gap-2.5 rounded-lg border border-dashed px-4 py-5 text-sm">
+          <Megaphone className="size-4 shrink-0 opacity-60" aria-hidden />
+          <span>
+            Kỳ <b className="text-foreground">{presetLabel}</b> chưa có chi tiêu lẫn
+            lead nào. Chọn kỳ dài hơn ở góc phải để xem số.
+          </span>
+        </div>
+      )}
+
       {/* Card tổng */}
-      {t && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      {t && !emptyPeriod && (
+        <div className="hc-stagger grid grid-cols-2 gap-3 sm:grid-cols-4">
           <StatTile icon={CreditCard} label="Chi tiêu" value={moneyCompact(t.spend)} />
           <StatTile icon={Target} tone="muted" label="Lead pixel (Meta)" value={String(t.leadPixel)} />
           <StatTile icon={Users} label="Lead thật (CRM)" value={String(t.crmLeads)} />
@@ -347,7 +369,7 @@ export function AdsClient({
           />
         </div>
       )}
-      {t && (
+      {t && !emptyPeriod && (
         <p className="text-muted-foreground text-xs leading-relaxed">
           {data?.basis === "created" ? (
             <>

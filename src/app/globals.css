@@ -201,6 +201,42 @@
     transform: translateY(-1px);
   }
 
+  /* ── Bổ sung cho nền TỐI (23/07/2026) ────────────────────────────────────────
+   * Trên nền đen, bóng đổ gần như vô hình — thứ tạo được chiều sâu là VIỀN SÁNG.
+   * Vì vậy hover không chỉ nhấc khối mà còn hắt sáng viền. Mọi hiệu ứng ≤200ms:
+   * telesale bấm 200 lead/ngày, chậm tay hơn thế là thành phiền chứ không đẹp. */
+
+  /* Viền hắt sáng khi hover — dùng cho card/hàng danh sách trên nền đen */
+  .hc-glow {
+    transition:
+      border-color 0.16s ease-out,
+      box-shadow 0.16s ease-out,
+      background-color 0.16s ease-out;
+  }
+  .hc-glow:hover {
+    border-color: color-mix(in oklab, var(--primary) 45%, transparent);
+    box-shadow: 0 0 0 1px color-mix(in oklab, var(--primary) 22%, transparent);
+  }
+
+  /* Hàng danh sách: sáng nền + dịch nhẹ sang phải, báo "đang trỏ vào dòng này" */
+  .hc-row {
+    transition:
+      background-color 0.14s ease-out,
+      transform 0.14s ease-out;
+  }
+  .hc-row:hover {
+    background-color: color-mix(in oklab, var(--foreground) 4%, transparent);
+    transform: translateX(2px);
+  }
+
+  /* Nhấn nút có phản hồi tức thì (mobile không có hover nên cần cảm giác chạm) */
+  .hc-press {
+    transition: transform 0.1s ease-out;
+  }
+  .hc-press:active {
+    transform: scale(0.975);
+  }
+
   /* "Lấp lánh": vệt sáng quét qua khi hover (brand mark / CTA primary / KPI nổi bật) */
   .hc-sheen {
     position: relative;

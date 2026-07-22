@@ -56,6 +56,15 @@ export type SyncResult = {
   inserted: number;
   updated: number;
   windows: number;
+  /**
+   * TRUE = lượt quét đã CHẠM TRẦN (số cửa sổ ngày hoặc số trang) và còn đơn CHƯA đọc
+   * tới. Trước đây trần cắt âm thầm mà vẫn trả ok:true — người dùng thấy "Đồng bộ xong"
+   * rồi tin rằng /reconcile đã đủ đơn, trong khi tiền của quãng bị cắt không bao giờ
+   * hiện ra. Nay báo rõ để còn thu hẹp kỳ lọc mà quét lại.
+   */
+  partial: boolean;
+  /** Mô tả chỗ bị cắt (hiện cho người dùng). */
+  partialNote?: string;
 };
 
 /** Tiền v3 theo mã đơn Nhanh (nguồn COD MỚI). businessPayment/status = "tiền thực về
@@ -139,6 +148,7 @@ export async function syncNhanhOrders(
     inserted: 0,
     updated: 0,
     windows: 0,
+    partial: false,
   };
   if (isNhanhMock()) return { ...base, reason: "nhanh_not_configured" };
 
@@ -209,6 +219,8 @@ export async function syncNhanhOrders(
   let cursor = startStr;
   const MAX_WINDOWS = 60; // chặn runaway (≈ 600 ngày)
   const MAX_PAGES = 40;
+  // Ghi lại CHỖ BỊ CẮT thay vì lặng lẽ dừng.
+  const truncated: string[] = [];
 
   while (cursor <= endStr && windows < MAX_WINDOWS) {
     const winEnd = addDaysStr(cursor, 9) > endStr ? endStr : addDaysStr(cursor, 9);
@@ -233,12 +245,23 @@ export async function syncNhanhOrders(
         }
       }
       page++;
+      if (page > MAX_PAGES && page <= totalPages) {
+        truncated.push(
+          `${cursor}→${winEnd}: mới đọc ${MAX_PAGES}/${totalPages} trang`,
+        );
+      }
     } while (page <= totalPages && page <= MAX_PAGES);
     cursor = addDaysStr(winEnd, 1);
   }
+  if (cursor <= endStr) {
+    truncated.push(`chạm trần ${MAX_WINDOWS} cửa sổ — chưa quét từ ${cursor} tới ${endStr}`);
+  }
+  const partial = truncated.length > 0;
+  const partialNote = partial ? truncated.slice(0, 3).join(" · ") : undefined;
+  if (partial) console.warn(`[nhanh sync] QUÉT THIẾU: ${truncated.join(" · ")}`);
 
   if (matched.size === 0)
-    return { ...base, ok: true, scanned, windows, reason: "no_match" };
+    return { ...base, ok: true, scanned, windows, partial, partialNote, reason: "no_match" };
 
   // NGUỒN COD MỚI (v3 payment.codAmount) — kéo theo mã đơn, CHẠY SONG SONG với cách tính
   // cũ (v2) để log đối chiếu ≥5 ngày rồi mới gỡ nhánh v2. Lỗi/thiếu token → Map rỗng →
@@ -337,5 +360,14 @@ export async function syncNhanhOrders(
     }
   });
 
-  return { ok: true, scanned, matched: matched.size, inserted, updated, windows };
+  return {
+    ok: true,
+    scanned,
+    matched: matched.size,
+    inserted,
+    updated,
+    windows,
+    partial,
+    partialNote,
+  };
 }

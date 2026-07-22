@@ -28,9 +28,18 @@ export function SyncNhanhButton() {
               : `Đồng bộ lỗi (${j.error ?? res.status}).`,
           );
         } else {
-          toast.success(
-            `Đồng bộ xong · khớp ${j.matched ?? 0} đơn (thêm ${j.inserted ?? 0}, cập nhật ${j.updated ?? 0}) từ ${j.scanned ?? 0} đơn Nhanh.`,
-          );
+          const tomTat = `khớp ${j.matched ?? 0} đơn (thêm ${j.inserted ?? 0}, cập nhật ${j.updated ?? 0}) từ ${j.scanned ?? 0} đơn Nhanh`;
+          // Quét chạm trần cửa sổ/trang = CÒN ĐƠN CHƯA ĐỌC TỚI. Báo cảnh báo chứ không
+          // báo "xong" — nếu không người dùng tin /reconcile đã đủ tiền, trong khi phần
+          // bị cắt không bao giờ hiện ra.
+          if (j.partial) {
+            toast.warning(`Đồng bộ THIẾU · ${tomTat}`, {
+              description: `${j.partialNote ?? "Chạm trần quét."} Thu hẹp kỳ lọc rồi đồng bộ lại để lấy nốt.`,
+              duration: 12_000,
+            });
+          } else {
+            toast.success(`Đồng bộ xong · ${tomTat}.`);
+          }
           router.refresh();
         }
       } catch {
