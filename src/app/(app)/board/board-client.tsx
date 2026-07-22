@@ -73,7 +73,7 @@ function BoardCard({
           <div className="flex flex-wrap items-center gap-1">
             <Link
               href={`/lead/${lead.id}`}
-              className="truncate text-sm font-medium underline-offset-2 hover:underline"
+              className="truncate text-sm font-medium underline-offset-2 hover:underline pointer-coarse:-my-1 pointer-coarse:py-1"
             >
               {lead.name}
             </Link>

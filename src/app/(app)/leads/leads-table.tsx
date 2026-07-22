@@ -174,7 +174,7 @@ export function LeadsTable({
             )}
             <Link
               href={`/lead/${l.id}`}
-              className="bg-card border-border hover:border-primary/40 focus-visible:ring-ring/40 block flex-1 rounded-lg border p-3 shadow-xs transition-colors focus-visible:ring-2 focus-visible:outline-none"
+              className="bg-card border-border hover:border-primary/40 focus-visible:ring-ring/40 block min-w-0 flex-1 rounded-lg border p-3 shadow-xs transition-colors focus-visible:ring-2 focus-visible:outline-none"
               style={{
                 borderLeftColor: `var(${STATUS_META[l.status].cssVar})`,
                 borderLeftWidth: 3,

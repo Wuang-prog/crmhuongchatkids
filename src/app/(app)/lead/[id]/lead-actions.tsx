@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { LoaderCircle, Phone, UserRoundPlus } from "lucide-react";
 import { toast } from "sonner";
@@ -48,6 +48,7 @@ export function LeadActions({
   telesales,
   leadName,
   leadAddress,
+  afterStatus,
 }: {
   leadId: number;
   phone: string;
@@ -60,6 +61,9 @@ export function LeadActions({
   telesales: { id: number; displayName: string }[];
   leadName: string;
   leadAddress: string;
+  // Chèn NGAY SAU lưới trạng thái (vd CTA "Lên đơn" cho lead đã chốt → sale thấy
+  // ngay, không phải cuộn qua form sửa tên/địa chỉ/giá trị).
+  afterStatus?: ReactNode;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -210,6 +214,8 @@ export function LeadActions({
             })}
           </div>
         </div>
+
+        {afterStatus}
 
         {showHenLai && (
           <div className="space-y-1.5">

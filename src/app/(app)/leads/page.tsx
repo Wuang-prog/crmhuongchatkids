@@ -132,12 +132,12 @@ export default async function LeadsPage({
           name="q"
           defaultValue={f.q ?? ""}
           placeholder="SĐT / tên"
-          className="col-span-2 h-9"
+          className="col-span-2 h-9 pointer-coarse:h-11"
         />
         <select
           name="status"
           defaultValue={f.status ?? ""}
-          className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none"
+          className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
           aria-label="Trạng thái"
         >
           <option value="">Mọi trạng thái</option>
@@ -150,7 +150,7 @@ export default async function LeadsPage({
         <select
           name="assigned"
           defaultValue={f.assigned ?? ""}
-          className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none"
+          className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
           aria-label="Người được gán"
         >
           <option value="">Mọi người gán</option>
@@ -164,7 +164,7 @@ export default async function LeadsPage({
         <select
           name="act"
           defaultValue={f.act ?? ""}
-          className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none"
+          className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
           aria-label="Hoạt động"
         >
           <option value="">Mọi hoạt động</option>
@@ -190,7 +190,7 @@ export default async function LeadsPage({
         <select
           name="sort"
           defaultValue={f.sort ?? ""}
-          className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none"
+          className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
           aria-label="Sắp xếp"
         >
           <option value="">Mới nhất trước</option>
@@ -198,10 +198,10 @@ export default async function LeadsPage({
           <option value="value">Giá trị cao trước</option>
         </select>
         <div className="col-span-2 flex gap-2 md:col-span-3 lg:col-span-7 lg:justify-end">
-          <Button type="submit" size="sm">
+          <Button type="submit" size="sm" className="pointer-coarse:h-11">
             Lọc
           </Button>
-          <Button asChild variant="ghost" size="sm">
+          <Button asChild variant="ghost" size="sm" className="pointer-coarse:h-11">
             <Link href="/leads">Xóa lọc</Link>
           </Button>
         </div>

@@ -152,6 +152,53 @@ export default async function LeadDetailPage({
 
   const hasActionPanel = canWork || canCare || hasShipping;
 
+  // BƯỚC KẾ TIẾP SAU CHỐT: CTA lên đơn — nổi bật, chèn NGAY SAU lưới trạng thái
+  // (afterStatus của LeadActions) để sale thấy ngay, không phải cuộn qua form sửa.
+  const shipCta = canShip ? (
+    <div className="border-primary/25 bg-primary/[0.06] rounded-xl border p-3">
+      <p className="text-primary mb-2 flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.03em] uppercase">
+        <Truck className="size-3.5" aria-hidden />
+        {shipOrders.length > 0 ? "Giao hàng" : "Đã chốt — lên đơn giao"}
+        {isNhanhMock() && (
+          <span className="text-accent-warm font-normal normal-case">
+            {" "}
+            · chế độ thử
+          </span>
+        )}
+      </p>
+      <ShipOrderDialog
+        leadId={lead.id}
+        defaultName={lead.name}
+        defaultMobile={lead.phone}
+        defaultAddress={lead.address ?? ""}
+        defaultCod={shipCod}
+        productLabel={shipProductLabel}
+        isMock={isNhanhMock()}
+        reship={shipOrders.length > 0}
+        carriers={shipCarriers}
+        defaultSource={shipDefaultSource}
+      />
+      {shipOrders.length > 0 && (
+        <div className="mt-2.5 space-y-1.5">
+          {shipOrders.map((o) => (
+            <div
+              key={o.id}
+              className="border-border/70 bg-card rounded-md border px-2.5 py-1.5 text-sm"
+            >
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <ShippingBadge status={o.status} mock={o.isMock} />
+                <span className="font-mono text-xs">{o.nhanhOrderId ?? "—"}</span>
+                <span className="text-muted-foreground ml-auto text-xs tabular-nums">
+                  COD {formatMoney(o.codAmount)}
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  ) : null;
+
   return (
     <div className="mx-auto max-w-6xl space-y-3">
       <div className="flex items-start justify-between gap-3">
@@ -190,8 +237,11 @@ export default async function LeadDetailPage({
         }
       >
         {/* CỘT TRÁI: thông tin + khách cũ + nhật ký. Desktop: chiều cao trần = màn hình,
-            NHẬT KÝ dài cuộn NỘI BỘ (trang không cuộn — kiểu app Linear/Attio). */}
-        <div className="min-w-0 space-y-3 lg:max-h-[calc(100dvh-11rem)] lg:overflow-y-auto lg:pr-1">
+            NHẬT KÝ dài cuộn NỘI BỘ (trang không cuộn — kiểu app Linear/Attio).
+            Mobile + lead ĐÃ CHỐT: đẩy cột này XUỐNG dưới panel để nút "Lên đơn" nổi ngay
+            (sale không phải cuộn qua thông tin/nhật ký). Lead chưa chốt giữ thông tin trên
+            cùng (ngữ cảnh để gọi). Desktop luôn về bố cục 2 cột. */}
+        <div className={`min-w-0 space-y-3 lg:max-h-[calc(100dvh-11rem)] lg:overflow-y-auto lg:pr-1${canShip ? " order-2 lg:order-none" : ""}`}>
         <Card>
           <CardContent className="space-y-2.5 pt-0">
           <PhoneChip
@@ -295,7 +345,7 @@ export default async function LeadDetailPage({
         </div>
 
         {hasActionPanel && (
-          <div className="space-y-3 lg:max-h-[calc(100dvh-11rem)] lg:overflow-y-auto lg:pr-1">
+          <div className={`space-y-3 lg:max-h-[calc(100dvh-11rem)] lg:overflow-y-auto lg:pr-1${canShip ? " order-1 lg:order-none" : ""}`}>
             {canWork && (
               <LeadActions
                 leadId={lead.id}
@@ -309,58 +359,13 @@ export default async function LeadDetailPage({
                 telesales={telesales}
                 leadName={lead.name}
                 leadAddress={lead.address ?? ""}
+                afterStatus={shipCta}
               />
             )}
 
-            {/* BƯỚC KẾ TIẾP SAU CHỐT: lên đơn — nổi bật, ngay dưới trạng thái (không
-                chôn cuối panel như trước → sale thấy ngay, đây là hành động chính). */}
-            {canShip && (
-              <div className="border-primary/25 bg-primary/[0.06] rounded-xl border p-3">
-                <p className="text-primary mb-2 flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.03em] uppercase">
-                  <Truck className="size-3.5" aria-hidden />
-                  {shipOrders.length > 0
-                    ? "Giao hàng"
-                    : "Đã chốt — lên đơn giao"}
-                  {isNhanhMock() && (
-                    <span className="text-accent-warm font-normal normal-case">
-                      · chế độ thử
-                    </span>
-                  )}
-                </p>
-                <ShipOrderDialog
-                  leadId={lead.id}
-                  defaultName={lead.name}
-                  defaultMobile={lead.phone}
-                  defaultAddress={lead.address ?? ""}
-                  defaultCod={shipCod}
-                  productLabel={shipProductLabel}
-                  isMock={isNhanhMock()}
-                  reship={shipOrders.length > 0}
-                  carriers={shipCarriers}
-                  defaultSource={shipDefaultSource}
-                />
-                {shipOrders.length > 0 && (
-                  <div className="mt-2.5 space-y-1.5">
-                    {shipOrders.map((o) => (
-                      <div
-                        key={o.id}
-                        className="border-border/70 bg-card rounded-md border px-2.5 py-1.5 text-sm"
-                      >
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                          <ShippingBadge status={o.status} mock={o.isMock} />
-                          <span className="font-mono text-xs">
-                            {o.nhanhOrderId ?? "—"}
-                          </span>
-                          <span className="text-muted-foreground ml-auto text-xs tabular-nums">
-                            COD {formatMoney(o.codAmount)}
-                          </span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
+            {/* Ca biên: sale chăm (resale) nhưng KHÔNG phải người gọi → không có
+                LeadActions; vẫn cho lên đơn nên hiện CTA đứng riêng. */}
+            {!canWork && shipCta}
 
             {canCare && (
               <ResaleForm
