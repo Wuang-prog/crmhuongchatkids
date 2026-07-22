@@ -103,6 +103,10 @@ export function MonthlyLeadsChart({
   return (
     <ResponsiveContainer width="100%" height={200}>
       <BarChart data={data} margin={{ top: 4, right: 4, left: -18, bottom: 0 }} barGap={2}>
+        <defs>
+          <BarGradient id="bar-received" color="var(--chart-1)" />
+          <BarGradient id="bar-closed" color="var(--status-chot)" />
+        </defs>
         <CartesianGrid {...GRID} />
         <XAxis dataKey="label" {...AXIS} />
         <YAxis allowDecimals={false} {...AXIS} />
@@ -115,8 +119,8 @@ export function MonthlyLeadsChart({
         <Bar
           dataKey="received"
           name="Lead nhận"
-          fill="var(--chart-1)"
-          radius={[4, 4, 0, 0]}
+          fill="url(#bar-received)"
+          radius={[5, 5, 0, 0]}
           maxBarSize={18}
           isAnimationActive
           animationDuration={850}
@@ -125,8 +129,8 @@ export function MonthlyLeadsChart({
         <Bar
           dataKey="closed"
           name="Chốt"
-          fill="var(--status-chot)"
-          radius={[4, 4, 0, 0]}
+          fill="url(#bar-closed)"
+          radius={[5, 5, 0, 0]}
           maxBarSize={18}
           isAnimationActive
           animationDuration={850}
@@ -134,6 +138,17 @@ export function MonthlyLeadsChart({
         />
       </BarChart>
     </ResponsiveContainer>
+  );
+}
+
+/** Gradient dọc cho bar: đỉnh sáng đầy → chân mờ dần → cảm giác cột kính bóng (glossy). */
+function BarGradient({ id, color }: { id: string; color: string }) {
+  return (
+    <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stopColor={color} stopOpacity={1} />
+      <stop offset="55%" stopColor={color} stopOpacity={0.82} />
+      <stop offset="100%" stopColor={color} stopOpacity={0.42} />
+    </linearGradient>
   );
 }
 
@@ -147,6 +162,9 @@ export function MonthlyRevenueChart({
   return (
     <ResponsiveContainer width="100%" height={185}>
       <BarChart data={data} margin={{ top: 4, right: 4, left: -6, bottom: 0 }}>
+        <defs>
+          <BarGradient id="bar-revenue" color="var(--accent-warm)" />
+        </defs>
         <CartesianGrid {...GRID} />
         <XAxis dataKey="label" {...AXIS} />
         <YAxis tickFormatter={(v: number) => formatMoneyCompact(v)} {...AXIS} />
@@ -154,8 +172,8 @@ export function MonthlyRevenueChart({
         <Bar
           dataKey="revenue"
           name="Doanh số"
-          fill="var(--accent-warm)"
-          radius={[4, 4, 0, 0]}
+          fill="url(#bar-revenue)"
+          radius={[5, 5, 0, 0]}
           maxBarSize={22}
           isAnimationActive
           animationDuration={850}
@@ -191,8 +209,8 @@ export function Daily30Chart({
                 x2="0"
                 y2="1"
               >
-                <stop offset="0%" stopColor={c} stopOpacity={0.28} />
-                <stop offset="60%" stopColor={c} stopOpacity={0.08} />
+                <stop offset="0%" stopColor={c} stopOpacity={0.42} />
+                <stop offset="55%" stopColor={c} stopOpacity={0.12} />
                 <stop offset="98%" stopColor={c} stopOpacity={0} />
               </linearGradient>
             );
@@ -218,14 +236,16 @@ export function Daily30Chart({
               dataKey={s.key}
               name={s.name}
               stroke={c}
-              strokeWidth={2.25}
+              strokeWidth={2.5}
               fill={`url(#fill-${s.key})`}
               dot={false}
+              // Đường phát sáng NEON: quầng mờ theo màu series.
+              style={{ filter: `drop-shadow(0 0 5px color-mix(in oklab, ${c} 60%, transparent))` }}
               activeDot={{
                 r: 4,
                 strokeWidth: 2,
                 stroke: "var(--card)",
-                style: { filter: `drop-shadow(0 0 3px ${c})` },
+                style: { filter: `drop-shadow(0 0 5px ${c})` },
               }}
               isAnimationActive
           animationDuration={850}

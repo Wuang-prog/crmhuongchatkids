@@ -28,43 +28,55 @@ export function StatTile({
   accent?: boolean;
   tone?: "primary" | "amber" | "green" | "muted" | "red";
 }) {
-  const toneCls =
+  // Màu chủ đạo mỗi tone → dùng cho quầng sáng + viền + chip + SỐ (rực rỡ, không đơn sắc).
+  const toneVar =
     tone === "amber"
-      ? "bg-accent-warm/12 text-accent-warm"
+      ? "--accent-warm"
       : tone === "green"
-        ? "bg-status-chot/12 text-status-chot"
+        ? "--status-chot"
         : tone === "red"
-          ? "bg-status-bo/14 text-status-bo"
+          ? "--status-bo"
           : tone === "muted"
-            ? "bg-muted text-muted-foreground"
-            : "bg-primary/10 text-primary";
+            ? "--muted-foreground"
+            : "--primary";
+  const cv = `var(${toneVar})`;
   return (
     <div
       className={cn(
-        "from-card to-muted/40 ring-foreground/10 hc-lift flex flex-col gap-1.5 rounded-xl bg-gradient-to-b px-4 py-3 shadow-tactile ring-1 hover:shadow-tactile-lifted",
+        "hc-lift group/tile relative flex flex-col gap-1.5 overflow-hidden rounded-xl px-4 py-3 shadow-tactile",
         accent && "hc-sheen",
       )}
+      style={{
+        // Nền tile hơi nhuốm màu tone (không xám phẳng) + viền màu tone → tương phản, rực.
+        backgroundImage: `linear-gradient(to bottom, color-mix(in oklab, ${cv} 6%, var(--card)), color-mix(in oklab, ${cv} 2%, var(--card)))`,
+        boxShadow: `inset 0 0 0 1px color-mix(in oklab, ${cv} 22%, transparent), var(--tactile)`,
+      }}
     >
-      <div className="flex items-center gap-2">
+      {/* Quầng sáng màu ở góc — card "phát sáng" theo màu riêng của tone. */}
+      <span
+        aria-hidden
+        className="pointer-events-none absolute -top-10 -right-8 size-28 rounded-full opacity-25 blur-2xl transition-opacity duration-300 group-hover/tile:opacity-40"
+        style={{ background: cv }}
+      />
+      <div className="relative flex items-center gap-2">
         {Icon && (
           <span
-            className={cn(
-              "flex size-8 shrink-0 items-center justify-center rounded-lg shadow-[inset_0_1px_0_oklch(1_0_0/0.1)] ring-1 ring-inset ring-white/5",
-              toneCls,
-            )}
+            className="flex size-8 shrink-0 items-center justify-center rounded-lg shadow-[inset_0_1px_0_oklch(1_0_0/0.15)] ring-1 ring-inset ring-white/10"
+            style={{
+              backgroundColor: `color-mix(in oklab, ${cv} 20%, transparent)`,
+              color: cv,
+            }}
           >
             <Icon className="size-4" aria-hidden />
           </span>
         )}
-        <span className="text-muted-foreground/80 truncate text-[11px] font-medium tracking-[0.02em] uppercase">
+        <span className="text-muted-foreground truncate text-[11px] font-semibold tracking-[0.03em] uppercase">
           {label}
         </span>
       </div>
       <p
-        className={cn(
-          "font-heading text-2xl leading-none font-semibold tracking-[-0.01em] tabular-nums sm:text-[1.75rem]",
-          accent && "text-accent-warm",
-        )}
+        className="font-heading relative text-2xl leading-none font-bold tracking-[-0.01em] tabular-nums sm:text-[1.75rem]"
+        style={{ color: cv, textShadow: `0 0 22px color-mix(in oklab, ${cv} 35%, transparent)` }}
       >
         {count !== undefined ? (
           <CountUp value={count} format={countFormat} />
@@ -73,7 +85,7 @@ export function StatTile({
         )}
       </p>
       {sub && (
-        <p className="text-muted-foreground text-xs tabular-nums">{sub}</p>
+        <p className="text-muted-foreground relative text-xs tabular-nums">{sub}</p>
       )}
     </div>
   );
