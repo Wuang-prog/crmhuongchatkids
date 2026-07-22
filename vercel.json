@@ -1,0 +1,8 @@
+{
+  "crons": [
+    {
+      "path": "/api/ads/agent/run",
+      "schedule": "*/30 * * * *"
+    }
+  ]
+}

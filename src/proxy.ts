@@ -31,8 +31,9 @@ export const config = {
      * - /login
      * - /api/webhook/* (xác thực bằng x-webhook-secret riêng)
      * - /api/nhanh/oauth (callback OAuth Nhanh — Nhanh redirect về, không có session)
+     * - /api/ads/agent/* (Vercel Cron gọi — không có session; route tự check CRON_SECRET/admin)
      * - file tĩnh của Next, favicon, manifest, icons
      */
-    "/((?!login(?:/|$)|api/webhook/|api/nhanh/oauth|_next/static|_next/image|favicon\\.ico|manifest\\.webmanifest|icons/).*)",
+    "/((?!login(?:/|$)|api/webhook/|api/nhanh/oauth|api/ads/agent/|_next/static|_next/image|favicon\\.ico|manifest\\.webmanifest|icons/).*)",
   ],
 };

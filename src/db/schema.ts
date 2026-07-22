@@ -427,6 +427,52 @@ export const nhanhLocations = pgTable(
   ],
 );
 
+// ─── ADS AGENT (tối ưu ad tự động) ──────────────────────────────────────────────
+// Config RULE SỐ (sửa được ở UI/DB). Singleton (id=1). Quyết định = RULE cứng, KHÔNG để
+// LLM quyết tắt/scale. GĐ1 shadow: shadow=true → chỉ log agent_decisions, KHÔNG ghi Meta.
+export const agentConfig = pgTable("agent_config", {
+  id: serial("id").primaryKey(),
+  enabled: boolean("enabled").notNull().default(true), // agent có chạy không
+  shadow: boolean("shadow").notNull().default(true), // true = KHÔNG ghi Meta, chỉ log
+  scalePct: integer("scale_pct").notNull().default(30), // +30% budget/lần
+  scaleCooldownHours: integer("scale_cooldown_hours").notNull().default(24), // không scale lại 24h
+  minClicks: integer("min_clicks").notNull().default(50), // <50 click → không hành động
+  minLeads: integer("min_leads").notNull().default(3), // <3 lead → không hành động
+  // tổng spend/ngày vượt ngưỡng → DỪNG scale (chỉ tắt). NULL = chưa set (chủ tự set sau).
+  dailySpendCap: bigint("daily_spend_cap", { mode: "number" }),
+  prefixes: text("prefixes").notNull().default("HCMAB,KBHC"), // chỉ đụng camp prefix này
+  runEveryMinutes: integer("run_every_minutes").notNull().default(30),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// Nhật ký MỌI quyết định agent (append-only). GĐ1 executed=false (shadow); GĐ2 ghi thật → executed=true.
+export const agentDecisions = pgTable(
+  "agent_decisions",
+  {
+    id: serial("id").primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id),
+    adId: text("ad_id").notNull(), // id ad Meta (số lớn → text)
+    adName: text("ad_name"),
+    adsetId: text("adset_id"),
+    campaignName: text("campaign_name"),
+    action: text("action").notNull(), // 'pause' | 'scale' | 'reduce' | 'none'
+    reason: text("reason").notNull(), // lý do rule (số cứng)
+    layers: jsonb("layers"), // tầng lỗi chẩn đoán (pixel/target/content/landing)
+    metrics: jsonb("metrics"), // snapshot số lúc quyết (spend/cvr/cpl/roas/label…)
+    llmSuggestion: text("llm_suggestion"), // đề xuất content/target từ LLM (diễn giải, KHÔNG quyết)
+    shadow: boolean("shadow").notNull().default(true), // true = chưa ghi Meta
+    executed: boolean("executed").notNull().default(false), // GĐ2: đã ghi Meta thật
+    executedAt: timestamp("executed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("agent_decisions_created_idx").on(t.createdAt.desc()),
+    index("agent_decisions_ad_action_idx").on(t.adId, t.action, t.createdAt.desc()),
+  ],
+);
+
 export const projectAdConfigsRelations = relations(
   projectAdConfigs,
   ({ one }) => ({

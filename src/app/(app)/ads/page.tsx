@@ -1,14 +1,15 @@
 import Link from "next/link";
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { Megaphone } from "lucide-react";
 import { db } from "@/db";
-import { projectAdConfigs } from "@/db/schema";
+import { agentConfig, agentDecisions, projectAdConfigs } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getSelectedProject, requireRolePage } from "@/lib/scope";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
 import { AdsClient } from "./ads-client";
 import { CplPanel } from "./cpl-panel";
+import { AgentPanel } from "./agent-panel";
 
 export const metadata = { title: "Quảng cáo · HC CRM" };
 
@@ -24,6 +25,19 @@ export default async function AdsPage() {
     where: eq(projectAdConfigs.projectId, project.id),
   });
   const ready = Boolean(cfg?.enabled && cfg.fbAdAccountId && cfg.fbTokenCipher);
+
+  // Agent shadow: quyết định gần nhất + config rule (chỉ admin thấy panel agent).
+  const agentCfg =
+    user.role === "admin" ? ((await db.query.agentConfig.findFirst()) ?? null) : null;
+  const agentDecs =
+    user.role === "admin"
+      ? await db
+          .select()
+          .from(agentDecisions)
+          .where(eq(agentDecisions.projectId, project.id))
+          .orderBy(desc(agentDecisions.createdAt))
+          .limit(50)
+      : [];
 
   if (!ready) {
     return (
@@ -70,6 +84,24 @@ export default async function AdsPage() {
       />
       {/* PHẦN 2 (CHỈ ĐỌC): panel tối ưu CPL — chấm điểm ad, nút ghi còn khóa tới PHẦN 3. */}
       <CplPanel key={`cpl-${project.id}`} projectId={project.id} />
+      {/* Agent shadow (chỉ admin): quyết định agent ĐỊNH làm — GĐ1 chưa ghi Meta. */}
+      {user.role === "admin" && (
+        <AgentPanel
+          decisions={agentDecs.map((d) => ({
+            id: d.id,
+            adName: d.adName,
+            campaignName: d.campaignName,
+            action: d.action,
+            reason: d.reason,
+            layers: d.layers as { layer: string; note: string }[] | null,
+            metrics: d.metrics as Record<string, number | string | null> | null,
+            shadow: d.shadow,
+            executed: d.executed,
+            createdAt: d.createdAt.toISOString(),
+          }))}
+          config={agentCfg}
+        />
+      )}
     </div>
   );
 }
