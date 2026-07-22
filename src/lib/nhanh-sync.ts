@@ -127,7 +127,7 @@ async function listNhanhOrdersV3Money(
  * - MỌI trạng thái (không lọc) — hiện đủ để đối soát.
  * - Dedup theo nhanhOrderId: đã có -> UPDATE (trạng thái/COD/raw), chưa có -> INSERT.
  *   KHÔNG đụng cod_paid (đối soát tiền vẫn nhập tay).
- * - COD = calcTotalMoney − cọc − CK − credit (số cần thu khi giao).
+ * - COD = tiền v3 (payment.codAmount) — nguồn DUY NHẤT (đã gỡ công thức v2).
  */
 export async function syncNhanhOrders(
   scopeProjectId?: number,
@@ -232,31 +232,17 @@ export async function syncNhanhOrders(
 
     for (const { order: o, leadId, projectId } of matched.values()) {
       const status = mapNhanhStatus(o.statusCode || o.statusName);
-      // COD cũ (v2, GIỮ để đối chiếu — CHƯA xóa) vs NGUỒN MỚI (v3 payment.codAmount).
-      const codV2 = Math.max(
-        0,
-        o.calcTotalMoney - o.moneyDeposit - o.moneyTransfer - o.creditAmount,
-      );
+      // COD = tiền v3 (payment.codAmount) — NGUỒN DUY NHẤT. Đã gỡ công thức v2
+      // (calcTotalMoney − cọc − CK − credit) + log [cod-compare] sau khi đối chiếu 46/46
+      // đơn khớp (34/34 đơn active khớp tuyệt đối, 0 đơn dùng fallback v2). Thiếu v3 (hiếm —
+      // lỗi/timeout API v3 giữa chừng) → KHÔNG đoán số: update giữ nguyên codAmount cũ,
+      // insert để 0 chờ lượt sau tự sửa. (v3 vẫn LƯU vào rawResponse._v3 cho N5.)
       const v3 = v3Money.get(o.id);
-      const cod = v3 ? v3.codAmount : codV2; // nguồn MỚI = v3; thiếu v3 → lùi v2
-      // Log cạnh nhau + ALERT nếu lệch ở đơn ĐANG TÍNH TIỀN. Bỏ qua hoàn/hủy: v3 để COD=0
-      // cho đơn hoàn là ĐÚNG, v2 giữ số gốc → lệch đó vô hại (đơn hoàn không vào tổng /reconcile).
-      if (v3) {
-        const lech = codV2 - v3.codAmount;
-        const active =
-          status === "da_giao" ||
-          status === "dang_giao" ||
-          status === "da_xac_nhan" ||
-          status === "cho_xac_nhan";
-        const line = `[cod-compare] order=${o.id} status=${status} cod_v2=${codV2} cod_v3=${v3.codAmount} lech=${lech} bizPay=${v3.businessPayment} bizStatus=${v3.businessPaymentStatus}`;
-        if (lech !== 0 && active)
-          console.warn(`⚠️ ${line} ← LỆCH ở đơn active — kiểm tra trước khi gỡ nhánh v2!`);
-        else console.info(line);
-      } else {
-        console.info(
-          `[cod-compare] order=${o.id} status=${status} cod_v2=${codV2} cod_v3=(không thấy trong v3) → dùng v2`,
+      const cod = v3?.codAmount ?? 0;
+      if (!v3)
+        console.warn(
+          `[nhanh] order=${o.id} status=${status} thiếu v3 codAmount — giữ số cũ / để 0, sync lại lượt sau`,
         );
-      }
       const note = [o.statusName || "—", o.saleName || "—", o.trafficSourceName || "—"]
         .join(" · ");
       const createdAt = parseVn(o.createdDateTime) ?? new Date();
@@ -268,7 +254,7 @@ export async function syncNhanhOrders(
       if (found) {
         // KHÔNG ghi đè codAmount của đơn do CRM tự lên (createdBy != null): CRM tính COD
         // theo công thức riêng CÓ phí ship (goods+ship−cọc). Đơn do sync tạo (createdBy =
-        // null) cập nhật codAmount theo nguồn v3 như trên.
+        // null) cập nhật codAmount theo v3 — CHỈ khi có v3 (thiếu v3 → giữ số cũ, không zero).
         await tx
           .update(shippingOrders)
           .set({
@@ -277,7 +263,7 @@ export async function syncNhanhOrders(
             carrier: o.carrierName,
             rawResponse: rawWithV3,
             updatedAt: new Date(),
-            ...(found.createdBy === null ? { codAmount: cod } : {}),
+            ...(found.createdBy === null && v3 ? { codAmount: cod } : {}),
           })
           .where(eq(shippingOrders.id, found.id));
         updated++;
