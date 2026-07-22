@@ -45,6 +45,7 @@ type Ad = {
   status?: string; // ACTIVE | PAUSED | ... (để hiện nút Tắt vs Bật)
   label: AdLabel;
   reason: string;
+  diagnosis?: { layer: "PIXEL" | "CONTENT" | "TARGET" | "LANDING"; note: string }[];
 };
 type Resp = {
   ok: boolean;
@@ -57,10 +58,19 @@ type Resp = {
 type Perms = {
   ok: boolean;
   canWrite?: boolean;
+  ads_management?: boolean;
   ads_read?: boolean;
-  allGranted?: string[];
+  canManageAccount?: boolean;
+  accountRole?: string[];
   note?: string;
   error?: string;
+};
+
+const LAYER_COLOR: Record<string, string> = {
+  PIXEL: "bg-status-bo/15 text-status-bo",
+  TARGET: "bg-accent-warm/15 text-accent-warm",
+  CONTENT: "bg-status-hen-lai/15 text-status-hen-lai",
+  LANDING: "bg-primary/15 text-primary",
 };
 
 const LABEL_META: Record<
@@ -262,8 +272,25 @@ export function CplPanel({ projectId }: { projectId: number }) {
                       {a.cpl == null ? "—" : formatMoney(a.cpl)}
                     </td>
                     <td className="px-2 py-2 text-right tabular-nums">{x(a.roas)}</td>
-                    <td className="text-muted-foreground max-w-[280px] px-2 py-2 text-xs">
+                    <td className="text-muted-foreground max-w-[340px] px-2 py-2 text-xs">
                       {a.reason}
+                      {a.diagnosis && a.diagnosis.length > 0 && (
+                        <div className="mt-1 space-y-1">
+                          {a.diagnosis.map((d, i) => (
+                            <div key={i} className="flex items-start gap-1">
+                              <span
+                                className={
+                                  "shrink-0 rounded px-1 py-0.5 text-[10px] font-semibold " +
+                                  (LAYER_COLOR[d.layer] ?? "bg-muted")
+                                }
+                              >
+                                {d.layer}
+                              </span>
+                              <span className="text-foreground/75">{d.note}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </td>
                     <td className="px-2 py-2">
                       <div className="flex items-center justify-center gap-1">
