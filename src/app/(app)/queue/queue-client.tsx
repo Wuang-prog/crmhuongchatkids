@@ -122,7 +122,7 @@ export function QueueClient({
 
   return (
     <div>
-      <div className="bg-card border-border sticky top-14 z-10 -mx-1 mb-3 flex flex-wrap items-center gap-2 rounded-lg border p-2 shadow-sm">
+      <div className="bg-card border-border sticky top-0 z-10 -mx-1 mb-3 flex flex-wrap items-center gap-2 rounded-lg border p-2 shadow-sm">
         <label className="flex items-center gap-2 px-2 py-1 text-sm">
           <Checkbox
             checked={allChecked}
