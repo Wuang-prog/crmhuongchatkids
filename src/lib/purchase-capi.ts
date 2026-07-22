@@ -9,6 +9,20 @@ import {
 } from "@/db/schema";
 import { decryptSecret } from "@/lib/crypto";
 import { sendCapiEvent } from "@/lib/fb-capi";
+import { isValidVnPhone } from "@/lib/lead-quality";
+
+/**
+ * Lead THỬ NGHIỆM — không bao giờ đẩy lên Meta.
+ * Lý do: 21/07/2026 lead #471 "Đơn test" (SĐT 0675920999, đầu số không tồn tại ở VN)
+ * bắn một Purchase 2.480.000₫ GIẢ lên Meta. Event_id cố định nên KHÔNG rút lại được —
+ * Meta học nhầm tín hiệu chuyển đổi và ROAS ở /ads bị thổi. Chặn từ gốc để lần sau test
+ * thoải mái mà không bẩn dữ liệu quảng cáo. Chỉ chặn CAPI, KHÔNG chặn nghiệp vụ CRM.
+ */
+function looksLikeTestLead(lead: { name: string; phone: string }): string | null {
+  if (!isValidVnPhone(lead.phone)) return "phone_not_vn_mobile";
+  if (/\btests?\b|thử nghiệm|thu nghiem/i.test(lead.name)) return "name_looks_test";
+  return null;
+}
 
 export type FireResult =
   | { status: "sent"; eventId: string; value: number }
@@ -33,6 +47,11 @@ export async function firePurchaseForLead(leadId: number): Promise<FireResult> {
   // Import cũ đã bắn Purchase từ hệ kia → KHÔNG bắn lại.
   if (meta.imported === true || meta.capi_purchase_sent) {
     return { status: "skipped", reason: "imported_or_prior" };
+  }
+  const testReason = looksLikeTestLead(lead);
+  if (testReason) {
+    console.info(`[capi] lead ${lead.id} coi là lead test (${testReason}) — KHÔNG bắn Meta.`);
+    return { status: "skipped", reason: `test_lead_${testReason}` };
   }
 
   const cfg = await db.query.projectAdConfigs.findFirst({
@@ -126,6 +145,13 @@ export async function fireResalePurchase(orderId: number): Promise<FireResult> {
     where: eq(leads.id, order.leadId),
   });
   if (!lead) return { status: "skipped", reason: "lead_not_found" };
+  const testReason = looksLikeTestLead(lead);
+  if (testReason) {
+    console.info(
+      `[capi] đơn tái mua ${order.id} thuộc lead test (${testReason}) — KHÔNG bắn Meta.`,
+    );
+    return { status: "skipped", reason: `test_lead_${testReason}` };
+  }
 
   const cfg = await db.query.projectAdConfigs.findFirst({
     where: eq(projectAdConfigs.projectId, order.projectId),

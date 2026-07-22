@@ -76,3 +76,15 @@ describe("findDuplicateSuspects — cùng tên + SĐT lệch 1-2 + ≤30 phút",
     expect(out.size).toBe(0);
   });
 });
+
+describe("chốt chặn lead test — SĐT không phải di động VN thì KHÔNG bắn CAPI", () => {
+  it.each([
+    ["0675920999", false], // đơn test thật đã lọt lên Meta 21/07/2026 (đầu 067)
+    ["0852513886", true],
+    ["0966789186", true],
+    ["0123456789", false],
+    ["", false],
+  ])("isValidVnPhone(%s) = %s", (phone, expected) => {
+    expect(isValidVnPhone(phone)).toBe(expected);
+  });
+});
