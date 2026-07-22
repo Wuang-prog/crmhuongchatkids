@@ -52,7 +52,8 @@ export function StatusBadge({
       )}
       style={{
         color: `var(${meta.cssVar})`,
-        backgroundColor: `color-mix(in oklab, var(${meta.cssVar}) 14%, transparent)`,
+        backgroundColor: `color-mix(in oklab, var(${meta.cssVar}) 13%, transparent)`,
+        boxShadow: `inset 0 0 0 1px color-mix(in oklab, var(${meta.cssVar}) 24%, transparent)`,
       }}
     >
       <meta.Icon className="size-3" aria-hidden />

@@ -26,14 +26,23 @@ export function PageHeader({
         className,
       )}
     >
-      <div className="min-w-0">
-        <h1 className="font-heading flex items-center gap-2 text-xl font-semibold tracking-tight">
-          {Icon && <Icon className="text-primary size-5 shrink-0" aria-hidden />}
-          <span className="min-w-0 truncate">{title}</span>
-        </h1>
-        {description && (
-          <p className="text-muted-foreground mt-1 text-sm">{description}</p>
+      <div className="flex min-w-0 items-center gap-3">
+        {Icon && (
+          <span
+            className="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-xl shadow-[inset_0_1px_0_oklch(1_0_0/0.1)] ring-1 ring-inset ring-white/5"
+            aria-hidden
+          >
+            <Icon className="size-[18px]" />
+          </span>
         )}
+        <div className="min-w-0">
+          <h1 className="font-heading truncate text-xl font-semibold tracking-tight">
+            {title}
+          </h1>
+          {description && (
+            <p className="text-muted-foreground mt-0.5 text-sm">{description}</p>
+          )}
+        </div>
       </div>
       {actions && (
         <div className="flex flex-wrap items-center gap-2">{actions}</div>
