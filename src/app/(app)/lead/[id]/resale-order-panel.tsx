@@ -12,7 +12,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
-import { formatDate, formatMoney } from "@/lib/format";
+import { formatDate, formatMoney, vnDateString } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -43,7 +43,9 @@ export type ResaleOrderRow = {
 };
 
 function todayInput(): string {
-  return new Date().toISOString().slice(0, 10);
+  // Ngày HÔM NAY theo giờ VN (KHÔNG dùng toISOString/UTC — lúc rạng sáng VN sẽ ra ngày
+  // hôm trước → đơn tái mua bị group nhầm sang tháng trước ở báo cáo doanh thu).
+  return vnDateString();
 }
 
 export function ResaleOrderPanel({

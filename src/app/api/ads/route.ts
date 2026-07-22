@@ -62,12 +62,16 @@ export async function GET(req: NextRequest) {
     return jsonError(500, "token_decrypt_failed");
   }
 
-  // Meta insights (spend / lead pixel theo campaign)
+  // Khung ngày VN (dùng CHUNG cho cả Meta lẫn CRM → spend & lead/đơn cùng 1 mốc).
+  const range = presetToVnRange(preset);
+
+  // Meta insights (spend / lead pixel theo campaign) — đo đúng khung `range`.
   const meta = await fetchCampaignInsights(
     cfg.fbAdAccountId,
     token,
     preset,
     campaignIds,
+    range,
   );
   if (!meta.ok) {
     return NextResponse.json({ ok: false, error: meta.error }, { status: 502 });
@@ -76,7 +80,6 @@ export async function GET(req: NextRequest) {
   // Đối chiếu NỘI BỘ: lead thật + đơn chốt + doanh thu từ DB CRM, gom theo
   // campaign_id (source_meta.campaign_id), cùng khung thời gian VN với Meta.
   const cidExpr = sql<string>`${leads.sourceMeta}->>'campaign_id'`;
-  const range = presetToVnRange(preset);
   const baseConds = [eq(leads.projectId, projectId)];
   if (range) {
     baseConds.push(gte(leads.createdAt, new Date(`${range.from}T00:00:00+07:00`)));

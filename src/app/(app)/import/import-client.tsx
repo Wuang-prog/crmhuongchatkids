@@ -39,6 +39,8 @@ type Summary = {
   dupInDb: number;
   willImport: number;
   dateParseFail?: number;
+  closedNoDate?: number;
+  closedNoDateSample?: { name: string; phone: string }[];
   unmappedStatuses?: string[];
   imported?: number;
   sample: { name: string; phone: string; product: string | null; value: number | null; status: string }[];
@@ -359,8 +361,29 @@ export function ImportClient({ projects }: { projects: ProjectOpt[] }) {
                   </li>
                 </ul>
                 {(preview.dateParseFail ||
+                  preview.closedNoDate ||
                   preview.unmappedStatuses?.length) && (
                   <div className="border-accent-warm/40 bg-accent-warm/10 text-accent-warm mt-2 space-y-1 rounded-md border p-2.5 text-xs">
+                    {preview.closedNoDate ? (
+                      <p className="flex items-start gap-1.5">
+                        <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
+                        <span>
+                          <b>{preview.closedNoDate}</b> đơn ĐÃ CHỐT thiếu ngày → doanh
+                          thu sẽ tính vào <b>THÁNG IMPORT</b> (sai báo cáo tháng). Bổ
+                          sung cột ngày trong Sheet trước khi import thật.
+                          {preview.closedNoDateSample?.length ? (
+                            <>
+                              {" "}
+                              Ví dụ:{" "}
+                              {preview.closedNoDateSample
+                                .map((s) => `${s.name} (${s.phone})`)
+                                .join(", ")}
+                              .
+                            </>
+                          ) : null}
+                        </span>
+                      </p>
+                    ) : null}
                     {preview.dateParseFail ? (
                       <p className="flex items-start gap-1.5">
                         <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />

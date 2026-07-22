@@ -106,6 +106,17 @@ export async function POST(req: NextRequest) {
     const toImport = afterFileDedupe.filter((l) => !existingSet.has(l.phone));
     const dupInDb = afterFileDedupe.length - toImport.length;
 
+    // CẢNH BÁO doanh thu: lead ĐÃ CHỐT nhưng THIẾU/ SAI ngày → closed_at = giờ import →
+    // doanh thu rơi nhầm vào THÁNG IMPORT (không phải tháng chốt thật). Đếm trên tập
+    // THỰC SỰ import (sau dedupe) + mẫu để admin dò và sửa ngày trong Sheet trước.
+    const closedNoDateRows = toImport.filter(
+      (l) => (l.status === "chot" || l.status === "len_don") && !l.createdAt,
+    );
+    const closedNoDate = closedNoDateRows.length;
+    const closedNoDateSample = closedNoDateRows
+      .slice(0, 10)
+      .map((l) => ({ name: l.name, phone: l.phone }));
+
     const summary = {
       totalRows: rows.length,
       invalid,
@@ -114,6 +125,8 @@ export async function POST(req: NextRequest) {
       willImport: toImport.length,
       // Cảnh báo cho admin duyệt TRƯỚC khi ghi thật
       dateParseFail,
+      closedNoDate,
+      closedNoDateSample,
       unmappedStatuses: [...unmappedStatuses].slice(0, 20),
       sample: toImport.slice(0, 10).map((l) => ({
         name: l.name,

@@ -30,11 +30,6 @@ export function isValidAdPreset(v: string | null | undefined): v is AdPreset {
   return (VALID_AD_PRESETS as readonly string[]).includes(v || "");
 }
 
-// last_Nd của Meta KHÔNG tính hôm nay → gộp thêm "today" cho khớp Ads Manager
-// (kế thừa fix từ dashboard cũ). today/yesterday/this_month/last_month/maximum
-// không lệch nên không gộp.
-const PRESETS_MERGE_TODAY = new Set<AdPreset>(["last_7d", "last_14d", "last_30d"]);
-
 // action_type mang ý nghĩa "lead" từ pixel/on-site. Lấy MAX các loại này (không
 // cộng dồn) để tránh đếm trùng khi Meta trả cả "lead" lẫn bản grouped.
 const LEAD_ACTION_TYPES = new Set([
@@ -86,14 +81,18 @@ function leadFromActions(
 }
 
 /**
- * Lấy insights cấp CAMPAIGN (chỉ đọc). Gộp "today" vào last_Nd. Lọc theo
- * campaignIds nếu có. Trả spend/impressions/clicks + lead pixel mỗi campaign.
+ * Lấy insights cấp CAMPAIGN (chỉ đọc). Đo ĐÚNG cùng khung ngày với CRM qua time_range
+ * (since/until) — bỏ hack "gộp today" cũ vốn gây lệch 1 ngày spend (last_Nd của Meta
+ * không tính hôm nay → 8 ngày, trong khi CRM 7 ngày → CPL/CPA/ROAS sai lệch hệ thống).
+ * Lọc theo campaignIds nếu có. Trả spend/impressions/clicks + lead pixel mỗi campaign.
  */
 export async function fetchCampaignInsights(
   adAccountId: string,
   token: string,
   preset: AdPreset,
   campaignIds: string[],
+  // Khung ngày VN chính xác (từ presetToVnRange). null = maximum → date_preset lifetime.
+  range: { from: string; to: string } | null,
 ): Promise<InsightsResult> {
   const acct = normalizeAdAccountId(adAccountId);
   const fields = "campaign_id,campaign_name,spend,impressions,clicks,actions";
@@ -105,21 +104,22 @@ export async function fetchCampaignInsights(
           ]),
         )}`
       : "";
-  const buildUrl = (dp: string) =>
+  // Có khung → time_range {since,until} (BAO GỒM cả hôm nay, đúng như CRM); không khung
+  // (maximum) → date_preset lifetime. Cùng khung 2 phía = spend & lead/đơn khớp mốc.
+  const timeParam = range
+    ? `&time_range=${encodeURIComponent(JSON.stringify({ since: range.from, until: range.to }))}`
+    : `&date_preset=${preset}`;
+  const insightsUrl =
     `https://graph.facebook.com/${GRAPH_VERSION}/${acct}/insights` +
-    `?level=campaign&fields=${fields}&date_preset=${dp}&limit=500${filtering}` +
+    `?level=campaign&fields=${fields}${timeParam}&limit=500${filtering}` +
     `&access_token=${encodeURIComponent(token)}`;
   const accountUrl =
     `https://graph.facebook.com/${GRAPH_VERSION}/${acct}` +
     `?fields=name,currency,timezone_name&access_token=${encodeURIComponent(token)}`;
 
-  const mergeToday = PRESETS_MERGE_TODAY.has(preset);
   try {
-    const [res, todayRes, acctRes] = await Promise.all([
-      fetch(buildUrl(preset), { cache: "no-store" }),
-      mergeToday
-        ? fetch(buildUrl("today"), { cache: "no-store" }).catch(() => null)
-        : Promise.resolve(null),
+    const [res, acctRes] = await Promise.all([
+      fetch(insightsUrl, { cache: "no-store" }),
       fetch(accountUrl, { cache: "no-store" }).catch(() => null),
     ]);
 
@@ -149,13 +149,6 @@ export async function fetchCampaignInsights(
       cur.leadPixel += leadFromActions(row.actions);
     };
     for (const row of json.data ?? []) add(row);
-
-    if (todayRes) {
-      const tj: { data?: MetaRow[]; error?: unknown } = await todayRes
-        .json()
-        .catch(() => ({}));
-      if (todayRes.ok && !tj.error) for (const row of tj.data ?? []) add(row);
-    }
 
     let currency = "VND";
     let accountName = acct;
