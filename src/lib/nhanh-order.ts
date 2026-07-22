@@ -26,10 +26,16 @@ export type NhanhOrderInput = {
   customerCityName?: string | null;
   customerDistrictName?: string | null;
   customerWardName?: string | null;
+  // ID địa giới cho v3 (bắt buộc ở v3 order/add; v2 dùng TÊN nên bỏ qua). Lấy từ picker
+  // Tỉnh/Quận/Phường tra bảng nhanh_locations.
+  customerCityId?: number | null;
+  customerDistrictId?: number | null;
+  customerWardId?: number | null;
   // Mã NV Nhanh CỐ ĐỊNH cấp project (vd "TLsale" → id sau khi tra /api/user/index).
   // Công ty dùng 1 mã chung cho mọi đơn, KHÔNG đẩy tên sale từng người.
   nhanhSaleId?: number | null;
   trafficSource: string; // nguồn đơn (text) — đã derive từ source_meta, sale sửa được
+  trafficSourceId?: number | null; // v3 dùng ID (TLsale = 31); v2 dùng tên.
   codMoney: number | null;
   shipFee?: number | null;
   moneyDeposit?: number | null; // tiền cọc
@@ -40,7 +46,13 @@ export type NhanhOrderInput = {
   depotId?: number | null;
   customerNote?: string | null; // ghi chú khách (in trên đơn) → description
   internalNote?: string | null; // ghi chú nội bộ → privateDescription (kèm tên sale)
-  productList: { name: string; quantity: number; price: number | null }[];
+  // v3: mỗi dòng cần id = productId thật trên Nhanh (từ picker mã SP → nhanh_products).
+  productList: {
+    name: string;
+    quantity: number;
+    price: number | null;
+    nhanhProductId?: number | null;
+  }[];
 };
 
 /** Nguồn đơn (source_meta) → text trafficSource, theo config sửa được ở admin. */
@@ -98,6 +110,73 @@ export function buildNhanhV2Payload(
     ...(input.nhanhSaleId ? { saleId: input.nhanhSaleId } : {}),
     productList: input.productList.map((p) => ({
       id: String(input.appOrderId), // v2 cần id SP (mã của mình) — tạm dùng mã đơn
+      name: p.name,
+      quantity: p.quantity,
+      price: p.price ?? 0,
+    })),
+  };
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// v3 order/add — build body LỒNG (v2 EOL 31/08/2026). CHƯA nối vào runtime: hàm này
+// chỉ được test unit + gọi khi flip cờ sau BƯỚC C (chạy thử 1 đơn thật có chủ đứng cùng).
+// Money semantics GIỮ NGUYÊN như v2 (COD = hàng + ship − cọc, đã tính ở ship-actions;
+// products price = tiền hàng để 2 bên khớp).
+//
+// ⚠️ FIELD CẦN XÁC NHẬN Ở ĐƠN THẬT (BƯỚC C) — đánh dấu để review, KHÔNG coi là chân lý:
+//  • Vị trí "mã đơn của mình" (chống trùng): v2 field `id`. v3 giả định `externalId` ở
+//    info — CHƯA chắc, phải soi response đơn thử.
+//  • trafficSource: v3 giả định `info.trafficSourceId` (int 31). Nếu v3 vẫn nhận tên thì
+//    đổi lại `trafficSource`.
+//  • products[].id: v3 cần productId THẬT (không phải mã đơn). Thiếu id → v3 nhiều khả
+//    năng từ chối. Vì thế picker mã SP (nhanh_products) là điều kiện tiên quyết.
+// ════════════════════════════════════════════════════════════════════════════
+export function buildNhanhV3Payload(
+  input: NhanhOrderInput,
+): Record<string, unknown> {
+  const num = (v: number | null | undefined): number => v ?? 0;
+  return {
+    info: {
+      // mã đơn CRM để chống trùng phía Nhanh (vị trí field cần xác nhận ở bước C)
+      externalId: input.appOrderId,
+      ...(input.nhanhSaleId ? { saleId: input.nhanhSaleId } : {}),
+      ...(input.depotId ? { depotId: input.depotId } : {}),
+      ...(input.trafficSourceId
+        ? { trafficSourceId: input.trafficSourceId }
+        : {}),
+      description: input.customerNote ?? "",
+      privateDescription: input.internalNote?.trim() || "",
+    },
+    shippingAddress: {
+      name: input.customerName,
+      mobile: input.customerMobile,
+      address: input.customerAddress ?? "",
+      // v3 định vị theo ID (bắt buộc). Thiếu ID → gửi 0, Nhanh sẽ báo lỗi rõ (đúng ý:
+      // KHÔNG cho lên đơn v3 khi chưa chọn Tỉnh/Quận/Phường, tránh giao nhầm địa chỉ).
+      cityId: num(input.customerCityId),
+      districtId: num(input.customerDistrictId),
+      wardId: num(input.customerWardId),
+    },
+    ...(input.carrierId
+      ? {
+          carrier: {
+            sendCarrierType: input.sendCarrierType ?? 1,
+            id: input.carrierId,
+            ...(input.carrierServiceId
+              ? { serviceId: input.carrierServiceId }
+              : {}),
+            customerShipFee: num(input.shipFee),
+          },
+        }
+      : {}),
+    payment: {
+      depositAmount: num(input.moneyDeposit),
+      transferAmount: num(input.moneyTransfer),
+    },
+    products: input.productList.map((p) => ({
+      // v3 cần productId THẬT (nhanh_products); null → 0, Nhanh sẽ từ chối (đúng: buộc
+      // chọn mã SP thật, không đẩy mã đơn giả như v2).
+      id: num(p.nhanhProductId),
       name: p.name,
       quantity: p.quantity,
       price: p.price ?? 0,

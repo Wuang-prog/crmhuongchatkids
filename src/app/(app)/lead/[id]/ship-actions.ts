@@ -32,6 +32,10 @@ export type ShipInput = {
   internalNote?: string; // ghi chú nội bộ (kèm tên sale)
   note?: string; // tương thích cũ (ghi vào note bản ghi + customerNote)
   idempotencyKey?: string; // 1 khóa/lần bấm — chống lên đơn nhân đôi (double COD)
+  // Mã SP thật đã chọn (nhanh_products) — tên chuẩn gửi Nhanh + productId cho v3.
+  // Bỏ trống = giữ hành vi cũ (tên từ lead.product).
+  nhanhProductId?: number | null;
+  productName?: string | null;
 };
 
 export type ShipResult =
@@ -180,14 +184,18 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
       internalNote: input.internalNote?.trim() || undefined,
       // 1 dòng SP giá = TRỌN `goods` (quantity 1) → tổng khớp tuyệt đối, không lệch làm
       // tròn; số lượng nhét vào tên SP để kho vẫn thấy. COD Nhanh = goods − cọc + ship = cod.
+      // Tên: ưu tiên mã SP thật sale đã chọn (chuẩn kho + trừ tồn đúng); không chọn thì
+      // giữ tên từ lead như cũ. nhanhProductId đi kèm để chuẩn bị v3 (v2 chưa dùng field này).
       productList: [
         {
           name:
-            (lead.qty ?? 1) > 1
+            input.productName?.trim() ||
+            ((lead.qty ?? 1) > 1
               ? `${lead.product ?? "Sản phẩm"} (x${lead.qty})`
-              : (lead.product ?? "Sản phẩm"),
+              : (lead.product ?? "Sản phẩm")),
           quantity: 1,
           price: goods,
+          nhanhProductId: input.nhanhProductId ?? null,
         },
       ],
     });

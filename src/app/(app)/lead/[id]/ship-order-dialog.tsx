@@ -19,6 +19,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatMoney } from "@/lib/format";
 import { createShippingOrder } from "./ship-actions";
 
+export type ProductPick = {
+  nhanhId: number;
+  code: string | null;
+  name: string;
+  price: number | null;
+  remain: number | null;
+};
+
 export function ShipOrderDialog({
   leadId,
   defaultName,
@@ -30,6 +38,7 @@ export function ShipOrderDialog({
   reship,
   carriers,
   defaultSource,
+  products = [],
 }: {
   leadId: number;
   defaultName: string;
@@ -41,6 +50,9 @@ export function ShipOrderDialog({
   reship?: boolean;
   carriers: { id: number; name: string }[];
   defaultSource: string;
+  // Danh mục SP Nhanh (đã sync) — chọn mã thật + thấy tồn kho. Rỗng = chưa sync → giữ
+  // hiển thị cũ (tên từ lead).
+  products?: ProductPick[];
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -62,6 +74,10 @@ export function ShipOrderDialog({
   );
   const [customerNote, setCustomerNote] = useState("");
   const [internalNote, setInternalNote] = useState("");
+  // Chọn mã SP thật (nhanh_products). "" = giữ theo lead (free-text, như cũ). Chọn mã
+  // → gửi tên chuẩn + productId (chuẩn bị v3) + hiện tồn kho.
+  const [productId, setProductId] = useState("");
+  const picked = products.find((p) => String(p.nhanhId) === productId) ?? null;
   const [pending, startTransition] = useTransition();
 
   const num = (s: string) => (s.trim() === "" ? null : Number(s));
@@ -89,6 +105,9 @@ export function ShipOrderDialog({
         customerNote,
         internalNote,
         idempotencyKey: idemKey,
+        // Mã SP thật đã chọn (nếu có) — tên chuẩn + productId cho v3.
+        nhanhProductId: picked ? picked.nhanhId : null,
+        productName: picked ? picked.name : null,
       });
       if (res.ok) {
         toast.success(
@@ -182,9 +201,63 @@ export function ShipOrderDialog({
               <Input id="ship-ward" value={ward} onChange={(e) => setWard(e.target.value)} />
             </div>
           </div>
-          <div className="bg-muted text-muted-foreground rounded-md px-2.5 py-2 text-sm">
-            Sản phẩm: <span className="text-foreground">{productLabel}</span>
-          </div>
+          {products.length > 0 ? (
+            <div className="space-y-1.5">
+              <Label htmlFor="ship-product">Mã sản phẩm (kho Nhanh)</Label>
+              <select
+                id="ship-product"
+                value={productId}
+                onChange={(e) => setProductId(e.target.value)}
+                className="border-input bg-background h-9 w-full rounded-md border px-2 text-sm pointer-coarse:min-h-11"
+              >
+                <option value="">Giữ theo lead: {productLabel}</option>
+                <optgroup label="Còn hàng">
+                  {products
+                    .filter((p) => (p.remain ?? 0) > 0)
+                    .map((p) => (
+                      <option key={p.nhanhId} value={p.nhanhId}>
+                        {p.code ? `${p.code} · ` : ""}
+                        {p.name} — còn {p.remain}
+                      </option>
+                    ))}
+                </optgroup>
+                <optgroup label="Hết hàng">
+                  {products
+                    .filter((p) => (p.remain ?? 0) <= 0)
+                    .map((p) => (
+                      <option key={p.nhanhId} value={p.nhanhId}>
+                        {p.code ? `${p.code} · ` : ""}
+                        {p.name} — hết
+                      </option>
+                    ))}
+                </optgroup>
+              </select>
+              {picked ? (
+                <p className="text-muted-foreground text-xs">
+                  Đã chọn <span className="text-foreground font-medium">{picked.name}</span>
+                  {picked.code ? ` (${picked.code})` : ""} · tồn{" "}
+                  <span
+                    className={
+                      (picked.remain ?? 0) <= 5
+                        ? "text-accent-warm font-medium"
+                        : "text-foreground font-medium"
+                    }
+                  >
+                    {picked.remain ?? 0}
+                  </span>
+                </p>
+              ) : (
+                <p className="text-muted-foreground text-xs">
+                  Chọn mã thật để trừ kho đúng + sẵn sàng chuyển API v3. Bỏ trống =
+                  giữ tên từ lead như cũ.
+                </p>
+              )}
+            </div>
+          ) : (
+            <div className="bg-muted text-muted-foreground rounded-md px-2.5 py-2 text-sm">
+              Sản phẩm: <span className="text-foreground">{productLabel}</span>
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-2">
             <div className="space-y-1.5">
               <Label htmlFor="ship-goods">Tiền hàng (₫)</Label>
