@@ -2,7 +2,13 @@ import "server-only";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { leads, shippingOrders } from "@/db/schema";
-import { listNhanhOrders, mapNhanhStatus, isNhanhMock } from "@/lib/nhanh";
+import {
+  listNhanhOrders,
+  mapNhanhStatus,
+  isNhanhMock,
+  isNhanhV3Configured,
+  postV3,
+} from "@/lib/nhanh";
 
 /** Chuẩn hoá SĐT VN về dạng 0xxxxxxxxx để khớp (84.. -> 0.., bỏ ký tự lạ). */
 function normPhone(raw: string | null | undefined): string {
@@ -51,6 +57,69 @@ export type SyncResult = {
   updated: number;
   windows: number;
 };
+
+/** Tiền v3 theo mã đơn Nhanh (nguồn COD MỚI). businessPayment/status = "tiền thực về
+ *  shop" — LƯU cho N5, CHƯA nối tổng nào. Trả Map<nhanhOrderId, ...>. Lỗi → Map rỗng
+ *  (sync tự lùi về COD tính kiểu v2, không chặn đối soát). */
+type V3Money = {
+  codAmount: number;
+  businessPayment: number;
+  businessPaymentStatus: number;
+  status: number;
+};
+async function listNhanhOrdersV3Money(
+  fromStr: string,
+  toStr: string,
+): Promise<Map<string, V3Money>> {
+  const map = new Map<string, V3Money>();
+  if (!isNhanhV3Configured()) return map;
+  const fromTs = (s: string) =>
+    Math.floor(new Date(`${s}T00:00:00+07:00`).getTime() / 1000);
+  const toTs = (s: string) =>
+    Math.floor(new Date(`${s}T23:59:59+07:00`).getTime() / 1000);
+  try {
+    // v3 cửa sổ ≤31 ngày, phân trang CURSOR (paginator.next) — khác v2 (page số, 10 ngày).
+    let curFrom = fromStr;
+    let win = 0;
+    while (curFrom <= toStr && win < 40) {
+      win++;
+      const winTo = addDaysStr(curFrom, 30) > toStr ? toStr : addDaysStr(curFrom, 30);
+      let next: unknown = null;
+      let page = 0;
+      do {
+        const j = (await postV3("/order/list", {
+          filters: { createdAtFrom: fromTs(curFrom), createdAtTo: toTs(winTo) },
+          paginator: { size: 100, ...(next ? { next } : {}) },
+        })) as {
+          code?: number;
+          paginator?: { next?: unknown };
+          data?: Array<{
+            info?: { id?: number; status?: number };
+            payment?: Record<string, number>;
+          }>;
+        } | null;
+        if (!j || j.code !== 1) break;
+        for (const o of j.data ?? []) {
+          const id = o.info?.id;
+          if (id == null) continue;
+          const p = o.payment ?? {};
+          map.set(String(id), {
+            codAmount: Number(p.codAmount ?? 0),
+            businessPayment: Number(p.businessPayment ?? 0),
+            businessPaymentStatus: Number(p.businessPaymentStatus ?? 0),
+            status: Number(o.info?.status ?? 0),
+          });
+        }
+        next = j.paginator?.next ?? null;
+        page++;
+      } while (next && page < 100);
+      curFrom = addDaysStr(winTo, 1);
+    }
+  } catch (e) {
+    console.error("[nhanh] listNhanhOrdersV3Money lỗi — lượt này bỏ đối chiếu v3:", e);
+  }
+  return map;
+}
 
 /**
  * Đồng bộ đơn Nhanh -> khớp SĐT lead CRM -> upsert vào shipping_orders (đối soát COD).
@@ -136,6 +205,11 @@ export async function syncNhanhOrders(
   if (matched.size === 0)
     return { ...base, ok: true, scanned, windows, reason: "no_match" };
 
+  // NGUỒN COD MỚI (v3 payment.codAmount) — kéo theo mã đơn, CHẠY SONG SONG với cách tính
+  // cũ (v2) để log đối chiếu ≥5 ngày rồi mới gỡ nhánh v2. Lỗi/thiếu token → Map rỗng →
+  // tự lùi về COD tính kiểu v2 (không chặn đối soát).
+  const v3Money = await listNhanhOrdersV3Money(startStr, endStr);
+
   // 3) Upsert thủ công (không có unique constraint trên nhanh_order_id). Bọc TRANSACTION
   //    + advisory lock cấp giao dịch để TUẦN TỰ HÓA nhiều lần sync chạy chồng nhau: nếu
   //    hai sync cùng thấy existMap rỗng cho 1 đơn mới, cả hai sẽ INSERT → /reconcile cộng
@@ -157,28 +231,51 @@ export async function syncNhanhOrders(
     const existMap = new Map(existing.map((e) => [e.nhanhOrderId!, e]));
 
     for (const { order: o, leadId, projectId } of matched.values()) {
-      const cod = Math.max(
+      const status = mapNhanhStatus(o.statusCode || o.statusName);
+      // COD cũ (v2, GIỮ để đối chiếu — CHƯA xóa) vs NGUỒN MỚI (v3 payment.codAmount).
+      const codV2 = Math.max(
         0,
         o.calcTotalMoney - o.moneyDeposit - o.moneyTransfer - o.creditAmount,
       );
-      const status = mapNhanhStatus(o.statusCode || o.statusName);
+      const v3 = v3Money.get(o.id);
+      const cod = v3 ? v3.codAmount : codV2; // nguồn MỚI = v3; thiếu v3 → lùi v2
+      // Log cạnh nhau + ALERT nếu lệch ở đơn ĐANG TÍNH TIỀN. Bỏ qua hoàn/hủy: v3 để COD=0
+      // cho đơn hoàn là ĐÚNG, v2 giữ số gốc → lệch đó vô hại (đơn hoàn không vào tổng /reconcile).
+      if (v3) {
+        const lech = codV2 - v3.codAmount;
+        const active =
+          status === "da_giao" ||
+          status === "dang_giao" ||
+          status === "da_xac_nhan" ||
+          status === "cho_xac_nhan";
+        const line = `[cod-compare] order=${o.id} status=${status} cod_v2=${codV2} cod_v3=${v3.codAmount} lech=${lech} bizPay=${v3.businessPayment} bizStatus=${v3.businessPaymentStatus}`;
+        if (lech !== 0 && active)
+          console.warn(`⚠️ ${line} ← LỆCH ở đơn active — kiểm tra trước khi gỡ nhánh v2!`);
+        else console.info(line);
+      } else {
+        console.info(
+          `[cod-compare] order=${o.id} status=${status} cod_v2=${codV2} cod_v3=(không thấy trong v3) → dùng v2`,
+        );
+      }
       const note = [o.statusName || "—", o.saleName || "—", o.trafficSourceName || "—"]
         .join(" · ");
       const createdAt = parseVn(o.createdDateTime) ?? new Date();
       const shippedAt = status === "da_giao" ? parseVn(o.deliveryDate, true) : null;
+      // rawResponse LƯU thêm tiền v3 (businessPayment/status = "tiền thực về shop") cho N5 —
+      // CHƯA nối vào tổng nào; chỉ đọc + lưu.
+      const rawWithV3 = { ...(o.raw as object), _v3: v3 ?? null };
       const found = existMap.get(o.id);
       if (found) {
         // KHÔNG ghi đè codAmount của đơn do CRM tự lên (createdBy != null): CRM tính COD
-        // theo công thức riêng CÓ phí ship (goods+ship−cọc), còn công thức sync ở đây
-        // KHÁC (chưa chắc calcTotalMoney gồm ship) → ghi đè sẽ lệch tiền âm thầm. Đơn do
-        // sync tạo (createdBy = null) thì cập nhật cả codAmount như cũ.
+        // theo công thức riêng CÓ phí ship (goods+ship−cọc). Đơn do sync tạo (createdBy =
+        // null) cập nhật codAmount theo nguồn v3 như trên.
         await tx
           .update(shippingOrders)
           .set({
             status,
             note,
             carrier: o.carrierName,
-            rawResponse: o.raw as object,
+            rawResponse: rawWithV3,
             updatedAt: new Date(),
             ...(found.createdBy === null ? { codAmount: cod } : {}),
           })
@@ -196,7 +293,7 @@ export async function syncNhanhOrders(
           customerAddress: o.customerAddress,
           note,
           isMock: false,
-          rawResponse: o.raw as object,
+          rawResponse: rawWithV3,
           updatedAt: new Date(),
           nhanhOrderId: o.id,
           createdBy: null, // null = đồng bộ từ Nhanh (phân biệt đơn CRM tự lên)

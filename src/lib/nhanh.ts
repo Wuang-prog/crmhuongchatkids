@@ -66,6 +66,52 @@ async function postV2(path: string, data: unknown): Promise<unknown> {
   return res.json().catch(() => null);
 }
 
+// ─── v3 (ĐANG MIGRATE — v2 EOL 31/08/2026) ──────────────────────────────────────
+// Khác v2: auth ở HEADER `Authorization: {token}`, appId+businessId ở QUERY, body JSON.
+// Token v3 RIÊNG (NHANH_ACCESS_TOKEN_V3) — v2 token KHÔNG dùng được (ERR_INVALID_VERSION).
+const NHANH_V3_BASE = "https://pos.open.nhanh.vn/v3.0";
+
+export function isNhanhV3Configured(): boolean {
+  return Boolean(
+    process.env.NHANH_APP_ID &&
+      process.env.NHANH_BUSINESS_ID &&
+      process.env.NHANH_ACCESS_TOKEN_V3,
+  );
+}
+
+/** POST v3: query appId+businessId + header Authorization(token v3) + body JSON. */
+export async function postV3(path: string, body: unknown): Promise<unknown> {
+  const q = new URLSearchParams({
+    appId: process.env.NHANH_APP_ID!,
+    businessId: process.env.NHANH_BUSINESS_ID!,
+  });
+  const res = await fetch(`${NHANH_V3_BASE}${path}?${q.toString()}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: process.env.NHANH_ACCESS_TOKEN_V3!,
+    },
+    body: JSON.stringify(body ?? {}),
+    cache: "no-store",
+  });
+  return res.json().catch(() => null);
+}
+
+/** Danh sách hãng VC v3 (kèm services[].id — serviceId cần cho order/add v3 sau này). */
+export async function getNhanhCarriersV3(): Promise<NhanhCarrier[]> {
+  const j = (await postV3("/shipping/carrier", {})) as {
+    code?: number;
+    data?: unknown;
+  } | null;
+  if (!j || j.code !== 1) throw new Error("v3 carrier trả code≠1");
+  const list = objValues<NhanhCarrier>(j.data).map((c) => ({
+    id: c.id,
+    name: c.name,
+  }));
+  const self = list.find((c) => c.id === 12);
+  return self ? [self, ...list.filter((c) => c.id !== 12)] : list;
+}
+
 // ─── Danh mục (carrier / depot) — CACHE + MOCK; nối API thật khi có accessCode ───
 export type NhanhCarrier = { id: number; name: string };
 export type NhanhDepot = { id: number; name: string };
@@ -88,8 +134,16 @@ function objValues<T>(data: unknown): T[] {
 // Data endpoint Nhanh v2 cần {page, icpp} — thiếu param trả "Invalid data".
 const V2_LIST_PARAMS = { page: 1, icpp: 50 };
 
-/** Danh sách hãng VC. Mock khi chưa cắm key; thật = POST /api/shipping/carrier. */
+/** Danh sách hãng VC. Ưu tiên v3 (đang migrate) → v2 → mock. */
 export async function getNhanhCarriers(): Promise<NhanhCarrier[]> {
+  if (isNhanhV3Configured()) {
+    try {
+      const list = await getNhanhCarriersV3();
+      if (list.length) return list;
+    } catch (e) {
+      console.error("[nhanh] getNhanhCarriersV3 lỗi — tạm lùi v2:", e);
+    }
+  }
   if (isNhanhMock()) return MOCK_CARRIERS;
   try {
     const j = (await postV2("/shipping/carrier", V2_LIST_PARAMS)) as {
@@ -111,7 +165,10 @@ export async function getNhanhCarriers(): Promise<NhanhCarrier[]> {
   }
 }
 
-/** Danh sách kho. Mock khi chưa cắm key; thật = POST /api/store/depot. */
+// TODO(v3): path v3 cho danh sách kho CHƯA rõ (đã thử /v3.0/store/depot[/list], /v3.0/depot/list
+// đều 404 — Nhanh chưa ra/khác tên). GIỮ v2 + depotId 216221 hardcode ở ship-actions cho tới
+// khi có path v3 chính thức (KHÔNG đoán path — sai kho = lệch tồn/giao nhầm).
+/** Danh sách kho. Mock khi chưa cắm key; thật = POST /api/store/depot (v2). */
 export async function getNhanhDepots(): Promise<NhanhDepot[]> {
   if (isNhanhMock()) return MOCK_DEPOTS;
   try {
