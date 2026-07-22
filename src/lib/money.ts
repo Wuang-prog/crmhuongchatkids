@@ -31,3 +31,23 @@ export const MAX_MONEY_VND = 2_000_000_000;
 export function isValidMoney(v: number): boolean {
   return Number.isInteger(v) && v >= 0 && v <= MAX_MONEY_VND;
 }
+
+/** 1 dòng sản phẩm trong đơn (khách mua nhiều mã). */
+export type OrderLine = { quantity: number; price: number };
+
+/**
+ * Tổng tiền hàng = Σ(giá × số lượng) qua các dòng — khách mua NHIỀU sản phẩm.
+ * Số lượng ≥ 1 nguyên, giá là tiền hợp lệ. Trả "invalid" nếu bất kỳ dòng nào sai hoặc
+ * tổng vượt trần. Đây là "goods" đưa vào computeCod → COD Nhanh = tổng dòng − cọc + ship.
+ * Số nguyên toàn bộ nên KHÔNG lệch làm tròn (lý do trước đây gộp 1 dòng, nay hết cần).
+ */
+export function sumOrderLines(lines: OrderLine[]): number | "invalid" {
+  if (lines.length === 0) return "invalid";
+  let total = 0;
+  for (const l of lines) {
+    if (!Number.isInteger(l.quantity) || l.quantity < 1) return "invalid";
+    if (!isValidMoney(l.price)) return "invalid";
+    total += l.price * l.quantity;
+  }
+  return isValidMoney(total) ? total : "invalid";
+}

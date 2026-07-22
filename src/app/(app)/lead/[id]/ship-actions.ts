@@ -11,7 +11,7 @@ import {
 import { requireUser } from "@/lib/auth";
 import { getMemberProjectIds } from "@/lib/api";
 import { createShipOrder } from "@/lib/nhanh";
-import { clampDeposit, computeCod, isValidMoney } from "@/lib/money";
+import { clampDeposit, computeCod, isValidMoney, sumOrderLines } from "@/lib/money";
 
 export type ShipInput = {
   leadId: number;
@@ -33,9 +33,18 @@ export type ShipInput = {
   note?: string; // tương thích cũ (ghi vào note bản ghi + customerNote)
   idempotencyKey?: string; // 1 khóa/lần bấm — chống lên đơn nhân đôi (double COD)
   // Mã SP thật đã chọn (nhanh_products) — tên chuẩn gửi Nhanh + productId cho v3.
-  // Bỏ trống = giữ hành vi cũ (tên từ lead.product).
+  // Bỏ trống = giữ hành vi cũ (tên từ lead.product). (1 sản phẩm — tương thích cũ)
   nhanhProductId?: number | null;
   productName?: string | null;
+  // NHIỀU sản phẩm (khách mua combo): mỗi dòng 1 mã + số lượng + đơn giá. Nếu gửi items
+  // thì goods = Σ(giá×SL) (ưu tiên hơn goodsAmount/nhanhProductId đơn lẻ); mỗi dòng thành
+  // 1 productList → Nhanh trừ kho ĐÚNG từng mã. Rỗng = dùng đường 1-sản-phẩm cũ.
+  items?: {
+    nhanhProductId?: number | null;
+    name: string;
+    quantity: number;
+    price: number;
+  }[];
 };
 
 export type ShipResult =
@@ -97,12 +106,27 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
     if (!isValidMoney(v)) return { err: `${label} phải là số nguyên ≥ 0.` };
     return { val: v };
   };
-  const gRes = money(input.goodsAmount, lead.realValue ?? lead.value ?? 0, "Tiền hàng");
   const sRes = money(input.shipFee, 0, "Phí ship");
   const dRes = money(input.moneyDeposit, 0, "Tiền cọc");
-  const firstErr = gRes.err ?? sRes.err ?? dRes.err;
+  // GOODS: nếu có items (khách mua nhiều mã) → tổng = Σ(giá×SL), server tự cộng để KHÔNG
+  // tin client (chống lệch COD). Không có items → đường 1-sản-phẩm cũ (goodsAmount).
+  const hasItems = Array.isArray(input.items) && input.items.length > 0;
+  let goods: number;
+  if (hasItems) {
+    const total = sumOrderLines(
+      input.items!.map((it) => ({ quantity: it.quantity, price: it.price })),
+    );
+    if (total === "invalid") {
+      return fail("items_invalid", "Dòng sản phẩm có số lượng/giá không hợp lệ.");
+    }
+    goods = total;
+  } else {
+    const gRes = money(input.goodsAmount, lead.realValue ?? lead.value ?? 0, "Tiền hàng");
+    if (gRes.err) return fail("money_invalid", gRes.err);
+    goods = gRes.val!;
+  }
+  const firstErr = sRes.err ?? dRes.err;
   if (firstErr) return fail("money_invalid", firstErr);
-  const goods = gRes.val!;
   const shipFee = sRes.val!;
   // Cọc không vượt quá (hàng + ship): clamp để COD ≥ 0 VÀ dùng CÙNG số này cho payload
   // Nhanh → COD Nhanh = goods − deposit + ship = cod (không lệch, không âm phía Nhanh).
@@ -182,22 +206,28 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
       carrierId: input.carrierId ?? null,
       customerNote,
       internalNote: input.internalNote?.trim() || undefined,
-      // 1 dòng SP giá = TRỌN `goods` (quantity 1) → tổng khớp tuyệt đối, không lệch làm
-      // tròn; số lượng nhét vào tên SP để kho vẫn thấy. COD Nhanh = goods − cọc + ship = cod.
-      // Tên: ưu tiên mã SP thật sale đã chọn (chuẩn kho + trừ tồn đúng); không chọn thì
-      // giữ tên từ lead như cũ. nhanhProductId đi kèm để chuẩn bị v3 (v2 chưa dùng field này).
-      productList: [
-        {
-          name:
-            input.productName?.trim() ||
-            ((lead.qty ?? 1) > 1
-              ? `${lead.product ?? "Sản phẩm"} (x${lead.qty})`
-              : (lead.product ?? "Sản phẩm")),
-          quantity: 1,
-          price: goods,
-          nhanhProductId: input.nhanhProductId ?? null,
-        },
-      ],
+      // productList: khách mua NHIỀU mã → mỗi dòng riêng (Nhanh trừ kho đúng từng mã).
+      // 1 mã (hoặc client cũ) → giữ đường gộp 1 dòng: giá = TRỌN goods, qty 1 (tổng khớp
+      // tuyệt đối, không lệch làm tròn). Cả 2 nhánh: Σ(giá×SL) = goods → COD Nhanh khớp.
+      productList: hasItems
+        ? input.items!.map((it) => ({
+            name: it.name.trim() || (lead.product ?? "Sản phẩm"),
+            quantity: it.quantity,
+            price: it.price,
+            nhanhProductId: it.nhanhProductId ?? null,
+          }))
+        : [
+            {
+              name:
+                input.productName?.trim() ||
+                ((lead.qty ?? 1) > 1
+                  ? `${lead.product ?? "Sản phẩm"} (x${lead.qty})`
+                  : (lead.product ?? "Sản phẩm")),
+              quantity: 1,
+              price: goods,
+              nhanhProductId: input.nhanhProductId ?? null,
+            },
+          ],
     });
 
     if (!result.ok) {
