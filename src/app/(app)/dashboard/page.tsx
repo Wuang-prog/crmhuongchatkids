@@ -61,11 +61,11 @@ function ActionCard({
   return (
     <Link
       href={href}
-      className="group from-card to-muted/40 ring-foreground/10 focus-visible:ring-ring/50 flex items-center gap-3 rounded-xl bg-gradient-to-b p-4 shadow-tactile ring-1 transition-shadow hover:shadow-tactile-lifted focus-visible:ring-2 focus-visible:outline-none"
+      className="group from-card to-muted/40 ring-foreground/10 focus-visible:ring-ring/50 hc-lift flex items-center gap-3 rounded-xl bg-gradient-to-b p-4 shadow-tactile ring-1 hover:shadow-tactile-lifted focus-visible:ring-2 focus-visible:outline-none"
     >
       <span
         className={cn(
-          "flex size-11 shrink-0 items-center justify-center rounded-lg",
+          "flex size-11 shrink-0 items-center justify-center rounded-xl shadow-[inset_0_1px_0_oklch(1_0_0/0.1)] ring-1 ring-inset ring-white/5",
           toneCls,
         )}
       >

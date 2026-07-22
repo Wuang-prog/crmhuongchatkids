@@ -23,6 +23,7 @@ import { CapiStatus } from "./capi-status";
 import { DeleteLeadButton } from "./delete-lead-button";
 import { MarkDeliveredButton } from "./mark-delivered-button";
 import { PhoneChip } from "@/components/phone-chip";
+import { UserAvatar } from "@/components/user-avatar";
 import { Timeline } from "./timeline";
 
 export const metadata = { title: "Chi tiết lead · HC CRM" };
@@ -216,18 +217,24 @@ export default async function LeadDetailPage({
   return (
     <div className="mx-auto max-w-6xl space-y-3">
       <div className="flex items-start justify-between gap-3">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="font-heading text-xl font-semibold tracking-tight">
-              {lead.name}
-            </h1>
-            <StatusBadge status={lead.status} />
-            {returning && <ReturningBadge />}
+        <div className="flex min-w-0 items-start gap-3">
+          <UserAvatar
+            name={lead.name}
+            className="mt-0.5 size-11 text-sm shadow-[inset_0_1px_0_oklch(1_0_0/0.12)] ring-1 ring-inset ring-white/10"
+          />
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="font-heading text-xl font-semibold tracking-tight">
+                {lead.name}
+              </h1>
+              <StatusBadge status={lead.status} />
+              {returning && <ReturningBadge />}
+            </div>
+            <p className="text-muted-foreground mt-0.5 text-sm">
+              {lead.project.name} · tạo {formatDateTime(lead.createdAt)}
+              {lead.assignee && ` · gán cho ${lead.assignee.displayName}`}
+            </p>
           </div>
-          <p className="text-muted-foreground mt-0.5 text-sm">
-            {lead.project.name} · tạo {formatDateTime(lead.createdAt)}
-            {lead.assignee && ` · gán cho ${lead.assignee.displayName}`}
-          </p>
         </div>
         {user.role === "admin" && (
           <DeleteLeadButton
