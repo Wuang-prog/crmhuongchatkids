@@ -207,7 +207,7 @@ export default async function ResaleReportPage({
   const qs = new URLSearchParams({ from: fromStr, to: toStr }).toString();
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 lg:max-h-[calc(100dvh-6.5rem)] lg:overflow-y-auto lg:pr-1">
       <PageHeader
         icon={Repeat2}
         title="Thưởng resale"

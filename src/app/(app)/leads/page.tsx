@@ -22,11 +22,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DateField } from "@/components/date-field";
 import { PageHeader } from "@/components/page-header";
+import { Pagination } from "@/components/pagination";
 import { LeadsTable, type LeadRow } from "./leads-table";
 
 export const metadata = { title: "Danh sách lead · HC CRM" };
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 20;
 
 export default async function LeadsPage({
   searchParams,
@@ -107,9 +108,9 @@ export default async function LeadsPage({
   }));
 
   return (
-    <div>
+    <div className="lg:flex lg:h-[calc(100dvh-6.5rem)] lg:flex-col">
       <PageHeader
-        className="mb-4"
+        className="mb-3 lg:flex-none"
         icon={Users}
         title="Danh sách lead"
         description={`${project.name} · ${total} lead khớp bộ lọc`}
@@ -125,7 +126,7 @@ export default async function LeadsPage({
 
       <form
         method="GET"
-        className="bg-card border-border mb-4 grid grid-cols-2 gap-2 rounded-lg border p-3 md:grid-cols-4 lg:grid-cols-8"
+        className="bg-card border-border mb-3 grid grid-cols-2 gap-2 rounded-lg border p-3 md:grid-cols-4 lg:grid-cols-8 lg:flex-none"
       >
         <Input
           name="q"
@@ -206,35 +207,21 @@ export default async function LeadsPage({
         </div>
       </form>
 
-      <LeadsTable
-        rows={tableRows}
-        isAdmin={user.role === "admin"}
-        canRecall={user.role === "admin" || user.role === "ql"}
-        telesales={telesales}
-      />
+      <div className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
+        <LeadsTable
+          rows={tableRows}
+          isAdmin={user.role === "admin"}
+          canRecall={user.role === "admin" || user.role === "ql"}
+          telesales={telesales}
+        />
+      </div>
 
-      {totalPages > 1 && (
-        <div className="mt-4 flex items-center justify-center gap-1">
-          {Array.from({ length: totalPages }, (_, i) => i + 1)
-            .filter(
-              (p) => p === 1 || p === totalPages || Math.abs(p - page) <= 2,
-            )
-            .map((p, idx, arr) => (
-              <span key={p} className="flex items-center gap-1">
-                {idx > 0 && arr[idx - 1] !== p - 1 && (
-                  <span className="text-muted-foreground px-1">…</span>
-                )}
-                <Button
-                  asChild
-                  size="sm"
-                  variant={p === page ? "default" : "ghost"}
-                >
-                  <Link href={`/leads?${qs ? `${qs}&` : ""}page=${p}`}>{p}</Link>
-                </Button>
-              </span>
-            ))}
-        </div>
-      )}
+      <Pagination
+        className="lg:flex-none"
+        page={page}
+        totalPages={totalPages}
+        hrefFor={(p) => `/leads?${qs ? `${qs}&` : ""}page=${p}`}
+      />
     </div>
   );
 }

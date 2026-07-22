@@ -134,7 +134,7 @@ export default async function ReconcilePage({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3 lg:flex lg:h-[calc(100dvh-6.5rem)] lg:flex-col">
       <PageHeader
         icon={HandCoins}
         title="Đối soát COD"
@@ -223,7 +223,9 @@ export default async function ReconcilePage({
         {tab("all", "Tất cả", nAll)}
       </div>
 
-      <ReconcileTable orders={orders} />
+      <div className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
+        <ReconcileTable orders={orders} />
+      </div>
 
       <p className="text-muted-foreground text-xs leading-relaxed">
         Đơn kéo từ Nhanh.vn (khớp SĐT lead), theo ngày tạo đơn. <b>COD đã nhận</b> =

@@ -59,13 +59,14 @@ export default async function QueuePage({
   );
 
   return (
-    <div>
+    <div className="lg:flex lg:h-[calc(100dvh-6.5rem)] lg:flex-col">
       <PageHeader
-        className="mb-4"
+        className="mb-3 lg:flex-none"
         icon={Inbox}
         title="Hàng chờ chưa chia"
         description={`${project.name} · ${total} lead đang chờ`}
       />
+      <div className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
       <QueueClient
         leads={rows.map((l) => ({
           id: l.id,
@@ -84,7 +85,9 @@ export default async function QueuePage({
         telesales={telesales}
         currentUser={{ id: user.id, displayName: user.displayName }}
       />
+      </div>
       <Pagination
+        className="lg:flex-none"
         page={page}
         totalPages={totalPages}
         hrefFor={(p) => `/queue?page=${p}`}

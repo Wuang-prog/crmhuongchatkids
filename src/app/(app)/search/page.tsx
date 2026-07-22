@@ -58,7 +58,7 @@ export default async function SearchPage({
   }
 
   return (
-    <div>
+    <div className="lg:max-h-[calc(100dvh-6.5rem)] lg:overflow-y-auto lg:pr-1">
       <PageHeader
         className="mb-4"
         icon={Search}

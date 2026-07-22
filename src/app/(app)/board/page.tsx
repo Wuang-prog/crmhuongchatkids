@@ -46,7 +46,7 @@ export default async function BoardPage() {
   }));
 
   return (
-    <div>
+    <div className="lg:flex lg:h-[calc(100dvh-6.5rem)] lg:flex-col">
       <PageHeader
         icon={SquareKanban}
         title="Kanban"
@@ -57,13 +57,15 @@ export default async function BoardPage() {
               ` · hiển thị ${BOARD_LIMIT} lead gần nhất`}
           </>
         }
-        className="mb-4"
+        className="mb-3 lg:flex-none"
       />
-      <BoardClient
-        leads={boardLeads}
-        telesales={telesales}
-        canRecall={user.role === "admin" || user.role === "ql"}
-      />
+      <div className="lg:min-h-0 lg:flex-1">
+        <BoardClient
+          leads={boardLeads}
+          telesales={telesales}
+          canRecall={user.role === "admin" || user.role === "ql"}
+        />
+      </div>
     </div>
   );
 }

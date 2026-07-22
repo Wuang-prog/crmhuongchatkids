@@ -160,7 +160,7 @@ export default async function OverviewPage() {
     totalCreated > 0 ? Math.round((totalClosed / totalCreated) * 100) : 0;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 lg:max-h-[calc(100dvh-6.5rem)] lg:overflow-y-auto lg:pr-1">
       <PageHeader
         icon={LayoutDashboard}
         title="Tổng quan mọi job"

@@ -155,7 +155,7 @@ export default async function SalesPage({
   const capped = firstN > LIMIT || resaleN > LIMIT;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3 lg:flex lg:h-[calc(100dvh-6.5rem)] lg:flex-col">
       <PageHeader
         icon={ShoppingCart}
         title="Bán hàng"
@@ -213,9 +213,9 @@ export default async function SalesPage({
           description="Thử đổi kỳ lọc phía trên — đơn được gom theo ngày chốt."
         />
       ) : (
-        <div className="border-border overflow-x-auto rounded-lg border">
+        <div className="border-border overflow-auto rounded-lg border lg:min-h-0 lg:flex-1">
           <Table className="min-w-[720px]">
-            <TableHeader>
+            <TableHeader className="bg-card sticky top-0 z-10">
               <TableRow>
                 <TableHead>Ngày chốt</TableHead>
                 <TableHead>Loại</TableHead>

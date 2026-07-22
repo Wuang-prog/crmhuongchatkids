@@ -260,7 +260,7 @@ export default async function DashboardPage() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 lg:max-h-[calc(100dvh-6.5rem)] lg:overflow-y-auto lg:pr-1">
       <PageHeader
         icon={LayoutDashboard}
         title="Dashboard"

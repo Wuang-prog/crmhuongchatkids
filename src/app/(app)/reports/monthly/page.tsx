@@ -142,8 +142,9 @@ export default async function MonthlyReportPage({
   const selectedTs = telesales.find((t) => t.id === telesaleId);
 
   return (
-    <div className="space-y-4">
+    <div className="lg:flex lg:h-[calc(100dvh-6.5rem)] lg:flex-col">
       <PageHeader
+        className="mb-3 lg:flex-none"
         icon={CalendarRange}
         title="Báo cáo hồi quy theo tháng"
         description={
@@ -178,6 +179,7 @@ export default async function MonthlyReportPage({
         }
       />
 
+      <div className="space-y-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
       {/* KPI tổng 12 tháng */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <StatTile
@@ -341,6 +343,7 @@ export default async function MonthlyReportPage({
         </Table>
         </div>
       </section>
+      </div>
     </div>
   );
 }

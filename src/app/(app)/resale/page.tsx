@@ -165,13 +165,15 @@ export default async function ResalePage({
   const dueIds = new Set(dueToday.map((l) => l.id));
 
   return (
-    <div className="space-y-4">
+    <div className="lg:flex lg:h-[calc(100dvh-6.5rem)] lg:flex-col">
       <PageHeader
+        className="mb-3 lg:flex-none"
         icon={HeartHandshake}
         title="Chăm sóc sau bán"
         description={heading}
       />
 
+      <div className="space-y-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
       {waitingDelivery > 0 && (
         <Link
           href="/reconcile"
@@ -257,6 +259,7 @@ export default async function ResalePage({
           )}
         </div>
       </section>
+      </div>
     </div>
   );
 }

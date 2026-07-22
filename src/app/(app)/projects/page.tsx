@@ -64,7 +64,7 @@ export default async function ProjectsPage() {
   }
 
   return (
-    <div>
+    <div className="lg:max-h-[calc(100dvh-6.5rem)] lg:overflow-y-auto lg:pr-1">
       <ProjectsClient
         isAdmin={isAdmin}
         cryptoReady={isAdsCryptoReady()}

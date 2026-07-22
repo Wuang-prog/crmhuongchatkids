@@ -295,8 +295,8 @@ export function BoardClient({
 
   return (
     <DndContext sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd}>
-      <div className="-mx-3 overflow-x-auto px-3 pb-2 md:-mx-6 md:px-6">
-        <div className="flex min-h-[60dvh] min-w-full gap-3">
+      <div className="-mx-3 overflow-x-auto px-3 pb-2 md:-mx-6 md:px-6 lg:h-full">
+        <div className="flex min-h-[60dvh] min-w-full gap-3 lg:h-full lg:min-h-0">
           {LEAD_STATUSES.map((s) => (
             <Column
               key={s}

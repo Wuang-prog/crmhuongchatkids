@@ -155,14 +155,16 @@ export default async function MyLeadsPage() {
   // resale: màn chỉ có danh sách khách chăm sóc (tái dùng CareTab của sale).
   if (isResale) {
     return (
-      <div>
+      <div className="lg:flex lg:h-[calc(100dvh-6.5rem)] lg:flex-col">
         <PageHeader
           icon={HeartHandshake}
           title="Khách chăm sóc"
           description={`${careLeads.length} khách được giao chăm sóc & up đơn tái mua`}
-          className="mb-4"
+          className="mb-3 lg:flex-none"
         />
-        <CareTab careLeads={careLeads} />
+        <div className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
+          <CareTab careLeads={careLeads} />
+        </div>
       </div>
     );
   }
@@ -195,16 +197,16 @@ export default async function MyLeadsPage() {
     });
 
   return (
-    <div>
+    <div className="lg:flex lg:h-[calc(100dvh-6.5rem)] lg:flex-col">
       <PageHeader
         icon={PhoneCall}
         title="Việc của tôi"
         description={`${needCall.length} cần gọi · ${careLeads.length} khách chăm sóc`}
-        className="mb-4"
+        className="mb-3 lg:flex-none"
       />
 
-      <Tabs defaultValue="need">
-        <TabsList className="w-full pointer-coarse:h-11">
+      <Tabs defaultValue="need" className="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
+        <TabsList className="w-full pointer-coarse:h-11 lg:flex-none">
           <TabsTrigger value="need" className="flex-1">
             Cần gọi ({needCall.length})
           </TabsTrigger>
@@ -217,7 +219,7 @@ export default async function MyLeadsPage() {
         </TabsList>
         <TabsContent
           value="need"
-          className="hc-stagger mt-3 grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(320px,1fr))]"
+          className="hc-stagger mt-3 grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(320px,1fr))] lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1 lg:content-start"
         >
           {needCall.length === 0 && (
             <EmptyState
@@ -240,7 +242,7 @@ export default async function MyLeadsPage() {
         </TabsContent>
         <TabsContent
           value="all"
-          className="hc-stagger mt-3 grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(320px,1fr))]"
+          className="hc-stagger mt-3 grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(320px,1fr))] lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1 lg:content-start"
         >
           {myLeads.length === 0 && (
             <EmptyState
@@ -260,7 +262,7 @@ export default async function MyLeadsPage() {
             />
           ))}
         </TabsContent>
-        <TabsContent value="care" className="mt-3">
+        <TabsContent value="care" className="mt-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
           <CareTab careLeads={careLeads} />
         </TabsContent>
       </Tabs>
