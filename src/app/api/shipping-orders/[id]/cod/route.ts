@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { leadActivities, shippingOrders } from "@/db/schema";
+import { leadActivities, leads, shippingOrders } from "@/db/schema";
 import {
   getMemberProjectIds,
   jsonError,
@@ -59,12 +59,23 @@ export async function PATCH(
             : { codPaid: false, codPaidAt: null, codPaidBy: null, updatedAt: now },
         )
         .where(eq(shippingOrders.id, order.id));
+      // MỤC 11: thu được tiền COD = khách ĐÃ NHẬN HÀNG → set delivered_at cho lead (nếu
+      // chưa có), để lead đủ điều kiện vào hàng chờ resale. coalesce = không đè mốc cũ.
+      if (paid) {
+        await tx
+          .update(leads)
+          .set({
+            deliveredAt: sql`coalesce(${leads.deliveredAt}, ${paidAt ?? now})`,
+            updatedAt: now,
+          })
+          .where(eq(leads.id, order.leadId));
+      }
       await tx.insert(leadActivities).values({
         leadId: order.leadId,
         userId: user.id,
         type: "note",
         content: paid
-          ? `Đối soát COD: ĐÃ nhận ${(order.codAmount ?? 0).toLocaleString("vi-VN")}₫ (đơn ${order.nhanhOrderId ?? order.id})`
+          ? `Đối soát COD: ĐÃ nhận ${(order.codAmount ?? 0).toLocaleString("vi-VN")}₫ (đơn ${order.nhanhOrderId ?? order.id}) · đánh dấu đã giao`
           : `Đối soát COD: bỏ đánh dấu đã nhận (đơn ${order.nhanhOrderId ?? order.id})`,
       });
     });

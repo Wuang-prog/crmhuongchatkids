@@ -3,6 +3,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { leadActivities, leads, users } from "@/db/schema";
 import { getMemberProjectIds, jsonError, requireApiUser } from "@/lib/api";
+import { isResaleEligible } from "@/lib/resale-gate";
 
 const MAX_BATCH = 200;
 
@@ -51,6 +52,15 @@ export async function POST(req: NextRequest) {
       return jsonError(
         400,
         `leads_not_closed: ${notClosed.map((l) => l.id).join(",")}`,
+      );
+    }
+    // MỤC 11: chỉ giao resale lead ĐÃ GIAO (delivered_at) hoặc grandfathered (chốt trước
+    // ngày cắt). Chặn gán lead đã chốt nhưng CHƯA giao xong.
+    const notDelivered = targetLeads.filter((l) => !isResaleEligible(l));
+    if (notDelivered.length > 0) {
+      return jsonError(
+        400,
+        `leads_not_delivered: ${notDelivered.map((l) => l.id).join(",")}`,
       );
     }
 

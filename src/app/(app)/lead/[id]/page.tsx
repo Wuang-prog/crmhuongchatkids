@@ -20,6 +20,7 @@ import { ResaleOrderPanel, type ResaleOrderRow } from "./resale-order-panel";
 import { ShipOrderDialog } from "./ship-order-dialog";
 import { CapiStatus } from "./capi-status";
 import { DeleteLeadButton } from "./delete-lead-button";
+import { MarkDeliveredButton } from "./mark-delivered-button";
 import { PhoneChip } from "@/components/phone-chip";
 import { Timeline } from "./timeline";
 
@@ -218,6 +219,15 @@ export default async function LeadDetailPage({
               )}
             </span>
           </p>
+          {(user.role === "admin" || user.role === "ql") &&
+            (lead.status === "chot" || lead.status === "len_don") && (
+              <div className="pt-0.5">
+                <MarkDeliveredButton
+                  leadId={lead.id}
+                  deliveredAt={lead.deliveredAt?.toISOString() ?? null}
+                />
+              </div>
+            )}
           {lead.capiValueChanged && (
             <p className="text-accent-warm bg-accent-warm/10 flex items-start gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium">
               <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />

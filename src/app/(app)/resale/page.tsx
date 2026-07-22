@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { and, asc, desc, eq, inArray, isNull, lte } from "drizzle-orm";
-import { CalendarClock, HeartHandshake, Inbox } from "lucide-react";
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lte } from "drizzle-orm";
+import { CalendarClock, HeartHandshake, Inbox, Truck } from "lucide-react";
 import { db } from "@/db";
 import { leads, type Lead } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
@@ -16,6 +16,7 @@ import {
   vnEndOfToday,
 } from "@/lib/format";
 import { STATUS_META, StatusBadge } from "@/lib/status-meta";
+import { RESALE_DELIVERED_GATE_FROM, resaleEligibleCond } from "@/lib/resale-gate";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DateField } from "@/components/date-field";
@@ -106,15 +107,30 @@ export default async function ResalePage({
     eq(leads.projectId, project.id),
     inArray(leads.status, ["chot", "len_don"]),
   ];
-  const [unassigned, resaleStaff] = await Promise.all([
+  const [unassigned, resaleStaff, waitingR] = await Promise.all([
+    // MỤC 11: hàng chờ resale = ĐÃ GIAO (delivered_at) hoặc chốt trước ngày cắt (grandfather)
     db.query.leads.findMany({
-      where: and(...scopeConds, isNull(leads.resaleUserId)),
+      where: and(...scopeConds, isNull(leads.resaleUserId), resaleEligibleCond()),
       orderBy: desc(leads.closedAt),
       limit: 100,
     }),
     getProjectResaleStaff(project.id),
+    // Lead đã chốt nhưng CHƯA giao (từ ngày cắt) — chưa vào hàng chờ, để QL thấy rõ ở đâu
+    db
+      .select({ n: count() })
+      .from(leads)
+      .where(
+        and(
+          ...scopeConds,
+          isNull(leads.resaleUserId),
+          isNull(leads.deliveredAt),
+          isNotNull(leads.closedAt),
+          gte(leads.closedAt, RESALE_DELIVERED_GATE_FROM),
+        ),
+      ),
   ]);
   const isManager = true;
+  const waitingDelivery = Number(waitingR[0]?.n ?? 0);
 
   // Lọc ngày tạo / ngày giao làm trong JS trên tập đã scope (≤200 dòng)
   const fromD = dayStart(f.from);
@@ -124,12 +140,16 @@ export default async function ResalePage({
 
   const [dueToday, list] = await Promise.all([
     db.query.leads.findMany({
-      where: and(...scopeConds, lte(leads.resaleNextAt, endToday)),
+      where: and(
+        ...scopeConds,
+        resaleEligibleCond(),
+        lte(leads.resaleNextAt, endToday),
+      ),
       orderBy: asc(leads.resaleNextAt),
       limit: 100,
     }),
     db.query.leads.findMany({
-      where: and(...scopeConds),
+      where: and(...scopeConds, resaleEligibleCond()),
       orderBy: desc(leads.closedAt),
       limit: 200,
     }),
@@ -151,6 +171,19 @@ export default async function ResalePage({
         title="Chăm sóc sau bán"
         description={heading}
       />
+
+      {waitingDelivery > 0 && (
+        <Link
+          href="/reconcile"
+          className="border-status-len-don/30 bg-status-len-don/8 text-status-len-don focus-visible:ring-ring/40 flex items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors hover:brightness-95 focus-visible:ring-2 focus-visible:outline-none"
+        >
+          <Truck className="size-4 shrink-0" aria-hidden />
+          <span>
+            <b className="tabular-nums">{waitingDelivery}</b> đơn đã chốt{" "}
+            <b>đang chờ giao</b> — chưa vào hàng chờ chăm sóc. Xem ở Đối soát COD →
+          </span>
+        </Link>
+      )}
 
       {isManager && (
         <ResaleAssignClient
