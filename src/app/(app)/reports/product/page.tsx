@@ -1,13 +1,14 @@
 import { and, count, eq, gte, isNotNull, lte, sql } from "drizzle-orm";
-import { Boxes, Package, ShoppingCart, Wallet } from "lucide-react";
+import { Boxes, Package, ShoppingCart, TrendingUp, Wallet } from "lucide-react";
 import { db } from "@/db";
-import { leads, resaleOrders } from "@/db/schema";
+import { leads, resaleOrders, shippingOrders } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import {
   getSelectedProject,
   requireRolePage,
 } from "@/lib/scope";
 import { formatMoney, resolvePeriod } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/page-header";
 import { SectionLabel } from "@/components/section-label";
 import { PeriodFilter } from "@/components/period-filter";
@@ -106,6 +107,53 @@ export default async function ProductReportPage({
   const rows = [...map.values()].sort(
     (a, b) => b.revenue - a.revenue || b.qty - a.qty,
   );
+
+  // ── MỤC 12: theo MÃ KHO NHANH thật (không chỉ tên tự do). Đơn Nhanh đã đồng bộ mang
+  // sẵn từng dòng sản phẩm có productCode/productName/quantity/avgCost (giá vốn) —
+  // gom lại được báo cáo "bán mã nào nhiều + LÃI GỘP" mà bảng trên (gộp theo tên gõ
+  // tay) không có. Loại đơn hủy/hoàn. Đây là READ-ONLY từ dữ liệu đã có, KHÔNG gọi API
+  // mới, KHÔNG đụng luồng lên đơn. (Tồn kho hiện tại cần API kho Nhanh — xem chú thích.)
+  const skuRes = await db.execute(sql`
+    select
+      pr->>'productCode' as code,
+      min(pr->>'productName') as name,
+      sum((pr->>'quantity')::numeric)::int as qty,
+      round(avg(nullif((pr->>'avgCost')::numeric, 0)))::bigint as avg_cost,
+      sum((pr->>'productMoney')::numeric)::bigint as revenue
+    from ${shippingOrders} s
+    cross join lateral jsonb_array_elements(s.raw_response->'products') pr
+    where s.project_id = ${pid}
+      and s.nhanh_order_id is not null
+      and s.raw_response ? 'products'
+      and s.status not in ('tra_hang','huy')
+      and s.created_at >= ${from} and s.created_at <= ${to}
+      and coalesce(pr->>'productCode','') <> ''
+    group by pr->>'productCode'
+    order by qty desc
+  `);
+  type SkuRow = {
+    code: string;
+    name: string;
+    qty: number;
+    avg_cost: string | null;
+    revenue: string;
+  };
+  const skuRows = ((skuRes as unknown as { rows?: SkuRow[] }).rows ?? []).map((r) => {
+    const qty = Number(r.qty) || 0;
+    const avgCost = r.avg_cost != null ? Number(r.avg_cost) : null;
+    const revenue = Number(r.revenue) || 0;
+    // Lãi gộp ước tính = doanh thu hàng − giá vốn TB × số lượng (chỉ khi có giá vốn).
+    const profit = avgCost != null ? revenue - avgCost * qty : null;
+    return { code: r.code, name: r.name, qty, avgCost, revenue, profit };
+  });
+  const skuTotal = skuRows.reduce(
+    (t, r) => ({
+      qty: t.qty + r.qty,
+      revenue: t.revenue + r.revenue,
+      profit: t.profit + (r.profit ?? 0),
+    }),
+    { qty: 0, revenue: 0, profit: 0 },
+  );
   const totals = rows.reduce(
     (t, r) => ({
       orders: t.orders + r.orders,
@@ -120,11 +168,103 @@ export default async function ProductReportPage({
       <PageHeader
         icon={Package}
         title="Báo cáo sản phẩm"
-        description={`${project.name} · ${label} · gồm đơn đầu + tái mua, theo ngày chốt`}
+        description={`${project.name} · ${label} · sản phẩm THỰC bán (mã kho Nhanh) + đăng ký landing`}
         actions={
           <PeriodFilter period={sp.period ?? "month"} from={sp.from} to={sp.to} />
         }
       />
+
+      {/* BẢNG CHÍNH: sản phẩm THỰC BÁN theo mã kho Nhanh. Đây mới đo đúng "bán mã nào
+          nhiều nhất" — vì khách đăng ký landing "dk3 390k" nhưng sale up lên "Canxi
+          2.48tr" thì thứ bán ra là Canxi, không phải dk3. Kèm giá vốn → LÃI GỘP. */}
+      {skuRows.length > 0 && (
+        <section className="space-y-2">
+          <SectionLabel>Sản phẩm THỰC bán · theo mã kho Nhanh</SectionLabel>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <StatTile
+              icon={Boxes}
+              label="Số lượng bán"
+              value={String(skuTotal.qty)}
+            />
+            <StatTile
+              icon={Wallet}
+              tone="amber"
+              accent
+              label="Doanh thu hàng"
+              value={formatMoney(skuTotal.revenue)}
+            />
+            <StatTile
+              icon={TrendingUp}
+              tone="green"
+              label="Lãi gộp ước tính"
+              value={formatMoney(skuTotal.profit)}
+            />
+          </div>
+          <div className="border-border overflow-x-auto rounded-lg border">
+            <Table className="min-w-[640px]">
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-10">#</TableHead>
+                  <TableHead>Mã · Tên sản phẩm</TableHead>
+                  <TableHead className="text-right">SL bán</TableHead>
+                  <TableHead className="text-right">Giá vốn TB</TableHead>
+                  <TableHead className="text-right">Doanh thu</TableHead>
+                  <TableHead className="text-right">Lãi gộp</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {skuRows.map((r, i) => (
+                  <TableRow key={r.code + i} className="hc-row">
+                    <TableCell className="text-muted-foreground font-mono">
+                      {i + 1}
+                    </TableCell>
+                    <TableCell>
+                      <span className="text-muted-foreground font-mono text-xs">
+                        {r.code}
+                      </span>
+                      <span className="ml-2 font-medium">{r.name}</span>
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">{r.qty}</TableCell>
+                    <TableCell className="text-muted-foreground text-right tabular-nums">
+                      {r.avgCost != null ? formatMoney(r.avgCost) : "—"}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {formatMoney(r.revenue)}
+                    </TableCell>
+                    <TableCell
+                      className={cn(
+                        "text-right font-medium tabular-nums",
+                        r.profit != null && r.profit < 0 && "text-destructive",
+                      )}
+                    >
+                      {r.profit != null ? formatMoney(r.profit) : "—"}
+                    </TableCell>
+                  </TableRow>
+                ))}
+                <TableRow className="bg-muted/50 font-semibold">
+                  <TableCell />
+                  <TableCell>Tổng</TableCell>
+                  <TableCell className="text-right tabular-nums">{skuTotal.qty}</TableCell>
+                  <TableCell />
+                  <TableCell className="text-right tabular-nums">
+                    {formatMoney(skuTotal.revenue)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {formatMoney(skuTotal.profit)}
+                  </TableCell>
+                </TableRow>
+              </TableBody>
+            </Table>
+          </div>
+          <p className="text-muted-foreground text-xs leading-relaxed">
+            Lấy từ <b>đơn Nhanh đã đồng bộ</b> trong kỳ (trừ hủy/hoàn), theo mã sản phẩm
+            THẬT — đo đúng thứ sale bán ra, không phải sản phẩm khách đăng ký ở landing.
+            Giá vốn = avgCost Nhanh; lãi gộp = doanh thu − giá vốn × số lượng (ước tính,
+            chưa trừ phí ship/CK). <b>Tồn kho hiện tại</b> chưa hiện — cần nối API kho
+            Nhanh (hạng mục riêng).
+          </p>
+        </section>
+      )}
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <StatTile
@@ -143,7 +283,7 @@ export default async function ProductReportPage({
       </div>
 
       <section className="space-y-2">
-      <SectionLabel>Chi tiết theo sản phẩm</SectionLabel>
+      <SectionLabel>Theo đăng ký landing (khách hỏi mua gì)</SectionLabel>
       <div className="border-border overflow-x-auto rounded-lg border">
         <Table className="min-w-[520px]">
           <TableHeader>
@@ -193,11 +333,10 @@ export default async function ProductReportPage({
       </section>
 
       <p className="text-muted-foreground text-xs leading-relaxed">
-        Gộp theo tên sản phẩm đã chuẩn hóa nhẹ (bỏ khoảng trắng thừa + không phân
-        biệt hoa/thường). <b>Giới hạn:</b> các cách viết khác nhau của cùng 1 sản
-        phẩm (vd “Canxi” vs “Canxi hộp 2”) sẽ tách thành dòng riêng — gõ tên thống
-        nhất để gộp đúng. Đơn tái mua tính 1 sản phẩm/đơn; đơn (đầu hoặc tái mua)
-        <b> chưa ghi sản phẩm</b> không lên bảng này.
+        Bảng này gộp theo <b>sản phẩm khách đăng ký ở landing</b> (trường của lead) —
+        cho biết khách hỏi mua gì, KHÔNG phải thứ thực bán. Ví dụ khách đăng ký “dk3”
+        390k nhưng sale up lên Canxi 2.48tr thì đây vẫn ghi “dk3”. Muốn đo <b>bán mã
+        nào nhiều nhất</b> xem bảng “Sản phẩm THỰC bán” ở trên.
       </p>
     </div>
   );
