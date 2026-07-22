@@ -18,10 +18,13 @@ export type ShipInput = {
   customerName: string;
   customerMobile: string;
   customerAddress: string;
-  // Địa giới (v2 dùng TÊN) — tùy chọn, để trống thì nhân viên chọn trong Nhanh
+  // Địa giới — TÊN (v3 vẫn lưu để hiển thị) + ID (v3 order/add BẮT BUỘC, từ picker).
   cityName?: string;
   districtName?: string;
   wardName?: string;
+  cityId?: number | null;
+  districtId?: number | null;
+  wardId?: number | null;
   // Tiền hàng (giá trị SP) — mặc định = real_value khi chốt; COD tính từ đây.
   goodsAmount?: number | null;
   shipFee?: number | null;
@@ -140,6 +143,7 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
     where: eq(nhanhSettings.projectId, lead.projectId),
   });
   const NHANH_DEFAULT_SOURCE = "TLsale";
+  const NHANH_DEFAULT_SOURCE_ID = 31; // TLsale = 31 (v3 dùng ID; đã tra sẵn)
   const NHANH_DEFAULT_SALE_ID = 3666391;
   const NHANH_DEFAULT_DEPOT_ID = 216221;
   const cfgSource = settings?.sourceDefault?.trim() || NHANH_DEFAULT_SOURCE;
@@ -197,9 +201,13 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
       customerCityName: input.cityName?.trim() || null,
       customerDistrictName: input.districtName?.trim() || null,
       customerWardName: input.wardName?.trim() || null,
+      customerCityId: input.cityId ?? null,
+      customerDistrictId: input.districtId ?? null,
+      customerWardId: input.wardId ?? null,
       nhanhSaleId: cfgSaleId,
       depotId: NHANH_DEFAULT_DEPOT_ID,
       trafficSource: input.source?.trim() || cfgSource, // nguồn cố định "TLsale"
+      trafficSourceId: NHANH_DEFAULT_SOURCE_ID, // v3 (TLsale=31)
       codMoney: cod,
       shipFee,
       moneyDeposit: deposit,

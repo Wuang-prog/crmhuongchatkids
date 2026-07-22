@@ -11,7 +11,7 @@ import { formatDateTime, formatMoney } from "@/lib/format";
 import { STATUS_META, StatusBadge } from "@/lib/status-meta";
 import { ShippingBadge } from "@/lib/shipping-meta";
 import { getNhanhCarriers, isNhanhMock } from "@/lib/nhanh";
-import { getNhanhProductPicks } from "@/lib/nhanh-catalog";
+import { getNhanhProductPicks, getNhanhLocationTree } from "@/lib/nhanh-catalog";
 import { nhanhSettings } from "@/db/schema";
 import { ReturningBadge } from "@/app/(app)/queue/queue-client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -137,10 +137,14 @@ export default async function LeadDetailPage({
   const hasShipping =
     shipOrders.length > 0 || (canShip && (!isNhanhMock() || isManager));
   // Danh mục + nguồn đơn cho form lên đơn (chỉ khi có nút lên đơn).
-  // Danh mục SP (đọc DB, đã sync) — chọn mã thật + thấy tồn kho khi lên đơn.
-  const [shipCarriers, shipProducts] = hasShipping
-    ? await Promise.all([getNhanhCarriers(), getNhanhProductPicks()])
-    : [[], []];
+  // Danh mục SP + cây địa giới (đọc DB, đã sync) — chọn mã thật + tồn kho + ID địa chỉ v3.
+  const [shipCarriers, shipProducts, shipLocations] = hasShipping
+    ? await Promise.all([
+        getNhanhCarriers(),
+        getNhanhProductPicks(),
+        getNhanhLocationTree(),
+      ])
+    : [[], [], []];
   const nSet = hasShipping
     ? await db.query.nhanhSettings.findFirst({
         where: eq(nhanhSettings.projectId, lead.projectId),
@@ -186,6 +190,7 @@ export default async function LeadDetailPage({
         carriers={shipCarriers}
         defaultSource={shipDefaultSource}
         products={shipProducts}
+        locations={shipLocations}
       />
       {shipOrders.length > 0 && (
         <div className="mt-2.5 space-y-1.5">

@@ -106,6 +106,45 @@ describe("bất biến TIỀN v2 ≡ v3 (số hàng/cọc/CK/ship phải khớp 
   });
 });
 
+describe("buildNhanhV2Payload — id dòng SP (an toàn cho đơn combo)", () => {
+  it("đơn 1 SP KHÔNG chọn mã → id = mã đơn (GIỮ hành vi đã chạy thật)", () => {
+    const p = buildNhanhV2Payload({
+      ...base,
+      productList: [{ name: "dk3", quantity: 1, price: 390000 }],
+    }) as { productList: Array<{ id: string }> };
+    expect(p.productList[0].id).toBe("514");
+  });
+  it("có chọn mã → id = productId THẬT (Nhanh trừ kho đúng)", () => {
+    const p = buildNhanhV2Payload({
+      ...base,
+      productList: [{ name: "Canxi", quantity: 1, price: 390000, nhanhProductId: 25 }],
+    }) as { productList: Array<{ id: string }> };
+    expect(p.productList[0].id).toBe("25");
+  });
+  it("combo nhiều SP KHÔNG chọn mã → id KHÁC NHAU từng dòng", () => {
+    const p = buildNhanhV2Payload({
+      ...base,
+      productList: [
+        { name: "A", quantity: 1, price: 100000 },
+        { name: "B", quantity: 1, price: 200000 },
+      ],
+    }) as { productList: Array<{ id: string }> };
+    const ids = p.productList.map((x) => x.id);
+    expect(new Set(ids).size).toBe(2); // không trùng
+    expect(ids).toEqual(["514-1", "514-2"]);
+  });
+  it("combo có chọn mã → mỗi dòng productId riêng", () => {
+    const p = buildNhanhV2Payload({
+      ...base,
+      productList: [
+        { name: "Canxi", quantity: 1, price: 2480000, nhanhProductId: 25 },
+        { name: "D3K2", quantity: 1, price: 2480000, nhanhProductId: 246 },
+      ],
+    }) as { productList: Array<{ id: string }> };
+    expect(p.productList.map((x) => x.id)).toEqual(["25", "246"]);
+  });
+});
+
 describe("deriveTrafficSource giữ nguyên (dùng chung v2/v3)", () => {
   const cfg = {
     sourceFacebook: "Facebook",

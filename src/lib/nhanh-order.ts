@@ -108,8 +108,17 @@ export function buildNhanhV2Payload(
     // Nhân viên bán: 1 mã CỐ ĐỊNH cấp project (vd "TLsale"). saleId là int → cần tra
     // id từ /api/user/index (làm khi có token); chưa có id thì bỏ qua (đơn không gán NV).
     ...(input.nhanhSaleId ? { saleId: input.nhanhSaleId } : {}),
-    productList: input.productList.map((p) => ({
-      id: String(input.appOrderId), // v2 cần id SP (mã của mình) — tạm dùng mã đơn
+    // id mỗi dòng SP PHẢI KHÁC NHAU khi khách mua nhiều mã (trước đây mọi dòng cùng =
+    // mã đơn → Nhanh gộp/từ chối). Ưu tiên productId THẬT (sale chọn mã → Nhanh trừ kho
+    // đúng). ĐƠN 1 SP KHÔNG chọn mã: GIỮ NGUYÊN id = mã đơn (hành vi đã chạy thật, an
+    // toàn). Nhiều SP không chọn mã: mã đơn + hậu tố dòng (duy nhất).
+    productList: input.productList.map((p, i) => ({
+      id:
+        p.nhanhProductId != null
+          ? String(p.nhanhProductId)
+          : input.productList.length === 1
+            ? String(input.appOrderId)
+            : `${input.appOrderId}-${i + 1}`,
       name: p.name,
       quantity: p.quantity,
       price: p.price ?? 0,

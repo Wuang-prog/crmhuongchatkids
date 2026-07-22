@@ -10,6 +10,7 @@
 import type { ShippingOrder } from "@/db/schema";
 import {
   buildNhanhV2Payload,
+  buildNhanhV3Payload,
   type NhanhOrderInput,
 } from "@/lib/nhanh-order";
 
@@ -293,7 +294,37 @@ export function mapNhanhStatus(raw: unknown): LocalShippingStatus {
   return "cho_xac_nhan"; // "New"/"Mới" + mặc định
 }
 
-/** Tạo đơn giao. Mock khi chưa cấu hình env; KHÔNG gọi mạng ở chế độ mock. */
+/** Rút orderId + carrier từ response order/add v3 (thử nhiều vị trí — chốt ở đơn thật). */
+function parseV3OrderAdd(
+  j: unknown,
+): { ok: true; id: string; carrier: string | null } | { ok: false } {
+  if (!j || typeof j !== "object") return { ok: false };
+  const o = j as {
+    code?: number;
+    data?: {
+      id?: string | number;
+      orderId?: string | number;
+      info?: { id?: string | number; carrierName?: string };
+      carrierName?: string;
+    };
+  };
+  if (o.code !== 1) return { ok: false };
+  const d = o.data ?? {};
+  const rawId = d.id ?? d.orderId ?? d.info?.id;
+  if (rawId == null || String(rawId).trim() === "") return { ok: false };
+  return {
+    ok: true,
+    id: String(rawId),
+    carrier: d.carrierName ?? d.info?.carrierName ?? null,
+  };
+}
+
+/**
+ * Tạo đơn giao. Mock khi chưa cấu hình env.
+ * v3 LÀ ĐƯỜNG CHÍNH (v2 EOL 31/08/2026). v2 chỉ là LƯỚI ĐỠ TỰ ĐỘNG: nếu v3 lỗi/chưa khớp
+ * payload thì đơn vẫn đi bằng v2 (không sale nào bị kẹt) — gỡ v2 sau khi đơn v3 thật đầu
+ * tiên chạy ổn. Mỗi lần v3 lỗi đều LOG nguyên response để chốt đúng payload.
+ */
 export async function createShipOrder(
   input: NhanhOrderInput,
 ): Promise<ShipOrderResult> {
@@ -313,7 +344,33 @@ export async function createShipOrder(
     };
   }
 
-  // ----- THẬT -----
+  // ----- v3 (ĐƯỜNG CHÍNH) -----
+  if (isNhanhV3Configured()) {
+    const v3Request = buildNhanhV3Payload(input);
+    try {
+      const j3 = await postV3("/order/add", v3Request);
+      const parsed = parseV3OrderAdd(j3);
+      if (parsed.ok) {
+        return {
+          ok: true,
+          isMock: false,
+          nhanhOrderId: parsed.id,
+          carrier: parsed.carrier,
+          status: "cho_xac_nhan",
+          rawRequest: v3Request,
+          rawResponse: j3,
+        };
+      }
+      console.error(
+        `[nhanh] v3 order/add CHƯA ok → lùi v2 (lưới đỡ). response=${JSON.stringify(j3)?.slice(0, 800)}`,
+      );
+    } catch (e) {
+      console.error("[nhanh] v3 order/add lỗi mạng → lùi v2 (lưới đỡ):", e);
+    }
+    // rơi xuống v2 bên dưới (đơn ngày mai KHÔNG bị gãy vì v3 chưa khớp)
+  }
+
+  // ----- v2 (LƯỚI ĐỠ — sẽ gỡ sau khi v3 xác nhận) -----
   try {
     const json = (await postV2("/order/add", rawRequest)) as {
       code?: number;

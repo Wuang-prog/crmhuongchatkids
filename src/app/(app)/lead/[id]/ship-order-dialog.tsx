@@ -27,6 +27,16 @@ export type ProductPick = {
   remain: number | null;
 };
 
+export type CityNode = {
+  cityId: number;
+  city: string;
+  districts: {
+    districtId: number;
+    district: string;
+    wards: { wardId: number; ward: string }[];
+  }[];
+};
+
 export function ShipOrderDialog({
   leadId,
   defaultName,
@@ -39,6 +49,7 @@ export function ShipOrderDialog({
   carriers,
   defaultSource,
   products = [],
+  locations = [],
 }: {
   leadId: number;
   defaultName: string;
@@ -53,6 +64,8 @@ export function ShipOrderDialog({
   // Danh mục SP Nhanh (đã sync) — chọn mã thật + thấy tồn kho. Rỗng = chưa sync → giữ
   // hiển thị cũ (tên từ lead).
   products?: ProductPick[];
+  // Cây địa giới Tỉnh→Quận→Phường (nhanh_locations) — chọn ra ID cho v3. Rỗng → ô chữ cũ.
+  locations?: CityNode[];
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -65,6 +78,14 @@ export function ShipOrderDialog({
   const [city, setCity] = useState("");
   const [district, setDistrict] = useState("");
   const [ward, setWard] = useState("");
+  // Địa chỉ theo ID (v3): chọn Tỉnh→Quận→Phường từ nhanh_locations. "" = chưa chọn.
+  const useAddr = locations.length > 0;
+  const [cityId, setCityId] = useState("");
+  const [districtId, setDistrictId] = useState("");
+  const [wardId, setWardId] = useState("");
+  const cityNode = locations.find((c) => String(c.cityId) === cityId) ?? null;
+  const distNode =
+    cityNode?.districts.find((d) => String(d.districtId) === districtId) ?? null;
   const [goods, setGoods] = useState(defaultCod != null ? String(defaultCod) : "");
   const [shipFee, setShipFee] = useState("");
   const [deposit, setDeposit] = useState("");
@@ -116,6 +137,9 @@ export function ShipOrderDialog({
         cityName: city,
         districtName: district,
         wardName: ward,
+        cityId: cityId ? Number(cityId) : null,
+        districtId: districtId ? Number(districtId) : null,
+        wardId: wardId ? Number(wardId) : null,
         goodsAmount: usePicker ? null : num(goods),
         shipFee: num(shipFee),
         moneyDeposit: num(deposit),
@@ -216,20 +240,87 @@ export function ShipOrderDialog({
               placeholder="Số nhà, đường…"
             />
           </div>
-          <div className="grid grid-cols-3 gap-2">
-            <div className="space-y-1">
-              <Label htmlFor="ship-city" className="text-xs">Tỉnh/TP</Label>
-              <Input id="ship-city" value={city} onChange={(e) => setCity(e.target.value)} placeholder="Hà Nội" />
+          {useAddr ? (
+            <div className="grid grid-cols-3 gap-2">
+              <div className="min-w-0 space-y-1">
+                <Label className="text-xs">Tỉnh/TP</Label>
+                <select
+                  value={cityId}
+                  onChange={(e) => {
+                    const c = locations.find((x) => String(x.cityId) === e.target.value);
+                    setCityId(e.target.value);
+                    setCity(c?.city ?? "");
+                    setDistrictId("");
+                    setDistrict("");
+                    setWardId("");
+                    setWard("");
+                  }}
+                  className="border-input bg-background h-9 w-full min-w-0 truncate rounded-md border px-2 text-sm pointer-coarse:min-h-11"
+                  aria-label="Tỉnh/TP"
+                >
+                  <option value="">— chọn —</option>
+                  {locations.map((c) => (
+                    <option key={c.cityId} value={c.cityId}>{c.city}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="min-w-0 space-y-1">
+                <Label className="text-xs">Quận/Huyện</Label>
+                <select
+                  value={districtId}
+                  disabled={!cityNode}
+                  onChange={(e) => {
+                    const d = cityNode?.districts.find((x) => String(x.districtId) === e.target.value);
+                    setDistrictId(e.target.value);
+                    setDistrict(d?.district ?? "");
+                    setWardId("");
+                    setWard("");
+                  }}
+                  className="border-input bg-background h-9 w-full min-w-0 truncate rounded-md border px-2 text-sm disabled:opacity-50 pointer-coarse:min-h-11"
+                  aria-label="Quận/Huyện"
+                >
+                  <option value="">— chọn —</option>
+                  {cityNode?.districts.map((d) => (
+                    <option key={d.districtId} value={d.districtId}>{d.district}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="min-w-0 space-y-1">
+                <Label className="text-xs">Phường/Xã</Label>
+                <select
+                  value={wardId}
+                  disabled={!distNode}
+                  onChange={(e) => {
+                    const w = distNode?.wards.find((x) => String(x.wardId) === e.target.value);
+                    setWardId(e.target.value);
+                    setWard(w?.ward ?? "");
+                  }}
+                  className="border-input bg-background h-9 w-full min-w-0 truncate rounded-md border px-2 text-sm disabled:opacity-50 pointer-coarse:min-h-11"
+                  aria-label="Phường/Xã"
+                >
+                  <option value="">— chọn —</option>
+                  {distNode?.wards.map((w) => (
+                    <option key={w.wardId} value={w.wardId}>{w.ward}</option>
+                  ))}
+                </select>
+              </div>
             </div>
-            <div className="space-y-1">
-              <Label htmlFor="ship-district" className="text-xs">Quận/Huyện</Label>
-              <Input id="ship-district" value={district} onChange={(e) => setDistrict(e.target.value)} />
+          ) : (
+            <div className="grid grid-cols-3 gap-2">
+              <div className="space-y-1">
+                <Label htmlFor="ship-city" className="text-xs">Tỉnh/TP</Label>
+                <Input id="ship-city" value={city} onChange={(e) => setCity(e.target.value)} placeholder="Hà Nội" />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="ship-district" className="text-xs">Quận/Huyện</Label>
+                <Input id="ship-district" value={district} onChange={(e) => setDistrict(e.target.value)} />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="ship-ward" className="text-xs">Phường/Xã</Label>
+                <Input id="ship-ward" value={ward} onChange={(e) => setWard(e.target.value)} />
+              </div>
             </div>
-            <div className="space-y-1">
-              <Label htmlFor="ship-ward" className="text-xs">Phường/Xã</Label>
-              <Input id="ship-ward" value={ward} onChange={(e) => setWard(e.target.value)} />
-            </div>
-          </div>
+          )}
           {usePicker ? (
             <div className="space-y-2">
               <Label>Sản phẩm (khách mua nhiều mã thì bấm “Thêm sản phẩm”)</Label>
@@ -241,14 +332,10 @@ export function ShipOrderDialog({
                       <select
                         value={l.productId}
                         onChange={(e) => {
-                          const np = products.find(
-                            (x) => String(x.nhanhId) === e.target.value,
-                          );
-                          // Chọn mã → tự điền đơn giá theo giá bán Nhanh (sale sửa được).
-                          setLine(l.key, {
-                            productId: e.target.value,
-                            ...(np && np.price ? { price: String(np.price) } : {}),
-                          });
+                          // CHỈ đổi mã, KHÔNG auto-điền giá: giá kho là giá BÁN LẺ,
+                          // thường KHÁC giá chốt thật (combo/upsell) → auto-điền dễ làm
+                          // sale gửi nhầm COD thu thiếu. Sale tự nhập giá bán thật.
+                          setLine(l.key, { productId: e.target.value });
                         }}
                         className="border-input bg-background h-9 w-full min-w-0 flex-1 truncate rounded-md border px-2 text-sm pointer-coarse:min-h-11"
                         aria-label="Mã sản phẩm"
@@ -328,6 +415,13 @@ export function ShipOrderDialog({
                   </span>
                 </span>
               </div>
+              {/* Cảnh báo tổng LỆCH giá chốt — bắt lỗi nhập giá lẻ/thiếu dòng (COD sai). */}
+              {defaultCod != null && lineTotal !== defaultCod && (
+                <p className="text-accent-warm text-xs">
+                  ⚠ Tổng {formatMoney(lineTotal)} khác giá chốt{" "}
+                  {formatMoney(defaultCod)} — kiểm tra lại đơn giá từng dòng.
+                </p>
+              )}
             </div>
           ) : (
             <div className="bg-muted text-muted-foreground rounded-md px-2.5 py-2 text-sm">
