@@ -317,7 +317,9 @@ export async function runAgent(): Promise<{
     .where(eq(projectAdConfigs.enabled, true));
 
   const until = vnDateString();
-  const since = until; // agent xét trong NGÀY (dữ liệu hôm nay) — cửa sổ ngắn để phản ứng nhanh
+  // Cửa sổ chấm điểm = 3 ngày gần nhất: đủ data để nhãn (50 click/3 lead) không rơi hết
+  // vào "insufficient" như cửa sổ 1 ngày, mà vẫn đủ tươi để phản ứng nhanh.
+  const since = vnDateString(new Date(Date.now() - 3 * 86400_000));
   const summary = { pause: 0, scale: 0, none: 0 };
   let logged = 0;
 
