@@ -185,11 +185,14 @@ export default async function LeadDetailPage({
       <div
         className={
           hasActionPanel
-            ? "grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start"
-            : "space-y-4"
+            ? "grid gap-3 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start"
+            : "space-y-3"
         }
       >
-        <Card className="lg:col-start-1 lg:row-start-1">
+        {/* CỘT TRÁI: thông tin + khách cũ + nhật ký CHẢY LIỀN 1 div (không để panel phải
+            cao kéo giãn hàng → không còn hố trắng khổng lồ giữa thông tin và nhật ký). */}
+        <div className="min-w-0 space-y-3">
+        <Card>
           <CardContent className="space-y-2.5 pt-0">
           <PhoneChip
             phone={lead.phone}
@@ -256,8 +259,43 @@ export default async function LeadDetailPage({
         </CardContent>
       </Card>
 
+        {priorLeads.length > 0 && (
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="font-heading text-sm">
+                Lịch sử khách cũ (cùng SĐT)
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-1.5 pt-0">
+              {priorLeads.map((p) => (
+                <Link
+                  key={p.id}
+                  href={`/lead/${p.id}`}
+                  className="hover:bg-muted flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-sm"
+                >
+                  <span>
+                    #{p.id} · {formatDateTime(p.createdAt)}
+                  </span>
+                  <StatusBadge status={p.status} />
+                </Link>
+              ))}
+            </CardContent>
+          </Card>
+        )}
+
+        <Timeline
+          items={lead.activities.map((a) => ({
+            id: a.id,
+            type: a.type,
+            content: a.content,
+            userName: a.user?.displayName ?? "Hệ thống",
+            createdAt: a.createdAt.toISOString(),
+          }))}
+        />
+        </div>
+
         {hasActionPanel && (
-          <div className="space-y-3 lg:col-start-2 lg:row-start-1 lg:sticky lg:top-20">
+          <div className="space-y-3 lg:sticky lg:top-20">
             {canWork && (
               <LeadActions
                 leadId={lead.id}
@@ -347,41 +385,6 @@ export default async function LeadDetailPage({
           </div>
         )}
 
-        {priorLeads.length > 0 && (
-          <Card className="lg:col-start-1">
-            <CardHeader>
-              <CardTitle className="font-heading text-sm">
-                Lịch sử khách cũ (cùng SĐT)
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-1.5">
-              {priorLeads.map((p) => (
-                <Link
-                  key={p.id}
-                  href={`/lead/${p.id}`}
-                  className="hover:bg-muted flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-sm"
-                >
-                  <span>
-                    #{p.id} · {formatDateTime(p.createdAt)}
-                  </span>
-                  <StatusBadge status={p.status} />
-                </Link>
-              ))}
-            </CardContent>
-          </Card>
-        )}
-
-        <div className="lg:col-start-1">
-          <Timeline
-            items={lead.activities.map((a) => ({
-              id: a.id,
-              type: a.type,
-              content: a.content,
-              userName: a.user?.displayName ?? "Hệ thống",
-              createdAt: a.createdAt.toISOString(),
-            }))}
-          />
-        </div>
       </div>
     </div>
   );
