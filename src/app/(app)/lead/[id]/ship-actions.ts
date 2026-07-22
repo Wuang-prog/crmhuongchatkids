@@ -40,11 +40,19 @@ export type ShipResult =
 /** Lên đơn giao hàng (Nhanh.vn) cho 1 lead đã chốt. */
 export async function createShippingOrder(input: ShipInput): Promise<ShipResult> {
   const user = await requireUser();
+  // Phase 0 (chẩn đoán lỗi đẩy đơn): log ĐIỂM BAIL + kết quả Nhanh vào log Vercel.
+  // Nếu server KHÔNG in "[ship] start" khi sale bấm → client không gọi tới action.
+  const tag = `[ship lead=${input.leadId} user=${user.id}/${user.role}]`;
+  const fail = (reason: string, error: string): ShipResult => {
+    console.info(`${tag} BAIL ${reason}: ${error}`);
+    return { ok: false, error };
+  };
+  console.info(`${tag} start`);
 
   const lead = await db.query.leads.findFirst({
     where: eq(leads.id, input.leadId),
   });
-  if (!lead) return { ok: false, error: "Không tìm thấy lead." };
+  if (!lead) return fail("lead_not_found", "Không tìm thấy lead.");
 
   // Phân quyền: admin toàn quyền; ql phải là member project; sale chỉ lead của mình.
   const isManager = user.role === "admin" || user.role === "ql";
@@ -52,29 +60,29 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
     if (user.role === "ql") {
       const memberIds = await getMemberProjectIds(user.id);
       if (!memberIds.includes(lead.projectId)) {
-        return { ok: false, error: "Bạn không thuộc job của lead này." };
+        return fail("ql_not_member", "Bạn không thuộc job của lead này.");
       }
     }
   } else if (user.role === "sale") {
     // Bị gỡ khỏi project = mất quyền thao tác lead project đó (kể cả lead cũ của mình)
     const memberIds = await getMemberProjectIds(user.id);
     if (!memberIds.includes(lead.projectId)) {
-      return { ok: false, error: "Bạn không còn thuộc job của lead này." };
+      return fail("sale_not_member", "Bạn không còn thuộc job của lead này.");
     }
     const mine = lead.assignedTo === user.id || lead.resaleUserId === user.id;
-    if (!mine) return { ok: false, error: "Chỉ lên đơn cho lead của bạn." };
+    if (!mine) return fail("sale_not_owner", "Chỉ lên đơn cho lead của bạn.");
   } else {
-    return { ok: false, error: "Không đủ quyền." };
+    return fail("role_denied", "Không đủ quyền.");
   }
 
   // Chỉ lead đã chốt/đã lên đơn (cho phép lên lại khi giao lại/đổi trả).
   if (lead.status !== "chot" && lead.status !== "len_don") {
-    return { ok: false, error: "Chỉ lên đơn cho lead đã Chốt." };
+    return fail(`bad_status(${lead.status})`, "Chỉ lên đơn cho lead đã Chốt.");
   }
 
   const name = input.customerName.trim() || lead.name;
   const mobile = input.customerMobile.trim() || lead.phone;
-  if (!mobile) return { ok: false, error: "Thiếu số điện thoại giao hàng." };
+  if (!mobile) return fail("no_mobile", "Thiếu số điện thoại giao hàng.");
 
   // COD = tiền hàng + phí ship − cọc. Đây LÀ số Nhanh thu hộ (Nhanh tự tính từ
   // productList − cọc + phí ship), nên productList price = goods để 2 bên khớp.
@@ -88,7 +96,7 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
   const sRes = money(input.shipFee, 0, "Phí ship");
   const dRes = money(input.moneyDeposit, 0, "Tiền cọc");
   const firstErr = gRes.err ?? sRes.err ?? dRes.err;
-  if (firstErr) return { ok: false, error: firstErr };
+  if (firstErr) return fail("money_invalid", firstErr);
   const goods = gRes.val!;
   const shipFee = sRes.val!;
   // Cọc không vượt quá (hàng + ship): clamp để COD ≥ 0 VÀ dùng CÙNG số này cho payload
@@ -121,6 +129,9 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
   const appOrderId =
     existingCount > 0 ? `${lead.id}-r${existingCount + 1}` : String(lead.id);
 
+  console.info(
+    `${tag} calling Nhanh appOrderId=${appOrderId} cod=${cod} goods=${goods} ship=${shipFee} deposit=${deposit}`,
+  );
   const result = await createShipOrder({
     appOrderId,
     customerName: name,
@@ -153,6 +164,10 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
   });
 
   if (!result.ok) {
+    // Phase 0: Nhanh (hoặc build payload) TRẢ LỖI → log nguyên văn để chẩn đoán.
+    console.error(
+      `${tag} Nhanh FAIL isMock=${result.isMock} error=${result.error} rawResponse=${JSON.stringify(result.rawResponse)?.slice(0, 600)}`,
+    );
     // Vẫn lưu bản ghi lỗi để tra cứu, nhưng không đổi trạng thái lead.
     // codAmount = null: đơn KHÔNG lên được Nhanh (không có nhanhOrderId) → không có
     // khoản COD nào để đối soát. Nếu lưu cod>0, /reconcile sẽ tính vào "COD chưa nhận"
