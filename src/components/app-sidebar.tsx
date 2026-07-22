@@ -26,9 +26,9 @@ export function SidebarContent({
   onNavigate?: () => void;
 }) {
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col bg-gradient-to-b from-white/[0.02] to-transparent">
       <div className="flex items-center gap-2.5 px-3 pt-3 pb-2">
-        <div className="bg-primary text-primary-foreground flex size-8 items-center justify-center rounded-md shadow-sm">
+        <div className="bg-primary text-primary-foreground flex size-8 items-center justify-center rounded-xl shadow-[inset_0_1px_0_oklch(1_0_0/0.28),0_2px_8px_-1px_color-mix(in_oklab,var(--primary)_50%,transparent)] ring-1 ring-inset ring-white/10">
           <Phone className="size-4" aria-hidden />
         </div>
         <div>

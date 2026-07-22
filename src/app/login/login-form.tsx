@@ -80,7 +80,7 @@ export function LoginForm({ next }: { next: string }) {
       <div className="flex items-center justify-center px-4 py-12 sm:px-6">
         <div className="hc-reveal w-full max-w-sm">
           <div className="mb-8 flex items-center gap-2.5 lg:hidden">
-            <span className="bg-primary text-primary-foreground flex size-9 items-center justify-center rounded-md">
+            <span className="bg-primary text-primary-foreground flex size-9 items-center justify-center rounded-xl shadow-[inset_0_1px_0_oklch(1_0_0/0.28),0_2px_8px_-1px_color-mix(in_oklab,var(--primary)_50%,transparent)] ring-1 ring-inset ring-white/10">
               <Phone className="size-4" aria-hidden />
             </span>
             <div>
