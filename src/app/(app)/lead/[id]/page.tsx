@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { and, desc, eq, isNotNull, ne } from "drizzle-orm";
-import { MapPin, Package, TriangleAlert } from "lucide-react";
+import { MapPin, Package, TriangleAlert, Truck } from "lucide-react";
 import { db } from "@/db";
 import { leads } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
@@ -153,7 +153,7 @@ export default async function LeadDetailPage({
   const hasActionPanel = canWork || canCare || hasShipping;
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4">
+    <div className="mx-auto max-w-6xl space-y-3">
       <div className="flex items-start justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
@@ -257,7 +257,7 @@ export default async function LeadDetailPage({
       </Card>
 
         {hasActionPanel && (
-          <div className="space-y-4 lg:col-start-2 lg:row-start-1 lg:sticky lg:top-20">
+          <div className="space-y-3 lg:col-start-2 lg:row-start-1 lg:sticky lg:top-20">
             {canWork && (
               <LeadActions
                 leadId={lead.id}
@@ -272,6 +272,56 @@ export default async function LeadDetailPage({
                 leadName={lead.name}
                 leadAddress={lead.address ?? ""}
               />
+            )}
+
+            {/* BƯỚC KẾ TIẾP SAU CHỐT: lên đơn — nổi bật, ngay dưới trạng thái (không
+                chôn cuối panel như trước → sale thấy ngay, đây là hành động chính). */}
+            {canShip && (
+              <div className="border-primary/25 bg-primary/[0.06] rounded-xl border p-3">
+                <p className="text-primary mb-2 flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.03em] uppercase">
+                  <Truck className="size-3.5" aria-hidden />
+                  {shipOrders.length > 0
+                    ? "Giao hàng"
+                    : "Đã chốt — lên đơn giao"}
+                  {isNhanhMock() && (
+                    <span className="text-accent-warm font-normal normal-case">
+                      · chế độ thử
+                    </span>
+                  )}
+                </p>
+                <ShipOrderDialog
+                  leadId={lead.id}
+                  defaultName={lead.name}
+                  defaultMobile={lead.phone}
+                  defaultAddress={lead.address ?? ""}
+                  defaultCod={shipCod}
+                  productLabel={shipProductLabel}
+                  isMock={isNhanhMock()}
+                  reship={shipOrders.length > 0}
+                  carriers={shipCarriers}
+                  defaultSource={shipDefaultSource}
+                />
+                {shipOrders.length > 0 && (
+                  <div className="mt-2.5 space-y-1.5">
+                    {shipOrders.map((o) => (
+                      <div
+                        key={o.id}
+                        className="border-border/70 bg-card rounded-md border px-2.5 py-1.5 text-sm"
+                      >
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                          <ShippingBadge status={o.status} mock={o.isMock} />
+                          <span className="font-mono text-xs">
+                            {o.nhanhOrderId ?? "—"}
+                          </span>
+                          <span className="text-muted-foreground ml-auto text-xs tabular-nums">
+                            COD {formatMoney(o.codAmount)}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             )}
 
             {canCare && (
@@ -293,58 +343,6 @@ export default async function LeadDetailPage({
                 productOptions={productOptions}
                 defaultProduct={lead.product}
               />
-            )}
-
-            {hasShipping && (
-              <Card>
-                <CardHeader>
-                  <CardTitle className="font-heading text-sm">
-                    Giao hàng
-                    {isNhanhMock() && (
-                      <span className="text-accent-warm ml-1.5 text-xs font-normal">
-                        · chế độ thử
-                      </span>
-                    )}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  {shipOrders.map((o) => (
-                    <div
-                      key={o.id}
-                      className="border-border rounded-md border p-2.5 text-sm"
-                    >
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <ShippingBadge status={o.status} mock={o.isMock} />
-                        <span className="font-mono text-xs">
-                          {o.nhanhOrderId ?? "—"}
-                        </span>
-                      </div>
-                      <div className="text-muted-foreground mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs">
-                        {o.carrier && <span>{o.carrier}</span>}
-                        <span>COD {formatMoney(o.codAmount)}</span>
-                        <span>
-                          {o.creator?.displayName ?? "—"} ·{" "}
-                          {formatDateTime(o.createdAt)}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                  {canShip && (
-                    <ShipOrderDialog
-                      leadId={lead.id}
-                      defaultName={lead.name}
-                      defaultMobile={lead.phone}
-                      defaultAddress={lead.address ?? ""}
-                      defaultCod={shipCod}
-                      productLabel={shipProductLabel}
-                      isMock={isNhanhMock()}
-                      reship={shipOrders.length > 0}
-                      carriers={shipCarriers}
-                      defaultSource={shipDefaultSource}
-                    />
-                  )}
-                </CardContent>
-              </Card>
             )}
           </div>
         )}

@@ -45,6 +45,10 @@ export function ResaleForm({
   const [delivered, setDelivered] = useState(toLocalDateInput(deliveredAt));
   const [nextAt, setNextAt] = useState(toLocalDatetimeInput(resaleNextAt));
   const [note, setNote] = useState(resaleNote ?? "");
+  // Ẩn ô ngày/form khi CHƯA gán resale & chưa có dữ liệu (trước đây trơ 2 ô ngày trống
+  // vô nghĩa giữa panel). Chỉ hiện khi liên quan; QL vẫn mở được qua nút bên dưới.
+  const relevant = Boolean(resaleUserName || deliveredAt || resaleNextAt || resaleNote);
+  const [expanded, setExpanded] = useState(relevant);
 
   function save() {
     startTransition(async () => {
@@ -71,7 +75,7 @@ export function ResaleForm({
 
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="pb-2">
         <CardTitle className="font-heading flex items-center gap-1.5 text-sm">
           <HeartHandshake className="text-status-len-don size-4" aria-hidden />
           Chăm sóc sau bán
@@ -82,7 +86,18 @@ export function ResaleForm({
             : "Chưa gán resale — gán ở trang Chăm sóc sau bán."}
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-3">
+      {!expanded ? (
+        <CardContent className="pt-0">
+          <button
+            type="button"
+            onClick={() => setExpanded(true)}
+            className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/40 rounded text-sm underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:outline-none"
+          >
+            + Thêm ghi chú / hẹn chăm sóc
+          </button>
+        </CardContent>
+      ) : (
+      <CardContent className="space-y-3 pt-0">
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="delivered">Ngày giao hàng</Label>
@@ -117,6 +132,7 @@ export function ResaleForm({
           Lưu chăm sóc
         </Button>
       </CardContent>
+      )}
     </Card>
   );
 }
