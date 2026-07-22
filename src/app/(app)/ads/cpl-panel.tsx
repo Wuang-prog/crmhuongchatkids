@@ -1,0 +1,267 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import {
+  CircleAlert,
+  Gauge,
+  LoaderCircle,
+  Minus,
+  Power,
+  ShieldCheck,
+  TrendingUp,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { DateField } from "@/components/date-field";
+import { formatMoney, vnDateString } from "@/lib/format";
+
+// PHẦN 2 (CHỈ ĐỌC): panel tối ưu CPL. Đọc /api/ads/insights-debug (đã chấm điểm mỗi ad),
+// hiện bảng nhãn màu + số + lý do + nút hành động. Nút GHI (Tắt/Giảm/Scale) hiện nhưng
+// KHÓA tới khi PHẦN 3 duyệt + token có ads_management (kiểm bằng nút "Kiểm quyền token").
+
+type AdLabel = "scale" | "hold" | "cut" | "insufficient";
+type Ad = {
+  adId: string;
+  adName: string;
+  adsetId: string;
+  campaignName: string;
+  spend: number;
+  linkClicks: number;
+  crmLeads: number;
+  crmClosed: number;
+  crmRevenue: number;
+  cvrLanding: number | null;
+  cpl: number | null;
+  roas: number | null;
+  label: AdLabel;
+  reason: string;
+};
+type Resp = {
+  ok: boolean;
+  error?: string;
+  account?: { name: string; currency: string; timezone: string };
+  benchmarks?: { medCvr: number; medRoas: number; medSpend: number };
+  perAd?: Ad[];
+  myCampaigns?: { id: string; name: string }[];
+};
+type Perms = {
+  ok: boolean;
+  canWrite?: boolean;
+  ads_read?: boolean;
+  allGranted?: string[];
+  note?: string;
+  error?: string;
+};
+
+const LABEL_META: Record<
+  AdLabel,
+  { dot: string; text: string; label: string; order: number }
+> = {
+  cut: { dot: "bg-status-bo", text: "text-status-bo", label: "🔴 Giảm/Tắt", order: 0 },
+  scale: { dot: "bg-status-chot", text: "text-status-chot", label: "🟢 Scale", order: 1 },
+  hold: { dot: "bg-status-hen-lai", text: "text-status-hen-lai", label: "🟡 Giữ", order: 2 },
+  insufficient: {
+    dot: "bg-muted-foreground/40",
+    text: "text-muted-foreground",
+    label: "⚪ Chưa đủ data",
+    order: 3,
+  },
+};
+
+const pct = (v: number | null) => (v == null ? "—" : (v * 100).toFixed(1) + "%");
+const x = (v: number | null) => (v == null ? "—" : v.toFixed(1) + "×");
+
+export function CplPanel({ projectId }: { projectId: number }) {
+  const [since, setSince] = useState("2026-07-21");
+  const [until, setUntil] = useState(vnDateString());
+  const [data, setData] = useState<Resp | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [perms, setPerms] = useState<Perms | null>(null);
+  const [permLoading, setPermLoading] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const r = await fetch(
+        `/api/ads/insights-debug?project=${projectId}&since=${since}&until=${until}`,
+      );
+      setData(await r.json());
+    } catch (e) {
+      setData({ ok: false, error: String(e) });
+    } finally {
+      setLoading(false);
+    }
+  }, [projectId, since, until]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function checkPerms() {
+    setPermLoading(true);
+    try {
+      const r = await fetch(
+        `/api/ads/insights-debug?project=${projectId}&checkPerms=1`,
+      );
+      setPerms(await r.json());
+    } catch (e) {
+      setPerms({ ok: false, error: String(e) });
+    } finally {
+      setPermLoading(false);
+    }
+  }
+
+  const canWrite = perms?.canWrite === true; // PHẦN 3 mở khi token có ads_management + duyệt
+  const ads = (data?.perAd ?? [])
+    .slice()
+    .sort(
+      (a, b) =>
+        LABEL_META[a.label].order - LABEL_META[b.label].order || b.spend - a.spend,
+    );
+
+  return (
+    <section className="border-border bg-card space-y-3 rounded-xl border p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-heading flex items-center gap-2 text-base font-semibold">
+          <Gauge className="text-primary size-4" aria-hidden />
+          Tối ưu CPL — chấm điểm ad
+        </h2>
+        <div className="flex flex-wrap items-center gap-2">
+          <DateField value={since} onChange={setSince} className="w-[140px]" />
+          <span className="text-muted-foreground text-xs">→</span>
+          <DateField value={until} onChange={setUntil} className="w-[140px]" />
+          <Button size="sm" onClick={load} disabled={loading}>
+            {loading && <LoaderCircle className="animate-spin" />}
+            Xem
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={checkPerms}
+            disabled={permLoading}
+            title="Kiểm token ads có quyền ads_management (bật/tắt ad) chưa"
+          >
+            {permLoading ? <LoaderCircle className="animate-spin" /> : <ShieldCheck />}
+            Kiểm quyền token
+          </Button>
+        </div>
+      </div>
+
+      {/* Trạng thái quyền ghi — quyết định PHẦN 3 mở được chưa */}
+      {perms && (
+        <p
+          className={
+            "flex items-start gap-1.5 rounded-md border px-3 py-2 text-xs " +
+            (canWrite
+              ? "border-status-chot/30 bg-status-chot/8 text-status-chot"
+              : "border-accent-warm/40 bg-accent-warm/10 text-accent-warm")
+          }
+        >
+          <ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+          <span>{perms.note ?? perms.error ?? "?"}</span>
+        </p>
+      )}
+
+      {data && !data.ok && (
+        <p className="text-destructive flex items-center gap-1.5 text-sm">
+          <CircleAlert className="size-4" /> {data.error ?? "Lỗi tải dữ liệu"}
+        </p>
+      )}
+
+      {data?.ok && data.benchmarks && (
+        <p className="text-muted-foreground text-xs">
+          Ngưỡng (trung vị account): CVR {pct(data.benchmarks.medCvr)} · ROAS{" "}
+          {x(data.benchmarks.medRoas)} · spend {formatMoney(data.benchmarks.medSpend)}.
+          {" "}Con 🔴 nổi đầu bảng. {data.myCampaigns?.length ?? 0} camp của shop.
+        </p>
+      )}
+
+      {data?.ok && ads.length > 0 && (
+        <div className="border-border overflow-x-auto rounded-lg border">
+          <table className="w-full min-w-[900px] text-sm">
+            <thead className="bg-muted/50 text-muted-foreground text-xs">
+              <tr>
+                <th className="px-2 py-2 text-left">Nhãn</th>
+                <th className="px-2 py-2 text-left">Ad</th>
+                <th className="px-2 py-2 text-right">Spend</th>
+                <th className="px-2 py-2 text-right">Lead</th>
+                <th className="px-2 py-2 text-right">CVR</th>
+                <th className="px-2 py-2 text-right">CPL</th>
+                <th className="px-2 py-2 text-right">ROAS</th>
+                <th className="px-2 py-2 text-left">Lý do</th>
+                <th className="px-2 py-2 text-center">Hành động</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ads.map((a) => {
+                const m = LABEL_META[a.label];
+                return (
+                  <tr key={a.adId} className="border-border/60 border-t">
+                    <td className="px-2 py-2 whitespace-nowrap">
+                      <span className={"inline-flex items-center gap-1.5 font-medium " + m.text}>
+                        <span className={"size-2 rounded-full " + m.dot} aria-hidden />
+                        {m.label}
+                      </span>
+                    </td>
+                    <td className="max-w-[220px] px-2 py-2">
+                      <div className="truncate font-medium">{a.adName || a.adId}</div>
+                      <div className="text-muted-foreground truncate text-xs">
+                        {a.campaignName}
+                      </div>
+                    </td>
+                    <td className="px-2 py-2 text-right tabular-nums">{formatMoney(a.spend)}</td>
+                    <td className="px-2 py-2 text-right tabular-nums">{a.crmLeads}</td>
+                    <td className="px-2 py-2 text-right tabular-nums">{pct(a.cvrLanding)}</td>
+                    <td className="px-2 py-2 text-right tabular-nums">
+                      {a.cpl == null ? "—" : formatMoney(a.cpl)}
+                    </td>
+                    <td className="px-2 py-2 text-right tabular-nums">{x(a.roas)}</td>
+                    <td className="text-muted-foreground max-w-[280px] px-2 py-2 text-xs">
+                      {a.reason}
+                    </td>
+                    <td className="px-2 py-2">
+                      <div className="flex items-center justify-center gap-1">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-7 px-2 text-xs"
+                          disabled={!canWrite}
+                          title={canWrite ? "Tắt ad này" : "Chờ duyệt PHẦN 3 + token ads_management"}
+                        >
+                          <Power className="size-3" /> Tắt
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-7 px-2 text-xs"
+                          disabled={!canWrite}
+                          title={canWrite ? "Giảm 50% ngân sách adset" : "Chờ duyệt PHẦN 3"}
+                        >
+                          <Minus className="size-3" /> −50%
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-7 px-2 text-xs"
+                          disabled={!canWrite}
+                          title={canWrite ? "Tăng ngân sách (scale)" : "Chờ duyệt PHẦN 3"}
+                        >
+                          <TrendingUp className="size-3" /> Scale
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <p className="text-muted-foreground text-xs">
+        Nút Tắt / −50% / Scale còn <b>KHÓA</b> — chỉ mở khi token có{" "}
+        <b>ads_management</b> (bấm “Kiểm quyền token”) và PHẦN 3 (ghi Meta) được duyệt.
+        Mỗi thao tác sẽ có xác nhận 2 bước + ghi audit, từng ad một.
+      </p>
+    </section>
+  );
+}

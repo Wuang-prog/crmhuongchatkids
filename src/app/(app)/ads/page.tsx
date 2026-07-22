@@ -8,6 +8,7 @@ import { getSelectedProject, requireRolePage } from "@/lib/scope";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
 import { AdsClient } from "./ads-client";
+import { CplPanel } from "./cpl-panel";
 
 export const metadata = { title: "Quảng cáo · HC CRM" };
 
@@ -60,11 +61,15 @@ export default async function AdsPage() {
   return (
     // key theo project → đổi job (router.refresh mềm) remount AdsClient để chips/
     // preset/data reset đúng config project đang chọn (không giữ state project cũ).
-    <AdsClient
-      key={project.id}
-      projectId={project.id}
-      projectName={project.name}
-      defaultCampaignIds={cfg?.campaignIds ?? ""}
-    />
+    <div className="space-y-4">
+      <AdsClient
+        key={project.id}
+        projectId={project.id}
+        projectName={project.name}
+        defaultCampaignIds={cfg?.campaignIds ?? ""}
+      />
+      {/* PHẦN 2 (CHỈ ĐỌC): panel tối ưu CPL — chấm điểm ad, nút ghi còn khóa tới PHẦN 3. */}
+      <CplPanel key={`cpl-${project.id}`} projectId={project.id} />
+    </div>
   );
 }
