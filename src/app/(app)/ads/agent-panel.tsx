@@ -63,8 +63,11 @@ export function AgentPanel({
         const llm = d.llmEnabled
           ? ` · LLM soạn ${d.llmDrafted} đề xuất`
           : " · LLM tắt (thiếu GROQ_API_KEY)";
+        const meta = d.shadow
+          ? " · SHADOW (chưa ghi Meta)"
+          : ` · GĐ2 GHI META: ${d.executed ?? 0} thao tác`;
         toast.success(
-          `Agent chạy: ${d.logged} quyết định (${d.summary.pause} tắt · ${d.summary.scale} scale · ${d.summary.activate ?? 0} bật)${d.shadow ? " · SHADOW (chưa ghi Meta)" : ""}${llm}`,
+          `Agent chạy: ${d.logged} quyết định (${d.summary.pause} tắt · ${d.summary.scale} scale · ${d.summary.activate ?? 0} bật)${meta}${llm}`,
         );
         router.refresh();
       } else {
@@ -83,11 +86,16 @@ export function AgentPanel({
         <h2 className="font-heading flex items-center gap-2 text-base font-semibold">
           <Bot className="text-primary size-4" aria-hidden />
           Agent — quyết định
-          {config?.shadow && (
-            <span className="bg-accent-warm/15 text-accent-warm rounded px-1.5 py-0.5 text-[11px] font-medium">
-              SHADOW · chưa ghi Meta
-            </span>
-          )}
+          {config &&
+            (config.shadow ? (
+              <span className="bg-accent-warm/15 text-accent-warm rounded px-1.5 py-0.5 text-[11px] font-medium">
+                SHADOW · chưa ghi Meta
+              </span>
+            ) : (
+              <span className="bg-status-chot/15 text-status-chot rounded px-1.5 py-0.5 text-[11px] font-medium">
+                GĐ2 · GHI META THẬT
+              </span>
+            ))}
         </h2>
         <Button size="sm" onClick={runNow} disabled={running}>
           {running ? <LoaderCircle className="animate-spin" /> : <Play />}

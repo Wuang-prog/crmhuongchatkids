@@ -8,6 +8,7 @@ import {
 } from "@/db/schema";
 import { decryptSecret } from "@/lib/crypto";
 import { normalizeAdAccountId } from "@/lib/meta-ads";
+import { executeAdAction } from "@/lib/ads-action";
 
 // ════════════════════════════════════════════════════════════════════════════
 // ADS AGENT — logic tối ưu ad TỰ ĐỘNG. QUYẾT ĐỊNH BẰNG RULE SỐ CỨNG (không để LLM
@@ -429,6 +430,7 @@ export async function runAgent(): Promise<{
   skipped?: string;
   shadow: boolean;
   logged: number;
+  executed: number; // GĐ2: số thao tác ĐÃ ghi Meta thật (shadow=false)
   llmEnabled: boolean;
   llmDrafted: number;
   summary: { pause: number; scale: number; activate: number; none: number };
@@ -451,8 +453,9 @@ export async function runAgent(): Promise<{
   };
   const llmEnabled = Boolean(process.env.GROQ_API_KEY || process.env.OPENROUTER_API_KEY);
   let llmDrafted = 0;
+  let executed = 0;
   if (!c.enabled)
-    return { ok: true, skipped: "agent_disabled", shadow: c.shadow, logged: 0, llmEnabled, llmDrafted, summary: { pause: 0, scale: 0, activate: 0, none: 0 } };
+    return { ok: true, skipped: "agent_disabled", shadow: c.shadow, logged: 0, executed, llmEnabled, llmDrafted, summary: { pause: 0, scale: 0, activate: 0, none: 0 } };
 
   const prefixes = c.prefixes.split(",").map((s) => s.trim()).filter(Boolean);
   const configs = await db
@@ -523,26 +526,61 @@ export async function runAgent(): Promise<{
     }
 
     if (toLog.length) {
-      await db.insert(agentDecisions).values(
-        toLog.map((d) => ({
-          projectId: d.projectId,
-          adId: d.adId,
-          adName: d.adName,
-          adsetId: d.adsetId,
-          campaignName: d.campaignName,
-          action: d.action,
-          reason: d.reason,
-          layers: d.layers,
-          metrics: d.metrics,
-          llmSuggestion: d.llmSuggestion ?? null,
-          shadow: c.shadow, // GĐ1: true → CHƯA ghi Meta
-          executed: false,
-        })),
-      );
+      const inserted = await db
+        .insert(agentDecisions)
+        .values(
+          toLog.map((d) => ({
+            projectId: d.projectId,
+            adId: d.adId,
+            adName: d.adName,
+            adsetId: d.adsetId,
+            campaignName: d.campaignName,
+            action: d.action,
+            reason: d.reason,
+            layers: d.layers,
+            metrics: d.metrics,
+            llmSuggestion: d.llmSuggestion ?? null,
+            shadow: c.shadow, // true = GĐ1 (chưa ghi Meta); false = GĐ2 (ghi thật bên dưới)
+            executed: false,
+          })),
+        )
+        .returning({ id: agentDecisions.id });
       logged += toLog.length;
+
+      // ── GĐ2: shadow=false → GHI META THẬT qua lõi chung (đủ 5 guard, actor=agent). ──
+      // Từng ad 1; lỗi 1 ad không chặn ad khác. Guard giữ: chỉ ad đã qua rule (min data,
+      // tuổi ≥24h, cooldown, prefix HCMAB/KBHC); lõi tự re-check ads_management + prefix.
+      if (!c.shadow) {
+        for (let i = 0; i < toLog.length; i++) {
+          const d = toLog[i];
+          const rowId = inserted[i]?.id;
+          const factor = d.action === "scale" ? 1 + c.scalePct / 100 : undefined;
+          const res = await executeAdAction({
+            projectId: d.projectId,
+            adId: d.adId,
+            action: d.action as "pause" | "scale" | "activate",
+            factor,
+            actorUserId: null, // AGENT (không phải admin tay)
+            actorLabel: "agent",
+          });
+          if (res.ok) {
+            if (rowId)
+              await db
+                .update(agentDecisions)
+                .set({ executed: true, executedAt: new Date() })
+                .where(eq(agentDecisions.id, rowId));
+            executed++;
+          } else if (rowId) {
+            // Ghi lý do lỗi vào chính dòng quyết định để soi (executed vẫn false).
+            await db
+              .update(agentDecisions)
+              .set({ reason: `${d.reason} [GĐ2 KHÔNG ghi được: ${res.error}]` })
+              .where(eq(agentDecisions.id, rowId));
+          }
+        }
+      }
     }
-    // GĐ2 (sau khi shadow chuẩn + duyệt): if (!c.shadow) → gọi /api/ads/action từng ad.
   }
 
-  return { ok: true, shadow: c.shadow, logged, llmEnabled, llmDrafted, summary };
+  return { ok: true, shadow: c.shadow, logged, executed, llmEnabled, llmDrafted, summary };
 }
