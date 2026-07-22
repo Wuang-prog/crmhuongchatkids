@@ -135,12 +135,25 @@ function objValues<T>(data: unknown): T[] {
 // Data endpoint Nhanh v2 cần {page, icpp} — thiếu param trả "Invalid data".
 const V2_LIST_PARAMS = { page: 1, icpp: 50 };
 
-/** Danh sách hãng VC. Ưu tiên v3 (đang migrate) → v2 → mock. */
+// Cache danh sách hãng VC (per-lambda 10'): hàm này gọi API NHANH THẬT, mà mỗi trang lead
+// đã chốt gọi 1 lần → phí + chậm + tốn quota. Chỉ cache KẾT QUẢ THẬT (không cache mock khi
+// API lỗi, để lượt sau thử lại). Hãng VC gần như không đổi.
+let carrierCache: { at: number; data: NhanhCarrier[] } | null = null;
+const CARRIER_TTL_MS = 10 * 60 * 1000;
+
+/** Danh sách hãng VC. Ưu tiên v3 (đang migrate) → v2 → mock. Cache 10' kết quả thật. */
 export async function getNhanhCarriers(): Promise<NhanhCarrier[]> {
+  if (carrierCache && Date.now() - carrierCache.at < CARRIER_TTL_MS) {
+    return carrierCache.data;
+  }
+  const cacheReal = (list: NhanhCarrier[]) => {
+    carrierCache = { at: Date.now(), data: list };
+    return list;
+  };
   if (isNhanhV3Configured()) {
     try {
       const list = await getNhanhCarriersV3();
-      if (list.length) return list;
+      if (list.length) return cacheReal(list);
     } catch (e) {
       console.error("[nhanh] getNhanhCarriersV3 lỗi — tạm lùi v2:", e);
     }
@@ -157,7 +170,7 @@ export async function getNhanhCarriers(): Promise<NhanhCarrier[]> {
     if (!list.length) return MOCK_CARRIERS;
     // Đưa "Tự Vận Chuyển" (id 12) lên đầu — mặc định công ty tự giao.
     const self = list.find((c) => c.id === 12);
-    return self ? [self, ...list.filter((c) => c.id !== 12)] : list;
+    return cacheReal(self ? [self, ...list.filter((c) => c.id !== 12)] : list);
   } catch (e) {
     // KHÔNG giấu lỗi: Nhanh lỗi (token hết hạn/timeout) mà trả mock âm thầm → sale lên
     // đơn với hãng mặc định sai mà không ai biết. Log để phát hiện sự cố tích hợp.

@@ -6,6 +6,14 @@ import { nhanhLocations, nhanhProducts } from "@/db/schema";
 // Đọc danh mục Nhanh ĐÃ SYNC sẵn trong DB (nhanh_products / nhanh_locations) cho các
 // picker lúc lên đơn. THUẦN ĐỌC DB — KHÔNG gọi API Nhanh. Chuẩn bị cho v3 order/add (cần
 // productId + city/district/wardId) đồng thời cải thiện v2 (điền địa giới + chọn mã SP thật).
+//
+// CACHE TTL (per-lambda): danh mục đổi rất chậm (sync bằng script, ~ngày/lần) nhưng MỖI
+// trang lead đã chốt đọc lại 274 SP + xử lý 657 dòng địa giới thành cây → phí CPU+DB lặp
+// lại. Cache 5' cắt hẳn phần lặp đó. Không đụng logic tiền/dialog.
+
+const CATALOG_TTL_MS = 5 * 60 * 1000;
+let productCache: { at: number; data: ProductPick[] } | null = null;
+let locationCache: { at: number; data: CityNode[] } | null = null;
 
 export type ProductPick = {
   nhanhId: number;
@@ -17,6 +25,9 @@ export type ProductPick = {
 
 /** Danh mục SP để chọn khi lên đơn: còn hàng lên trước, rồi theo tên. Giới hạn gọn. */
 export async function getNhanhProductPicks(): Promise<ProductPick[]> {
+  if (productCache && Date.now() - productCache.at < CATALOG_TTL_MS) {
+    return productCache.data;
+  }
   const rows = await db
     .select({
       nhanhId: nhanhProducts.nhanhId,
@@ -30,6 +41,7 @@ export async function getNhanhProductPicks(): Promise<ProductPick[]> {
     // còn hàng (remain>0) lên đầu; trong mỗi nhóm theo tên
     .orderBy(desc(sql`(${nhanhProducts.remain} > 0)`), asc(nhanhProducts.name))
     .limit(500);
+  productCache = { at: Date.now(), data: rows };
   return rows;
 }
 
@@ -48,6 +60,9 @@ export type CityNode = {
  * Tách chuỗi 1 lần dựng cây cho picker cascading. 657 dòng → rẻ, cache theo request.
  */
 export async function getNhanhLocationTree(): Promise<CityNode[]> {
+  if (locationCache && Date.now() - locationCache.at < CATALOG_TTL_MS) {
+    return locationCache.data;
+  }
   const rows = await db
     .select({
       cityId: nhanhLocations.cityId,
@@ -80,7 +95,11 @@ export async function getNhanhLocationTree(): Promise<CityNode[]> {
       dnode.wards.push({ wardId: r.wardId, ward });
     }
   }
-  return [...cities.values()].sort((a, b) => a.city.localeCompare(b.city, "vi"));
+  const tree = [...cities.values()].sort((a, b) =>
+    a.city.localeCompare(b.city, "vi"),
+  );
+  locationCache = { at: Date.now(), data: tree };
+  return tree;
 }
 
 /** Có danh mục SP đã sync chưa (để ẩn/hiện picker). */
