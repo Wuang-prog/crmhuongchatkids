@@ -127,6 +127,9 @@ export const leads = pgTable(
     capiPurchaseAt: timestamp("capi_purchase_at", { withTimezone: true }),
     // true khi real_value bị đổi SAU khi đã bắn CAPI (Meta giữ giá cũ) → badge nhắc đối chiếu
     capiValueChanged: boolean("capi_value_changed").notNull().default(false),
+    // v3: id SP Nhanh gắn cho lead (chọn trong dialog lên đơn v3 — order/add v3 bắt product ID
+    // thật). null = chưa map. CHƯA dùng tới khi bật order/add v3.
+    nhanhProductId: integer("nhanh_product_id"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -375,11 +378,54 @@ export const nhanhSettings = pgTable("nhanh_settings", {
   // nhanh_staff_id = id NV Nhanh sau khi tra /api/user/index (có token mới lấy được).
   nhanhStaffName: text("nhanh_staff_name").notNull().default("TLsale"),
   nhanhStaffId: text("nhanh_staff_id"),
+  // v3: serviceId hãng VC cho order/add v3 (sendCarrierType=1 cần serviceId). null = chưa cấu hình.
+  serviceId: integer("service_id"),
+  // Cờ CUTOVER per-project: 'v2' (mặc định — chưa nhảy) | 'v3'. Rollback = đổi về 'v2'.
+  // GIỮ 'v2' cho tới khi order/add v3 sẵn sàng + duyệt riêng.
+  apiVersion: text("api_version").notNull().default("v2"),
   updatedBy: integer("updated_by").references(() => users.id),
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
 });
+
+// v3: catalog SP Nhanh (business 209643, dùng chung) — nguồn product ID THẬT cho order/add
+// v3 (v3 bắt id SP, không nhận tên free-text). Sync từ /v3.0/product/list. CHƯA dùng tới khi
+// bật order/add v3; giờ chỉ chứa dữ liệu để map.
+export const nhanhProducts = pgTable(
+  "nhanh_products",
+  {
+    id: serial("id").primaryKey(),
+    nhanhId: integer("nhanh_id").notNull(), // id SP trên Nhanh
+    code: text("code"),
+    name: text("name").notNull(),
+    weight: integer("weight"), // gram (shipping.weight) — cần tính phí ship v3
+    price: bigint("price", { mode: "number" }), // prices.retail (VND)
+    remain: integer("remain"), // tồn kho HC (inventory.depots[216221].remain)
+    active: boolean("active").notNull().default(true),
+    raw: jsonb("raw"),
+    syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("nhanh_products_nhanh_id_uniq").on(t.nhanhId),
+    index("nhanh_products_code_idx").on(t.code),
+  ],
+);
+
+// v3: cache địa chỉ (city/district/ward ID ↔ tên hành chính) — gợi ý resolve khi lên đơn
+// v3 (order/add v3 bắt city/district/ward ID, không nhận tên free-text). Seed từ đơn cũ.
+export const nhanhLocations = pgTable(
+  "nhanh_locations",
+  {
+    cityId: integer("city_id").notNull(),
+    districtId: integer("district_id").notNull(),
+    wardId: integer("ward_id").notNull(),
+    location: text("location").notNull(), // "Xã…, Huyện…, Tỉnh…"
+  },
+  (t) => [
+    primaryKey({ columns: [t.cityId, t.districtId, t.wardId] }),
+  ],
+);
 
 export const projectAdConfigsRelations = relations(
   projectAdConfigs,
