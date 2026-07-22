@@ -167,8 +167,8 @@ export function LeadActions({
           </Select>
         )}
       </CardHeader>
-      <CardContent className="space-y-4">
-        <Button asChild size="lg" className="h-12 w-full text-base">
+      <CardContent className="space-y-3">
+        <Button asChild size="lg" className="h-11 w-full text-base">
           <a href={`tel:${phone}`} onClick={logCall}>
             <Phone />
             Gọi {phone}
@@ -176,7 +176,7 @@ export function LeadActions({
         </Button>
 
         <div>
-          <p className="text-muted-foreground mb-1.5 text-sm">Trạng thái</p>
+          <p className="text-muted-foreground mb-1 text-xs font-medium">Trạng thái</p>
           <div className="grid grid-cols-3 gap-1.5">
             {LEAD_STATUSES.filter((s) => s !== "cho_chia").map((s) => {
               const meta = STATUS_META[s];
@@ -187,7 +187,7 @@ export function LeadActions({
                   type="button"
                   onClick={() => setTargetStatus(s)}
                   className={cn(
-                    "flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-lg border px-1 py-1.5 text-xs font-medium transition-colors",
+                    "flex min-h-10 flex-col items-center justify-center gap-0.5 rounded-lg border px-1 py-1 text-xs font-medium transition-colors pointer-coarse:min-h-11",
                     active
                       ? "border-transparent"
                       : "border-border bg-card text-muted-foreground hover:border-primary/40",

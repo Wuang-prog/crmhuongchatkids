@@ -50,7 +50,7 @@ export function Timeline({
             const meta = TYPE_META[a.type] ?? TYPE_META.note;
             const isSystem = a.userName === "Hệ thống";
             return (
-              <li key={a.id} className="relative flex gap-3 pb-4">
+              <li key={a.id} className="relative flex gap-3 pb-3">
                 {i < items.length - 1 && (
                   <span
                     className="bg-border absolute top-6 left-[11px] h-full w-px"
