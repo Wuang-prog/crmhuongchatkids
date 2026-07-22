@@ -1,13 +1,20 @@
-import { and, count, eq, gte, isNotNull, lte, sql } from "drizzle-orm";
-import { Boxes, Package, ShoppingCart, TrendingUp, Wallet } from "lucide-react";
+import { and, count, eq, gt, gte, isNotNull, lte, sql } from "drizzle-orm";
+import {
+  Boxes,
+  ChevronRight,
+  Package,
+  ShoppingCart,
+  TrendingUp,
+  Wallet,
+} from "lucide-react";
 import { db } from "@/db";
-import { leads, resaleOrders, shippingOrders } from "@/db/schema";
+import { leads, nhanhProducts, resaleOrders, shippingOrders } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import {
   getSelectedProject,
   requireRolePage,
 } from "@/lib/scope";
-import { formatMoney, resolvePeriod } from "@/lib/format";
+import { formatDateTime, formatMoney, resolvePeriod } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/page-header";
 import { SectionLabel } from "@/components/section-label";
@@ -154,6 +161,24 @@ export default async function ProductReportPage({
     }),
     { qty: 0, revenue: 0, profit: 0 },
   );
+
+  // ── TỒN KHO hiện tại (kho Hương Chất Kids). Danh mục Nhanh (nhanh_products) đã có sẵn
+  // trong DB kèm remain (tồn), giá bán, mã — chỉ đọc, KHÔNG gọi API mới. Đây là snapshot
+  // theo synced_at; chưa tự làm mới (cần đường đồng bộ danh mục — hạng mục riêng, cần
+  // test với Nhanh). Hiện mã còn hàng, nhiều nhất trước.
+  const stockRows = await db
+    .select({
+      code: nhanhProducts.code,
+      name: nhanhProducts.name,
+      price: nhanhProducts.price,
+      remain: nhanhProducts.remain,
+      syncedAt: nhanhProducts.syncedAt,
+    })
+    .from(nhanhProducts)
+    .where(and(eq(nhanhProducts.active, true), gt(nhanhProducts.remain, 0)))
+    .orderBy(sql`${nhanhProducts.remain} desc`)
+    .limit(200);
+  const stockSyncedAt = stockRows[0]?.syncedAt ?? null;
   const totals = rows.reduce(
     (t, r) => ({
       orders: t.orders + r.orders,
@@ -260,8 +285,7 @@ export default async function ProductReportPage({
             Lấy từ <b>đơn Nhanh đã đồng bộ</b> trong kỳ (trừ hủy/hoàn), theo mã sản phẩm
             THẬT — đo đúng thứ sale bán ra, không phải sản phẩm khách đăng ký ở landing.
             Giá vốn = avgCost Nhanh; lãi gộp = doanh thu − giá vốn × số lượng (ước tính,
-            chưa trừ phí ship/CK). <b>Tồn kho hiện tại</b> chưa hiện — cần nối API kho
-            Nhanh (hạng mục riêng).
+            chưa trừ phí ship/CK). Xem <b>tồn kho hiện tại</b> ở khối cuối trang.
           </p>
         </section>
       )}
@@ -338,6 +362,65 @@ export default async function ProductReportPage({
         390k nhưng sale up lên Canxi 2.48tr thì đây vẫn ghi “dk3”. Muốn đo <b>bán mã
         nào nhiều nhất</b> xem bảng “Sản phẩm THỰC bán” ở trên.
       </p>
+
+      {/* MỤC 12 — TỒN KHO: danh mục Nhanh + số còn ở kho, đọc từ nhanh_products. */}
+      {stockRows.length > 0 && (
+        <section className="space-y-2">
+          <details className="group">
+            <summary className="marker:content-none flex cursor-pointer list-none items-center gap-1.5 select-none">
+              <ChevronRight
+                className="text-muted-foreground size-4 shrink-0 transition-transform duration-150 group-open:rotate-90"
+                aria-hidden
+              />
+              <SectionLabel className="cursor-pointer">
+                Tồn kho hiện tại · {stockRows.length} mã còn hàng
+              </SectionLabel>
+            </summary>
+            <div className="border-border mt-2 overflow-x-auto rounded-lg border">
+              <Table className="min-w-[480px]">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Mã · Tên sản phẩm</TableHead>
+                    <TableHead className="text-right">Giá bán</TableHead>
+                    <TableHead className="text-right">Còn kho</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {stockRows.map((r) => (
+                    <TableRow key={r.code ?? r.name} className="hc-row">
+                      <TableCell>
+                        <span className="text-muted-foreground font-mono text-xs">
+                          {r.code ?? "—"}
+                        </span>
+                        <span className="ml-2 font-medium">{r.name}</span>
+                      </TableCell>
+                      <TableCell className="text-muted-foreground text-right tabular-nums">
+                        {r.price ? formatMoney(r.price) : "—"}
+                      </TableCell>
+                      <TableCell
+                        className={cn(
+                          "text-right font-medium tabular-nums",
+                          (r.remain ?? 0) <= 5 && "text-accent-warm",
+                        )}
+                      >
+                        {r.remain}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+            <p className="text-muted-foreground mt-2 text-xs leading-relaxed">
+              Tồn kho kho Hương Chất Kids, lấy từ danh mục Nhanh đã đồng bộ
+              {stockSyncedAt
+                ? ` · cập nhật ${formatDateTime(stockSyncedAt.toISOString())}`
+                : ""}
+              . Số ≤ 5 tô cam (sắp hết). <b>Chưa tự làm mới</b> — cần nối đường đồng bộ
+              danh mục (hạng mục riêng).
+            </p>
+          </details>
+        </section>
+      )}
     </div>
   );
 }
