@@ -65,11 +65,22 @@ export async function POST(
       typeof productRaw === "string" && productRaw.trim()
         ? productRaw.trim()
         : null;
+    // Chống nhân đôi: client gửi 1 khóa duy nhất/lần bấm. Double-click / retry mạng /
+    // React double-fire → cùng khóa → INSERT onConflictDoNothing chỉ tạo 1 bản ghi,
+    // KHÔNG bắn Purchase CAPI + KHÔNG ghi activity lần 2. Thiếu khóa (client cũ) = như trước.
+    const keyRaw: unknown = body?.idempotencyKey;
+    const idempotencyKey =
+      typeof keyRaw === "string" && keyRaw.trim()
+        ? keyRaw.trim().slice(0, 100)
+        : null;
 
     const now = new Date();
     let orderId = 0;
+    let deduped = false;
     await db.transaction(async (tx) => {
-      const [created] = await tx
+      // onConflictDoNothing theo unique index partial (idempotency_key ≠ null): trùng
+      // khóa → 0 dòng trả về (DB khóa hàng chờ transaction thắng commit → atomic, không đua).
+      const inserted = await tx
         .insert(resaleOrders)
         .values({
           leadId: lead.id,
@@ -79,12 +90,27 @@ export async function POST(
           product,
           note,
           closedAt: closedAt ?? now,
+          idempotencyKey,
           createdBy: user.id,
           createdAt: now,
           updatedAt: now,
         })
+        .onConflictDoNothing()
         .returning({ id: resaleOrders.id });
-      orderId = created.id;
+      if (inserted.length === 0) {
+        // Trùng khóa = đơn đã tạo ở request trước (transaction thắng đã commit) → chỉ
+        // lấy lại id đơn cũ để trả client, TUYỆT ĐỐI không tạo activity/CAPI lần 2.
+        deduped = true;
+        if (idempotencyKey) {
+          const existing = await tx.query.resaleOrders.findFirst({
+            where: eq(resaleOrders.idempotencyKey, idempotencyKey),
+            columns: { id: true },
+          });
+          orderId = existing?.id ?? 0;
+        }
+        return;
+      }
+      orderId = inserted[0].id;
       await tx.insert(leadActivities).values({
         leadId: lead.id,
         userId: user.id,
@@ -92,6 +118,11 @@ export async function POST(
         content: `Ghi đơn tái mua ${value.toLocaleString("vi-VN")}₫${note ? ` · ${note}` : ""}`,
       });
     });
+
+    if (deduped) {
+      // Không bắn CAPI — đơn đã xử lý ở request trước.
+      return NextResponse.json({ ok: true, orderId, deduped: true });
+    }
 
     // Bắn Purchase CAPI (đơn tái mua = doanh thu thật) — hậu-commit, không chặn UI.
     after(async () => {

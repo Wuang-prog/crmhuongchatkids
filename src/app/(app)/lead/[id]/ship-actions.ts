@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   leadActivities,
@@ -31,6 +31,7 @@ export type ShipInput = {
   customerNote?: string; // ghi chú khách (in đơn)
   internalNote?: string; // ghi chú nội bộ (kèm tên sale)
   note?: string; // tương thích cũ (ghi vào note bản ghi + customerNote)
+  idempotencyKey?: string; // 1 khóa/lần bấm — chống lên đơn nhân đôi (double COD)
 };
 
 export type ShipResult =
@@ -118,80 +119,108 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
     ? Number(settings.nhanhStaffId)
     : NHANH_DEFAULT_SALE_ID;
   const customerNote = (input.customerNote ?? input.note)?.trim() || undefined;
+  const keyRaw = input.idempotencyKey?.trim();
+  const idempotencyKey = keyRaw ? keyRaw.slice(0, 100) : null;
 
-  // Mã đơn gửi Nhanh phải DUY NHẤT mỗi lần lên đơn (chống Nhanh dedupe theo merchant id
-  // khi lên đơn LẠI → trùng nhanhOrderId → double-count COD ở /reconcile). Lần đầu = leadId,
-  // các lần sau thêm hậu tố -r{n} theo số đơn đã có.
-  const existingCount = await db.$count(
-    shippingOrders,
-    eq(shippingOrders.leadId, lead.id),
-  );
-  const appOrderId =
-    existingCount > 0 ? `${lead.id}-r${existingCount + 1}` : String(lead.id);
+  // CHỐNG NHÂN ĐÔI ĐƠN (double COD): ôm advisory lock theo lead QUA lời gọi Nhanh → 2
+  // submit đồng thời cùng lead bị tuần tự hóa; submit sau thấy đơn của submit trước
+  // (dedup theo idempotencyKey) → KHÔNG tạo vận đơn Nhanh thứ 2. Lời gọi Nhanh nằm trong
+  // transaction (CRM nội bộ, lưu lượng thấp — chấp nhận giữ kết nối trong lúc gọi mạng).
+  return await db.transaction(async (tx): Promise<ShipResult> => {
+    await tx.execute(sql`select pg_advisory_xact_lock(${lead.id})`);
 
-  console.info(
-    `${tag} calling Nhanh appOrderId=${appOrderId} cod=${cod} goods=${goods} ship=${shipFee} deposit=${deposit}`,
-  );
-  const result = await createShipOrder({
-    appOrderId,
-    customerName: name,
-    customerMobile: mobile,
-    customerAddress: address,
-    customerCityName: input.cityName?.trim() || null,
-    customerDistrictName: input.districtName?.trim() || null,
-    customerWardName: input.wardName?.trim() || null,
-    nhanhSaleId: cfgSaleId,
-    depotId: NHANH_DEFAULT_DEPOT_ID,
-    trafficSource: input.source?.trim() || cfgSource, // nguồn cố định "TLsale"
-    codMoney: cod,
-    shipFee,
-    moneyDeposit: deposit,
-    carrierId: input.carrierId ?? null,
-    customerNote,
-    internalNote: input.internalNote?.trim() || undefined,
-    // 1 dòng SP giá = TRỌN `goods` (quantity 1) → tổng khớp tuyệt đối, không lệch làm
-    // tròn; số lượng nhét vào tên SP để kho vẫn thấy. COD Nhanh = goods − cọc + ship = cod.
-    productList: [
-      {
-        name:
-          (lead.qty ?? 1) > 1
-            ? `${lead.product ?? "Sản phẩm"} (x${lead.qty})`
-            : (lead.product ?? "Sản phẩm"),
-        quantity: 1,
-        price: goods,
-      },
-    ],
-  });
+    // Đã có đơn THÀNH CÔNG cho đúng khóa này → trả lại, không gọi Nhanh lần 2.
+    if (idempotencyKey) {
+      const dup = await tx.query.shippingOrders.findFirst({
+        where: and(
+          eq(shippingOrders.idempotencyKey, idempotencyKey),
+          isNotNull(shippingOrders.nhanhOrderId),
+        ),
+      });
+      if (dup) {
+        console.info(`${tag} dedup idempotencyKey → trả đơn ${dup.nhanhOrderId}`);
+        return {
+          ok: true,
+          isMock: dup.isMock,
+          nhanhOrderId: dup.nhanhOrderId!,
+          status: dup.status,
+        };
+      }
+    }
 
-  if (!result.ok) {
-    // Phase 0: Nhanh (hoặc build payload) TRẢ LỖI → log nguyên văn để chẩn đoán.
-    console.error(
-      `${tag} Nhanh FAIL isMock=${result.isMock} error=${result.error} rawResponse=${JSON.stringify(result.rawResponse)?.slice(0, 600)}`,
+    // Mã đơn gửi Nhanh phải DUY NHẤT mỗi lần lên đơn (chống Nhanh dedupe theo merchant id
+    // khi lên đơn LẠI → trùng nhanhOrderId → double-count COD ở /reconcile). Lần đầu = leadId,
+    // các lần sau thêm hậu tố -r{n} theo số đơn đã có (đếm dưới lock → nhất quán).
+    const existingCount = await tx.$count(
+      shippingOrders,
+      eq(shippingOrders.leadId, lead.id),
     );
-    // Vẫn lưu bản ghi lỗi để tra cứu, nhưng không đổi trạng thái lead.
-    // codAmount = null: đơn KHÔNG lên được Nhanh (không có nhanhOrderId) → không có
-    // khoản COD nào để đối soát. Nếu lưu cod>0, /reconcile sẽ tính vào "COD chưa nhận"
-    // ẢO treo vĩnh viễn (webhook/sync không bao giờ khớp được vì thiếu nhanhOrderId).
-    await db.insert(shippingOrders).values({
-      leadId: lead.id,
-      projectId: lead.projectId,
-      status: "cho_xac_nhan",
-      codAmount: null,
+    const appOrderId =
+      existingCount > 0 ? `${lead.id}-r${existingCount + 1}` : String(lead.id);
+
+    console.info(
+      `${tag} calling Nhanh appOrderId=${appOrderId} cod=${cod} goods=${goods} ship=${shipFee} deposit=${deposit}`,
+    );
+    const result = await createShipOrder({
+      appOrderId,
       customerName: name,
       customerMobile: mobile,
       customerAddress: address,
-      shipFee: input.shipFee ?? null,
-      note: input.internalNote?.trim() || input.note?.trim() || null,
-      isMock: result.isMock,
-      rawRequest: result.rawRequest as object,
-      rawResponse: result.rawResponse as object,
-      createdBy: user.id,
+      customerCityName: input.cityName?.trim() || null,
+      customerDistrictName: input.districtName?.trim() || null,
+      customerWardName: input.wardName?.trim() || null,
+      nhanhSaleId: cfgSaleId,
+      depotId: NHANH_DEFAULT_DEPOT_ID,
+      trafficSource: input.source?.trim() || cfgSource, // nguồn cố định "TLsale"
+      codMoney: cod,
+      shipFee,
+      moneyDeposit: deposit,
+      carrierId: input.carrierId ?? null,
+      customerNote,
+      internalNote: input.internalNote?.trim() || undefined,
+      // 1 dòng SP giá = TRỌN `goods` (quantity 1) → tổng khớp tuyệt đối, không lệch làm
+      // tròn; số lượng nhét vào tên SP để kho vẫn thấy. COD Nhanh = goods − cọc + ship = cod.
+      productList: [
+        {
+          name:
+            (lead.qty ?? 1) > 1
+              ? `${lead.product ?? "Sản phẩm"} (x${lead.qty})`
+              : (lead.product ?? "Sản phẩm"),
+          quantity: 1,
+          price: goods,
+        },
+      ],
     });
-    return { ok: false, error: result.error };
-  }
 
-  const now = new Date();
-  await db.transaction(async (tx) => {
+    if (!result.ok) {
+      // Phase 0: Nhanh (hoặc build payload) TRẢ LỖI → log nguyên văn để chẩn đoán.
+      console.error(
+        `${tag} Nhanh FAIL isMock=${result.isMock} error=${result.error} rawResponse=${JSON.stringify(result.rawResponse)?.slice(0, 600)}`,
+      );
+      // Lưu bản ghi lỗi để tra cứu, KHÔNG đổi trạng thái lead, KHÔNG gắn idempotencyKey
+      // (để sale sửa & thử lại được — lần thử lại không bị dedup nhầm).
+      // codAmount = null: đơn KHÔNG lên được Nhanh (không có nhanhOrderId) → không có
+      // khoản COD nào để đối soát. Nếu lưu cod>0, /reconcile sẽ tính vào "COD chưa nhận"
+      // ẢO treo vĩnh viễn (webhook/sync không bao giờ khớp được vì thiếu nhanhOrderId).
+      await tx.insert(shippingOrders).values({
+        leadId: lead.id,
+        projectId: lead.projectId,
+        status: "cho_xac_nhan",
+        codAmount: null,
+        customerName: name,
+        customerMobile: mobile,
+        customerAddress: address,
+        shipFee: input.shipFee ?? null,
+        note: input.internalNote?.trim() || input.note?.trim() || null,
+        isMock: result.isMock,
+        rawRequest: result.rawRequest as object,
+        rawResponse: result.rawResponse as object,
+        createdBy: user.id,
+      });
+      return { ok: false, error: result.error };
+    }
+
+    const now = new Date();
     await tx.insert(shippingOrders).values({
       leadId: lead.id,
       projectId: lead.projectId,
@@ -204,6 +233,7 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
       customerAddress: address,
       shipFee: input.shipFee ?? null,
       note: input.internalNote?.trim() || input.note?.trim() || null,
+      idempotencyKey,
       isMock: result.isMock,
       rawRequest: result.rawRequest as object,
       rawResponse: result.rawResponse as object,
@@ -224,12 +254,12 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
       type: "len_don",
       content: `Lên đơn Nhanh.vn ${result.nhanhOrderId}${result.isMock ? " (thử/mock)" : ""} · COD ${cod.toLocaleString("vi-VN")}₫`,
     });
-  });
 
-  return {
-    ok: true,
-    isMock: result.isMock,
-    nhanhOrderId: result.nhanhOrderId,
-    status: result.status,
-  };
+    return {
+      ok: true,
+      isMock: result.isMock,
+      nhanhOrderId: result.nhanhOrderId,
+      status: result.status,
+    };
+  });
 }

@@ -44,6 +44,9 @@ export function ShipOrderDialog({
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  // 1 khóa idempotency / mỗi lần MỞ dialog: double-click/retry trong cùng lần mở → cùng
+  // khóa → server dedup (không tạo 2 đơn). Mở lại để "lên đơn lại" = khóa mới = đơn mới.
+  const [idemKey, setIdemKey] = useState("");
   const [name, setName] = useState(defaultName);
   const [mobile, setMobile] = useState(defaultMobile);
   const [address, setAddress] = useState(defaultAddress);
@@ -85,6 +88,7 @@ export function ShipOrderDialog({
         source,
         customerNote,
         internalNote,
+        idempotencyKey: idemKey,
       });
       if (res.ok) {
         toast.success(
@@ -99,7 +103,13 @@ export function ShipOrderDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(o: boolean) => {
+        if (o) setIdemKey(crypto.randomUUID());
+        setOpen(o);
+      }}
+    >
       <DialogTrigger asChild>
         <Button variant={reship ? "outline" : "default"} className="h-11 w-full">
           <Truck />

@@ -70,6 +70,9 @@ export function ResaleOrderPanel({
   const [product, setProduct] = useState("");
   const [note, setNote] = useState("");
   const [date, setDate] = useState(todayInput());
+  // 1 khóa idempotency / mỗi lần mở "Ghi đơn": double-click/retry → cùng khóa → server
+  // chỉ tạo 1 đơn tái mua + bắn 1 Purchase CAPI (chống nhân đôi doanh thu).
+  const [idemKey, setIdemKey] = useState("");
 
   const total = orders.reduce((s, o) => s + o.value, 0);
 
@@ -79,6 +82,7 @@ export function ResaleOrderPanel({
     setProduct(defaultProduct ?? "");
     setNote("");
     setDate(todayInput());
+    setIdemKey(crypto.randomUUID());
     setOpen(true);
   }
   function openEdit(o: ResaleOrderRow) {
@@ -113,6 +117,7 @@ export function ResaleOrderPanel({
               closedAt: date
                 ? new Date(`${date}T12:00:00+07:00`).toISOString()
                 : undefined,
+              idempotencyKey: idemKey,
             }),
           });
       if (res.ok) {

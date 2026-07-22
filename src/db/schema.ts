@@ -183,6 +183,9 @@ export const shippingOrders = pgTable(
     customerMobile: text("customer_mobile").notNull(),
     customerAddress: text("customer_address"),
     note: text("note"),
+    // Chống nhân đôi: client gửi 1 khóa duy nhất/lần bấm; INSERT onConflictDoNothing
+    // theo khóa → double-click/retry mạng KHÔNG tạo 2 đơn (double COD). null = không dedup.
+    idempotencyKey: text("idempotency_key"),
     // true = đơn tạo ở chế độ MOCK (chưa cắm key thật) — để lọc/dọn khi go-live
     isMock: boolean("is_mock").notNull().default(false),
     // Đối soát COD: đã nhận tiền COD từ bên vận chuyển chưa. Nhập TAY khi chưa có Nhanh;
@@ -210,6 +213,10 @@ export const shippingOrders = pgTable(
       .on(t.nhanhOrderId)
       .where(sql`${t.nhanhOrderId} is not null`),
     index("shipping_orders_project_status_idx").on(t.projectId, t.status),
+    // Chống double-submit lên đơn: 1 khóa/lần bấm, không tạo 2 đơn khi retry/2 tab.
+    uniqueIndex("shipping_orders_idem_uniq")
+      .on(t.idempotencyKey)
+      .where(sql`${t.idempotencyKey} is not null`),
   ],
 );
 
@@ -235,6 +242,9 @@ export const resaleOrders = pgTable(
     // sản phẩm của đơn tái mua (để báo cáo sản phẩm gộp cả đơn đầu + tái mua)
     product: text("product"),
     note: text("note"),
+    // Chống nhân đôi doanh thu tái mua + Purchase CAPI: 1 khóa/lần bấm; double-submit
+    // (double-click/retry/2 tab tuần tự) chỉ tạo 1 bản ghi. null = không dedup (client cũ).
+    idempotencyKey: text("idempotency_key"),
     // ngày chốt đơn tái mua — báo cáo/doanh thu group theo cột này (mặc định now, sửa được)
     closedAt: timestamp("closed_at", { withTimezone: true })
       .notNull()
@@ -257,6 +267,10 @@ export const resaleOrders = pgTable(
     index("resale_orders_lead_idx").on(t.leadId, t.createdAt.desc()),
     index("resale_orders_resale_user_idx").on(t.resaleUserId, t.closedAt),
     index("resale_orders_project_closed_idx").on(t.projectId, t.closedAt),
+    // Chống double-submit ghi đơn tái mua: 1 khóa/lần bấm.
+    uniqueIndex("resale_orders_idem_uniq")
+      .on(t.idempotencyKey)
+      .where(sql`${t.idempotencyKey} is not null`),
   ],
 );
 
