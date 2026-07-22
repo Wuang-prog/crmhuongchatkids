@@ -6,8 +6,9 @@ import { getMemberProjectIds, jsonError, requireApiUser } from "@/lib/api";
 import { canViewLead } from "@/lib/scope";
 
 /**
- * Lấy toàn bộ GHI CHÚ của 1 lead (type note + cham_soc) để xem nhanh ngoài danh sách.
- * Quyền = canViewLead (admin/ql project · sale/resale lead của mình) — KHÔNG nới scope.
+ * Lấy toàn bộ GHI CHÚ + LẦN GỌI của 1 lead (type note + cham_soc + goi), mới nhất trước,
+ * để xem nhanh ngoài danh sách (popup card). Quyền = canViewLead (admin/ql project ·
+ * sale/resale lead của mình) — KHÔNG nới scope. Append-only nên KHÔNG sót lịch sử.
  */
 export async function GET(
   _req: NextRequest,
@@ -34,10 +35,10 @@ export async function GET(
     const rows = await db.query.leadActivities.findMany({
       where: and(
         eq(leadActivities.leadId, leadId),
-        inArray(leadActivities.type, ["note", "cham_soc"]),
+        inArray(leadActivities.type, ["note", "cham_soc", "goi"]),
       ),
       orderBy: (a, { desc: d }) => d(a.createdAt),
-      limit: 50,
+      limit: 300,
       with: { user: { columns: { displayName: true } } },
     });
 

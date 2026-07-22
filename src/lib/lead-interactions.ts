@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import { db } from "@/db";
 import { leadActivities } from "@/db/schema";
 
@@ -20,9 +20,15 @@ export type LeadInteraction = {
   lastType: WorkActivityType | null; // hoạt động gần nhất (badge)
   lastAt: string | null; // ISO thời điểm hoạt động gần nhất
   lastNote: string | null; // nội dung note mới nhất (1 dòng)
+  callCount: number; // TỔNG số lần đã bấm gọi khách này (activity 'goi')
 };
 
-const EMPTY: LeadInteraction = { lastType: null, lastAt: null, lastNote: null };
+const EMPTY: LeadInteraction = {
+  lastType: null,
+  lastAt: null,
+  lastNote: null,
+  callCount: 0,
+};
 
 /**
  * Lấy dấu hiệu tương tác gần nhất cho 1 lô lead (dùng cho card danh sách/kanban/my):
@@ -36,7 +42,7 @@ export async function getLeadInteractions(
   const map = new Map<number, LeadInteraction>();
   if (leadIds.length === 0) return map;
 
-  const [work, notes] = await Promise.all([
+  const [work, notes, calls] = await Promise.all([
     db
       .selectDistinctOn([leadActivities.leadId], {
         leadId: leadActivities.leadId,
@@ -67,6 +73,17 @@ export async function getLeadInteractions(
         ),
       )
       .orderBy(leadActivities.leadId, desc(leadActivities.createdAt)),
+    // TỔNG số lần gọi mỗi lead (đếm activity 'goi') — hiện "đã gọi X lần" trên card
+    db
+      .select({ leadId: leadActivities.leadId, n: count() })
+      .from(leadActivities)
+      .where(
+        and(
+          inArray(leadActivities.leadId, leadIds),
+          eq(leadActivities.type, "goi"),
+        ),
+      )
+      .groupBy(leadActivities.leadId),
   ]);
 
   for (const w of work) {
@@ -79,6 +96,10 @@ export async function getLeadInteractions(
   for (const n of notes) {
     const e = map.get(n.leadId) ?? { ...EMPTY };
     map.set(n.leadId, { ...e, lastNote: n.content });
+  }
+  for (const c of calls) {
+    const e = map.get(c.leadId) ?? { ...EMPTY };
+    map.set(c.leadId, { ...e, callCount: Number(c.n) });
   }
   return map;
 }

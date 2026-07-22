@@ -48,22 +48,34 @@ export function LeadActivityMeta({
 }) {
   const it = interaction;
   const m = it?.lastType ? META[it.lastType] : null;
+  const callCount = it?.callCount ?? 0;
 
   return (
     <div className={cn("mt-1 space-y-1", className)}>
-      {m && it?.lastAt ? (
-        <span className="bg-primary/10 text-primary inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium">
-          <m.Icon className="size-3" aria-hidden />
-          {m.label} · {timeAgo(it.lastAt)}
-        </span>
-      ) : (
-        <span className="text-muted-foreground/70 bg-muted inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium">
-          <CircleDashed className="size-3" aria-hidden />
-          Chưa xử lý
-        </span>
-      )}
-      {showNote && it?.lastNote && (
-        <NoteThread leadId={leadId} preview={it.lastNote} />
+      <div className="flex flex-wrap items-center gap-1.5">
+        {m && it?.lastAt ? (
+          <span className="bg-primary/10 text-primary inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium">
+            <m.Icon className="size-3" aria-hidden />
+            {m.label} · {timeAgo(it.lastAt)}
+          </span>
+        ) : (
+          <span className="text-muted-foreground/70 bg-muted inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium">
+            <CircleDashed className="size-3" aria-hidden />
+            Chưa xử lý
+          </span>
+        )}
+        {callCount > 0 && (
+          <span
+            className="text-status-dang-goi inline-flex items-center gap-1 text-[11px] font-medium tabular-nums"
+            title={`Đã bấm gọi khách này ${callCount} lần`}
+          >
+            <PhoneCall className="size-3" aria-hidden />
+            đã gọi {callCount} lần
+          </span>
+        )}
+      </div>
+      {showNote && (it?.lastNote || callCount > 0) && (
+        <NoteThread leadId={leadId} preview={it?.lastNote ?? null} />
       )}
     </div>
   );

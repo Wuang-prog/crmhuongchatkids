@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { LoaderCircle, MessageSquareText } from "lucide-react";
+import { History, LoaderCircle, MessageSquareText, PhoneCall } from "lucide-react";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 import { formatDateTime } from "@/lib/format";
 import {
@@ -65,49 +65,73 @@ function NoteList({ leadId }: { leadId: number }) {
   return (
     <ScrollArea className="max-h-[60vh] md:max-h-80">
       <ol className="divide-border divide-y">
-        {notes.map((n) => (
-          <li key={n.id} className="px-3 py-2.5">
-            <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 text-xs">
-              <span className="text-foreground font-medium">{n.userName}</span>
-              {n.type === "cham_soc" && (
-                <span className="text-accent-warm">chăm sóc</span>
+        {notes.map((n) => {
+          const isCall = n.type === "goi";
+          return (
+            <li key={n.id} className="px-3 py-2.5">
+              <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 text-xs">
+                <span className="text-foreground font-medium">{n.userName}</span>
+                {isCall && (
+                  <span className="text-status-dang-goi inline-flex items-center gap-1 font-medium">
+                    <PhoneCall className="size-3" aria-hidden />
+                    đã gọi
+                  </span>
+                )}
+                {n.type === "cham_soc" && (
+                  <span className="text-accent-warm">chăm sóc</span>
+                )}
+                <span>{formatDateTime(n.createdAt)}</span>
+              </div>
+              {/* Bấm gọi tự sinh content "Bấm gọi <sđt>" — chỉ hiện khi có ghi chú kèm */}
+              {!isCall && n.content && (
+                <p className="mt-0.5 text-sm break-words whitespace-pre-wrap">
+                  {n.content}
+                </p>
               )}
-              <span>{formatDateTime(n.createdAt)}</span>
-            </div>
-            <p className="mt-0.5 text-sm break-words whitespace-pre-wrap">
-              {n.content}
-            </p>
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ol>
     </ScrollArea>
   );
 }
 
 /**
- * Dòng note trên card → bấm mở toàn bộ ghi chú (nội dung đầy đủ + các note trước,
- * người ghi, thời điểm). Desktop = popover; mobile = bottom sheet. Không rời trang.
+ * Dòng note/gọi trên card → bấm mở TOÀN BỘ lịch sử ghi chú + lần gọi (theo thời gian,
+ * người ghi). Có note → hiện preview note; chỉ có gọi (chưa note) → hiện "Xem lịch sử".
+ * Desktop = popover; mobile = bottom sheet. Không rời trang.
  */
 export function NoteThread({
   leadId,
   preview,
 }: {
   leadId: number;
-  preview: string;
+  preview: string | null;
 }) {
   const [open, setOpen] = useState(false);
   const isMobile = useIsMobile();
 
-  const trigger = (
+  const trigger = preview ? (
     <button
       type="button"
       className="text-muted-foreground hover:text-foreground group flex w-full items-start gap-1 text-left text-xs italic transition-colors pointer-coarse:min-h-11"
-      aria-label="Xem toàn bộ ghi chú"
+      aria-label="Xem toàn bộ ghi chú & lần gọi"
     >
       <MessageSquareText className="mt-0.5 size-3 shrink-0 not-italic" aria-hidden />
       <span className="line-clamp-1 group-hover:underline">“{preview}”</span>
     </button>
+  ) : (
+    <button
+      type="button"
+      className="text-muted-foreground hover:text-foreground group flex items-center gap-1 text-left text-xs transition-colors pointer-coarse:min-h-11"
+      aria-label="Xem lịch sử gọi & ghi chú"
+    >
+      <History className="size-3 shrink-0" aria-hidden />
+      <span className="group-hover:underline">Xem lịch sử</span>
+    </button>
   );
+
+  const title = "Ghi chú & lần gọi";
 
   if (isMobile) {
     return (
@@ -115,7 +139,7 @@ export function NoteThread({
         <SheetTrigger asChild>{trigger}</SheetTrigger>
         <SheetContent side="bottom" className="max-h-[80vh] p-0">
           <SheetHeader className="border-b">
-            <SheetTitle className="text-base">Ghi chú</SheetTitle>
+            <SheetTitle className="text-base">{title}</SheetTitle>
           </SheetHeader>
           <NoteList leadId={leadId} />
         </SheetContent>
@@ -127,7 +151,7 @@ export function NoteThread({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
       <PopoverContent align="start" className="w-80 p-0">
-        <p className="border-b px-3 py-2 text-sm font-medium">Ghi chú</p>
+        <p className="border-b px-3 py-2 text-sm font-medium">{title}</p>
         <NoteList leadId={leadId} />
       </PopoverContent>
     </Popover>
