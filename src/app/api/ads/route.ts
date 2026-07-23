@@ -110,18 +110,17 @@ export async function GET(req: NextRequest) {
   // Đối chiếu NỘI BỘ: lead thật + đơn chốt + doanh thu từ DB CRM, gom theo
   // campaign_id (source_meta.campaign_id), cùng khung thời gian VN với Meta.
   const cidExpr = sql<string>`${leads.sourceMeta}->>'campaign_id'`;
-  // Lead ads THẬT = webhook từ landing. Loại lead import CSV (lịch sử — không do spend
-  // trong kỳ sinh ra) khỏi CPL/CPA/ROAS, nếu không mẫu số phồng → CPL sai (vd last_7d
-  // 189→59). CHỈ áp cho số ghép với spend (per-campaign + totals); card "Doanh thu chốt
-  // kỳ" (fullClose, dùng baseConds/closeConds) GIỮ NGUYÊN tổng đơn — tiền thật mọi nguồn.
-  const notImported = sql`not (${leads.sourceMeta} ? 'imported')`;
+  // ĐẾM CẢ LEAD IMPORT vào CPL/CPA/ROAS. Lead import (từ Google Sheet hệ cũ) CŨNG LÀ
+  // lead ADS THẬT do chủ chạy — chỉ khác chỗ ghi (Sheet trước khi có CRM). Ngày lead
+  // import = ngày chạy ads (17-19/7) khớp với spend cùng khung → tính vào là ĐÚNG.
+  // (Sửa 23/07/2026: trước đây lọc `not imported` làm mẫu số rớt 215→84 → CPL cao ẢO ~2,5×.)
   const baseConds = [eq(leads.projectId, projectId)];
   if (range) {
     baseConds.push(gte(leads.createdAt, new Date(`${range.from}T00:00:00+07:00`)));
     baseConds.push(lte(leads.createdAt, new Date(`${range.to}T23:59:59.999+07:00`)));
   }
-  // conds cho LEAD (theo ngày VÀO = created_at) — đo lượng lead ads mang về (webhook thật).
-  const conds = [...baseConds, notImported];
+  // conds cho LEAD (theo ngày VÀO = created_at) — đo lượng lead ads mang về (gồm import).
+  const conds = [...baseConds];
   if (campaignIds.length > 0) {
     conds.push(inArray(cidExpr, campaignIds));
   }
@@ -133,8 +132,8 @@ export async function GET(req: NextRequest) {
     closeConds.push(gte(leads.closedAt, new Date(`${range.from}T00:00:00+07:00`)));
     closeConds.push(lte(leads.closedAt, new Date(`${range.to}T23:59:59.999+07:00`)));
   }
-  // Per-campaign chốt/doanh thu (ghép spend → CPA/ROAS): loại import như crmLeads.
-  const closeConds2 = [...closeConds, notImported];
+  // Per-campaign chốt/doanh thu (ghép spend → CPA/ROAS): ĐẾM CẢ import như crmLeads.
+  const closeConds2 = [...closeConds];
   if (campaignIds.length > 0) {
     closeConds2.push(inArray(cidExpr, campaignIds));
   }
