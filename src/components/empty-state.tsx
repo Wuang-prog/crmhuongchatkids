@@ -26,7 +26,7 @@ export function EmptyState({
       )}
     >
       {Icon && (
-        <span className="from-muted to-muted/40 text-muted-foreground mb-3 flex size-12 items-center justify-center rounded-full bg-gradient-to-b shadow-[inset_0_1px_0_oklch(1_0_0/0.06)] ring-1 ring-inset ring-white/5">
+        <span className="from-muted to-muted/40 text-muted-foreground mb-3 flex size-12 items-center justify-center rounded-full bg-gradient-to-b ring-border/70 ring-1 ring-inset">
           <Icon className="size-5" aria-hidden />
         </span>
       )}

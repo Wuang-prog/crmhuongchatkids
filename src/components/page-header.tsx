@@ -29,7 +29,7 @@ export function PageHeader({
       <div className="flex min-w-0 items-center gap-3">
         {Icon && (
           <span
-            className="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-xl shadow-[inset_0_1px_0_oklch(1_0_0/0.1)] ring-1 ring-inset ring-white/5"
+            className="bg-primary/12 text-primary ring-primary/20 flex size-9 shrink-0 items-center justify-center rounded-xl ring-1 ring-inset"
             aria-hidden
           >
             <Icon className="size-[18px]" />

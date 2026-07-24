@@ -47,24 +47,26 @@ export function StatTile({
         accent && "hc-sheen",
       )}
       style={{
-        // Nền tile hơi nhuốm màu tone (không xám phẳng) + viền màu tone → tương phản, rực.
-        backgroundImage: `linear-gradient(to bottom, color-mix(in oklab, ${cv} 6%, var(--card)), color-mix(in oklab, ${cv} 2%, var(--card)))`,
-        boxShadow: `inset 0 0 0 1px color-mix(in oklab, ${cv} 22%, transparent), var(--tactile)`,
+        // Nền tile nhuốm nhẹ màu tone (không trắng phẳng) + viền màu tone → tương phản, rực.
+        backgroundImage: `linear-gradient(to bottom, color-mix(in oklab, ${cv} 8%, var(--card)), color-mix(in oklab, ${cv} 3%, var(--card)))`,
+        boxShadow: `inset 0 0 0 1px color-mix(in oklab, ${cv} 26%, transparent), var(--tactile)`,
       }}
     >
-      {/* Quầng sáng màu ở góc — card "phát sáng" theo màu riêng của tone. */}
+      {/* Quầng màu ở góc — trên nền SÁNG dùng đậm-nhạt vừa phải, tránh bệt/lem. */}
       <span
         aria-hidden
-        className="pointer-events-none absolute -top-10 -right-8 size-28 rounded-full opacity-25 blur-2xl transition-opacity duration-300 group-hover/tile:opacity-40"
+        className="pointer-events-none absolute -top-10 -right-8 size-28 rounded-full opacity-[0.18] blur-2xl transition-opacity duration-300 group-hover/tile:opacity-30"
         style={{ background: cv }}
       />
       <div className="relative flex items-center gap-2">
         {Icon && (
           <span
-            className="flex size-8 shrink-0 items-center justify-center rounded-lg shadow-[inset_0_1px_0_oklch(1_0_0/0.15)] ring-1 ring-inset ring-white/10"
+            className="flex size-8 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset"
             style={{
-              backgroundColor: `color-mix(in oklab, ${cv} 20%, transparent)`,
+              backgroundColor: `color-mix(in oklab, ${cv} 16%, transparent)`,
               color: cv,
+              // @ts-expect-error — biến CSS cho ring theo màu tone
+              "--tw-ring-color": `color-mix(in oklab, ${cv} 30%, transparent)`,
             }}
           >
             <Icon className="size-4" aria-hidden />
@@ -74,9 +76,11 @@ export function StatTile({
           {label}
         </span>
       </div>
+      {/* Số MÀU theo tone. Nền sáng: KHÔNG dùng text-shadow glow (chữ bị nhòe/bẩn) —
+          độ nổi đến từ màu đậm + đậm nét. */}
       <p
         className="font-heading relative text-2xl leading-none font-bold tracking-[-0.01em] tabular-nums sm:text-[1.75rem]"
-        style={{ color: cv, textShadow: `0 0 22px color-mix(in oklab, ${cv} 35%, transparent)` }}
+        style={{ color: cv }}
       >
         {count !== undefined ? (
           <CountUp value={count} format={countFormat} />

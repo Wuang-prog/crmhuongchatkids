@@ -220,7 +220,7 @@ export default async function LeadDetailPage({
         <div className="flex min-w-0 items-start gap-3">
           <UserAvatar
             name={lead.name}
-            className="mt-0.5 size-11 text-sm shadow-[inset_0_1px_0_oklch(1_0_0/0.12)] ring-1 ring-inset ring-white/10"
+            className="mt-0.5 size-11 text-sm ring-1 ring-inset ring-current/15"
           />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">

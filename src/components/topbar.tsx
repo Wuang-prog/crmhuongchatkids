@@ -32,7 +32,7 @@ export function Topbar({
   const hasRail = navItemCount(user.role) > 1;
 
   return (
-    <header className="bg-background/70 border-border sticky top-0 z-20 flex h-14 items-center gap-2 border-b px-3 shadow-[inset_0_-1px_0_oklch(1_0_0/0.03)] backdrop-blur-xl md:px-6">
+    <header className="bg-background/70 border-border sticky top-0 z-20 flex h-14 items-center gap-2 border-b px-3 backdrop-blur-xl md:px-6">
       {hasRail && (
         <Sheet open={open} onOpenChange={setOpen}>
           <SheetTrigger asChild>

@@ -4,10 +4,11 @@
 @import "shadcn/tailwind.css";
 @import "./tokens.css";
 
-/* App CHỈ có chế độ tối (chốt 23/07/2026) → biến thể `dark:` LUÔN đúng, không còn phụ
- * thuộc class .dark do JS gắn. Giữ nguyên biến thể (thay vì đi xóa 45 chỗ dùng `dark:`
- * trong shadcn/ui) để không đụng vào component gốc và không sót chỗ nào. */
-@custom-variant dark (&);
+/* App CHỈ có chế độ SÁNG (chốt lại 23/07/2026). Biến thể `dark:` phải KHÔNG khớp — giữ
+ * scope theo class `.dark` (không nơi nào gắn class này) nên 45 chỗ dùng `dark:` của
+ * shadcn/ui nằm im. TUYỆT ĐỐI không đổi thành `(&)`: khi đó mọi `dark:` bật trên nền
+ * sáng → input/nút/badge vỡ màu. */
+@custom-variant dark (&:is(.dark *));
 /* Touch target: chỉ áp cho thiết bị con trỏ THÔ (mobile/tablet cảm ứng) — desktop
  * giữ nguyên mật độ. Dùng: pointer-coarse:h-11 / pointer-coarse:size-11 … */
 @custom-variant pointer-coarse (@media (pointer: coarse));
@@ -151,8 +152,8 @@
     }
   }
 
-  /* Nền app: vệt sáng cobalt RẤT MỜ ở đỉnh phải — "nguồn sáng" cho toàn app, bớt phẳng,
-   * chiều sâu kiểu Linear/Vercel. Cố định theo khung (không cuộn), không cản chuột. */
+  /* Nền app: vệt màu RẤT MỜ ở đỉnh phải + đáy trái — bớt trắng phẳng, có chiều sâu.
+   * Nền SÁNG nên để rất nhạt (5%/3%), nếu đậm sẽ thành mảng loang bẩn. */
   .hc-app-bg {
     position: relative;
     isolation: isolate;
@@ -166,12 +167,12 @@
     background:
       radial-gradient(
         90% 55% at 82% -6%,
-        color-mix(in oklab, var(--primary) 10%, transparent),
+        color-mix(in oklab, var(--primary) 5%, transparent),
         transparent 58%
       ),
       radial-gradient(
         70% 50% at 8% 104%,
-        color-mix(in oklab, var(--primary) 5%, transparent),
+        color-mix(in oklab, var(--primary) 3%, transparent),
         transparent 60%
       );
   }

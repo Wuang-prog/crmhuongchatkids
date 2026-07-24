@@ -65,7 +65,7 @@ function ActionCard({
     >
       <span
         className={cn(
-          "flex size-11 shrink-0 items-center justify-center rounded-xl shadow-[inset_0_1px_0_oklch(1_0_0/0.1)] ring-1 ring-inset ring-white/5",
+          "flex size-11 shrink-0 items-center justify-center rounded-xl ring-1 ring-inset ring-current/20",
           toneCls,
         )}
       >
