@@ -54,9 +54,13 @@ export async function POST(req: NextRequest) {
         `leads_not_closed: ${notClosed.map((l) => l.id).join(",")}`,
       );
     }
-    // MỤC 11: chỉ giao resale lead ĐÃ GIAO (delivered_at) hoặc grandfathered (chốt trước
-    // ngày cắt). Chặn gán lead đã chốt nhưng CHƯA giao xong.
-    const notDelivered = targetLeads.filter((l) => !isResaleEligible(l));
+    // Chỉ giao resale lead ĐÃ GIAO (delivered_at). Chặn gán lead đã chốt nhưng chưa giao.
+    // NGOẠI LỆ — ĐẢO SỐ (mục 17): lead đã nằm trong tay 1 resale rồi (resale_user_id có)
+    // thì cho chuyển sang resale khác dù chưa giao; nó đã trong hệ chăm sóc, chặn ở đây
+    // chỉ khiến khách đang chăm dở bị kẹt không đảo được.
+    const notDelivered = targetLeads.filter(
+      (l) => !isResaleEligible(l) && l.resaleUserId == null,
+    );
     if (notDelivered.length > 0) {
       return jsonError(
         400,

@@ -23,6 +23,7 @@ import { PageHeader } from "@/components/page-header";
 import { PhoneChip } from "@/components/phone-chip";
 import { EmptyState } from "@/components/empty-state";
 import { ResaleAssignClient } from "./resale-assign-client";
+import { ResaleReassignClient } from "./resale-reassign-client";
 
 export const metadata = { title: "Chăm sóc sau bán · HC CRM" };
 
@@ -217,6 +218,21 @@ export default async function ResalePage({
           {isManager ? "Đã gán resale" : "Tất cả của tôi"} (
           {listFiltered.filter((l) => !dueIds.has(l.id)).length})
         </h2>
+        {/* MỤC 17 — đảo số chăm sóc giữa 2 resale (QL/admin). */}
+        {isManager && (
+          <ResaleReassignClient
+            leads={list
+              .filter((l) => l.resaleUserId != null)
+              .map((l) => ({
+                id: l.id,
+                name: l.name,
+                phone: l.phone,
+                realValue: l.realValue ?? l.value,
+                resaleUserId: l.resaleUserId as number,
+              }))}
+            resaleStaff={resaleStaff}
+          />
+        )}
         <form
           method="GET"
           className="bg-card border-border mb-3 grid grid-cols-2 items-end gap-2 rounded-lg border p-3 sm:grid-cols-5"
