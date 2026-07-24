@@ -5,6 +5,7 @@ import {
   buildNhanhResaleNote,
   extractNhanhProductNames,
   pickLeadForPhone,
+  toDateOrNull,
   type LeadCandidate,
 } from "@/lib/nhanh-import-success";
 import type { NhanhOrderRow } from "@/lib/nhanh";
@@ -94,6 +95,44 @@ describe("buildNhanhHistoryNote", () => {
       totalCod: 0,
     });
     expect(note).toContain("ngày 12/06/2026");
+  });
+});
+
+describe("buildNhanhHistoryNote — dữ liệu từ driver DB", () => {
+  // Neon trả min()/max() timestamptz dưới dạng CHUỖI. Trước khi ép kiểu, chuỗi này lọt
+  // vào Intl.format và ném RangeError "Invalid time value" → rollback cả mẻ import.
+  it("nhận chuỗi ngày từ DB, không ném lỗi", () => {
+    const note = buildNhanhHistoryNote({
+      count: 2,
+      firstAt: "2025-06-14 10:30:00+00" as unknown as Date,
+      lastAt: "2026-06-12 03:00:00+00" as unknown as Date,
+      totalCod: 500_000,
+    });
+    expect(note).toContain("2 đơn thành công");
+    expect(note).toContain("lần đầu 14/06/2025");
+    expect(note).toContain("gần nhất 12/06/2026");
+  });
+
+  it("ngày rác thì bỏ phần ngày, vẫn ra ghi chú dùng được", () => {
+    const note = buildNhanhHistoryNote({
+      count: 1,
+      firstAt: "khong-phai-ngay" as unknown as Date,
+      lastAt: new Date("bậy") as unknown as Date,
+      totalCod: 0,
+    });
+    expect(note).toBe("Đã mua 1 đơn thành công (Nhanh)");
+  });
+});
+
+describe("toDateOrNull", () => {
+  it("chuỗi hợp lệ -> Date, rác/null -> null", () => {
+    expect(toDateOrNull("2026-06-12T03:00:00Z")?.getTime()).toBe(
+      new Date("2026-06-12T03:00:00Z").getTime(),
+    );
+    expect(toDateOrNull(null)).toBeNull();
+    expect(toDateOrNull("")).toBeNull();
+    expect(toDateOrNull("bậy")).toBeNull();
+    expect(toDateOrNull(new Date("bậy"))).toBeNull();
   });
 });
 

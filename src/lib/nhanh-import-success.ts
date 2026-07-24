@@ -210,8 +210,21 @@ export function pickLeadForPhone(
   return best ?? pool.reduce((a, b) => (a.createdAt <= b.createdAt ? a : b));
 }
 
-/** "12/06/2026" theo giờ VN. */
-function vnDayLabel(d: Date): string {
+/**
+ * Ép về Date hợp lệ hoặc null. Cần thiết vì driver Neon trả kết quả `min()/max()` của
+ * timestamptz dưới dạng CHUỖI, không phải Date — nhét thẳng vào Intl.format hay ghi
+ * xuống cột timestamp sẽ ném RangeError "Invalid time value" và rollback cả mẻ import.
+ */
+export function toDateOrNull(v: unknown): Date | null {
+  if (v == null || v === "") return null;
+  const d = v instanceof Date ? v : new Date(String(v));
+  return isNaN(d.getTime()) ? null : d;
+}
+
+/** "12/06/2026" theo giờ VN; chuỗi rỗng nếu ngày không hợp lệ. */
+function vnDayLabel(v: unknown): string {
+  const d = toDateOrNull(v);
+  if (!d) return "";
   const [y, m, day] = vnDateStr(d).split("-");
   return `${day}/${m}/${y}`;
 }
@@ -229,11 +242,13 @@ export type NhanhPurchaseSummary = {
  */
 export function buildNhanhHistoryNote(s: NhanhPurchaseSummary): string {
   const parts = [`Đã mua ${s.count} đơn thành công (Nhanh)`];
-  if (s.firstAt && s.lastAt && vnDayLabel(s.firstAt) !== vnDayLabel(s.lastAt)) {
-    parts.push(`lần đầu ${vnDayLabel(s.firstAt)}`);
-    parts.push(`gần nhất ${vnDayLabel(s.lastAt)}`);
-  } else if (s.lastAt) {
-    parts.push(`ngày ${vnDayLabel(s.lastAt)}`);
+  const dau = vnDayLabel(s.firstAt);
+  const cuoi = vnDayLabel(s.lastAt);
+  if (dau && cuoi && dau !== cuoi) {
+    parts.push(`lần đầu ${dau}`);
+    parts.push(`gần nhất ${cuoi}`);
+  } else if (cuoi || dau) {
+    parts.push(`ngày ${cuoi || dau}`);
   }
   if (s.totalCod > 0) parts.push(`tổng ${s.totalCod.toLocaleString("vi-VN")}₫`);
   return parts.join(" · ");
@@ -604,11 +619,11 @@ export async function importNhanhSuccessOrders(
 
       const summary: NhanhPurchaseSummary = {
         count: Number(tong?.soDon ?? list.length),
-        firstAt: tong?.dauTien ?? firstAt,
-        lastAt: tong?.ganNhat ?? parseVn(last.createdDateTime),
+        firstAt: toDateOrNull(tong?.dauTien) ?? firstAt,
+        lastAt: toDateOrNull(tong?.ganNhat) ?? parseVn(last.createdDateTime),
         totalCod: Number(tong?.tongCod ?? 0),
       };
-      const deliveredAt = tong?.giaoGanNhat ?? lastDeliveredAt;
+      const deliveredAt = toDateOrNull(tong?.giaoGanNhat) ?? lastDeliveredAt;
 
       await tx
         .update(leads)
