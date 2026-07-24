@@ -9,6 +9,7 @@ import {
   parseOptionalInt,
   requireApiUser,
 } from "@/lib/api";
+import { blockedWholesale } from "@/lib/wholesale";
 import { fireResalePurchase } from "@/lib/purchase-capi";
 
 /**
@@ -31,6 +32,8 @@ export async function POST(
 
     const lead = await db.query.leads.findFirst({ where: eq(leads.id, leadId) });
     if (!lead) return jsonError(404, "lead_not_found");
+    // KHÁCH SỈ: sếp giữ riêng — chặn cả khi lead đang gán cho chính người gọi API.
+    if (blockedWholesale(user, lead)) return jsonError(403, "forbidden");
 
     // Đơn tái mua chỉ cho khách ĐÃ MUA (lead đã chốt) và ĐÃ giao cho 1 resale.
     if (lead.status !== "chot" && lead.status !== "len_don") {

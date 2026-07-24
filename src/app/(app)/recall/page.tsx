@@ -8,6 +8,7 @@ import {
   getSelectedProject,
   requireRolePage,
 } from "@/lib/scope";
+import { hideWholesaleCond } from "@/lib/wholesale";
 import { PageHeader } from "@/components/page-header";
 import { RecallClient } from "./recall-client";
 
@@ -29,6 +30,7 @@ export default async function RecallPage() {
       and(
         eq(leads.projectId, project.id),
         inArray(leads.status, ["moi", "dang_goi", "hen_lai"]),
+        hideWholesaleCond(user),
       ),
     )
     .groupBy(leads.assignedTo);

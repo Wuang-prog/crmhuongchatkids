@@ -8,6 +8,7 @@ import {
   parseDateField,
   requireApiUser,
 } from "@/lib/api";
+import { blockedWholesale } from "@/lib/wholesale";
 
 /**
  * Resale cập nhật chăm sóc sau bán. Body: { deliveredAt?, resaleNote?, resaleNextAt? }
@@ -30,6 +31,8 @@ export async function PATCH(
       where: eq(leads.id, leadId),
     });
     if (!lead) return jsonError(404, "lead_not_found");
+    // KHÁCH SỈ: sếp giữ riêng — chặn cả khi lead đang gán cho chính người gọi API.
+    if (blockedWholesale(user, lead)) return jsonError(403, "forbidden");
 
     // resale/sale chỉ chăm được lead resale_user_id là mình (resale = chủ lực chăm sóc)
     if (

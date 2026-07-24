@@ -9,6 +9,7 @@ import {
   getSelectedProject,
   requireRolePage,
 } from "@/lib/scope";
+import { hideWholesaleCond } from "@/lib/wholesale";
 import {
   formatDate,
   formatDateTime,
@@ -109,6 +110,8 @@ export default async function ResalePage({
   const scopeConds = [
     eq(leads.projectId, project.id),
     inArray(leads.status, ["chot", "len_don"]),
+    // Khách sỉ không vào hàng chờ chăm sóc — sếp tự giữ mối.
+    ...(hideWholesaleCond(user) ? [hideWholesaleCond(user)!] : []),
   ];
   const [unassigned, resaleStaff, waitingR] = await Promise.all([
     // MỤC 11: hàng chờ resale = ĐÃ GIAO (delivered_at) hoặc chốt trước ngày cắt (grandfather)

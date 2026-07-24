@@ -3,6 +3,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { leadActivities, leads, users } from "@/db/schema";
 import { getMemberProjectIds, jsonError, requireApiUser } from "@/lib/api";
+import { hideWholesaleCond } from "@/lib/wholesale";
 
 // Lead "treo" = chưa đi tới kết cục
 const PENDING_STATUSES = ["moi", "dang_goi", "hen_lai"] as const;
@@ -64,6 +65,9 @@ export async function POST(req: NextRequest) {
         eq(leads.projectId, projectId as number),
         eq(leads.assignedTo, fromUserId as number),
         inArray(leads.status, [...PENDING_STATUSES]),
+        // KHÁCH SỈ: bỏ ra khỏi mẻ thu hồi của QL — lead này do sếp tự quản, không nằm
+        // trong luồng điều phối telesale.
+        hideWholesaleCond(user),
       ),
       columns: { id: true },
     });

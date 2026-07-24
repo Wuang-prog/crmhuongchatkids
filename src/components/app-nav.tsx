@@ -9,6 +9,7 @@ import {
   HeartHandshake,
   Inbox,
   LayoutDashboard,
+  Lock,
   LayoutGrid,
   Megaphone,
   Package,
@@ -64,6 +65,9 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
       title: "Quản trị",
       items: [
         { href: "/users", label: "Người dùng", Icon: UsersRound },
+        // Khách sỉ CHỈ có trong menu admin — ql/sale/resale không được biết mục này tồn
+        // tại (trang vẫn tự chặn bằng requireAdmin, đây chỉ là lớp ngoài).
+        { href: "/wholesale", label: "Khách sỉ", Icon: Lock },
         { href: "/projects", label: "Project & webhook", Icon: Webhook },
         { href: "/import", label: "Import CSV", Icon: FileUp },
       ],

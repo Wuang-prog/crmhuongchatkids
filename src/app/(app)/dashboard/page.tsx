@@ -28,6 +28,7 @@ import {
   getSelectedProject,
   requireRolePage,
 } from "@/lib/scope";
+import { hideWholesaleCond } from "@/lib/wholesale";
 import { cn } from "@/lib/utils";
 import { Daily30Chart } from "@/components/charts";
 import { StatTile } from "@/components/stat-tile";
@@ -103,7 +104,9 @@ export default async function DashboardPage() {
   // "Hàng chờ 70" (job đang chọn) còn dashboard hiện "71" (cả 2 job) cạnh nhau, và
   // "Doanh số tháng" là tổng HCMAB+HC3DO trong khi switcher ghi HCMAB. Riêng biểu đồ
   // 30 ngày vẫn vẽ nhiều job (có chú giải tên job, không gây hiểu nhầm).
-  const inProj = eq(leads.projectId, project.id);
+  // Khách sỉ nằm ngoài mọi con số của QL — nếu không, sidebar báo 10 lead cần gọi mà
+  // danh sách chỉ hiện 8, QL đi tìm 2 lead "mất tích".
+  const inProj = and(eq(leads.projectId, project.id), hideWholesaleCond(user))!;
 
   const [
     todayR,
@@ -212,7 +215,7 @@ export default async function DashboardPage() {
         .from(leads)
         .where(
           and(
-            eq(leads.projectId, project.id),
+            inProj,
             inArray(leads.assignedTo, teamIds),
             inArray(leads.status, ["moi", "dang_goi", "hen_lai"]),
           ),
@@ -223,7 +226,7 @@ export default async function DashboardPage() {
         .from(leads)
         .where(
           and(
-            eq(leads.projectId, project.id),
+            inProj,
             inArray(leads.resaleUserId, teamIds),
             inArray(leads.status, ["chot", "len_don"]),
           ),

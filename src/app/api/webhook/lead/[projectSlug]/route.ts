@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { leadActivities, leads, projects } from "@/db/schema";
 import { jsonError, parseOptionalInt } from "@/lib/api";
 import { isValidPhone, normalizePhone } from "@/lib/phone";
+import { isWholesalePhone } from "@/lib/wholesale";
 
 const DEDUPE_WINDOW_MS = 5 * 60 * 1000;
 
@@ -102,6 +103,7 @@ export async function POST(
         orderBy: desc(leads.createdAt),
       });
       if (prior) sourceMeta.returning = true;
+      const laKhachSi = await isWholesalePhone(phone);
 
       const [created] = await tx
         .insert(leads)
@@ -114,6 +116,8 @@ export async function POST(
           qty,
           value,
           sourceMeta,
+          // Khách sỉ đăng ký lại qua landing → lead mới vẫn phải khuất mắt telesale.
+          wholesale: laKhachSi,
           // status mặc định 'cho_chia' — nằm hàng chờ QL chia tay
         })
         .returning({ id: leads.id });

@@ -16,6 +16,7 @@ import {
   parseVn,
   vnDateStr,
 } from "@/lib/nhanh-sync-utils";
+import { wholesalePhoneSet } from "@/lib/wholesale";
 
 /**
  * Ngày bắt đầu quét mặc định khi import lịch sử.
@@ -399,6 +400,11 @@ export async function importNhanhSuccessOrders(
 
   const v3Money = await listNhanhOrdersV3Money(startStr, endStr);
   const nhanhIds = [...ordersToProcess.keys()];
+  // Khách sỉ mua hàng thì đơn vẫn về CRM, nhưng lead phải khuất mắt telesale ngay từ lúc
+  // tạo — nếu không, mẻ import kế tiếp lại đổ số của sếp vào hàng chờ resale.
+  const soKhachSi = await wholesalePhoneSet(
+    [...ordersToProcess.values()].map((o) => o.customerMobile),
+  );
 
   let leadsCreated = 0;
   let leadsLinked = 0;
@@ -478,6 +484,7 @@ export async function importNhanhSuccessOrders(
             value: first.calcTotalMoney > 0 ? first.calcTotalMoney : firstCod,
             realValue: firstCod > 0 ? firstCod : first.calcTotalMoney,
             status: "len_don",
+            wholesale: soKhachSi.has(phone),
             closedAt: firstAt,
             deliveredAt: lastDeliveredAt,
             note: buildNhanhImportNote(last, codOf(last)),

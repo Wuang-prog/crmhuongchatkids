@@ -43,7 +43,7 @@ export async function GET(req: NextRequest) {
       status: sp.getAll("status"),
     };
     const rows = await db.query.leads.findMany({
-      where: andAll(buildLeadConditions(projectId, f)),
+      where: andAll(buildLeadConditions(projectId, f, user)),
       orderBy: desc(leads.createdAt),
       limit: 5000,
       with: {

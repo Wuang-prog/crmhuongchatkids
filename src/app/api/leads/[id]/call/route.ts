@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { leadActivities, leads } from "@/db/schema";
 import { getMemberProjectIds, jsonError, requireApiUser } from "@/lib/api";
+import { blockedWholesale } from "@/lib/wholesale";
 
 /** Ghi activity 'goi' khi bấm nút gọi. */
 export async function POST(
@@ -21,6 +22,8 @@ export async function POST(
       where: eq(leads.id, leadId),
     });
     if (!lead) return jsonError(404, "lead_not_found");
+    // KHÁCH SỈ: sếp giữ riêng — chặn cả khi lead đang gán cho chính người gọi API.
+    if (blockedWholesale(user, lead)) return jsonError(403, "forbidden");
 
     // sale/resale chỉ gọi lead của mình (assigned_to hoặc resale_user_id)
     if (

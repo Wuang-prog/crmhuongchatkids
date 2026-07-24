@@ -12,7 +12,8 @@ import {
   type SQL,
 } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import { leads } from "@/db/schema";
+import { leads, type User } from "@/db/schema";
+import { hideWholesaleCond } from "@/lib/wholesale";
 import { LEAD_STATUSES, type LeadStatusValue } from "@/lib/status-meta";
 
 export type LeadFilters = {
@@ -123,12 +124,20 @@ function dayEnd(s: string): Date | null {
   return isNaN(d.getTime()) ? null : d;
 }
 
-/** Dựng điều kiện WHERE từ filter của trang danh sách — dùng chung cho bảng + CSV export. */
+/**
+ * Dựng điều kiện WHERE từ filter của trang danh sách — dùng chung cho bảng + CSV export.
+ *
+ * `viewer` BẮT BUỘC: khách sỉ chỉ admin được thấy, mà quên lọc ở CSV thôi là telesale tải
+ * về gọi luôn. Bắt truyền để không có đường gọi nào bỏ sót.
+ */
 export function buildLeadConditions(
   projectId: number,
   f: LeadFilters,
+  viewer: Pick<User, "role">,
 ): SQL[] {
   const conds: SQL[] = [eq(leads.projectId, projectId)];
+  const anWholesale = hideWholesaleCond(viewer);
+  if (anWholesale) conds.push(anWholesale);
 
   if (isQuickFilter(f.quick)) {
     conds.push(...QUICK_FILTERS[f.quick].cond());

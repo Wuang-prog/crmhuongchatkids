@@ -5,6 +5,7 @@ import { leads } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getProjectStaff, getSelectedProject, requireRolePage } from "@/lib/scope";
 import { findDuplicateSuspects, isValidVnPhone } from "@/lib/lead-quality";
+import { hideWholesaleCond } from "@/lib/wholesale";
 import { PageHeader } from "@/components/page-header";
 import { Pagination } from "@/components/pagination";
 import { QueueClient } from "./queue-client";
@@ -35,6 +36,7 @@ export default async function QueuePage({
   const where = and(
     eq(leads.projectId, project.id),
     eq(leads.status, "cho_chia"),
+    hideWholesaleCond(user),
   );
 
   const [rows, [{ total }], telesales] = await Promise.all([

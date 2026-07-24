@@ -48,7 +48,7 @@ export default async function LeadsPage({
 
   const f = await searchParams;
   const page = Math.max(1, Number(f.page) || 1);
-  const conds = buildLeadConditions(project.id, f);
+  const conds = buildLeadConditions(project.id, f, user);
   const orderBy =
     f.sort === "oldest"
       ? asc(leads.createdAt)
@@ -63,7 +63,7 @@ export default async function LeadsPage({
       const [r] = await db
         .select({ n: count() })
         .from(leads)
-        .where(andAll(buildLeadConditions(project.id, { quick: k })));
+        .where(andAll(buildLeadConditions(project.id, { quick: k }, user)));
       return [k, Number(r?.n ?? 0)] as const;
     }),
   );

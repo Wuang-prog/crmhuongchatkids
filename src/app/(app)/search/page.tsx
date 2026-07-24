@@ -6,6 +6,7 @@ import { leads } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getMemberProjectIds } from "@/lib/api";
 import { getProjectStaff } from "@/lib/scope";
+import { hideWholesaleCond } from "@/lib/wholesale";
 import { AssignInline } from "./assign-inline";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import { StatusBadge } from "@/lib/status-meta";
@@ -50,8 +51,9 @@ export default async function SearchPage({
               or(eq(leads.assignedTo, user.id), eq(leads.resaleUserId, user.id))!,
               inMembers,
             )!;
+      // Tìm kiếm là cửa dễ lộ nhất: gõ đúng SĐT khách sỉ là ra. Chặn ở đây luôn.
       rows = await db.query.leads.findMany({
-        where: and(match, scope),
+        where: and(match, scope, hideWholesaleCond(user)),
         orderBy: desc(leads.createdAt),
         limit: 50,
         with: { project: { columns: { name: true } } },

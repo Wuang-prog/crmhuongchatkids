@@ -9,6 +9,7 @@ import {
   parseOptionalInt,
   requireApiUser,
 } from "@/lib/api";
+import { blockedWholesale } from "@/lib/wholesale";
 import { firePurchaseForLead } from "@/lib/purchase-capi";
 
 // Purchase CAPI chạy trong after() với retry 1s+3s+9s + 4 lần fetch (8s/lần). Không khai
@@ -39,6 +40,8 @@ export async function PATCH(
       where: eq(leads.id, leadId),
     });
     if (!lead) return jsonError(404, "lead_not_found");
+    // KHÁCH SỈ: sếp giữ riêng — chặn cả khi lead đang gán cho chính người gọi API.
+    if (blockedWholesale(user, lead)) return jsonError(403, "forbidden");
 
     if (user.role === "sale" && lead.assignedTo !== user.id) {
       return jsonError(403, "not_your_lead");

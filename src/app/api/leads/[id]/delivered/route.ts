@@ -3,6 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { leadActivities, leads } from "@/db/schema";
 import { getMemberProjectIds, jsonError, requireApiUser } from "@/lib/api";
+import { blockedWholesale } from "@/lib/wholesale";
 
 /**
  * MỤC 11 — Đánh dấu đã giao THỦ CÔNG (trường hợp giao rồi mà chưa/không thu COD: CK
@@ -23,6 +24,8 @@ export async function PATCH(
 
     const lead = await db.query.leads.findFirst({ where: eq(leads.id, leadId) });
     if (!lead) return jsonError(404, "lead_not_found");
+    // KHÁCH SỈ: sếp giữ riêng — chặn cả khi lead đang gán cho chính người gọi API.
+    if (blockedWholesale(user, lead)) return jsonError(403, "forbidden");
 
     if (user.role === "ql") {
       const memberIds = await getMemberProjectIds(user.id);

@@ -3,6 +3,7 @@ import { and, eq, inArray, notInArray } from "drizzle-orm";
 import { db } from "@/db";
 import { leadActivities, leads, users } from "@/db/schema";
 import { getMemberProjectIds, jsonError, requireApiUser } from "@/lib/api";
+import { blockedWholesale } from "@/lib/wholesale";
 
 const MAX_BATCH = 200;
 
@@ -49,6 +50,13 @@ export async function POST(req: NextRequest) {
     });
     if (targetLeads.length !== leadIds.length) {
       return jsonError(400, "some_leads_not_found");
+    }
+
+    // KHÁCH SỈ: sếp giữ riêng — không cho chia/thu hồi hàng loạt kéo lead khách sỉ ra
+    // cho telesale. Chặn cả mẻ để người thao tác biết mình vừa chạm phải, thay vì lặng
+    // lẽ bỏ bớt vài dòng.
+    if (targetLeads.some((l) => blockedWholesale(user, l))) {
+      return jsonError(403, "wholesale_lead_forbidden");
     }
 
     // Không gán lại lead ĐÃ CHỐT/LÊN ĐƠN: đổi assigned_to sẽ tách lệch assigned_to vs

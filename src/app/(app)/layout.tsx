@@ -7,6 +7,7 @@ import { PageTransition } from "@/components/page-transition";
 import { requireUser } from "@/lib/auth";
 import { getMemberProjectIds } from "@/lib/api";
 import { getSelectedProject } from "@/lib/scope";
+import { hideWholesaleCond } from "@/lib/wholesale";
 import { vnEndOfToday } from "@/lib/format";
 import type { NavBadges } from "@/components/app-nav";
 
@@ -40,6 +41,7 @@ export default async function AppLayout({
               and(
                 eq(leads.assignedTo, user.id),
                 inArray(leads.projectId, memberIds),
+                hideWholesaleCond(user),
                 or(
                   eq(leads.status, "moi"),
                   and(
@@ -56,7 +58,11 @@ export default async function AppLayout({
             .select({ n: count() })
             .from(leads)
             .where(
-              and(eq(leads.projectId, project.id), eq(leads.status, "cho_chia")),
+              and(
+                eq(leads.projectId, project.id),
+                eq(leads.status, "cho_chia"),
+                hideWholesaleCond(user),
+              ),
             )
         : Promise.resolve([{ n: 0 }]),
     ]);

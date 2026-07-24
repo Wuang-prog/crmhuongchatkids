@@ -1,10 +1,11 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { SquareKanban } from "lucide-react";
 import { db } from "@/db";
 import { leads } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getProjectStaff, getSelectedProject, requireRolePage } from "@/lib/scope";
 import { getLeadInteractions } from "@/lib/lead-interactions";
+import { hideWholesaleCond } from "@/lib/wholesale";
 import { PageHeader } from "@/components/page-header";
 import { BoardClient, type BoardLead } from "./board-client";
 
@@ -22,7 +23,7 @@ export default async function BoardPage() {
 
   const [rows, telesales] = await Promise.all([
     db.query.leads.findMany({
-      where: eq(leads.projectId, project.id),
+      where: and(eq(leads.projectId, project.id), hideWholesaleCond(user)),
       orderBy: desc(leads.createdAt),
       limit: BOARD_LIMIT,
       with: { assignee: { columns: { id: true, displayName: true } } },

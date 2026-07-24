@@ -131,6 +131,10 @@ export const leads = pgTable(
     // v3: id SP Nhanh gắn cho lead (chọn trong dialog lên đơn v3 — order/add v3 bắt product ID
     // thật). null = chưa map. CHƯA dùng tới khi bật order/add v3.
     nhanhProductId: integer("nhanh_product_id"),
+    // KHÁCH SỈ: SĐT nằm trong `wholesale_customers` → CHỈ admin thấy lead này. Đánh cờ
+    // thẳng trên lead (thay vì join mỗi lần) để mọi màn hình chỉ cần thêm 1 điều kiện
+    // WHERE — sót một chỗ là lộ số cho telesale gọi nhầm.
+    wholesale: boolean("wholesale").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -144,6 +148,8 @@ export const leads = pgTable(
     index("leads_resale_next_idx").on(t.resaleUserId, t.resaleNextAt),
     index("leads_project_created_idx").on(t.projectId, t.createdAt.desc()),
     index("leads_phone_idx").on(t.phone),
+    // Mọi màn hình của sale/ql/resale đều lọc wholesale=false → cho vào index chính.
+    index("leads_project_wholesale_idx").on(t.projectId, t.wholesale),
   ],
 );
 
@@ -525,7 +531,29 @@ export const adminAudit = pgTable(
   (t) => [index("admin_audit_created_idx").on(t.createdAt.desc())],
 );
 
+// KHÁCH SỈ — danh sách SĐT sếp giữ riêng, telesale KHÔNG được gọi (mục "Khách sỉ",
+// chốt 24/07/2026). Lưu theo SĐT vì khách sỉ có thể chưa có lead nào trong CRM; khi
+// webhook/import tạo lead trùng số thì lead đó tự bị cờ `leads.wholesale`.
+// Phạm vi TOÀN HỆ THỐNG (không theo project) — cùng một khách sỉ thì job nào cũng phải
+// tránh, và sếp quản danh sách này ở một chỗ duy nhất.
+export const wholesaleCustomers = pgTable(
+  "wholesale_customers",
+  {
+    id: serial("id").primaryKey(),
+    // SĐT đã chuẩn hoá 0xxxxxxxxx (xem normPhone) — so khớp mới ăn chắc.
+    phone: text("phone").notNull().unique(),
+    name: text("name"),
+    note: text("note"),
+    createdBy: integer("created_by").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index("wholesale_phone_idx").on(t.phone)],
+);
+
 export type User = typeof users.$inferSelect;
+export type WholesaleCustomer = typeof wholesaleCustomers.$inferSelect;
 export type Project = typeof projects.$inferSelect;
 export type Lead = typeof leads.$inferSelect;
 export type LeadActivity = typeof leadActivities.$inferSelect;

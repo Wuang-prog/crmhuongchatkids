@@ -6,6 +6,7 @@ import { leads, type Lead } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getMemberProjectIds } from "@/lib/api";
 import { getProjectsForUser, requireRolePage } from "@/lib/scope";
+import { hideWholesaleCond } from "@/lib/wholesale";
 import { formatDateTime, formatMoney, timeAgo } from "@/lib/format";
 import { STATUS_META, StatusBadge } from "@/lib/status-meta";
 import {
@@ -140,6 +141,7 @@ export default async function MyLeadsPage() {
                 where: and(
                   eq(leads.assignedTo, user.id),
                   inArray(leads.projectId, memberIds),
+                  hideWholesaleCond(user),
                 ),
                 orderBy: desc(leads.updatedAt),
                 limit: 500,
@@ -150,6 +152,7 @@ export default async function MyLeadsPage() {
               eq(leads.resaleUserId, user.id),
               inArray(leads.status, ["chot", "len_don"]),
               inArray(leads.projectId, memberIds),
+              hideWholesaleCond(user),
             ),
             orderBy: desc(leads.closedAt),
             limit: 500,

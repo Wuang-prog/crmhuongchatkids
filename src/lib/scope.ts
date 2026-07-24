@@ -129,10 +129,18 @@ export async function getProjectResaleStaff(
 /** User được xem lead này không (đọc chi tiết). */
 export function canViewLead(
   user: User,
-  lead: { projectId: number; assignedTo: number | null; resaleUserId: number | null },
+  lead: {
+    projectId: number;
+    assignedTo: number | null;
+    resaleUserId: number | null;
+    wholesale?: boolean;
+  },
   memberProjectIds: number[],
 ): boolean {
   if (user.role === "admin") return true;
+  // KHÁCH SỈ: sếp giữ riêng, telesale không được gọi → chặn kể cả khi lead đang được gán
+  // cho chính họ (số cũ có thể đã gán trước khi đưa vào danh sách khách sỉ).
+  if (lead.wholesale) return false;
   if (!memberProjectIds.includes(lead.projectId)) return false;
   if (user.role === "ql") return true;
   // resale: CHỈ thấy lead được giao chăm (resale_user_id) — không thấy lead gọi
