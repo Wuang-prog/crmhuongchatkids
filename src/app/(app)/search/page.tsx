@@ -5,6 +5,8 @@ import { db } from "@/db";
 import { leads } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getMemberProjectIds } from "@/lib/api";
+import { getProjectStaff } from "@/lib/scope";
+import { AssignInline } from "./assign-inline";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import { StatusBadge } from "@/lib/status-meta";
 import { PageHeader } from "@/components/page-header";
@@ -57,6 +59,21 @@ export default async function SearchPage({
     }
   }
 
+  // MỤC 14 — QL/admin chia số NGAY tại kết quả tìm. Nạp nhân sự sale của đúng những
+  // project xuất hiện trong kết quả (kết quả có thể trải nhiều job với admin).
+  const canAssign = user.role === "admin" || user.role === "ql";
+  const staffByProject = new Map<number, { id: number; displayName: string }[]>();
+  if (canAssign && rows.length > 0) {
+    const pids = [...new Set(rows.map((l) => l.projectId))];
+    const lists = await Promise.all(pids.map((pid) => getProjectStaff(pid)));
+    pids.forEach((pid, i) =>
+      staffByProject.set(
+        pid,
+        lists[i].map((s) => ({ id: s.id, displayName: s.displayName })),
+      ),
+    );
+  }
+
   return (
     <div className="lg:max-h-[calc(100dvh-6.5rem)] lg:overflow-y-auto lg:pr-1">
       <PageHeader
@@ -80,10 +97,13 @@ export default async function SearchPage({
       ) : (
         <ul className="hc-stagger grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(300px,1fr))]">
           {rows.map((l) => (
-            <li key={l.id}>
+            <li
+              key={l.id}
+              className="bg-card border-border hc-glow flex h-full flex-col rounded-lg border"
+            >
               <Link
                 href={`/lead/${l.id}`}
-                className="bg-card border-border hover:border-primary/40 focus-visible:ring-ring/40 hc-lift block h-full rounded-lg border p-3 transition-colors focus-visible:ring-2 focus-visible:outline-none"
+                className="focus-visible:ring-ring/40 block flex-1 p-3 focus-visible:ring-2 focus-visible:outline-none"
               >
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="font-medium">{l.name}</span>
@@ -96,7 +116,27 @@ export default async function SearchPage({
                 <p className="text-muted-foreground mt-0.5 text-xs tabular-nums">
                   {formatMoney(l.value)} · {formatDateTime(l.createdAt)}
                 </p>
+                {l.assignedTo && (
+                  <p className="text-muted-foreground mt-0.5 text-xs">
+                    Đang gán:{" "}
+                    <span className="text-foreground font-medium">
+                      {staffByProject
+                        .get(l.projectId)
+                        ?.find((s) => s.id === l.assignedTo)?.displayName ?? "—"}
+                    </span>
+                  </p>
+                )}
               </Link>
+              {/* MỤC 14 — chia ngay tại đây (nằm NGOÀI thẻ Link để bấm không nhảy trang) */}
+              {canAssign && (
+                <div className="border-border border-t p-2">
+                  <AssignInline
+                    leadId={l.id}
+                    assignedTo={l.assignedTo}
+                    staff={staffByProject.get(l.projectId) ?? []}
+                  />
+                </div>
+              )}
             </li>
           ))}
         </ul>
