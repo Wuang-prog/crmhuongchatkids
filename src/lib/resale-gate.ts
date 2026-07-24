@@ -1,33 +1,33 @@
-import { isNull, isNotNull, lt, or } from "drizzle-orm";
+import { isNotNull, or } from "drizzle-orm";
 import { leads } from "@/db/schema";
 
 /**
- * MỤC 11 — chỉ lead ĐÃ GIAO THÀNH CÔNG mới vào hàng chờ resale.
+ * CHỈ khách ĐÃ NHẬN HÀNG THÀNH CÔNG mới vào hàng chờ chăm sóc sau bán (chốt với sếp
+ * 23/07/2026 — mục 13 & 16). Chốt đơn thôi CHƯA đủ: hàng chưa tới tay thì chưa có gì
+ * để chăm, và chia sớm làm resale gọi nhầm khách chưa nhận.
  *
- * Nguồn `delivered_at`: webhook Nhanh (đơn "đã giao") · Đối soát COD "đã nhận" (thu
- * tiền = đã giao) · nút "Đánh dấu đã giao" (giao rồi chưa thu tiền).
+ * Nguồn `delivered_at`: webhook Nhanh (đơn "đã giao") · đồng bộ đơn Nhanh · nút
+ * "Đánh dấu đã giao" (giao rồi chưa thu tiền).
  *
- * GRANDFATHER: lead chốt TRƯỚC ngày cắt giữ luật cũ (vẫn vào hàng chờ dù chưa có mốc
- * giao) để không mất việc chăm đang có; lead chốt TỪ ngày cắt bắt buộc delivered_at.
- * (closed_at null = dữ liệu cũ/import → coi như grandfather.)
+ * ĐÃ GỠ "grandfather" (trước đây lead chốt trước 23/07 vẫn lọt vào dù chưa giao — khiến
+ * hàng chờ hiện TOÀN BỘ khách đã chốt, đúng lỗi sếp báo).
  */
-export const RESALE_DELIVERED_GATE_FROM = new Date("2026-07-23T00:00:00+07:00");
 
-/** Lead có đủ điều kiện vào hàng chờ resale không (đã giao HOẶC grandfathered). */
-export function isResaleEligible(lead: {
-  deliveredAt: Date | null;
-  closedAt: Date | null;
-}): boolean {
-  if (lead.deliveredAt) return true;
-  if (!lead.closedAt) return true; // dữ liệu cũ không rõ ngày chốt → grandfather
-  return lead.closedAt < RESALE_DELIVERED_GATE_FROM;
+/** Đủ điều kiện VÀO HÀNG CHỜ chia cho resale: BẮT BUỘC đã giao. */
+export function isResaleEligible(lead: { deliveredAt: Date | null }): boolean {
+  return lead.deliveredAt != null;
 }
 
-/** Điều kiện Drizzle (WHERE) cho hàng chờ resale: đã giao HOẶC chốt trước ngày cắt. */
+/** WHERE cho HÀNG CHỜ chia: chỉ khách đã nhận hàng. */
 export function resaleEligibleCond() {
-  return or(
-    isNotNull(leads.deliveredAt),
-    isNull(leads.closedAt),
-    lt(leads.closedAt, RESALE_DELIVERED_GATE_FROM),
-  );
+  return isNotNull(leads.deliveredAt);
+}
+
+/**
+ * WHERE cho DANH SÁCH ĐANG CHĂM (khác hàng chờ): đã giao HOẶC đã được giao cho 1 resale.
+ * Giữ nhánh "đã gán" để khách đang chăm dở (gán từ trước khi siết luật) KHÔNG biến mất
+ * khỏi màn của người đang phụ trách.
+ */
+export function resaleVisibleCond() {
+  return or(isNotNull(leads.deliveredAt), isNotNull(leads.resaleUserId));
 }

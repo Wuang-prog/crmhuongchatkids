@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lte } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, lte } from "drizzle-orm";
 import { CalendarClock, HeartHandshake, Inbox, Truck } from "lucide-react";
 import { db } from "@/db";
 import { leads, type Lead } from "@/db/schema";
@@ -16,7 +16,7 @@ import {
   vnEndOfToday,
 } from "@/lib/format";
 import { STATUS_META, StatusBadge } from "@/lib/status-meta";
-import { RESALE_DELIVERED_GATE_FROM, resaleEligibleCond } from "@/lib/resale-gate";
+import { resaleEligibleCond, resaleVisibleCond } from "@/lib/resale-gate";
 import { Button } from "@/components/ui/button";
 import { DateField } from "@/components/date-field";
 import { PageHeader } from "@/components/page-header";
@@ -114,7 +114,8 @@ export default async function ResalePage({
       limit: 100,
     }),
     getProjectResaleStaff(project.id),
-    // Lead đã chốt nhưng CHƯA giao (từ ngày cắt) — chưa vào hàng chờ, để QL thấy rõ ở đâu
+    // Lead đã chốt nhưng CHƯA GIAO — chưa đủ điều kiện vào hàng chờ chăm sóc. Đếm để QL
+    // biết còn bao nhiêu đơn đang chờ giao (giao xong là tự rơi vào hàng chờ chia).
     db
       .select({ n: count() })
       .from(leads)
@@ -123,8 +124,6 @@ export default async function ResalePage({
           ...scopeConds,
           isNull(leads.resaleUserId),
           isNull(leads.deliveredAt),
-          isNotNull(leads.closedAt),
-          gte(leads.closedAt, RESALE_DELIVERED_GATE_FROM),
         ),
       ),
   ]);
@@ -141,14 +140,14 @@ export default async function ResalePage({
     db.query.leads.findMany({
       where: and(
         ...scopeConds,
-        resaleEligibleCond(),
+        resaleVisibleCond(),
         lte(leads.resaleNextAt, endToday),
       ),
       orderBy: asc(leads.resaleNextAt),
       limit: 100,
     }),
     db.query.leads.findMany({
-      where: and(...scopeConds, resaleEligibleCond()),
+      where: and(...scopeConds, resaleVisibleCond()),
       orderBy: desc(leads.closedAt),
       limit: 200,
     }),
