@@ -62,21 +62,32 @@ export async function GET(req: NextRequest) {
     successOrders: number;
     leadsCreated: number;
     leadsLinked: number;
+    leadsUpgraded?: number;
     ordersInserted: number;
     ordersUpdated: number;
     partial: boolean;
+    nextFrom?: string;
+    rangeFrom?: string;
+    rangeTo?: string;
     error?: string;
   }> = [];
 
+  // Mặc định (Vercel Cron gọi hằng ngày): quét 30 ngày gần nhất, idempotent.
+  // ?from=YYYY-MM-DD&windows=1..6 để nạp lại lịch sử theo mẻ — vẫn phải có CRON_SECRET.
+  const sp = req.nextUrl.searchParams;
+  const fromParam = sp.get("from");
+  const winParam = Number(sp.get("windows"));
+  const hopLeNgay = fromParam && /^\d{4}-\d{2}-\d{2}$/.test(fromParam) ? fromParam : null;
+  const soCuaSo = winParam >= 1 && winParam <= 6 ? Math.floor(winParam) : 3;
+
   for (const p of allProjects) {
     try {
-      // Quét 30 ngày gần nhất mỗi lần cron (idempotent)
       const toDate = vnDateStr(new Date());
-      const fromDate = addDaysStr(toDate, -30);
+      const fromDate = hopLeNgay ?? addDaysStr(toDate, -30);
       const result = await importNhanhSuccessOrders(p.id, {
         fromDate,
         toDate,
-        maxWindows: 3, // 30 ngày = 3 cửa sổ 10 ngày
+        maxWindows: soCuaSo, // 1 cửa sổ = 10 ngày
       });
       results.push({
         projectId: p.id,
@@ -86,9 +97,13 @@ export async function GET(req: NextRequest) {
         successOrders: result.successOrders,
         leadsCreated: result.leadsCreated,
         leadsLinked: result.leadsLinked,
+        leadsUpgraded: result.leadsUpgraded,
         ordersInserted: result.ordersInserted,
         ordersUpdated: result.ordersUpdated,
         partial: result.partial,
+        nextFrom: result.nextFrom,
+        rangeFrom: result.rangeFrom,
+        rangeTo: result.rangeTo,
       });
     } catch (e) {
       console.error(`[cron import-nhanh] project ${p.id} ${p.name} lỗi:`, e);
