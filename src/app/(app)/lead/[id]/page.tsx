@@ -24,17 +24,22 @@ import { DeleteLeadButton } from "./delete-lead-button";
 import { MarkDeliveredButton } from "./mark-delivered-button";
 import { PhoneChip } from "@/components/phone-chip";
 import { UserAvatar } from "@/components/user-avatar";
+import { getCallNav, isCallListKey } from "@/lib/call-queue";
+import { CallNavBar } from "./call-nav";
 import { Timeline } from "./timeline";
 
 export const metadata = { title: "Chi tiết lead · HC CRM" };
 
 export default async function LeadDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ from?: string }>;
 }) {
   const user = await requireUser();
   const { id } = await params;
+  const { from } = await searchParams;
   const leadId = Number(id);
   if (!Number.isInteger(leadId)) notFound();
 
@@ -214,8 +219,14 @@ export default async function LeadDetailPage({
     </div>
   ) : null;
 
+  // MỤC 18+20 — đến từ 1 hàng gọi (?from=) → hiện thanh "← Trước · 7/80 · Tiếp →".
+  const callNav = isCallListKey(from)
+    ? await getCallNav(user, from, lead.id)
+    : null;
+
   return (
     <div className="mx-auto max-w-6xl space-y-3">
+      {callNav && <CallNavBar nav={callNav} />}
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
           <UserAvatar

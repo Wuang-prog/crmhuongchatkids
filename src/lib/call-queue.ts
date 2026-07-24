@@ -1,0 +1,127 @@
+import "server-only";
+import { and, desc, eq, inArray } from "drizzle-orm";
+import { db } from "@/db";
+import { leads, type User } from "@/db/schema";
+import { getMemberProjectIds } from "@/lib/api";
+import { getProjectsForUser } from "@/lib/scope";
+
+/**
+ * MỤC 18 + 20 — HÀNG GỌI TUẦN TỰ.
+ *
+ * Vấn đề: gọi xong 1 số, bấm quay lại thì về đầu danh sách → muốn gọi số kế tiếp phải
+ * lướt xuống tận cuối. Nay trang chi tiết lead có "← Trước · 7/80 · Tiếp →".
+ *
+ * Để thứ tự ở trang chi tiết KHỚP TUYỆT ĐỐI với danh sách người dùng vừa bấm vào, cả 2
+ * nơi phải dùng CHUNG hàm này (không chép logic sắp xếp ra 2 chỗ rồi lệch nhau).
+ */
+
+export const CALL_LISTS = ["my-need", "my-all", "my-care"] as const;
+export type CallListKey = (typeof CALL_LISTS)[number];
+
+export function isCallListKey(v: unknown): v is CallListKey {
+  return typeof v === "string" && (CALL_LISTS as readonly string[]).includes(v);
+}
+
+/** Nhãn hiển thị của từng hàng gọi (để nút quay lại nói rõ đang ở danh sách nào). */
+export const CALL_LIST_LABEL: Record<CallListKey, string> = {
+  "my-need": "Cần gọi",
+  "my-all": "Tất cả lead của tôi",
+  "my-care": "Khách chăm sóc",
+};
+
+/** Project user được xem (admin: mọi project thấy được; còn lại: project là member). */
+async function scopeProjectIds(user: User): Promise<number[]> {
+  return user.role === "admin"
+    ? (await getProjectsForUser(user)).map((p) => p.id)
+    : getMemberProjectIds(user.id);
+}
+
+/**
+ * Lọc + sắp xếp "Cần gọi" — GIỮ ĐÚNG luật của màn /my:
+ * lead mới HOẶC hẹn đã tới giờ; hẹn tới giờ lên trước (theo giờ hẹn), rồi lead mới cũ nhất.
+ */
+export function orderNeedCall<
+  T extends { status: string; henLaiAt: Date | null; createdAt: Date },
+>(rows: T[], now: number): T[] {
+  return rows
+    .filter(
+      (l) =>
+        l.status === "moi" ||
+        (l.status === "hen_lai" && l.henLaiAt && l.henLaiAt.getTime() <= now),
+    )
+    .sort((a, b) => {
+      const ka =
+        a.status === "hen_lai"
+          ? a.henLaiAt!.getTime()
+          : now + a.createdAt.getTime();
+      const kb =
+        b.status === "hen_lai"
+          ? b.henLaiAt!.getTime()
+          : now + b.createdAt.getTime();
+      return ka - kb;
+    });
+}
+
+/** Danh sách ID theo ĐÚNG thứ tự hiển thị của 1 hàng gọi. */
+export async function getCallQueueIds(
+  user: User,
+  key: CallListKey,
+  now = Date.now(),
+): Promise<number[]> {
+  const memberIds = await scopeProjectIds(user);
+  if (memberIds.length === 0) return [];
+
+  if (key === "my-care") {
+    const rows = await db.query.leads.findMany({
+      columns: { id: true },
+      where: and(
+        eq(leads.resaleUserId, user.id),
+        inArray(leads.status, ["chot", "len_don"]),
+        inArray(leads.projectId, memberIds),
+      ),
+      orderBy: desc(leads.closedAt),
+      limit: 500,
+    });
+    return rows.map((r) => r.id);
+  }
+
+  const rows = await db.query.leads.findMany({
+    columns: { id: true, status: true, henLaiAt: true, createdAt: true },
+    where: and(
+      eq(leads.assignedTo, user.id),
+      inArray(leads.projectId, memberIds),
+    ),
+    orderBy: desc(leads.updatedAt),
+    limit: 500,
+  });
+  if (key === "my-all") return rows.map((r) => r.id);
+  return orderNeedCall(rows, now).map((r) => r.id);
+}
+
+export type CallNav = {
+  key: CallListKey;
+  label: string;
+  index: number; // 1-based, để hiện "7/80"
+  total: number;
+  prevId: number | null;
+  nextId: number | null;
+};
+
+/** Vị trí + lead trước/kế của 1 lead trong hàng gọi. null nếu lead không còn trong hàng. */
+export async function getCallNav(
+  user: User,
+  key: CallListKey,
+  leadId: number,
+): Promise<CallNav | null> {
+  const ids = await getCallQueueIds(user, key);
+  const i = ids.indexOf(leadId);
+  if (i === -1) return null;
+  return {
+    key,
+    label: CALL_LIST_LABEL[key],
+    index: i + 1,
+    total: ids.length,
+    prevId: i > 0 ? ids[i - 1] : null,
+    nextId: i < ids.length - 1 ? ids[i + 1] : null,
+  };
+}

@@ -25,6 +25,7 @@ import {
 import { ReturningBadge } from "@/app/(app)/queue/queue-client";
 import { CallButton } from "@/components/call-button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { orderNeedCall, type CallListKey } from "@/lib/call-queue";
 import { CareTab, type CareLead } from "./care-tab";
 
 export const metadata = { title: "Lead của tôi · HC CRM" };
@@ -35,12 +36,18 @@ function LeadCard({
   interaction,
   invalidPhone,
   dupOf,
+  from,
+  order,
 }: {
   lead: Lead;
   due?: boolean;
   interaction?: LeadInteraction;
   invalidPhone?: boolean;
   dupOf?: DupSuspect | null;
+  /** Hàng gọi đang đứng — để trang chi tiết có nút Trước/Tiếp (mục 18+20). */
+  from?: CallListKey;
+  /** Số thứ tự trong hàng gọi (1-based) — sale gọi lần lượt 1→2→3… */
+  order?: number;
 }) {
   const returning = Boolean(
     (lead.sourceMeta as Record<string, unknown> | null)?.returning,
@@ -54,10 +61,15 @@ function LeadCard({
       }}
     >
       <Link
-        href={`/lead/${lead.id}`}
+        href={from ? `/lead/${lead.id}?from=${from}` : `/lead/${lead.id}`}
         className="focus-visible:ring-ring/40 min-w-0 flex-1 rounded-md focus-visible:ring-2 focus-visible:outline-none pointer-coarse:min-h-11"
       >
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          {order !== undefined && (
+            <span className="bg-muted text-muted-foreground shrink-0 rounded px-1.5 py-0.5 font-mono text-[11px] tabular-nums">
+              {order}
+            </span>
+          )}
           <span className="font-semibold tracking-tight">{lead.name}</span>
           <StatusBadge status={lead.status} />
           {returning && <ReturningBadge />}
@@ -183,18 +195,9 @@ export default async function MyLeadsPage() {
   // Server component chạy mỗi request — lấy giờ hiện tại tại đây là chủ đích
   // eslint-disable-next-line react-hooks/purity
   const now = Date.now();
-  const needCall = myLeads
-    .filter(
-      (l) =>
-        l.status === "moi" ||
-        (l.status === "hen_lai" && l.henLaiAt && l.henLaiAt.getTime() <= now),
-    )
-    .sort((a, b) => {
-      // hẹn tới giờ trước (theo giờ hẹn), rồi lead mới cũ nhất trước
-      const ka = a.status === "hen_lai" ? a.henLaiAt!.getTime() : now + a.createdAt.getTime();
-      const kb = b.status === "hen_lai" ? b.henLaiAt!.getTime() : now + b.createdAt.getTime();
-      return ka - kb;
-    });
+  // Dùng CHUNG hàm sắp xếp với call-queue (nút Trước/Tiếp ở trang chi tiết) — nếu mỗi
+  // nơi tự sort thì thứ tự sẽ lệch và "Tiếp" nhảy sai khách.
+  const needCall = orderNeedCall(myLeads, now);
 
   return (
     <div className="lg:flex lg:h-[calc(100dvh-6.5rem)] lg:flex-col">
@@ -229,7 +232,7 @@ export default async function MyLeadsPage() {
               description="Lead mới được chia hoặc hẹn tới giờ sẽ hiện ở đây."
             />
           )}
-          {needCall.map((l) => (
+          {needCall.map((l, i) => (
             <LeadCard
               key={l.id}
               lead={l}
@@ -237,6 +240,8 @@ export default async function MyLeadsPage() {
               interaction={myInteractions.get(l.id)}
               invalidPhone={!isValidVnPhone(l.phone)}
               dupOf={myDupMap.get(l.id) ?? null}
+              from="my-need"
+              order={i + 1}
             />
           ))}
         </TabsContent>
@@ -252,13 +257,15 @@ export default async function MyLeadsPage() {
               description="Lead được chia cho bạn sẽ hiện ở đây."
             />
           )}
-          {myLeads.map((l) => (
+          {myLeads.map((l, i) => (
             <LeadCard
               key={l.id}
               lead={l}
               interaction={myInteractions.get(l.id)}
               invalidPhone={!isValidVnPhone(l.phone)}
               dupOf={myDupMap.get(l.id) ?? null}
+              from="my-all"
+              order={i + 1}
             />
           ))}
         </TabsContent>
