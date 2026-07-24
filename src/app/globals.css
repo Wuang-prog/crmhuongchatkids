@@ -177,6 +177,16 @@
       );
   }
 
+  /* MỤC 19 — thẻ lọc tiến độ tư vấn: khung bọc mang data-lead-filter, thẻ lead mang
+   * data-cat. Ẩn thẻ không khớp bằng CSS (server render 1 lần, lọc tức thì, không
+   * cần tải lại trang). "all" không có luật nào → hiện hết. */
+  [data-lead-filter="chua-goi"] > [data-cat]:not([data-cat="chua-goi"]),
+  [data-lead-filter="chua-tv"] > [data-cat]:not([data-cat="chua-tv"]),
+  [data-lead-filter="da-tu-van"] > [data-cat]:not([data-cat="da-tu-van"]),
+  [data-lead-filter="da-chot"] > [data-cat]:not([data-cat="da-chot"]) {
+    display: none;
+  }
+
   /* Reveal 1 khối khi vào màn */
   .hc-reveal {
     animation: hc-fade-up 0.44s cubic-bezier(0.16, 1, 0.3, 1) both;

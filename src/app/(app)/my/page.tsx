@@ -12,6 +12,7 @@ import {
   getLeadInteractions,
   type LeadInteraction,
 } from "@/lib/lead-interactions";
+import { leadCategory, LEAD_CATS, type LeadCat } from "@/lib/lead-category";
 import { LeadActivityMeta } from "@/components/lead-activity-meta";
 import { LeadQualityBadges } from "@/components/lead-quality-badges";
 import { PhoneChip } from "@/components/phone-chip";
@@ -26,6 +27,7 @@ import { ReturningBadge } from "@/app/(app)/queue/queue-client";
 import { CallButton } from "@/components/call-button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { orderNeedCall, type CallListKey } from "@/lib/call-queue";
+import { LeadFilter } from "./lead-filter";
 import { CareTab, type CareLead } from "./care-tab";
 
 export const metadata = { title: "Lead của tôi · HC CRM" };
@@ -38,6 +40,7 @@ function LeadCard({
   dupOf,
   from,
   order,
+  cat,
 }: {
   lead: Lead;
   due?: boolean;
@@ -48,12 +51,16 @@ function LeadCard({
   from?: CallListKey;
   /** Số thứ tự trong hàng gọi (1-based) — sale gọi lần lượt 1→2→3… */
   order?: number;
+  /** Nhóm tiến độ tư vấn (mục 19) — dùng cho thẻ lọc. */
+  cat?: LeadCat;
 }) {
   const returning = Boolean(
     (lead.sourceMeta as Record<string, unknown> | null)?.returning,
   );
   return (
     <div
+      // MỤC 19 — nhóm tiến độ tư vấn, để thẻ lọc ẩn/hiện bằng CSS.
+      data-cat={cat}
       className="bg-card border-border hover:border-primary/40 hc-lift flex h-full items-center gap-3 rounded-lg border p-3 shadow-xs transition-colors"
       style={{
         borderLeftColor: `var(${STATUS_META[lead.status].cssVar})`,
@@ -198,6 +205,13 @@ export default async function MyLeadsPage() {
   // Dùng CHUNG hàm sắp xếp với call-queue (nút Trước/Tiếp ở trang chi tiết) — nếu mỗi
   // nơi tự sort thì thứ tự sẽ lệch và "Tiếp" nhảy sai khách.
   const needCall = orderNeedCall(myLeads, now);
+  // MỤC 19 — đếm theo nhóm tiến độ để hiện số trên từng thẻ lọc.
+  const catCounts = Object.fromEntries(
+    LEAD_CATS.map((c) => [c, 0]),
+  ) as Record<LeadCat, number>;
+  for (const l of myLeads) {
+    catCounts[leadCategory(l.status, myInteractions.get(l.id))] += 1;
+  }
 
   return (
     <div className="lg:flex lg:h-[calc(100dvh-6.5rem)] lg:flex-col">
@@ -247,27 +261,30 @@ export default async function MyLeadsPage() {
         </TabsContent>
         <TabsContent
           value="all"
-          className="hc-stagger mt-3 grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(320px,1fr))] lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1 lg:content-start"
+          className="mt-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1"
         >
-          {myLeads.length === 0 && (
+          {myLeads.length === 0 ? (
             <EmptyState
-              className="col-span-full"
               icon={Inbox}
               title="Chưa có lead nào"
               description="Lead được chia cho bạn sẽ hiện ở đây."
             />
+          ) : (
+            <LeadFilter counts={catCounts}>
+              {myLeads.map((l, i) => (
+                <LeadCard
+                  key={l.id}
+                  lead={l}
+                  interaction={myInteractions.get(l.id)}
+                  invalidPhone={!isValidVnPhone(l.phone)}
+                  dupOf={myDupMap.get(l.id) ?? null}
+                  from="my-all"
+                  order={i + 1}
+                  cat={leadCategory(l.status, myInteractions.get(l.id))}
+                />
+              ))}
+            </LeadFilter>
           )}
-          {myLeads.map((l, i) => (
-            <LeadCard
-              key={l.id}
-              lead={l}
-              interaction={myInteractions.get(l.id)}
-              invalidPhone={!isValidVnPhone(l.phone)}
-              dupOf={myDupMap.get(l.id) ?? null}
-              from="my-all"
-              order={i + 1}
-            />
-          ))}
         </TabsContent>
         <TabsContent value="care" className="mt-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
           <CareTab careLeads={careLeads} />

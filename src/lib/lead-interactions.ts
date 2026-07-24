@@ -30,6 +30,7 @@ const EMPTY: LeadInteraction = {
   callCount: 0,
 };
 
+
 /**
  * Lấy dấu hiệu tương tác gần nhất cho 1 lô lead (dùng cho card danh sách/kanban/my):
  * - hoạt động "làm việc" gần nhất (goi/note/đổi trạng thái/chăm sóc/lên đơn/tái mua)
