@@ -218,6 +218,13 @@ export type NhanhOrderRow = {
   raw: unknown;
 };
 
+export type ListNhanhOrdersOpts = {
+  /** Lọc trạng thái — VD: ["Success"] cho đơn giao thành công. */
+  statuses?: string[];
+  fromDeliveryDate?: string;
+  toDeliveryDate?: string;
+};
+
 /**
  * Liệt kê đơn Nhanh trong khoảng ngày (≤10 ngày/lần theo giới hạn API), 1 trang.
  * Trả rỗng khi mock/chưa cấu hình. fromDate/toDate dạng "YYYY-MM-DD".
@@ -227,9 +234,14 @@ export async function listNhanhOrders(
   toDate: string,
   page = 1,
   icpp = 100,
+  opts?: ListNhanhOrdersOpts,
 ): Promise<{ orders: NhanhOrderRow[]; totalPages: number; totalRecords: number }> {
   if (isNhanhMock()) return { orders: [], totalPages: 0, totalRecords: 0 };
-  const j = (await postV2("/order/index", { fromDate, toDate, page, icpp })) as {
+  const payload: Record<string, unknown> = { fromDate, toDate, page, icpp };
+  if (opts?.statuses?.length) payload.statuses = opts.statuses;
+  if (opts?.fromDeliveryDate) payload.fromDeliveryDate = opts.fromDeliveryDate;
+  if (opts?.toDeliveryDate) payload.toDeliveryDate = opts.toDeliveryDate;
+  const j = (await postV2("/order/index", payload)) as {
     code?: number;
     data?: {
       orders?: unknown;

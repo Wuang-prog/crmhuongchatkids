@@ -1,7 +1,7 @@
 import "server-only";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { leads, shippingOrders } from "@/db/schema";
+import { leadActivities, leads, shippingOrders } from "@/db/schema";
 import {
   listNhanhOrders,
   mapNhanhStatus,
@@ -9,44 +9,17 @@ import {
   isNhanhV3Configured,
   postV3,
 } from "@/lib/nhanh";
-
-/** Chuẩn hoá SĐT VN về dạng 0xxxxxxxxx để khớp (84.. -> 0.., bỏ ký tự lạ). */
-function normPhone(raw: string | null | undefined): string {
-  let d = String(raw ?? "").replace(/\D/g, "");
-  if (!d) return "";
-  if (d.startsWith("84")) d = "0" + d.slice(2);
-  else if (!d.startsWith("0")) d = "0" + d;
-  return d;
-}
-
-/** "YYYY-MM-DD" theo giờ VN cho 1 Date. */
-function vnDateStr(d: Date): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Ho_Chi_Minh",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(d);
-}
-
-/** "YYYY-MM-DD [HH:mm:ss]" (giờ VN, naive) -> Date UTC (gắn offset +07:00). */
-function parseVn(s: string | null | undefined, endOfDay = false): Date | null {
-  if (!s) return null;
-  const t = s.trim();
-  if (!t) return null;
-  const iso = t.includes(":")
-    ? t.replace(" ", "T")
-    : `${t}T${endOfDay ? "23:59:59" : "00:00:00"}`;
-  const d = new Date(`${iso}+07:00`);
-  return isNaN(d.getTime()) ? null : d;
-}
-
-/** Cộng n ngày cho chuỗi "YYYY-MM-DD" (tính ở UTC giữa ngày, an toàn tz). */
-function addDaysStr(ymd: string, n: number): string {
-  const d = new Date(`${ymd}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-}
+import {
+  addDaysStr,
+  normPhone,
+  parseVn,
+  vnDateStr,
+} from "@/lib/nhanh-sync-utils";
+import {
+  buildNhanhImportNote,
+  buildNhanhResaleNote,
+  extractNhanhProductNames,
+} from "@/lib/nhanh-import-success";
 
 export type SyncResult = {
   ok: boolean;
@@ -55,6 +28,9 @@ export type SyncResult = {
   matched: number;
   inserted: number;
   updated: number;
+  leadsCreated: number;
+  /** Số đơn Nhanh trạng thái Thành công (da_giao) trong lần đồng bộ này. */
+  successOrders: number;
   windows: number;
   /**
    * TRUE = lượt quét đã CHẠM TRẦN (số cửa sổ ngày hoặc số trang) và còn đơn CHƯA đọc
@@ -132,6 +108,8 @@ async function listNhanhOrdersV3Money(
 
 /**
  * Đồng bộ đơn Nhanh -> khớp SĐT lead CRM -> upsert vào shipping_orders (đối soát COD).
+ * KHÔNG yêu cầu lead có sẵn trong CRM: nếu SĐT chưa có lead, tự tạo lead mới
+ * (trạng thái len_don + delivered_at) để đơn vào đúng hàng chờ chăm resale.
  * - Phạm vi: TỪ ngày lead CRM cũ nhất -> nay (yêu cầu "không chỉ từ hiện tại").
  * - MỌI trạng thái (không lọc) — hiện đủ để đối soát.
  * - Dedup theo nhanhOrderId: đã có -> UPDATE (trạng thái/COD/raw), chưa có -> INSERT.
@@ -147,6 +125,8 @@ export async function syncNhanhOrders(
     matched: 0,
     inserted: 0,
     updated: 0,
+    leadsCreated: 0,
+    successOrders: 0,
     windows: 0,
     partial: false,
   };
@@ -214,6 +194,8 @@ export async function syncNhanhOrders(
     projectId: number;
   };
   const matched = new Map<string, Matched>(); // key = nhanhOrderId (dedup trong lượt)
+  // Đơn KHÔNG khớp SĐT nào → sẽ tạo lead mới
+  const unmatched: Map<string, Awaited<ReturnType<typeof listNhanhOrders>>["orders"][number]> = new Map();
   let scanned = 0;
   let windows = 0;
   let cursor = startStr;
@@ -232,16 +214,17 @@ export async function syncNhanhOrders(
       totalPages = tp;
       for (const o of orders) {
         scanned++;
-        const hit = pickLead(
-          normPhone(o.customerMobile),
-          parseVn(o.createdDateTime),
-        );
+        const phone = normPhone(o.customerMobile);
+        const hit = pickLead(phone, parseVn(o.createdDateTime));
         if (hit && o.id) {
           matched.set(o.id, {
             order: o,
             leadId: hit.leadId,
             projectId: hit.projectId,
           });
+        } else if (o.id && phone && phone.length >= 10) {
+          // KHÔNG khớp lead nào → tạo lead mới (chỉ khi có SĐT hợp lệ)
+          unmatched.set(o.id, o);
         }
       }
       page++;
@@ -260,7 +243,7 @@ export async function syncNhanhOrders(
   const partialNote = partial ? truncated.slice(0, 3).join(" · ") : undefined;
   if (partial) console.warn(`[nhanh sync] QUÉT THIẾU: ${truncated.join(" · ")}`);
 
-  if (matched.size === 0)
+  if (matched.size === 0 && unmatched.size === 0)
     return { ...base, ok: true, scanned, windows, partial, partialNote, reason: "no_match" };
 
   // NGUỒN COD MỚI (v3 payment.codAmount) — kéo theo mã đơn, CHẠY SONG SONG với cách tính
@@ -273,9 +256,11 @@ export async function syncNhanhOrders(
   //    hai sync cùng thấy existMap rỗng cho 1 đơn mới, cả hai sẽ INSERT → /reconcile cộng
   //    COD HAI LẦN. Có lock, sync thứ 2 chờ sync thứ 1 commit, đọc lại existMap (đã thấy
   //    row vừa chèn) → UPDATE thay vì INSERT. existMap PHẢI đọc trong tx (sau lock).
-  const ids = [...matched.keys()];
+  const allIds = [...matched.keys(), ...unmatched.keys()];
   let inserted = 0;
   let updated = 0;
+  let leadsCreated = 0;
+  let successOrders = 0;
   await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(732001)`);
     const existing = await tx
@@ -285,16 +270,13 @@ export async function syncNhanhOrders(
         createdBy: shippingOrders.createdBy,
       })
       .from(shippingOrders)
-      .where(inArray(shippingOrders.nhanhOrderId, ids));
+      .where(inArray(shippingOrders.nhanhOrderId, allIds));
     const existMap = new Map(existing.map((e) => [e.nhanhOrderId!, e]));
 
+    // XỬ LÝ ĐƠN KHỚP LEAD (matched)
     for (const { order: o, leadId, projectId } of matched.values()) {
       const status = mapNhanhStatus(o.statusCode || o.statusName);
-      // COD = tiền v3 (payment.codAmount) — NGUỒN DUY NHẤT. Đã gỡ công thức v2
-      // (calcTotalMoney − cọc − CK − credit) + log [cod-compare] sau khi đối chiếu 46/46
-      // đơn khớp (34/34 đơn active khớp tuyệt đối, 0 đơn dùng fallback v2). Thiếu v3 (hiếm —
-      // lỗi/timeout API v3 giữa chừng) → KHÔNG đoán số: update giữ nguyên codAmount cũ,
-      // insert để 0 chờ lượt sau tự sửa. (v3 vẫn LƯU vào rawResponse._v3 cho N5.)
+      if (status === "da_giao") successOrders++;
       const v3 = v3Money.get(o.id);
       const cod = v3?.codAmount ?? 0;
       if (!v3)
@@ -305,14 +287,9 @@ export async function syncNhanhOrders(
         .join(" · ");
       const createdAt = parseVn(o.createdDateTime) ?? new Date();
       const shippedAt = status === "da_giao" ? parseVn(o.deliveryDate, true) : null;
-      // rawResponse LƯU thêm tiền v3 (businessPayment/status = "tiền thực về shop") cho N5 —
-      // CHƯA nối vào tổng nào; chỉ đọc + lưu.
       const rawWithV3 = { ...(o.raw as object), _v3: v3 ?? null };
       const found = existMap.get(o.id);
       if (found) {
-        // KHÔNG ghi đè codAmount của đơn do CRM tự lên (createdBy != null): CRM tính COD
-        // theo công thức riêng CÓ phí ship (goods+ship−cọc). Đơn do sync tạo (createdBy =
-        // null) cập nhật codAmount theo v3 — CHỈ khi có v3 (thiếu v3 → giữ số cũ, không zero).
         await tx
           .update(shippingOrders)
           .set({
@@ -340,17 +317,13 @@ export async function syncNhanhOrders(
           rawResponse: rawWithV3,
           updatedAt: new Date(),
           nhanhOrderId: o.id,
-          createdBy: null, // null = đồng bộ từ Nhanh (phân biệt đơn CRM tự lên)
-          createdAt, // ngày tạo đơn THẬT trên Nhanh (để lọc kỳ đối soát đúng)
+          createdBy: null,
+          createdAt,
           shippedAt,
         });
         inserted++;
       }
 
-      // Đơn ĐÃ GIAO qua đồng bộ (không qua webhook) → set leads.delivered_at để lead
-      // vào ĐÚNG hàng chờ chăm resale (trước đây chỉ webhook/COD/tay set → đơn chỉ giao
-      // qua nút "Đồng bộ" khiến lead kẹt "chờ giao" vĩnh viễn). CHỈ set khi đang null
-      // (WHERE isNull) → không đè mốc giao đã có từ webhook.
       if (status === "da_giao") {
         await tx
           .update(leads)
@@ -358,14 +331,119 @@ export async function syncNhanhOrders(
           .where(and(eq(leads.id, leadId), isNull(leads.deliveredAt)));
       }
     }
+
+    // XỬ LÝ ĐƠN KHÔNG KHỚP LEAD → TẠO LEAD MỚI
+    for (const [nhanhId, o] of unmatched) {
+      const status = mapNhanhStatus(o.statusCode || o.statusName);
+      if (status === "da_giao") successOrders++;
+      const v3 = v3Money.get(nhanhId);
+      const cod = v3?.codAmount ?? Math.max(0, o.calcTotalMoney - o.moneyDeposit);
+      const product = extractNhanhProductNames(o.raw);
+      const orderNote = buildNhanhImportNote(o, cod);
+      const resaleNote = buildNhanhResaleNote(o);
+      const createdAt = parseVn(o.createdDateTime) ?? new Date();
+      const shippedAt = status === "da_giao" ? parseVn(o.deliveryDate, true) : null;
+      const deliveredAt = shippedAt ?? createdAt;
+      const rawWithV3 = { ...(o.raw as object), _v3: v3 ?? null };
+      const phone = normPhone(o.customerMobile);
+
+      const found = existMap.get(nhanhId);
+      if (found) {
+        // Đã có shipping_order (từ lần sync trước) → chỉ update
+        await tx
+          .update(shippingOrders)
+          .set({
+            status,
+            note: orderNote,
+            carrier: o.carrierName,
+            rawResponse: rawWithV3,
+            shippedAt: deliveredAt,
+            updatedAt: new Date(),
+            ...(found.createdBy === null && v3 ? { codAmount: cod } : {}),
+          })
+          .where(eq(shippingOrders.id, found.id));
+        updated++;
+        continue;
+      }
+
+      // Tạo lead mới
+      const [newLead] = await tx
+        .insert(leads)
+        .values({
+          projectId: scopeProjectId ?? 0,
+          name: (o.customerName || "Khách Nhanh").trim(),
+          phone,
+          address: o.customerAddress,
+          product,
+          qty: 1,
+          value: o.calcTotalMoney > 0 ? o.calcTotalMoney : cod,
+          realValue: cod > 0 ? cod : o.calcTotalMoney,
+          status: "len_don",
+          closedAt: createdAt,
+          deliveredAt,
+          note: orderNote,
+          resaleNote,
+          sourceMeta: {
+            imported: true,
+            nhanh_sync: true,
+            nhanh_order_id: nhanhId,
+            nhanh_sale: o.saleName || null,
+            nhanh_source: o.trafficSourceName || null,
+            nhanh_created: o.createdDateTime || null,
+            nhanh_delivered: o.deliveryDate || null,
+            nhanh_carrier: o.carrierName || null,
+          },
+        })
+        .returning({ id: leads.id });
+
+      leadsCreated++;
+
+      await tx.insert(leadActivities).values([
+        {
+          leadId: newLead.id,
+          userId: null,
+          type: "tao",
+          content: `Tạo từ đồng bộ đơn Nhanh #${nhanhId}`,
+        },
+        {
+          leadId: newLead.id,
+          userId: null,
+          type: "len_don",
+          content: orderNote,
+        },
+      ]);
+
+      // Tạo shipping_order cho lead mới
+      await tx.insert(shippingOrders).values({
+        leadId: newLead.id,
+        projectId: scopeProjectId ?? 0,
+        nhanhOrderId: nhanhId,
+        carrier: o.carrierName,
+        status,
+        codAmount: cod,
+        customerName: o.customerName || "—",
+        customerMobile: phone,
+        customerAddress: o.customerAddress,
+        note: orderNote,
+        isMock: false,
+        rawResponse: rawWithV3,
+        createdBy: null,
+        createdAt,
+        shippedAt: deliveredAt,
+        updatedAt: new Date(),
+      });
+      inserted++;
+    }
   });
 
   return {
     ok: true,
     scanned,
-    matched: matched.size,
+    matched: matched.size + unmatched.size,
     inserted,
     updated,
+    leadsCreated,
+    successOrders,
     windows,
     partial,
     partialNote,

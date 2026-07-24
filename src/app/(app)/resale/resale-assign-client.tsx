@@ -22,6 +22,8 @@ type UnassignedLead = {
   phone: string;
   realValue: number | null;
   closedAt: string;
+  resaleNote?: string | null;
+  nhanhImport?: boolean;
 };
 
 export function ResaleAssignClient({
@@ -113,8 +115,20 @@ export function ResaleAssignClient({
                 aria-label={`Chọn ${l.name}`}
               />
               <div className="min-w-0 flex-1">
-                <p className="font-medium">{l.name}</p>
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-medium">
+                  {l.name}
+                  {l.nhanhImport && (
+                    <span className="bg-status-len-don/15 text-status-len-don rounded px-1.5 py-0.5 text-[10px] font-semibold tracking-wide uppercase">
+                      Nhanh
+                    </span>
+                  )}
+                </p>
                 {l.phone && <PhoneChip phone={l.phone} variant="plain" />}
+                {l.resaleNote && (
+                  <p className="text-muted-foreground mt-0.5 line-clamp-2 text-xs">
+                    {l.resaleNote}
+                  </p>
+                )}
               </div>
               <div className="shrink-0 text-right">
                 <p className="text-sm font-semibold tabular-nums">

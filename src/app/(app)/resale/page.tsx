@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { and, asc, count, desc, eq, inArray, isNull, lte } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, isNotNull, lte } from "drizzle-orm";
 import { CalendarClock, HeartHandshake, Inbox, Truck } from "lucide-react";
 import { db } from "@/db";
 import { leads, type Lead } from "@/db/schema";
@@ -22,8 +22,11 @@ import { DateField } from "@/components/date-field";
 import { PageHeader } from "@/components/page-header";
 import { PhoneChip } from "@/components/phone-chip";
 import { EmptyState } from "@/components/empty-state";
+import { shippingOrders } from "@/db/schema";
+import { NHANH_IMPORT_PROJECT_SLUG } from "@/lib/nhanh-import-success";
 import { ResaleAssignClient } from "./resale-assign-client";
 import { ResaleReassignClient } from "./resale-reassign-client";
+import { ImportNhanhSuccessButton } from "./import-success-button";
 
 export const metadata = { title: "Chăm sóc sau bán · HC CRM" };
 
@@ -137,6 +140,21 @@ export default async function ResalePage({
   const dfromD = dayStart(f.dfrom);
   const dtoD = dayEnd(f.dto);
 
+  // Lần import Nhanh gần nhất (từ cron hoặc thủ công) để hiển thị trên UI
+  const lastImport = await db
+    .select({ createdAt: shippingOrders.createdAt })
+    .from(shippingOrders)
+    .where(
+      and(
+        eq(shippingOrders.projectId, project.id),
+        isNotNull(shippingOrders.nhanhOrderId),
+        isNull(shippingOrders.createdBy),
+        eq(shippingOrders.isMock, false),
+      ),
+    )
+    .orderBy(desc(shippingOrders.createdAt))
+    .limit(1);
+
   const [dueToday, list] = await Promise.all([
     db.query.leads.findMany({
       where: and(
@@ -172,6 +190,14 @@ export default async function ResalePage({
         description={heading}
       />
 
+      {project.slug === NHANH_IMPORT_PROJECT_SLUG && (
+        <div className="bg-card border-border mb-3 rounded-lg border p-3">
+          <ImportNhanhSuccessButton
+            lastSyncAt={lastImport[0]?.createdAt?.toISOString() ?? null}
+          />
+        </div>
+      )}
+
       <div className="space-y-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
       {waitingDelivery > 0 && (
         <Link
@@ -194,6 +220,10 @@ export default async function ResalePage({
             phone: l.phone,
             realValue: l.realValue ?? l.value,
             closedAt: (l.closedAt ?? l.updatedAt).toISOString(),
+            resaleNote: l.resaleNote,
+            nhanhImport:
+              (l.sourceMeta as Record<string, unknown> | null)?.nhanh_import ===
+              true,
           }))}
           resaleStaff={resaleStaff}
         />

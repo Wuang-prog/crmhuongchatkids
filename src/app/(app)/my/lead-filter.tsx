@@ -47,7 +47,9 @@ export function LeadFilter({
       </div>
       <div
         data-lead-filter={active}
-        className="hc-stagger grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(320px,1fr))] content-start"
+        // auto-FILL (không phải auto-fit): lọc còn 1 thẻ thì thẻ vẫn rộng ~320px,
+        // không bị kéo giãn hết chiều ngang màn hình.
+        className="hc-stagger grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(320px,1fr))] content-start"
       >
         {children}
       </div>

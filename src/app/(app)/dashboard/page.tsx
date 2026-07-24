@@ -9,11 +9,12 @@ import {
   Inbox,
   LayoutDashboard,
   PhoneCall,
+  Truck,
   type LucideIcon,
   Wallet,
 } from "lucide-react";
 import { db } from "@/db";
-import { leads, resaleOrders } from "@/db/schema";
+import { leads, resaleOrders, shippingOrders } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import {
   formatMoney,
@@ -115,6 +116,7 @@ export default async function DashboardPage() {
     myNeedCallR,
     resaleRevR,
     team,
+    shippedR,
   ] = await Promise.all([
     db.select({ n: count() }).from(leads).where(and(inProj, gte(leads.createdAt, dayStart))),
     db.select({ n: count() }).from(leads).where(and(inProj, gte(leads.createdAt, monthStart))),
@@ -185,6 +187,17 @@ export default async function DashboardPage() {
     // Đội ngũ job đang chọn — không phụ thuộc các query trên nên gộp vào cùng Promise.all
     // (bớt 1 round-trip DB so với await tuần tự sau đó).
     getProjectTeam(project.id),
+    // Đơn giao thành công trong tháng (từ shipping_orders)
+    db
+      .select({ n: count() })
+      .from(shippingOrders)
+      .where(
+        and(
+          eq(shippingOrders.projectId, project.id),
+          eq(shippingOrders.status, "da_giao"),
+          gte(shippingOrders.createdAt, monthStart),
+        ),
+      ),
   ]);
   const myNeedCall = Number(myNeedCallR[0]?.n ?? 0);
   const resaleRevenue = Number(resaleRevR[0]?.revenue ?? 0);
@@ -247,6 +260,7 @@ export default async function DashboardPage() {
   const monthRevenue = Number(monthClosedR[0]?.revenue ?? 0);
   const totalRevenue = monthRevenue + resaleRevenue; // đơn đầu + tái mua (C1)
   const closeRate = monthN > 0 ? Math.round((monthClosed / monthN) * 100) : 0;
+  const shippedN = Number(shippedR[0]?.n ?? 0);
 
   const chartProjects = projects.slice(0, 5);
   const days: Record<string, number | string>[] = [];
@@ -272,7 +286,7 @@ export default async function DashboardPage() {
       />
 
       {/* Hàng KPI */}
-      <div className="hc-stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="hc-stagger grid grid-cols-2 gap-3 lg:grid-cols-5">
         <StatTile icon={CalendarDays} label="Lead hôm nay" count={todayN} />
         <StatTile icon={Inbox} label="Lead tháng này" count={monthN} />
         <StatTile
@@ -294,6 +308,13 @@ export default async function DashboardPage() {
               ? `đơn đầu ${formatMoney(monthRevenue)} · tái mua ${formatMoney(resaleRevenue)}`
               : undefined
           }
+        />
+        <StatTile
+          icon={Truck}
+          tone="green"
+          label="Đơn thành công"
+          count={shippedN}
+          sub="giao thành công trong tháng"
         />
       </div>
 
