@@ -96,22 +96,30 @@ export async function getProjectTeam(
     .orderBy(asc(users.id));
 }
 
-/** Nhân sự resale active của project — dropdown CHIA CHĂM SÓC (giao hàng chờ resale). */
+/**
+ * Nhân sự nhận CHĂM SÓC SAU BÁN của project — dropdown chia hàng chờ resale.
+ *
+ * KIÊM NHIỆM (chốt 24/07/2026): 1 tài khoản làm được NHIỀU việc — vd vừa telesale vừa
+ * resale. Vì thế dropdown nhận cả `sale` và `ql`, không chỉ `resale`. Tài khoản sale đã
+ * sẵn có tab "Chăm sóc" ở /my (lọc theo resale_user_id) nên giao cho họ là chạy được ngay.
+ * Trả kèm `role` để UI ghi rõ ai là sale / resale, tránh giao nhầm.
+ */
 export async function getProjectResaleStaff(
   projectId: number,
-): Promise<Pick<User, "id" | "displayName" | "username">[]> {
+): Promise<Pick<User, "id" | "displayName" | "username" | "role">[]> {
   return db
     .select({
       id: users.id,
       displayName: users.displayName,
       username: users.username,
+      role: users.role,
     })
     .from(users)
     .innerJoin(projectMembers, eq(projectMembers.userId, users.id))
     .where(
       and(
         eq(projectMembers.projectId, projectId),
-        eq(users.role, "resale"),
+        inArray(users.role, ["resale", "sale", "ql"]),
         eq(users.active, true),
       ),
     )

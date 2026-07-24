@@ -86,6 +86,8 @@ export async function updateUser(input: {
   displayName?: string;
   password?: string;
   active?: boolean;
+  /** NÂNG/GIẢM QUYỀN (chốt 24/07/2026) — trước đây không đổi được quyền sau khi tạo. */
+  role?: "admin" | "ql" | "sale" | "resale";
   projectIds?: number[];
 }): Promise<Result> {
   const { actor, allowedProjects, error } = await getActorScope();
@@ -113,6 +115,22 @@ export async function updateUser(input: {
   if (target.id === actor.id && input.active === false) {
     return { ok: false, error: "Không thể tự khóa chính mình." };
   }
+  // ĐỔI QUYỀN — cùng whitelist với createUser (server tự kiểm, KHÔNG tin client):
+  // admin đặt được mọi vai; ql CHỈ đặt sale/resale (không tự nâng ai lên ql/admin).
+  if (input.role !== undefined && input.role !== target.role) {
+    const allowedRoles: string[] =
+      actor.role === "admin"
+        ? ["admin", "ql", "sale", "resale"]
+        : ["sale", "resale"];
+    if (!allowedRoles.includes(input.role)) {
+      return { ok: false, error: "Vai trò không hợp lệ hoặc vượt quyền." };
+    }
+    // Tự đổi quyền chính mình → dễ tự khóa mình ra khỏi hệ (vd admin hạ xuống sale rồi
+    // không còn ai quản trị). Muốn đổi thì nhờ admin khác.
+    if (target.id === actor.id) {
+      return { ok: false, error: "Không thể tự đổi vai trò của chính mình." };
+    }
+  }
   if (input.password !== undefined && input.password.length < 6) {
     return { ok: false, error: "Mật khẩu tối thiểu 6 ký tự." };
   }
@@ -131,6 +149,7 @@ export async function updateUser(input: {
           passwordHash: hashPassword(input.password),
         }),
         ...(input.active !== undefined && { active: input.active }),
+        ...(input.role !== undefined && { role: input.role }),
       })
       .where(eq(users.id, target.id));
 

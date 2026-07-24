@@ -33,8 +33,14 @@ export async function POST(req: NextRequest) {
     const resaleUser = await db.query.users.findFirst({
       where: eq(users.id, resaleUserId as number),
     });
-    // CHỈ nhận tài khoản role 'resale' (tách khỏi sale) — chống giao nhầm cho sale/ql/admin.
-    if (!resaleUser || resaleUser.role !== "resale" || !resaleUser.active) {
+    // KIÊM NHIỆM: 1 tài khoản làm nhiều việc (vd telesale kiêm resale) → nhận cả sale/ql,
+    // không chỉ 'resale'. VẪN chặn admin (tài khoản quản trị không ôm data chăm sóc).
+    const CARE_ROLES = ["resale", "sale", "ql"] as const;
+    if (
+      !resaleUser ||
+      !(CARE_ROLES as readonly string[]).includes(resaleUser.role) ||
+      !resaleUser.active
+    ) {
       return jsonError(400, "resale_user_invalid_or_inactive");
     }
 

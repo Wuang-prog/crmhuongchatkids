@@ -196,14 +196,25 @@ function CreateDialog({
 function EditDialog({
   user,
   projects,
+  actorRole,
+  actorId,
 }: {
   user: UserRow;
   projects: ProjectOpt[];
+  actorRole: string;
+  actorId: number;
 }) {
+  const isSelf = user.id === actorId;
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [projectIds, setProjectIds] = useState(user.projectIds);
+  const [editRole, setEditRole] = useState(user.role);
   const [pending, startTransition] = useTransition();
+  // Vai được phép đặt: admin đặt mọi vai; QL chỉ sale/resale (server chặn lại lần nữa).
+  const roleOptions =
+    actorRole === "admin"
+      ? (["admin", "ql", "sale", "resale"] as const)
+      : (["sale", "resale"] as const);
 
   function submit(formData: FormData) {
     const password = String(formData.get("password") ?? "");
@@ -212,6 +223,10 @@ function EditDialog({
         userId: user.id,
         displayName: String(formData.get("displayName") ?? ""),
         ...(password ? { password } : {}),
+        // NÂNG/GIẢM QUYỀN — chỉ gửi khi thực sự đổi (server vẫn tự kiểm whitelist).
+        ...(editRole !== user.role
+          ? { role: editRole as "admin" | "ql" | "sale" | "resale" }
+          : {}),
         projectIds,
       });
       if (res.ok) {
@@ -247,6 +262,30 @@ function EditDialog({
               required
               className="pointer-coarse:min-h-11"
             />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor={`eu-role-${user.id}`}>Vai trò (nâng / giảm quyền)</Label>
+            <select
+              id={`eu-role-${user.id}`}
+              value={editRole}
+              onChange={(e) => setEditRole(e.target.value)}
+              disabled={isSelf}
+              className="border-input bg-background h-9 w-full rounded-md border px-2 text-sm disabled:opacity-60 pointer-coarse:min-h-11"
+            >
+              {roleOptions.map((r) => (
+                <option key={r} value={r}>
+                  {ROLE_LABEL[r]}
+                </option>
+              ))}
+              {!(roleOptions as readonly string[]).includes(user.role) && (
+                <option value={user.role}>{ROLE_LABEL[user.role]}</option>
+              )}
+            </select>
+            <p className="text-muted-foreground text-xs">
+              {isSelf
+                ? "Không thể tự đổi vai trò của chính mình."
+                : "Đổi vai để nâng/giảm quyền. Tài khoản sale vẫn nhận được khách chăm sóc (kiêm nhiệm)."}
+            </p>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor={`eu-pass-${user.id}`}>
@@ -442,7 +481,7 @@ export function UsersClient({
               )}
               {editable && u.role !== "admin" && (
                 <div className="border-border mt-2 flex items-center gap-1 border-t pt-2">
-                  <EditDialog user={u} projects={projects} />
+                  <EditDialog user={u} projects={projects} actorRole={actorRole} actorId={actorId} />
                   {u.id !== actorId && <DeleteButton user={u} />}
                 </div>
               )}
@@ -500,7 +539,7 @@ export function UsersClient({
                   <TableCell>
                     <div className="flex items-center justify-end gap-0.5">
                       {editable && u.role !== "admin" && (
-                        <EditDialog user={u} projects={projects} />
+                        <EditDialog user={u} projects={projects} actorRole={actorRole} actorId={actorId} />
                       )}
                       {editable && u.role !== "admin" && u.id !== actorId && (
                         <DeleteButton user={u} />
