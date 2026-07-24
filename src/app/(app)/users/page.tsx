@@ -1,6 +1,6 @@
-import { and, asc, inArray } from "drizzle-orm";
+import { and, asc, count, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { projectMembers, users } from "@/db/schema";
+import { leads, projectMembers, users } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getProjectsForUser, requireRolePage } from "@/lib/scope";
 import { UsersClient } from "./users-client";
@@ -52,6 +52,42 @@ export default async function UsersPage() {
           )
       : [];
 
+  // MỤC 15 — mỗi nhân sự ĐANG CẦM bao nhiêu data (để công ty kiểm soát tải):
+  //  • gọi  = lead được gán cho họ, còn đang xử lý (mới / đang gọi / hẹn lại)
+  //  • chăm = khách sau bán họ đang phụ trách (resale_user_id)
+  // Chỉ đếm trong các project actor được xem (QL không thấy số của project ngoài phạm vi).
+  const userIds = list.map((u) => u.id);
+  const [callRows, careRows] = await Promise.all([
+    userIds.length > 0 && projectIds.length > 0
+      ? db
+          .select({ uid: leads.assignedTo, n: count() })
+          .from(leads)
+          .where(
+            and(
+              inArray(leads.projectId, projectIds),
+              inArray(leads.assignedTo, userIds),
+              inArray(leads.status, ["moi", "dang_goi", "hen_lai"]),
+            ),
+          )
+          .groupBy(leads.assignedTo)
+      : Promise.resolve([]),
+    userIds.length > 0 && projectIds.length > 0
+      ? db
+          .select({ uid: leads.resaleUserId, n: count() })
+          .from(leads)
+          .where(
+            and(
+              inArray(leads.projectId, projectIds),
+              inArray(leads.resaleUserId, userIds),
+              inArray(leads.status, ["chot", "len_don"]),
+            ),
+          )
+          .groupBy(leads.resaleUserId)
+      : Promise.resolve([]),
+  ]);
+  const callBy = new Map(callRows.map((r) => [r.uid, Number(r.n)]));
+  const careBy = new Map(careRows.map((r) => [r.uid, Number(r.n)]));
+
   return (
     <div>
       <UsersClient
@@ -63,6 +99,8 @@ export default async function UsersPage() {
           displayName: u.displayName,
           role: u.role,
           active: u.active,
+          callCount: callBy.get(u.id) ?? 0,
+          careCount: careBy.get(u.id) ?? 0,
           projectIds: memberships
             .filter((m) => m.userId === u.id)
             .map((m) => m.projectId),

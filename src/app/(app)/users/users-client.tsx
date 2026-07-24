@@ -3,8 +3,10 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
+  HeartHandshake,
   LoaderCircle,
   Pencil,
+  PhoneCall,
   Trash2,
   UserRoundPlus,
   Users,
@@ -43,6 +45,9 @@ type UserRow = {
   displayName: string;
   role: string;
   active: boolean;
+  /** MỤC 15 — đang cầm bao nhiêu data: lead cần gọi + khách đang chăm sau bán. */
+  callCount: number;
+  careCount: number;
   projectIds: number[];
 };
 type ProjectOpt = { id: number; name: string };
@@ -410,6 +415,31 @@ export function UsersClient({
                   {projectNames}
                 </span>
               </div>
+              {/* MỤC 15 — đang cầm bao nhiêu data (kiểm soát tải nhân sự). Ẩn với admin
+                  (không giữ data trực tiếp). */}
+              {u.role !== "admin" && (
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                  <span className="bg-muted/60 inline-flex items-center gap-1 rounded-md px-2 py-1">
+                    <PhoneCall className="text-status-moi size-3.5" aria-hidden />
+                    Cần gọi
+                    <b className="text-foreground tabular-nums">{u.callCount}</b>
+                  </span>
+                  <span className="bg-muted/60 inline-flex items-center gap-1 rounded-md px-2 py-1">
+                    <HeartHandshake
+                      className="text-status-chot size-3.5"
+                      aria-hidden
+                    />
+                    Đang chăm
+                    <b className="text-foreground tabular-nums">{u.careCount}</b>
+                  </span>
+                  <span className="text-muted-foreground inline-flex items-center gap-1 px-1">
+                    Tổng
+                    <b className="text-foreground tabular-nums">
+                      {u.callCount + u.careCount}
+                    </b>
+                  </span>
+                </div>
+              )}
               {editable && u.role !== "admin" && (
                 <div className="border-border mt-2 flex items-center gap-1 border-t pt-2">
                   <EditDialog user={u} projects={projects} />
