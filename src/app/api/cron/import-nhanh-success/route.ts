@@ -60,6 +60,8 @@ export async function GET(req: NextRequest) {
     ok: boolean;
     scanned: number;
     successOrders: number;
+    skippedNoPhone?: number;
+    skippedNotSuccess?: number;
     leadsCreated: number;
     leadsLinked: number;
     leadsUpgraded?: number;
@@ -95,6 +97,8 @@ export async function GET(req: NextRequest) {
         ok: result.ok,
         scanned: result.scanned,
         successOrders: result.successOrders,
+        skippedNoPhone: result.skippedNoPhone,
+        skippedNotSuccess: result.skippedNotSuccess,
         leadsCreated: result.leadsCreated,
         leadsLinked: result.leadsLinked,
         leadsUpgraded: result.leadsUpgraded,

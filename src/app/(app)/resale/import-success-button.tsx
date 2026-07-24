@@ -13,6 +13,7 @@ type ImportResult = {
   error?: string;
   scanned?: number;
   successOrders?: number;
+  skippedNoPhone?: number;
   customers?: number;
   leadsCreated?: number;
   leadsLinked?: number;
@@ -59,6 +60,7 @@ export function ImportNhanhSuccessButton({
     startTransition(async () => {
       const tong = {
         successOrders: 0,
+        skippedNoPhone: 0,
         customers: 0,
         leadsCreated: 0,
         leadsLinked: 0,
@@ -89,6 +91,7 @@ export function ImportNhanhSuccessButton({
           }
 
           tong.successOrders += j.successOrders ?? 0;
+          tong.skippedNoPhone += j.skippedNoPhone ?? 0;
           tong.customers += j.customers ?? 0;
           tong.leadsCreated += j.leadsCreated ?? 0;
           tong.leadsLinked += j.leadsLinked ?? 0;
@@ -126,8 +129,13 @@ export function ImportNhanhSuccessButton({
             duration: 14_000,
           });
         } else {
+          // Đơn Nhanh không lưu SĐT khách thì resale không gọi được — nói thẳng số bị
+          // bỏ thay vì báo "xong" trơn, kẻo QL tưởng đã kéo đủ.
+          const boQua = tong.skippedNoPhone
+            ? ` Bỏ qua ${tong.skippedNoPhone} đơn không có SĐT khách trên Nhanh.`
+            : "";
           toast.success(`Import xong · ${tomTat}.`, {
-            description: "Lead nằm ở hàng chờ Chưa gán resale — chia tay bên dưới.",
+            description: `Lead nằm ở hàng chờ Chưa gán resale — chia tay bên dưới.${boQua}`,
             duration: 10_000,
           });
         }

@@ -7,7 +7,12 @@ import { requireUser } from "@/lib/auth";
 import {
   andAll,
   buildLeadConditions,
+  DATE_FIELD_LABEL,
   filtersToQueryString,
+  isQuickFilter,
+  QUICK_FILTERS,
+  QUICK_FILTER_KEYS,
+  statusList,
   type LeadFilters,
 } from "@/lib/lead-filters";
 import {
@@ -50,6 +55,19 @@ export default async function LeadsPage({
       : f.sort === "value"
         ? desc(leads.value)
         : desc(leads.createdAt);
+
+  // Số trên mỗi thẻ lọc nhanh — QL nhìn là biết chỗ nào đang ứ việc mà không phải bấm
+  // thử từng cái. Đếm trong CÙNG project, độc lập với bộ lọc đang áp.
+  const quickCounts = await Promise.all(
+    QUICK_FILTER_KEYS.map(async (k) => {
+      const [r] = await db
+        .select({ n: count() })
+        .from(leads)
+        .where(andAll(buildLeadConditions(project.id, { quick: k })));
+      return [k, Number(r?.n ?? 0)] as const;
+    }),
+  );
+  const quickMap = new Map(quickCounts);
 
   const [rows, [{ total }], telesales] = await Promise.all([
     db.query.leads.findMany({
@@ -109,10 +127,12 @@ export default async function LeadsPage({
 
   // Đếm điều kiện đang bật để (a) hiện số trên nút "Xóa lọc", (b) tự bung khối nâng cao
   // khi có lọc nâng cao đang áp — nếu không người dùng sẽ tưởng danh sách bị thiếu lead.
+  const statusChon = statusList(f.status);
   const advancedKeys = [f.assigned, f.act, f.sort, f.from, f.to, f.dfrom, f.dto];
-  const advancedCount = advancedKeys.filter(Boolean).length;
+  const advancedCount = advancedKeys.filter(Boolean).length + statusChon.length;
   const advancedOn = advancedCount > 0;
-  const activeCount = advancedCount + [f.q, f.status].filter(Boolean).length;
+  const activeCount =
+    advancedCount + [f.q, f.quick].filter(Boolean).length;
 
   return (
     <div className="lg:flex lg:h-[calc(100dvh-6.5rem)] lg:flex-col">
@@ -137,10 +157,47 @@ export default async function LeadsPage({
           phần còn lại nằm trong <details> — HTML thuần nên vẫn là server component,
           không cần JS. Tự MỞ SẴN khi đang có lọc nâng cao (không giấu mất bộ lọc đang
           áp), kèm số đếm để biết có bao nhiêu điều kiện đang bật. */}
+      {/* Thẻ lọc nhanh: 1 cú bấm ra đúng nhóm việc, kèm số lượng để thấy chỗ đang ứ.
+          Là <Link> chứ không phải nút JS — giữ trang là server component, bấm xong
+          URL chia sẻ được cho nhau. */}
+      <div className="mb-2 flex flex-wrap gap-1.5 lg:flex-none">
+        <Link
+          href="/leads"
+          aria-current={!f.quick && !f.status ? "page" : undefined}
+          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors pointer-coarse:min-h-11 ${
+            !f.quick && !f.status
+              ? "border-primary bg-primary text-primary-foreground"
+              : "border-border bg-card text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          Tất cả
+        </Link>
+        {QUICK_FILTER_KEYS.map((k) => {
+          const dang = f.quick === k;
+          return (
+            <Link
+              key={k}
+              href={`/leads?quick=${k}`}
+              title={QUICK_FILTERS[k].hint}
+              aria-current={dang ? "page" : undefined}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors pointer-coarse:min-h-11 ${
+                dang
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-border bg-card text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {QUICK_FILTERS[k].label}
+              <span className="tabular-nums opacity-80">{quickMap.get(k) ?? 0}</span>
+            </Link>
+          );
+        })}
+      </div>
+
       <form
         method="GET"
         className="bg-card border-border mb-3 rounded-lg border p-2.5 lg:flex-none"
       >
+        {isQuickFilter(f.quick) && <input type="hidden" name="quick" value={f.quick} />}
         <div className="flex flex-wrap items-center gap-2">
           <Input
             name="q"
@@ -148,19 +205,6 @@ export default async function LeadsPage({
             placeholder="Tìm SĐT / tên khách…"
             className="h-9 min-w-0 flex-1 pointer-coarse:h-11"
           />
-          <select
-            name="status"
-            defaultValue={f.status ?? ""}
-            className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
-            aria-label="Trạng thái"
-          >
-            <option value="">Mọi trạng thái</option>
-            {LEAD_STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {STATUS_META[s].label}
-              </option>
-            ))}
-          </select>
           <Button type="submit" size="sm" className="pointer-coarse:h-11">
             Lọc
           </Button>
@@ -184,6 +228,29 @@ export default async function LeadsPage({
               </span>
             )}
           </summary>
+          {/* Trạng thái: chọn NHIỀU cái một lúc (vd Chốt + Lên đơn). Dùng checkbox ẩn +
+              label để vẫn là form GET thuần, không cần JS. */}
+          <fieldset className="mt-2">
+            <legend className="text-muted-foreground mb-1 text-[11px]">Trạng thái</legend>
+            <div className="flex flex-wrap gap-1.5">
+              {LEAD_STATUSES.map((s) => (
+                <label
+                  key={s}
+                  className="border-border bg-card text-muted-foreground hover:text-foreground has-checked:border-primary has-checked:bg-primary has-checked:text-primary-foreground inline-flex cursor-pointer items-center rounded-full border px-3 py-1.5 text-xs font-medium transition-colors pointer-coarse:min-h-11"
+                >
+                  <input
+                    type="checkbox"
+                    name="status"
+                    value={s}
+                    defaultChecked={statusChon.includes(s)}
+                    className="sr-only"
+                  />
+                  {STATUS_META[s].label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+
           <div className="mt-2 grid grid-cols-2 gap-2 md:grid-cols-4 lg:grid-cols-6">
             <select
               name="assigned"
@@ -219,21 +286,27 @@ export default async function LeadsPage({
               <option value="oldest">Cũ nhất trước</option>
               <option value="value">Giá trị cao trước</option>
             </select>
+            {/* Một cặp từ/đến dùng chung, chọn ÁP VÀO loại ngày nào — thay vì mỗi loại
+                ngày một cặp ô riêng (trước đây chỉ có ngày tạo + ngày giao). */}
+            <select
+              name="dtype"
+              defaultValue={f.dtype ?? "tao"}
+              className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 self-end rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
+              aria-label="Lọc theo loại ngày"
+            >
+              {Object.entries(DATE_FIELD_LABEL).map(([k, label]) => (
+                <option key={k} value={k}>
+                  {label}
+                </option>
+              ))}
+            </select>
             <label className="flex flex-col gap-0.5">
-              <span className="text-muted-foreground text-[11px]">Tạo từ</span>
+              <span className="text-muted-foreground text-[11px]">Từ ngày</span>
               <DateField name="from" defaultValue={f.from ?? ""} />
             </label>
             <label className="flex flex-col gap-0.5">
-              <span className="text-muted-foreground text-[11px]">Tạo đến</span>
+              <span className="text-muted-foreground text-[11px]">Đến ngày</span>
               <DateField name="to" defaultValue={f.to ?? ""} />
-            </label>
-            <label className="flex flex-col gap-0.5">
-              <span className="text-muted-foreground text-[11px]">Giao từ</span>
-              <DateField name="dfrom" defaultValue={f.dfrom ?? ""} />
-            </label>
-            <label className="flex flex-col gap-0.5">
-              <span className="text-muted-foreground text-[11px]">Giao đến</span>
-              <DateField name="dto" defaultValue={f.dto ?? ""} />
             </label>
           </div>
         </details>

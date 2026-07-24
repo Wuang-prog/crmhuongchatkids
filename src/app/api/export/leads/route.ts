@@ -36,7 +36,12 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    const f: LeadFilters = Object.fromEntries(sp.entries());
+    // status có thể lặp nhiều lần trên URL (chọn nhiều trạng thái); fromEntries chỉ giữ
+    // giá trị CUỐI → CSV sẽ khác bảng đang xem. Lấy trọn bằng getAll.
+    const f: LeadFilters = {
+      ...Object.fromEntries(sp.entries()),
+      status: sp.getAll("status"),
+    };
     const rows = await db.query.leads.findMany({
       where: andAll(buildLeadConditions(projectId, f)),
       orderBy: desc(leads.createdAt),
