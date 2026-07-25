@@ -318,6 +318,7 @@ export default async function LeadsPage({
           isAdmin={user.role === "admin"}
           canRecall={user.role === "admin" || user.role === "ql"}
           telesales={telesales}
+          listQs={qs}
         />
       </div>
 

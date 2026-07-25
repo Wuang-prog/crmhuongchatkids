@@ -8,8 +8,16 @@ import type { CallNav } from "@/lib/call-queue";
  * xuống tìm. Link mang theo ?from= để giữ nguyên hàng gọi khi chuyển.
  */
 export function CallNavBar({ nav }: { nav: CallNav }) {
-  const to = (id: number) => `/lead/${id}?from=${nav.key}`;
-  const backHref = nav.key === "my-care" ? "/my?tab=care" : "/my";
+  // Giữ nguyên bộ lọc (qs) khi sang lead trước/kế — nếu không, "Tiếp" nhảy vào danh sách
+  // KHÁC với cái đang xem.
+  const suffix = nav.qs ? `&${nav.qs}` : "";
+  const to = (id: number) => `/lead/${id}?from=${nav.key}${suffix}`;
+  const backHref =
+    nav.key === "leads"
+      ? `/leads${nav.qs ? `?${nav.qs}` : ""}`
+      : nav.key === "my-care"
+        ? "/my?tab=care"
+        : "/my";
   return (
     <nav
       aria-label="Điều hướng danh sách gọi"

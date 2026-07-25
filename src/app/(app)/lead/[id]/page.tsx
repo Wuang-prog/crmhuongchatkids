@@ -24,7 +24,8 @@ import { DeleteLeadButton } from "./delete-lead-button";
 import { MarkDeliveredButton } from "./mark-delivered-button";
 import { PhoneChip } from "@/components/phone-chip";
 import { UserAvatar } from "@/components/user-avatar";
-import { getCallNav, isCallListKey } from "@/lib/call-queue";
+import { getCallNav, getLeadListNav, isCallListKey } from "@/lib/call-queue";
+import type { LeadFilters } from "@/lib/lead-filters";
 import { CallNavBar } from "./call-nav";
 import { Timeline } from "./timeline";
 
@@ -35,11 +36,11 @@ export default async function LeadDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ from?: string }>;
+  searchParams: Promise<LeadFilters & { from?: string }>;
 }) {
   const user = await requireUser();
   const { id } = await params;
-  const { from } = await searchParams;
+  const { from, ...listFilters } = await searchParams;
   const leadId = Number(id);
   if (!Number.isInteger(leadId)) notFound();
 
@@ -220,9 +221,13 @@ export default async function LeadDetailPage({
   ) : null;
 
   // MỤC 18+20 — đến từ 1 hàng gọi (?from=) → hiện thanh "← Trước · 7/80 · Tiếp →".
-  const callNav = isCallListKey(from)
-    ? await getCallNav(user, from, lead.id)
-    : null;
+  // from=leads: dựng lại danh sách theo đúng bộ lọc admin/QL đang xem (mang theo trong URL).
+  const callNav =
+    from === "leads"
+      ? await getLeadListNav(user, lead.projectId, listFilters, lead.id)
+      : isCallListKey(from)
+        ? await getCallNav(user, from, lead.id)
+        : null;
 
   return (
     <div className="mx-auto max-w-6xl space-y-3">

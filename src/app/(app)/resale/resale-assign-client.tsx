@@ -40,6 +40,13 @@ export function ResaleAssignClient({
 
   if (leads.length === 0) return null;
 
+  const allShown = leads.length > 0 && leads.every((l) => selected.has(l.id));
+  const toggleAll = () =>
+    setSelected((prev) => {
+      if (leads.every((l) => prev.has(l.id))) return new Set();
+      return new Set(leads.map((l) => l.id));
+    });
+
   function assign() {
     const staff = resaleStaff.find((s) => s.id === Number(staffId));
     if (!staff || selected.size === 0) return;
@@ -70,6 +77,14 @@ export function ResaleAssignClient({
         Chưa gán resale ({leads.length})
       </h2>
       <div className="bg-card border-border mb-2 flex flex-wrap items-center gap-2 rounded-lg border p-2">
+        <label className="flex cursor-pointer items-center gap-1.5 px-1 text-sm pointer-coarse:min-h-11">
+          <Checkbox
+            checked={allShown}
+            onCheckedChange={toggleAll}
+            aria-label="Chọn tất cả đang hiện"
+          />
+          <span className="text-muted-foreground">Chọn tất cả</span>
+        </label>
         <span className="text-muted-foreground px-1 text-sm">
           Đã chọn{" "}
           <span className="text-foreground font-semibold">{selected.size}</span>

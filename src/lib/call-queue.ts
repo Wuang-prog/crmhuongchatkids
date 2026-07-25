@@ -1,9 +1,15 @@
 import "server-only";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { leads, type User } from "@/db/schema";
 import { getMemberProjectIds } from "@/lib/api";
 import { getProjectsForUser } from "@/lib/scope";
+import {
+  andAll,
+  buildLeadConditions,
+  filtersToQueryString,
+  type LeadFilters,
+} from "@/lib/lead-filters";
 
 /**
  * MỤC 18 + 20 — HÀNG GỌI TUẦN TỰ.
@@ -99,13 +105,57 @@ export async function getCallQueueIds(
 }
 
 export type CallNav = {
-  key: CallListKey;
+  key: CallListKey | "leads";
   label: string;
   index: number; // 1-based, để hiện "7/80"
   total: number;
   prevId: number | null;
   nextId: number | null;
+  /** Query string bộ lọc (danh sách lead) — mang theo để prev/next giữ đúng danh sách. */
+  qs?: string;
 };
+
+/** Số ID tối đa nạp cho thanh Trước/Tiếp — đủ lớn cho mọi bộ lọc thực tế. */
+const NAV_MAX = 2000;
+
+/**
+ * Thanh Trước/Tiếp cho màn DANH SÁCH LEAD (/leads). Dựng lại đúng danh sách QL/admin
+ * đang xem bằng CHÍNH buildLeadConditions + orderBy của trang đó — để "Tiếp" ra đúng
+ * lead kế trong danh sách đã lọc/sắp xếp, không lệch. Không phụ thuộc role sale như 3
+ * hàng gọi ở /my.
+ */
+export async function getLeadListNav(
+  user: User,
+  projectId: number,
+  filters: LeadFilters,
+  leadId: number,
+): Promise<CallNav | null> {
+  const conds = buildLeadConditions(projectId, filters, user);
+  const orderBy =
+    filters.sort === "oldest"
+      ? asc(leads.createdAt)
+      : filters.sort === "value"
+        ? desc(leads.value)
+        : desc(leads.createdAt);
+  const rows = await db.query.leads.findMany({
+    columns: { id: true },
+    where: andAll(conds),
+    orderBy,
+    limit: NAV_MAX,
+  });
+  const ids = rows.map((r) => r.id);
+  const i = ids.indexOf(leadId);
+  if (i === -1) return null;
+  return {
+    key: "leads",
+    label: "Danh sách lead",
+    index: i + 1,
+    total: ids.length,
+    prevId: i > 0 ? ids[i - 1] : null,
+    nextId: i < ids.length - 1 ? ids[i + 1] : null,
+    qs: filtersToQueryString(filters),
+  };
+}
 
 /** Vị trí + lead trước/kế của 1 lead trong hàng gọi. null nếu lead không còn trong hàng. */
 export async function getCallNav(

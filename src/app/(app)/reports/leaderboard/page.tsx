@@ -1,14 +1,10 @@
 import { and, count, eq, gte, inArray, isNotNull, lte, sql } from "drizzle-orm";
 import { Medal, Repeat2, Trophy } from "lucide-react";
 import { db } from "@/db";
-import { leads, resaleOrders } from "@/db/schema";
+import { leads, resaleOrders, users } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
-import {
-  getProjectResaleStaff,
-  getProjectStaff,
-  getSelectedProject,
-  requireRolePage,
-} from "@/lib/scope";
+import { getSelectedProject, requireRolePage } from "@/lib/scope";
+import { ROLE_LABEL } from "@/lib/format";
 import { formatMoney, resolvePeriod } from "@/lib/format";
 import { PageHeader } from "@/components/page-header";
 import { PeriodFilter } from "@/components/period-filter";
@@ -51,90 +47,95 @@ export default async function LeaderboardPage({
   const { from, to, label } = resolvePeriod(sp.period, sp.from, sp.to);
   const pid = project.id;
 
-  const [saleStaff, resaleStaff] = await Promise.all([
-    getProjectStaff(pid),
-    getProjectResaleStaff(pid),
-  ]);
-  const saleIds = saleStaff.map((s) => s.id);
-  const resaleIds = resaleStaff.map((s) => s.id);
-
+  // XẾP HẠNG THEO NGƯỜI THỰC SỰ ĐƯỢC CHIA LEAD — không lọc trước theo role. QL/admin
+  // "nhận về tôi" gọi lead như sale, hoặc được chia số chăm sóc, đều phải lên bảng
+  // (chốt 25/07/2026). Vì thế gom thẳng theo assigned_to / resale_user_id, rồi mới tra
+  // tên + vai trò từ bảng users.
   const [received, closed, assigned, orders] = await Promise.all([
     // Sale: lead NHẬN trong kỳ (assigned_at)
-    saleIds.length > 0
-      ? db
-          .select({ uid: leads.assignedTo, n: count() })
-          .from(leads)
-          .where(
-            and(
-              eq(leads.projectId, pid),
-              inArray(leads.assignedTo, saleIds),
-              isNotNull(leads.assignedAt),
-              gte(leads.assignedAt, from),
-              lte(leads.assignedAt, to),
-            ),
-          )
-          .groupBy(leads.assignedTo)
-      : Promise.resolve([] as { uid: number | null; n: number }[]),
+    db
+      .select({ uid: leads.assignedTo, n: count() })
+      .from(leads)
+      .where(
+        and(
+          eq(leads.projectId, pid),
+          isNotNull(leads.assignedTo),
+          isNotNull(leads.assignedAt),
+          gte(leads.assignedAt, from),
+          lte(leads.assignedAt, to),
+        ),
+      )
+      .groupBy(leads.assignedTo),
     // Sale: ĐƠN CHỐT + doanh số đơn đầu trong kỳ (closed_at)
-    saleIds.length > 0
-      ? db
-          .select({
-            uid: leads.assignedTo,
-            n: count(),
-            revenue: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})), 0)::bigint`,
-          })
-          .from(leads)
-          .where(
-            and(
-              eq(leads.projectId, pid),
-              inArray(leads.assignedTo, saleIds),
-              isNotNull(leads.closedAt),
-              gte(leads.closedAt, from),
-              lte(leads.closedAt, to),
-            ),
-          )
-          .groupBy(leads.assignedTo)
-      : Promise.resolve(
-          [] as { uid: number | null; n: number; revenue: number }[],
+    db
+      .select({
+        uid: leads.assignedTo,
+        n: count(),
+        revenue: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})), 0)::bigint`,
+      })
+      .from(leads)
+      .where(
+        and(
+          eq(leads.projectId, pid),
+          isNotNull(leads.assignedTo),
+          isNotNull(leads.closedAt),
+          gte(leads.closedAt, from),
+          lte(leads.closedAt, to),
         ),
+      )
+      .groupBy(leads.assignedTo),
     // Resale: lead ĐƯỢC CHIA trong kỳ (resale_assigned_at)
-    resaleIds.length > 0
-      ? db
-          .select({ uid: leads.resaleUserId, n: count() })
-          .from(leads)
-          .where(
-            and(
-              eq(leads.projectId, pid),
-              inArray(leads.resaleUserId, resaleIds),
-              isNotNull(leads.resaleAssignedAt),
-              gte(leads.resaleAssignedAt, from),
-              lte(leads.resaleAssignedAt, to),
-            ),
-          )
-          .groupBy(leads.resaleUserId)
-      : Promise.resolve([] as { uid: number | null; n: number }[]),
-    // Resale: ĐƠN UP + doanh số up trong kỳ (resale_orders.closed_at)
-    resaleIds.length > 0
-      ? db
-          .select({
-            uid: resaleOrders.resaleUserId,
-            n: count(),
-            revenue: sql<number>`coalesce(sum(${resaleOrders.value}), 0)::bigint`,
-          })
-          .from(resaleOrders)
-          .where(
-            and(
-              eq(resaleOrders.projectId, pid),
-              inArray(resaleOrders.resaleUserId, resaleIds),
-              gte(resaleOrders.closedAt, from),
-              lte(resaleOrders.closedAt, to),
-            ),
-          )
-          .groupBy(resaleOrders.resaleUserId)
-      : Promise.resolve(
-          [] as { uid: number; n: number; revenue: number }[],
+    db
+      .select({ uid: leads.resaleUserId, n: count() })
+      .from(leads)
+      .where(
+        and(
+          eq(leads.projectId, pid),
+          isNotNull(leads.resaleUserId),
+          isNotNull(leads.resaleAssignedAt),
+          gte(leads.resaleAssignedAt, from),
+          lte(leads.resaleAssignedAt, to),
         ),
+      )
+      .groupBy(leads.resaleUserId),
+    // Resale: ĐƠN UP + doanh số up trong kỳ (resale_orders.closed_at)
+    db
+      .select({
+        uid: resaleOrders.resaleUserId,
+        n: count(),
+        revenue: sql<number>`coalesce(sum(${resaleOrders.value}), 0)::bigint`,
+      })
+      .from(resaleOrders)
+      .where(
+        and(
+          eq(resaleOrders.projectId, pid),
+          gte(resaleOrders.closedAt, from),
+          lte(resaleOrders.closedAt, to),
+        ),
+      )
+      .groupBy(resaleOrders.resaleUserId),
   ]);
+
+  // Tra tên + vai trò cho MỌI uid xuất hiện ở 4 nhóm trên (một người có thể vừa là sale
+  // vừa được chia resale). 1 query gộp thay vì lọc theo danh sách role cứng.
+  const uidSet = new Set<number>();
+  for (const r of received) if (r.uid != null) uidSet.add(r.uid);
+  for (const r of closed) if (r.uid != null) uidSet.add(r.uid);
+  for (const r of assigned) if (r.uid != null) uidSet.add(r.uid);
+  for (const r of orders) if (r.uid != null) uidSet.add(r.uid);
+  const uids = [...uidSet];
+  const userRows =
+    uids.length > 0
+      ? await db
+          .select({
+            id: users.id,
+            displayName: users.displayName,
+            role: users.role,
+          })
+          .from(users)
+          .where(inArray(users.id, uids))
+      : [];
+  const userMap = new Map(userRows.map((u) => [u.id, u]));
 
   const recBy = new Map(received.map((r) => [r.uid, Number(r.n)]));
   const closedBy = new Map(
@@ -145,13 +146,25 @@ export default async function LeaderboardPage({
     orders.map((r) => [r.uid, { n: Number(r.n), rev: Number(r.revenue) }]),
   );
 
-  const saleBoard = saleStaff
-    .map((s) => {
-      const nhan = recBy.get(s.id) ?? 0;
-      const c = closedBy.get(s.id) ?? { n: 0, rev: 0 };
+  const tenVaiTro = (uid: number) => {
+    const u = userMap.get(uid);
+    return {
+      name: u?.displayName ?? `#${uid}`,
+      role: u ? ROLE_LABEL[u.role] : null,
+    };
+  };
+
+  // Ai có mặt ở nhóm "nhận lead" HOẶC "chốt đơn" đều lên bảng Sale — kể cả QL/admin.
+  const saleUids = [
+    ...new Set([...recBy.keys(), ...closedBy.keys()].filter((v): v is number => v != null)),
+  ];
+  const saleBoard = saleUids
+    .map((uid) => {
+      const nhan = recBy.get(uid) ?? 0;
+      const c = closedBy.get(uid) ?? { n: 0, rev: 0 };
       return {
-        id: s.id,
-        name: s.displayName,
+        id: uid,
+        ...tenVaiTro(uid),
         nhan,
         chot: c.n,
         revenue: c.rev,
@@ -161,13 +174,16 @@ export default async function LeaderboardPage({
     .sort((a, b) => b.revenue - a.revenue || b.chot - a.chot)
     .slice(0, TOP);
 
-  const resaleBoard = resaleStaff
-    .map((s) => {
-      const chia = assignBy.get(s.id) ?? 0;
-      const o = orderBy.get(s.id) ?? { n: 0, rev: 0 };
+  const resaleUids = [
+    ...new Set([...assignBy.keys(), ...orderBy.keys()].filter((v): v is number => v != null)),
+  ];
+  const resaleBoard = resaleUids
+    .map((uid) => {
+      const chia = assignBy.get(uid) ?? 0;
+      const o = orderBy.get(uid) ?? { n: 0, rev: 0 };
       return {
-        id: s.id,
-        name: s.displayName,
+        id: uid,
+        ...tenVaiTro(uid),
         chia,
         up: o.n,
         revenue: o.rev,
@@ -220,7 +236,14 @@ export default async function LeaderboardPage({
                     <TableCell className={`font-mono font-semibold ${rankCls(i)}`}>
                       {i < 3 ? <Medal className="inline size-4" aria-hidden /> : i + 1}
                     </TableCell>
-                    <TableCell className="font-medium">{r.name}</TableCell>
+                    <TableCell className="font-medium">
+                      {r.name}
+                      {r.role && (
+                        <span className="text-muted-foreground ml-1.5 text-xs font-normal">
+                          {r.role}
+                        </span>
+                      )}
+                    </TableCell>
                     <TableCell className="text-right tabular-nums">{r.nhan}</TableCell>
                     <TableCell className="text-right tabular-nums">{r.chot}</TableCell>
                     <TableCell className="text-right tabular-nums">
@@ -267,7 +290,14 @@ export default async function LeaderboardPage({
                         i + 1
                       )}
                     </TableCell>
-                    <TableCell className="font-medium">{r.name}</TableCell>
+                    <TableCell className="font-medium">
+                      {r.name}
+                      {r.role && (
+                        <span className="text-muted-foreground ml-1.5 text-xs font-normal">
+                          {r.role}
+                        </span>
+                      )}
+                    </TableCell>
                     <TableCell className="text-right tabular-nums">{r.chia}</TableCell>
                     <TableCell className="text-right tabular-nums">{r.up}</TableCell>
                     <TableCell className="text-right tabular-nums">

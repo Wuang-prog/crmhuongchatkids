@@ -1,6 +1,14 @@
 import Link from "next/link";
-import { and, asc, count, desc, eq, inArray, isNull, isNotNull, lte } from "drizzle-orm";
-import { CalendarClock, HeartHandshake, Inbox, Truck } from "lucide-react";
+import { and, asc, count, desc, eq, inArray, isNull, isNotNull, lte, sql } from "drizzle-orm";
+import {
+  CalendarClock,
+  Database,
+  HeartHandshake,
+  Inbox,
+  Truck,
+  Upload,
+  Webhook,
+} from "lucide-react";
 import { db } from "@/db";
 import { leads, type Lead } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
@@ -31,7 +39,19 @@ import { ImportNhanhSuccessButton } from "./import-success-button";
 
 export const metadata = { title: "Chăm sóc sau bán · HC CRM" };
 
-type Filters = { from?: string; to?: string; dfrom?: string; dto?: string };
+type Filters = {
+  from?: string;
+  to?: string;
+  dfrom?: string;
+  dto?: string;
+  qmon?: string; // "YYYY-MM" — lọc hàng chờ chia theo tháng chốt
+};
+
+/** "2026-06" → "Tháng 6/2026". */
+function monthLabel(mon: string): string {
+  const [y, m] = mon.split("-");
+  return `Tháng ${Number(m)}/${y}`;
+}
 
 function dayStart(s?: string) {
   if (!s) return null;
@@ -113,29 +133,59 @@ export default async function ResalePage({
     // Khách sỉ không vào hàng chờ chăm sóc — sếp tự giữ mối.
     ...(hideWholesaleCond(user) ? [hideWholesaleCond(user)!] : []),
   ];
-  const [unassigned, resaleStaff, waitingR] = await Promise.all([
-    // MỤC 11: hàng chờ resale = ĐÃ GIAO (delivered_at) hoặc chốt trước ngày cắt (grandfather)
-    db.query.leads.findMany({
-      where: and(...scopeConds, isNull(leads.resaleUserId), resaleEligibleCond()),
-      orderBy: desc(leads.closedAt),
-      limit: 100,
-    }),
-    getProjectResaleStaff(project.id),
-    // Lead đã chốt nhưng CHƯA GIAO — chưa đủ điều kiện vào hàng chờ chăm sóc. Đếm để QL
-    // biết còn bao nhiêu đơn đang chờ giao (giao xong là tự rơi vào hàng chờ chia).
-    db
-      .select({ n: count() })
-      .from(leads)
-      .where(
-        and(
-          ...scopeConds,
-          isNull(leads.resaleUserId),
-          isNull(leads.deliveredAt),
-        ),
-      ),
-  ]);
+
+  // Hàng chờ chia = đã đủ điều kiện resale, chưa gán ai.
+  const queueBase = [...scopeConds, isNull(leads.resaleUserId), resaleEligibleCond()];
+
+  // Lọc theo THÁNG chốt (qmon = "YYYY-MM") — giúp QL chia hàng chờ 4.000+ số theo từng
+  // tháng thay vì chọn tay trong 100 dòng đầu. "" = mọi tháng.
+  const qmon = /^\d{4}-\d{2}$/.test(f.qmon ?? "") ? f.qmon! : "";
+  const monExpr = sql<string>`to_char(${leads.closedAt} at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM')`;
+  const queueWhere = qmon
+    ? and(...queueBase, sql`${monExpr} = ${qmon}`)
+    : and(...queueBase);
+  const QUEUE_LIMIT = 300;
+
+  const [unassigned, resaleStaff, waitingR, queueTotalR, byMonth, bySource] =
+    await Promise.all([
+      // MỤC 11: hàng chờ resale = ĐÃ GIAO (delivered_at) hoặc chốt trước ngày cắt (grandfather)
+      db.query.leads.findMany({
+        where: queueWhere,
+        orderBy: desc(leads.closedAt),
+        limit: QUEUE_LIMIT,
+      }),
+      getProjectResaleStaff(project.id),
+      // Lead đã chốt nhưng CHƯA GIAO — chưa đủ điều kiện vào hàng chờ chăm sóc. Đếm để QL
+      // biết còn bao nhiêu đơn đang chờ giao (giao xong là tự rơi vào hàng chờ chia).
+      db
+        .select({ n: count() })
+        .from(leads)
+        .where(and(...scopeConds, isNull(leads.resaleUserId), isNull(leads.deliveredAt))),
+      // Tổng SỐ THẬT của hàng chờ (theo bộ lọc tháng đang chọn) — không bị chặn bởi limit.
+      db.select({ n: count() }).from(leads).where(queueWhere),
+      // Phân bổ hàng chờ theo tháng chốt — cho dropdown lọc + thấy tháng nào còn ứ.
+      db
+        .select({ mon: monExpr, n: count() })
+        .from(leads)
+        .where(and(...queueBase))
+        .groupBy(monExpr)
+        .orderBy(desc(monExpr)),
+      // Nguồn data hàng chờ (theo bộ lọc tháng đang chọn): Nhanh / Import CSV / Webhook.
+      db
+        .select({
+          nhanh: sql<number>`count(*) filter (where ${leads.sourceMeta}->>'nhanh_import' = 'true')::int`,
+          importCsv: sql<number>`count(*) filter (where ${leads.sourceMeta}->>'imported' = 'true' and coalesce(${leads.sourceMeta}->>'nhanh_import','') <> 'true')::int`,
+          webhook: sql<number>`count(*) filter (where coalesce(${leads.sourceMeta}->>'imported','') <> 'true')::int`,
+        })
+        .from(leads)
+        .where(queueWhere),
+    ]);
   const isManager = true;
   const waitingDelivery = Number(waitingR[0]?.n ?? 0);
+  const queueTotal = Number(queueTotalR[0]?.n ?? 0);
+  // Tổng mọi tháng (không theo bộ lọc) — cho nhãn option "Mọi tháng".
+  const queueGrandTotal = byMonth.reduce((s, m) => s + Number(m.n), 0);
+  const src = bySource[0] ?? { nhanh: 0, importCsv: 0, webhook: 0 };
 
   // Lọc ngày tạo / ngày giao làm trong JS trên tập đã scope (≤200 dòng)
   const fromD = dayStart(f.from);
@@ -216,20 +266,78 @@ export default async function ResalePage({
       )}
 
       {isManager && (
-        <ResaleAssignClient
-          leads={unassigned.map((l) => ({
-            id: l.id,
-            name: l.name,
-            phone: l.phone,
-            realValue: l.realValue ?? l.value,
-            closedAt: (l.closedAt ?? l.updatedAt).toISOString(),
-            resaleNote: l.resaleNote,
-            nhanhImport:
-              (l.sourceMeta as Record<string, unknown> | null)?.nhanh_import ===
-              true,
-          }))}
-          resaleStaff={resaleStaff}
-        />
+        <section className="space-y-2">
+          {/* Card nguồn data + tổng số hàng chờ + lọc theo tháng — để QL chia số cho
+              resale theo từng đợt thay vì bơi trong 4.000+ dòng. */}
+          <div className="bg-card border-border rounded-lg border p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Inbox className="text-status-len-don size-4" aria-hidden />
+                <span className="text-sm font-semibold">
+                  Hàng chờ chia{qmon ? ` · ${monthLabel(qmon)}` : ""}
+                </span>
+                <span className="bg-status-len-don/15 text-status-len-don rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums">
+                  {queueTotal.toLocaleString("vi-VN")} số
+                </span>
+              </div>
+              {/* Lọc theo tháng chốt — form GET, giữ server component */}
+              <form method="GET" className="flex items-center gap-1.5">
+                <select
+                  name="qmon"
+                  defaultValue={qmon}
+                  className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
+                  aria-label="Lọc hàng chờ theo tháng chốt"
+                >
+                  <option value="">Mọi tháng ({queueGrandTotal.toLocaleString("vi-VN")})</option>
+                  {byMonth.map((m) => (
+                    <option key={m.mon} value={m.mon}>
+                      {monthLabel(m.mon)} ({Number(m.n).toLocaleString("vi-VN")})
+                    </option>
+                  ))}
+                </select>
+                <Button type="submit" size="sm" className="h-9 pointer-coarse:min-h-11">
+                  Lọc
+                </Button>
+              </form>
+            </div>
+            {/* Nguồn data đến từ đâu */}
+            <div className="mt-2.5 flex flex-wrap gap-2 text-xs">
+              <span className="border-border bg-muted/40 inline-flex items-center gap-1.5 rounded-md border px-2 py-1">
+                <Database className="text-status-len-don size-3.5" aria-hidden />
+                Nhanh.vn: <b className="tabular-nums">{src.nhanh.toLocaleString("vi-VN")}</b>
+              </span>
+              <span className="border-border bg-muted/40 inline-flex items-center gap-1.5 rounded-md border px-2 py-1">
+                <Upload className="text-accent-warm size-3.5" aria-hidden />
+                Import CSV: <b className="tabular-nums">{src.importCsv.toLocaleString("vi-VN")}</b>
+              </span>
+              <span className="border-border bg-muted/40 inline-flex items-center gap-1.5 rounded-md border px-2 py-1">
+                <Webhook className="text-primary size-3.5" aria-hidden />
+                Webhook/Landing: <b className="tabular-nums">{src.webhook.toLocaleString("vi-VN")}</b>
+              </span>
+            </div>
+            {queueTotal > unassigned.length && (
+              <p className="text-muted-foreground mt-2 text-[11px]">
+                Đang hiện {unassigned.length}/{queueTotal.toLocaleString("vi-VN")} số mới nhất.
+                Lọc theo tháng để chia trọn từng đợt.
+              </p>
+            )}
+          </div>
+
+          <ResaleAssignClient
+            leads={unassigned.map((l) => ({
+              id: l.id,
+              name: l.name,
+              phone: l.phone,
+              realValue: l.realValue ?? l.value,
+              closedAt: (l.closedAt ?? l.updatedAt).toISOString(),
+              resaleNote: l.resaleNote,
+              nhanhImport:
+                (l.sourceMeta as Record<string, unknown> | null)?.nhanh_import ===
+                true,
+            }))}
+            resaleStaff={resaleStaff}
+          />
+        </section>
       )}
 
       {dueToday.length > 0 && (

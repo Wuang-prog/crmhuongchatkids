@@ -59,12 +59,18 @@ export function LeadsTable({
   isAdmin,
   canRecall = false,
   telesales = [],
+  listQs = "",
 }: {
   rows: LeadRow[];
   isAdmin: boolean;
   canRecall?: boolean; // QL/admin — thu hồi lẻ lead đã chọn
   telesales?: { id: number; displayName: string }[];
+  /** Query string bộ lọc hiện tại — để mở lead kèm thanh Trước/Tiếp đúng danh sách. */
+  listQs?: string;
 }) {
+  // Mở lead kèm ?from=leads + bộ lọc → trang chi tiết có nút gọi tuần tự đúng danh sách.
+  const leadHref = (id: number) =>
+    `/lead/${id}?from=leads${listQs ? `&${listQs}` : ""}`;
   const router = useRouter();
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -185,7 +191,7 @@ export function LeadsTable({
               </label>
             )}
             <Link
-              href={`/lead/${l.id}`}
+              href={leadHref(l.id)}
               className="bg-card border-border hc-glow hc-press focus-visible:ring-ring/40 block min-w-0 flex-1 rounded-lg border p-3 shadow-xs focus-visible:ring-2 focus-visible:outline-none"
               style={{
                 borderLeftColor: `var(${STATUS_META[l.status].cssVar})`,
@@ -267,7 +273,7 @@ export function LeadsTable({
                 )}
                 <TableCell>
                   <Link
-                    href={`/lead/${l.id}`}
+                    href={leadHref(l.id)}
                     className="focus-visible:ring-ring/40 rounded-sm font-medium underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:outline-none"
                   >
                     {l.name}
