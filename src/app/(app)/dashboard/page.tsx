@@ -175,30 +175,35 @@ export default async function DashboardPage() {
           ),
         ),
       ),
-    // Doanh thu ĐƠN TÁI MUA tháng này (theo resale_orders.closed_at)
+    // Doanh thu ĐƠN TÁI MUA tháng này (theo resale_orders.closed_at). Join leads để loại
+    // khách sỉ khỏi số của QL (đồng bộ inProj) — admin vẫn thấy hết (hideWholesaleCond=∅).
     db
       .select({
         revenue: sql<number>`coalesce(sum(${resaleOrders.value}), 0)::bigint`,
       })
       .from(resaleOrders)
+      .innerJoin(leads, eq(leads.id, resaleOrders.leadId))
       .where(
         and(
           eq(resaleOrders.projectId, project.id),
           gte(resaleOrders.closedAt, monthStart),
+          hideWholesaleCond(user),
         ),
       ),
     // Đội ngũ job đang chọn — không phụ thuộc các query trên nên gộp vào cùng Promise.all
     // (bớt 1 round-trip DB so với await tuần tự sau đó).
     getProjectTeam(project.id),
-    // Đơn giao thành công trong tháng (từ shipping_orders)
+    // Đơn giao thành công trong tháng (từ shipping_orders) — loại đơn khách sỉ.
     db
       .select({ n: count() })
       .from(shippingOrders)
+      .innerJoin(leads, eq(leads.id, shippingOrders.leadId))
       .where(
         and(
           eq(shippingOrders.projectId, project.id),
           eq(shippingOrders.status, "da_giao"),
           gte(shippingOrders.createdAt, monthStart),
+          hideWholesaleCond(user),
         ),
       ),
   ]);

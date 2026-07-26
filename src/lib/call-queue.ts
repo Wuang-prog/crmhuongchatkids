@@ -10,6 +10,7 @@ import {
   filtersToQueryString,
   type LeadFilters,
 } from "@/lib/lead-filters";
+import { hideWholesaleCond } from "@/lib/wholesale";
 
 /**
  * MỤC 18 + 20 — HÀNG GỌI TUẦN TỰ.
@@ -94,6 +95,9 @@ export async function getCallQueueIds(
         eq(leads.resaleUserId, user.id),
         inArray(leads.status, ["chot", "len_don"]),
         inArray(leads.projectId, memberIds),
+        // Khách sỉ không nằm trong hàng gọi — nếu lọt vào, "Tiếp" nhảy tới lead bị
+        // canViewLead chặn → redirect về trang chủ, mất chỗ. Khớp bộ lọc ở /my.
+        hideWholesaleCond(user),
       ),
       orderBy: desc(leads.closedAt),
       limit: NAV_MAX, // resale có thể giữ hàng nghìn khách — phủ hết cho nút Trước/Tiếp
@@ -112,6 +116,7 @@ export async function getCallQueueIds(
     where: and(
       eq(leads.assignedTo, user.id),
       inArray(leads.projectId, memberIds),
+      hideWholesaleCond(user),
     ),
     // Lead ưu tiên (sao) lên đầu — khớp thứ tự hiển thị ở /my (tab Tất cả).
     orderBy: [desc(leads.starred), desc(leads.updatedAt)],

@@ -34,20 +34,28 @@ const NOTE_TEMPLATES = [
   "Từ chối / không có nhu cầu",
 ];
 
-/** Mốc hẹn nhanh (giờ VN) — cộng từ bây giờ. */
+/**
+ * Mốc hẹn nhanh, cố định theo GIỜ VN (không phụ thuộc múi giờ máy — máy lệch tz vẫn hẹn
+ * đúng). "Chiều nay" = +3 giờ (tương đối, luôn đúng). "Sáng mai/Ngày kia" = 9h sáng VN,
+ * mà 9h VN = 02:00 UTC.
+ */
 function henNhanh(kind: "chieu" | "mai" | "ngaykia"): string {
   const now = new Date();
-  const d = new Date(now);
-  if (kind === "chieu") {
-    d.setHours(d.getHours() + 3);
-  } else if (kind === "mai") {
-    d.setDate(d.getDate() + 1);
-    d.setHours(9, 0, 0, 0);
-  } else {
-    d.setDate(d.getDate() + 2);
-    d.setHours(9, 0, 0, 0);
-  }
-  return d.toISOString();
+  if (kind === "chieu") return new Date(now.getTime() + 3 * 3600_000).toISOString();
+  // Ngày hiện tại THEO GIỜ VN (dời +7h rồi đọc phần UTC).
+  const vn = new Date(now.getTime() + 7 * 3600_000);
+  const addDays = kind === "mai" ? 1 : 2;
+  // 9h sáng VN của ngày (VN) + addDays = 02:00 UTC cùng ngày.
+  return new Date(
+    Date.UTC(
+      vn.getUTCFullYear(),
+      vn.getUTCMonth(),
+      vn.getUTCDate() + addDays,
+      2,
+      0,
+      0,
+    ),
+  ).toISOString();
 }
 
 export function QuickLeadActions({

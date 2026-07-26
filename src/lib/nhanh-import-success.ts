@@ -398,7 +398,11 @@ export async function importNhanhSuccessOrders(
     };
   }
 
-  const v3Money = await listNhanhOrdersV3Money(startStr, endStr);
+  // Chỉ kéo tiền v3 cho ĐÚNG dải đã quét ở trên (startStr → winEnd cuối), KHÔNG phải cả
+  // [startStr, endStr]. Backfill thủ công quét 30 ngày/lượt mà v3 quét cả năm → hàng nghìn
+  // API call thừa + risk timeout 60s giết cả mẻ. cursor = winEnd_cuối + 1 nên trừ 1 ngày.
+  const scannedTo = addDaysStr(cursor, -1);
+  const v3Money = await listNhanhOrdersV3Money(startStr, scannedTo);
   const nhanhIds = [...ordersToProcess.keys()];
   // Khách sỉ mua hàng thì đơn vẫn về CRM, nhưng lead phải khuất mắt telesale ngay từ lúc
   // tạo — nếu không, mẻ import kế tiếp lại đổ số của sếp vào hàng chờ resale.

@@ -24,7 +24,15 @@ export async function GET(
 
     const lead = await db.query.leads.findFirst({
       where: eq(leads.id, leadId),
-      columns: { id: true, projectId: true, assignedTo: true, resaleUserId: true },
+      // wholesale BẮT BUỘC: canViewLead chặn khách sỉ dựa vào cờ này — thiếu nó thì
+      // telesale/QL đọc được lịch sử note khách sỉ qua API dù đã ẩn khỏi màn hình.
+      columns: {
+        id: true,
+        projectId: true,
+        assignedTo: true,
+        resaleUserId: true,
+        wholesale: true,
+      },
     });
     if (!lead) return jsonError(404, "lead_not_found");
 
