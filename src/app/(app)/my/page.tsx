@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, inArray, lte, or } from "drizzle-orm";
 import { AlarmClock, HeartHandshake, Inbox, PhoneCall, PhoneOff } from "lucide-react";
 import { db } from "@/db";
 import { leads, type Lead } from "@/db/schema";
@@ -7,7 +7,7 @@ import { requireUser } from "@/lib/auth";
 import { getMemberProjectIds } from "@/lib/api";
 import { getProjectsForUser, requireRolePage } from "@/lib/scope";
 import { hideWholesaleCond } from "@/lib/wholesale";
-import { formatDateTime, formatMoney, timeAgo } from "@/lib/format";
+import { formatDateTime, formatMoney, timeAgo, vnEndOfToday } from "@/lib/format";
 import { STATUS_META, StatusBadge } from "@/lib/status-meta";
 import {
   getLeadInteractions,
@@ -118,11 +118,17 @@ function LeadCard({
   );
 }
 
-export default async function MyLeadsPage() {
+export default async function MyLeadsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string; cq?: string }>;
+}) {
   const user = await requireUser();
   // QL cũng trực tiếp gọi lead (nhận về mình) → dùng chung màn "Lead của tôi" với sale.
   // admin cũng vào được (tránh ngõ cụt nếu admin tự nhận lead).
   requireRolePage(user, ["sale", "resale", "ql", "admin"]);
+  const sp = await searchParams;
+  const careSearch = (sp.cq ?? "").trim();
   // admin thường không nằm project_members → scope theo mọi project admin thấy được
   // (để lead admin tự nhận vẫn hiện). ql/sale/resale scope theo project mình là member.
   const memberIds =
@@ -131,8 +137,19 @@ export default async function MyLeadsPage() {
       : await getMemberProjectIds(user.id);
   // resale: chỉ chăm sóc, không có lead gọi (assigned_to) → bỏ hẳn query lead gọi.
   const isResale = user.role === "resale";
+  const endTodayCare = vnEndOfToday();
 
-  const [myLeads, careRows] =
+  // Chăm sóc: query TÁCH — resale có thể giữ hàng nghìn khách, không load hết 1 lần.
+  const careScope = and(
+    eq(leads.resaleUserId, user.id),
+    inArray(leads.status, ["chot", "len_don"]),
+    inArray(leads.projectId, memberIds),
+    hideWholesaleCond(user),
+  );
+  const CARE_LIST_LIMIT = 200; // trang duyệt/kết quả tìm — có "đang xem X/Y" nếu vượt
+  const carePhoneLike = careSearch ? `%${careSearch}%` : "";
+
+  const [myLeads, careDueRows, careListRows, careTotalR] =
     memberIds.length > 0
       ? await Promise.all([
           isResale
@@ -146,21 +163,30 @@ export default async function MyLeadsPage() {
                 orderBy: desc(leads.updatedAt),
                 limit: 500,
               }),
-          // Chăm sóc: khách đã chốt được giao cho mình
+          // Hôm nay cần chăm — đến hẹn (resaleNextAt <= cuối hôm nay). Ẩn khi đang tìm.
+          careSearch
+            ? Promise.resolve([] as Lead[])
+            : db.query.leads.findMany({
+                where: and(careScope, lte(leads.resaleNextAt, endTodayCare)),
+                orderBy: asc(leads.resaleNextAt),
+                limit: 300,
+              }),
+          // Danh sách duyệt (gần nhất) HOẶC kết quả tìm SĐT/tên trong khách mình chăm.
           db.query.leads.findMany({
-            where: and(
-              eq(leads.resaleUserId, user.id),
-              inArray(leads.status, ["chot", "len_don"]),
-              inArray(leads.projectId, memberIds),
-              hideWholesaleCond(user),
-            ),
+            where: careSearch
+              ? and(
+                  careScope,
+                  or(ilike(leads.phone, carePhoneLike), ilike(leads.name, carePhoneLike)),
+                )
+              : careScope,
             orderBy: desc(leads.closedAt),
-            limit: 500,
+            limit: CARE_LIST_LIMIT,
           }),
+          db.select({ n: count() }).from(leads).where(careScope),
         ])
-      : [[], []];
+      : [[], [], [], [{ n: 0 }]];
 
-  const careLeads: CareLead[] = careRows.map((l) => ({
+  const toCareLead = (l: Lead): CareLead => ({
     id: l.id,
     name: l.name,
     phone: l.phone,
@@ -172,7 +198,14 @@ export default async function MyLeadsPage() {
     resaleNextAt: l.resaleNextAt?.toISOString() ?? null,
     resaleNote: l.resaleNote,
     createdAt: l.createdAt.toISOString(),
-  }));
+  });
+  const careDue = careDueRows.map(toCareLead);
+  const dueIdSet = new Set(careDue.map((l) => l.id));
+  // Danh sách duyệt bỏ những khách đã nằm ở "hôm nay cần chăm" (khỏi lặp).
+  const careList = careListRows
+    .filter((l) => careSearch || !dueIdSet.has(l.id))
+    .map(toCareLead);
+  const careTotal = Number(careTotalR[0]?.n ?? 0);
 
   // resale: màn chỉ có danh sách khách chăm sóc (tái dùng CareTab của sale).
   if (isResale) {
@@ -181,11 +214,11 @@ export default async function MyLeadsPage() {
         <PageHeader
           icon={HeartHandshake}
           title="Khách chăm sóc"
-          description={`${careLeads.length} khách được giao chăm sóc & up đơn tái mua`}
+          description={`${careTotal.toLocaleString("vi-VN")} khách được giao chăm sóc & up đơn tái mua`}
           className="mb-3 lg:flex-none"
         />
         <div className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
-          <CareTab careLeads={careLeads} />
+          <CareTab due={careDue} list={careList} total={careTotal} search={careSearch} />
         </div>
       </div>
     );
@@ -221,11 +254,16 @@ export default async function MyLeadsPage() {
       <PageHeader
         icon={PhoneCall}
         title="Việc của tôi"
-        description={`${needCall.length} cần gọi · ${careLeads.length} khách chăm sóc`}
+        description={`${needCall.length} cần gọi · ${careTotal.toLocaleString("vi-VN")} khách chăm sóc`}
         className="mb-3 lg:flex-none"
       />
 
-      <Tabs defaultValue="need" className="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
+      {/* defaultValue theo ?tab= để pagination/tìm/ nút "← danh sách" của tab Chăm sóc
+          reload vẫn ở đúng tab (trước đây /my?tab=care vẫn mở tab Cần gọi). */}
+      <Tabs
+        defaultValue={sp.tab === "care" || sp.tab === "all" ? sp.tab : "need"}
+        className="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col"
+      >
         <TabsList className="w-full pointer-coarse:h-11 lg:flex-none">
           <TabsTrigger value="need" className="flex-1">
             Cần gọi ({needCall.length})
@@ -234,7 +272,7 @@ export default async function MyLeadsPage() {
             Tất cả ({myLeads.length})
           </TabsTrigger>
           <TabsTrigger value="care" className="flex-1">
-            Chăm sóc ({careLeads.length})
+            Chăm sóc ({careTotal.toLocaleString("vi-VN")})
           </TabsTrigger>
         </TabsList>
         <TabsContent
@@ -290,7 +328,12 @@ export default async function MyLeadsPage() {
           )}
         </TabsContent>
         <TabsContent value="care" className="mt-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
-          <CareTab careLeads={careLeads} />
+          <CareTab
+            due={careDue}
+            list={careList}
+            total={careTotal}
+            search={careSearch}
+          />
         </TabsContent>
       </Tabs>
     </div>

@@ -1,18 +1,11 @@
-"use client";
-
-import { useMemo, useState } from "react";
 import Link from "next/link";
-import { CalendarClock, HeartHandshake } from "lucide-react";
+import { CalendarClock, HeartHandshake, Search, SearchX } from "lucide-react";
 import { STATUS_META, StatusBadge, type LeadStatusValue } from "@/lib/status-meta";
-import {
-  formatDate,
-  formatDateTime,
-  formatMoney,
-  vnEndOfToday,
-} from "@/lib/format";
-import { DateField } from "@/components/date-field";
+import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
 import { PhoneChip } from "@/components/phone-chip";
 import { EmptyState } from "@/components/empty-state";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 export type CareLead = {
   id: number;
@@ -70,35 +63,30 @@ function CareRow({ lead, highlight }: { lead: CareLead; highlight?: boolean }) {
   );
 }
 
-export function CareTab({ careLeads }: { careLeads: CareLead[] }) {
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [dfrom, setDfrom] = useState("");
-  const [dto, setDto] = useState("");
+const GRID = "hc-stagger grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(320px,1fr))]";
 
-  // "Hôm nay" theo giờ VN (không theo tz trình duyệt)
-  const endToday = useMemo(() => vnEndOfToday().getTime(), []);
+/**
+ * Tab CHĂM SÓC — server-driven để KHÔNG mất khách khi 1 resale giữ hàng nghìn số:
+ * - `due`: khách đến hẹn hôm nay (query riêng ở server) — LUÔN đủ, đây là việc mỗi ngày.
+ * - `list`: khách gần nhất (hoặc kết quả tìm) — có trần, hiện rõ "đang xem X/Y" để không
+ *   cắt dữ liệu im lặng.
+ * - Ô tìm SĐT/tên chạy SERVER (form GET) → tra được bất kỳ khách nào, không phải render
+ *   cả nghìn card.
+ */
+export function CareTab({
+  due,
+  list,
+  total,
+  search,
+}: {
+  due: CareLead[];
+  list: CareLead[];
+  total: number;
+  search?: string;
+}) {
+  const searching = Boolean(search && search.trim());
 
-  const dueToday = careLeads.filter(
-    (l) => l.resaleNextAt && new Date(l.resaleNextAt).getTime() <= endToday,
-  );
-  const dueIds = new Set(dueToday.map((l) => l.id));
-
-  const rest = careLeads.filter((l) => {
-    if (dueIds.has(l.id)) return false;
-    const created = new Date(l.createdAt).getTime();
-    if (from && created < new Date(`${from}T00:00:00+07:00`).getTime()) return false;
-    if (to && created > new Date(`${to}T23:59:59+07:00`).getTime()) return false;
-    if (dfrom || dto) {
-      if (!l.deliveredAt) return false;
-      const del = new Date(l.deliveredAt).getTime();
-      if (dfrom && del < new Date(`${dfrom}T00:00:00+07:00`).getTime()) return false;
-      if (dto && del > new Date(`${dto}T23:59:59+07:00`).getTime()) return false;
-    }
-    return true;
-  });
-
-  if (careLeads.length === 0) {
+  if (total === 0 && !searching) {
     return (
       <EmptyState
         icon={HeartHandshake}
@@ -110,14 +98,14 @@ export function CareTab({ careLeads }: { careLeads: CareLead[] }) {
 
   return (
     <div className="space-y-4">
-      {dueToday.length > 0 && (
+      {due.length > 0 && !searching && (
         <section>
           <h2 className="text-accent-warm mb-2 flex items-center gap-1.5 text-sm font-semibold">
             <CalendarClock className="size-4" aria-hidden />
-            Hôm nay cần chăm ({dueToday.length})
+            Hôm nay cần chăm ({due.length})
           </h2>
-          <div className="hc-stagger grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(320px,1fr))]">
-            {dueToday.map((l) => (
+          <div className={GRID}>
+            {due.map((l) => (
               <CareRow key={l.id} lead={l} highlight />
             ))}
           </div>
@@ -125,47 +113,58 @@ export function CareTab({ careLeads }: { careLeads: CareLead[] }) {
       )}
 
       <section>
-        {/* Lọc theo ngày GẤP GỌN (mặc định đóng) — để danh sách khách hiện ngay khi mở,
-            không bị 4 ô ngày đẩy xuống dưới nếp gấp trên mobile. */}
-        <details className="mb-3">
-          <summary className="text-muted-foreground flex cursor-pointer list-none items-center gap-1.5 text-sm font-medium select-none">
-            <CalendarClock className="size-3.5" aria-hidden />
-            Lọc theo ngày
-            {(from || to || dfrom || dto) && (
-              <span className="bg-accent-warm/15 text-accent-warm rounded px-1.5 text-[11px]">
-                đang lọc
-              </span>
-            )}
-          </summary>
-          <div className="bg-card border-border mt-2 grid grid-cols-2 items-end gap-2 rounded-lg border p-3 sm:grid-cols-4">
-            <label className="flex flex-col gap-0.5">
-              <span className="text-muted-foreground text-[11px]">Tạo từ</span>
-              <DateField value={from} onChange={setFrom} className="w-full" />
-            </label>
-            <label className="flex flex-col gap-0.5">
-              <span className="text-muted-foreground text-[11px]">đến</span>
-              <DateField value={to} onChange={setTo} className="w-full" />
-            </label>
-            <label className="flex flex-col gap-0.5">
-              <span className="text-muted-foreground text-[11px]">Giao từ</span>
-              <DateField value={dfrom} onChange={setDfrom} className="w-full" />
-            </label>
-            <label className="flex flex-col gap-0.5">
-              <span className="text-muted-foreground text-[11px]">đến</span>
-              <DateField value={dto} onChange={setDto} className="w-full" />
-            </label>
-          </div>
-        </details>
-        <div className="hc-stagger grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(320px,1fr))]">
-          {rest.map((l) => (
-            <CareRow key={l.id} lead={l} />
-          ))}
-          {rest.length === 0 && (
-            <p className="text-muted-foreground col-span-full py-6 text-center text-sm">
-              Không có khách nào khớp bộ lọc.
-            </p>
+        {/* Tìm SĐT/tên trong TOÀN BỘ khách mình chăm (server-side) — resale giữ hàng nghìn
+            số vẫn tra được 1 khách bất kỳ. tab=care ẩn để reload vẫn ở đúng tab. */}
+        <form method="GET" className="mb-3 flex items-center gap-2">
+          <input type="hidden" name="tab" value="care" />
+          <Input
+            name="cq"
+            defaultValue={search ?? ""}
+            placeholder="Tìm SĐT / tên khách trong danh sách chăm…"
+            className="h-9 max-w-xs pointer-coarse:h-11"
+          />
+          <Button type="submit" size="sm" className="pointer-coarse:h-11">
+            <Search className="size-4" />
+            Tìm
+          </Button>
+          {searching && (
+            <Button asChild variant="ghost" size="sm" className="pointer-coarse:h-11">
+              <Link href="/my?tab=care">Xóa tìm</Link>
+            </Button>
           )}
-        </div>
+        </form>
+
+        <h2 className="mb-2 text-sm font-semibold">
+          {searching
+            ? `Kết quả tìm “${search}” (${list.length})`
+            : `Danh sách chăm sóc (${total.toLocaleString("vi-VN")})`}
+        </h2>
+
+        {list.length === 0 ? (
+          <EmptyState
+            icon={SearchX}
+            title={searching ? "Không tìm thấy khách nào" : "Không có khách nào"}
+            description={
+              searching
+                ? "Thử SĐT hoặc tên khác. Chỉ tìm trong khách bạn đang chăm."
+                : "Chưa có khách chăm sóc."
+            }
+          />
+        ) : (
+          <>
+            <div className={GRID}>
+              {list.map((l) => (
+                <CareRow key={l.id} lead={l} />
+              ))}
+            </div>
+            {!searching && total > list.length && (
+              <p className="text-muted-foreground mt-3 text-center text-xs">
+                Đang xem {list.length} khách gần nhất / tổng{" "}
+                {total.toLocaleString("vi-VN")}. Dùng ô tìm để tra khách cũ hơn.
+              </p>
+            )}
+          </>
+        )}
       </section>
     </div>
   );

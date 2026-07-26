@@ -24,6 +24,9 @@ import {
 export const CALL_LISTS = ["my-need", "my-all", "my-care"] as const;
 export type CallListKey = (typeof CALL_LISTS)[number];
 
+/** Số ID tối đa nạp cho thanh Trước/Tiếp — đủ lớn cho mọi hàng gọi thực tế. */
+const NAV_MAX = 2000;
+
 export function isCallListKey(v: unknown): v is CallListKey {
   return typeof v === "string" && (CALL_LISTS as readonly string[]).includes(v);
 }
@@ -86,7 +89,7 @@ export async function getCallQueueIds(
         inArray(leads.projectId, memberIds),
       ),
       orderBy: desc(leads.closedAt),
-      limit: 500,
+      limit: NAV_MAX, // resale có thể giữ hàng nghìn khách — phủ hết cho nút Trước/Tiếp
     });
     return rows.map((r) => r.id);
   }
@@ -114,9 +117,6 @@ export type CallNav = {
   /** Query string bộ lọc (danh sách lead) — mang theo để prev/next giữ đúng danh sách. */
   qs?: string;
 };
-
-/** Số ID tối đa nạp cho thanh Trước/Tiếp — đủ lớn cho mọi bộ lọc thực tế. */
-const NAV_MAX = 2000;
 
 /**
  * Thanh Trước/Tiếp cho màn DANH SÁCH LEAD (/leads). Dựng lại đúng danh sách QL/admin
