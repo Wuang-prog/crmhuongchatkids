@@ -26,6 +26,7 @@ import {
 } from "@/lib/lead-quality";
 import { ReturningBadge } from "@/app/(app)/queue/queue-client";
 import { CallButton } from "@/components/call-button";
+import { QuickLeadActions } from "@/components/quick-lead-actions";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { orderNeedCall, type CallListKey } from "@/lib/call-queue";
 import { LeadFilter } from "./lead-filter";
@@ -68,9 +69,10 @@ function LeadCard({
         borderLeftWidth: 3,
       }}
     >
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
       <Link
         href={from ? `/lead/${lead.id}?from=${from}` : `/lead/${lead.id}`}
-        className="focus-visible:ring-ring/40 min-w-0 flex-1 rounded-md focus-visible:ring-2 focus-visible:outline-none pointer-coarse:min-h-11"
+        className="focus-visible:ring-ring/40 min-w-0 rounded-md focus-visible:ring-2 focus-visible:outline-none pointer-coarse:min-h-11"
       >
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           {order !== undefined && (
@@ -108,11 +110,16 @@ function LeadCard({
         )}
         <LeadActivityMeta interaction={interaction} leadId={lead.id} />
       </Link>
+      {/* Thao tác nhanh — chỉ lead đang xử lý (khỏi mở lead để hẹn lại/ghi chú/bỏ). */}
+      {(lead.status === "moi" ||
+        lead.status === "dang_goi" ||
+        lead.status === "hen_lai") && <QuickLeadActions leadId={lead.id} />}
+      </div>
       <CallButton
         leadId={lead.id}
         phone={lead.phone}
         size="icon"
-        className="size-12 shrink-0 rounded-full"
+        className="size-12 shrink-0 self-start rounded-full"
       />
     </div>
   );

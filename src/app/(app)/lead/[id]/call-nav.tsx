@@ -31,7 +31,13 @@ export function CallNavBar({ nav }: { nav: CallNav }) {
         {nav.label}
       </Link>
 
-      <span className="text-muted-foreground ml-auto text-sm tabular-nums">
+      {/* Gợi ý phím tắt — chỉ hiện trên màn rộng (desktop, nơi có bàn phím). */}
+      <span className="text-muted-foreground/60 ml-auto hidden text-[11px] lg:inline">
+        Phím: <kbd className="font-mono">g</kbd> gọi ·{" "}
+        <kbd className="font-mono">→</kbd> tiếp
+      </span>
+
+      <span className="text-muted-foreground text-sm tabular-nums lg:ml-3">
         <b className="text-foreground">{nav.index}</b>
         <span className="mx-0.5">/</span>
         {nav.total}

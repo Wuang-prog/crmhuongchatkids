@@ -27,6 +27,7 @@ import { UserAvatar } from "@/components/user-avatar";
 import { getCallNav, getLeadListNav, isCallListKey } from "@/lib/call-queue";
 import type { LeadFilters } from "@/lib/lead-filters";
 import { CallNavBar } from "./call-nav";
+import { CallHotkeys } from "./call-hotkeys";
 import { Timeline } from "./timeline";
 
 export const metadata = { title: "Chi tiết lead · HC CRM" };
@@ -231,7 +232,12 @@ export default async function LeadDetailPage({
 
   return (
     <div className="mx-auto max-w-6xl space-y-3">
-      {callNav && <CallNavBar nav={callNav} />}
+      {callNav && (
+        <>
+          <CallNavBar nav={callNav} />
+          <CallHotkeys nav={callNav} phone={lead.phone} leadId={lead.id} />
+        </>
+      )}
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
           <UserAvatar

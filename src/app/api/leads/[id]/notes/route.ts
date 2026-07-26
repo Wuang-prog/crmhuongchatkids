@@ -56,3 +56,53 @@ export async function GET(
     return jsonError(500, "internal_error");
   }
 }
+
+/**
+ * Ghi 1 GHI CHÚ nhanh cho lead (type "note") — dùng cho "ghi chú mẫu 1 chạm" + ghi nhanh
+ * trên thẻ lead, KHÔNG đổi trạng thái. Quyền = canViewLead (đã chặn khách sỉ với non-admin).
+ * Body: { content: string }
+ */
+export async function POST(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  try {
+    const { user, error } = await requireApiUser();
+    if (error) return error;
+
+    const { id } = await params;
+    const leadId = Number(id);
+    if (!Number.isInteger(leadId)) return jsonError(400, "invalid_lead_id");
+
+    const lead = await db.query.leads.findFirst({
+      where: eq(leads.id, leadId),
+      columns: {
+        id: true,
+        projectId: true,
+        assignedTo: true,
+        resaleUserId: true,
+        wholesale: true,
+      },
+    });
+    if (!lead) return jsonError(404, "lead_not_found");
+
+    const memberIds =
+      user.role === "admin" ? [] : await getMemberProjectIds(user.id);
+    if (!canViewLead(user, lead, memberIds)) return jsonError(403, "forbidden");
+
+    const body = await req.json().catch(() => null);
+    const content =
+      typeof body?.content === "string" ? body.content.trim().slice(0, 2000) : "";
+    if (!content) return jsonError(400, "content_required");
+
+    const [row] = await db
+      .insert(leadActivities)
+      .values({ leadId, userId: user.id, type: "note", content })
+      .returning({ id: leadActivities.id, createdAt: leadActivities.createdAt });
+
+    return NextResponse.json({ ok: true, id: row.id });
+  } catch (e) {
+    console.error("notes POST error:", e);
+    return jsonError(500, "internal_error");
+  }
+}
