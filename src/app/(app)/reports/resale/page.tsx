@@ -66,8 +66,15 @@ export default async function ResaleReportPage({
 
   const since12 = vnMonthStartAgo(11); // hồi quy 12 tháng (độc lập bộ lọc kỳ)
 
-  const [resaleStaff, assignedRows, orderRows, detail, chiaMonthly, upMonthly] =
-    await Promise.all([
+  const [
+    resaleStaff,
+    assignedRows,
+    orderRows,
+    detail,
+    chiaMonthly,
+    upMonthly,
+    bySalePair,
+  ] = await Promise.all([
     getProjectResaleStaff(project.id),
     // Lead ĐƯỢC CHIA trong kỳ (resale_assigned_at) theo từng resale
     db
@@ -146,7 +153,49 @@ export default async function ResaleReportPage({
         ),
       )
       .groupBy(sql`1`),
+    // MỤC 27 — doanh số up theo cặp RESALE × SALE GỐC (lead.assigned_to): "Chúc chăm số
+    // của Tín được bao nhiêu" → thưởng cho sale có số được chăm tốt. Kỳ theo bộ lọc.
+    db
+      .select({
+        rid: resaleOrders.resaleUserId,
+        sid: leads.assignedTo,
+        n: sql<number>`count(*)::int`,
+        val: sql<number>`coalesce(sum(${resaleOrders.value}), 0)::bigint`,
+      })
+      .from(resaleOrders)
+      .innerJoin(leads, eq(leads.id, resaleOrders.leadId))
+      .where(
+        and(
+          eq(resaleOrders.projectId, project.id),
+          gte(resaleOrders.closedAt, from),
+          lte(resaleOrders.closedAt, to),
+        ),
+      )
+      .groupBy(resaleOrders.resaleUserId, leads.assignedTo),
   ]);
+
+  // Tên resale + sale cho bảng cặp — 1 query gộp mọi uid xuất hiện.
+  const pairUids = [
+    ...new Set(
+      bySalePair.flatMap((r) => [r.rid, r.sid]).filter((v): v is number => v != null),
+    ),
+  ];
+  const pairUsers =
+    pairUids.length > 0
+      ? await db.query.users.findMany({
+          where: (u, { inArray: inArr }) => inArr(u.id, pairUids),
+          columns: { id: true, displayName: true },
+        })
+      : [];
+  const pairName = new Map(pairUsers.map((u) => [u.id, u.displayName]));
+  const salePairs = bySalePair
+    .map((r) => ({
+      resale: pairName.get(r.rid) ?? `#${r.rid}`,
+      sale: r.sid != null ? (pairName.get(r.sid) ?? `#${r.sid}`) : "— (không có sale gốc)",
+      n: Number(r.n),
+      val: Number(r.val),
+    }))
+    .sort((a, b) => a.resale.localeCompare(b.resale, "vi") || b.val - a.val);
 
   // Dựng 12 tháng liên tục + luỹ kế doanh số up
   const regMonths: {
@@ -308,6 +357,47 @@ export default async function ResaleReportPage({
           </TableBody>
         </Table>
       </div>
+      </section>
+
+      {/* MỤC 27 — doanh số up theo cặp Resale × Sale gốc: "Chúc chăm số của Tín được
+          bao nhiêu/tháng" → căn cứ tính thưởng cho SALE có số được chăm tốt. */}
+      <section className="space-y-2">
+        <SectionLabel>Doanh số up theo sale gốc · kỳ đã chọn</SectionLabel>
+        <div className="border-border overflow-x-auto rounded-lg border">
+          <Table className="min-w-[560px]">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Resale chăm</TableHead>
+                <TableHead>Sale chốt đơn gốc</TableHead>
+                <TableHead className="text-right">Đơn up</TableHead>
+                <TableHead className="text-right">Doanh số up</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {salePairs.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={4} className="text-muted-foreground h-20 text-center">
+                    Chưa có đơn tái mua nào trong kỳ.
+                  </TableCell>
+                </TableRow>
+              )}
+              {salePairs.map((p) => (
+                <TableRow key={`${p.resale}·${p.sale}`}>
+                  <TableCell className="font-medium">{p.resale}</TableCell>
+                  <TableCell>{p.sale}</TableCell>
+                  <TableCell className="text-right tabular-nums">{p.n}</TableCell>
+                  <TableCell className="text-right font-medium tabular-nums">
+                    {formatMoney(p.val)}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+        <p className="text-muted-foreground text-xs">
+          Nhóm theo người chốt đơn GỐC của khách (sale được gán lead) — khách import từ
+          Nhanh không có sale gốc hiện ở dòng “—”.
+        </p>
       </section>
 
       {/* Chi tiết từng đơn — có cột sale chốt đơn gốc để đối chiếu thưởng 2 bên */}

@@ -24,6 +24,8 @@ type UnassignedLead = {
   closedAt: string;
   resaleNote?: string | null;
   nhanhImport?: boolean;
+  /** Giao hàng trong 3 ngày gần đây — khách MỚI nhận, chia sớm kẻo nguội (mục 22). */
+  freshDelivered?: boolean;
 };
 
 export function ResaleAssignClient({
@@ -132,6 +134,11 @@ export function ResaleAssignClient({
               <div className="min-w-0 flex-1">
                 <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-medium">
                   {l.name}
+                  {l.freshDelivered && (
+                    <span className="bg-accent-warm/15 text-accent-warm rounded px-1.5 py-0.5 text-[10px] font-semibold tracking-wide uppercase">
+                      Mới giao
+                    </span>
+                  )}
                   {l.nhanhImport && (
                     <span className="bg-status-len-don/15 text-status-len-don rounded px-1.5 py-0.5 text-[10px] font-semibold tracking-wide uppercase">
                       Nhanh

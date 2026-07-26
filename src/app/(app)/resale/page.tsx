@@ -121,6 +121,9 @@ export default async function ResalePage({
 
   // "Hôm nay" theo giờ VN, không theo giờ server (UTC)
   const endToday = vnEndOfToday();
+  // Server component chạy mỗi request — lấy mốc hiện tại 1 lần cho badge "Mới giao".
+  // eslint-disable-next-line react-hooks/purity
+  const freshCutoff = Date.now() - 3 * 86400_000;
 
   const { project } = await getSelectedProject(user);
   if (!project) {
@@ -148,10 +151,11 @@ export default async function ResalePage({
 
   const [unassigned, resaleStaff, waitingR, queueTotalR, byMonth, bySource] =
     await Promise.all([
-      // MỤC 11: hàng chờ resale = ĐÃ GIAO (delivered_at) hoặc chốt trước ngày cắt (grandfather)
+      // MỤC 11: hàng chờ resale = ĐÃ GIAO (delivered_at). MỤC 22: khách MỚI giao nổi lên
+      // đầu (sắp theo delivered_at desc) — vừa nhận hàng là thấy ngay để chia, không bỏ sót.
       db.query.leads.findMany({
         where: queueWhere,
-        orderBy: desc(leads.closedAt),
+        orderBy: [desc(leads.deliveredAt), desc(leads.closedAt)],
         limit: QUEUE_LIMIT,
       }),
       getProjectResaleStaff(project.id),
@@ -334,6 +338,9 @@ export default async function ResalePage({
               nhanhImport:
                 (l.sourceMeta as Record<string, unknown> | null)?.nhanh_import ===
                 true,
+              // MỤC 22: giao trong 3 ngày gần đây = khách MỚI nhận hàng → badge "Mới giao"
+              freshDelivered:
+                l.deliveredAt != null && l.deliveredAt.getTime() > freshCutoff,
             }))}
             resaleStaff={resaleStaff}
           />
