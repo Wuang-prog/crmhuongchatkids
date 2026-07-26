@@ -135,6 +135,10 @@ export const leads = pgTable(
     // thẳng trên lead (thay vì join mỗi lần) để mọi màn hình chỉ cần thêm 1 điều kiện
     // WHERE — sót một chỗ là lộ số cho telesale gọi nhầm.
     wholesale: boolean("wholesale").notNull().default(false),
+    // ƯU TIÊN: sale/QL gắn "sao" lead nóng → sắp lên đầu danh sách gọi + lọc riêng.
+    // Dùng chung ở cấp lead (cả đội thấy) cho CRM nhỏ này. starred_at để sắp sao mới trước.
+    starred: boolean("starred").notNull().default(false),
+    starredAt: timestamp("starred_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

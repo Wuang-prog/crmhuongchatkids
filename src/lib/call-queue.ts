@@ -50,7 +50,12 @@ async function scopeProjectIds(user: User): Promise<number[]> {
  * lead mới HOẶC hẹn đã tới giờ; hẹn tới giờ lên trước (theo giờ hẹn), rồi lead mới cũ nhất.
  */
 export function orderNeedCall<
-  T extends { status: string; henLaiAt: Date | null; createdAt: Date },
+  T extends {
+    status: string;
+    henLaiAt: Date | null;
+    createdAt: Date;
+    starred?: boolean;
+  },
 >(rows: T[], now: number): T[] {
   return rows
     .filter(
@@ -59,6 +64,8 @@ export function orderNeedCall<
         (l.status === "hen_lai" && l.henLaiAt && l.henLaiAt.getTime() <= now),
     )
     .sort((a, b) => {
+      // Lead ƯU TIÊN (sao) luôn lên đầu, rồi tới thứ tự hẹn/mới như cũ.
+      if (Boolean(a.starred) !== Boolean(b.starred)) return a.starred ? -1 : 1;
       const ka =
         a.status === "hen_lai"
           ? a.henLaiAt!.getTime()
@@ -95,12 +102,19 @@ export async function getCallQueueIds(
   }
 
   const rows = await db.query.leads.findMany({
-    columns: { id: true, status: true, henLaiAt: true, createdAt: true },
+    columns: {
+      id: true,
+      status: true,
+      henLaiAt: true,
+      createdAt: true,
+      starred: true,
+    },
     where: and(
       eq(leads.assignedTo, user.id),
       inArray(leads.projectId, memberIds),
     ),
-    orderBy: desc(leads.updatedAt),
+    // Lead ưu tiên (sao) lên đầu — khớp thứ tự hiển thị ở /my (tab Tất cả).
+    orderBy: [desc(leads.starred), desc(leads.updatedAt)],
     limit: 500,
   });
   if (key === "my-all") return rows.map((r) => r.id);

@@ -14,7 +14,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { db } from "@/db";
-import { leads, resaleOrders, shippingOrders } from "@/db/schema";
+import { leadActivities, leads, resaleOrders, shippingOrders } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import {
   formatMoney,
@@ -209,31 +209,62 @@ export default async function DashboardPage() {
   const teamIds = team.map((t) => t.id);
   let teamRows: TeamRow[] = [];
   if (teamIds.length > 0) {
-    const [assignedRows, careRows] = await Promise.all([
-      db
-        .select({ uid: leads.assignedTo, status: leads.status, n: count() })
-        .from(leads)
-        .where(
-          and(
-            inProj,
-            inArray(leads.assignedTo, teamIds),
-            inArray(leads.status, ["moi", "dang_goi", "hen_lai"]),
-          ),
-        )
-        .groupBy(leads.assignedTo, leads.status),
-      db
-        .select({ uid: leads.resaleUserId, n: count() })
-        .from(leads)
-        .where(
-          and(
-            inProj,
-            inArray(leads.resaleUserId, teamIds),
-            inArray(leads.status, ["chot", "len_don"]),
-          ),
-        )
-        .groupBy(leads.resaleUserId),
-    ]);
+    const [assignedRows, careRows, callsTodayRows, closedTodayRows] =
+      await Promise.all([
+        db
+          .select({ uid: leads.assignedTo, status: leads.status, n: count() })
+          .from(leads)
+          .where(
+            and(
+              inProj,
+              inArray(leads.assignedTo, teamIds),
+              inArray(leads.status, ["moi", "dang_goi", "hen_lai"]),
+            ),
+          )
+          .groupBy(leads.assignedTo, leads.status),
+        db
+          .select({ uid: leads.resaleUserId, n: count() })
+          .from(leads)
+          .where(
+            and(
+              inProj,
+              inArray(leads.resaleUserId, teamIds),
+              inArray(leads.status, ["chot", "len_don"]),
+            ),
+          )
+          .groupBy(leads.resaleUserId),
+        // HÔM NAY gọi bao nhiêu cuộc (lead_activities type goi) — join leads để đúng project.
+        db
+          .select({ uid: leadActivities.userId, n: count() })
+          .from(leadActivities)
+          .innerJoin(leads, eq(leads.id, leadActivities.leadId))
+          .where(
+            and(
+              eq(leads.projectId, project.id),
+              eq(leadActivities.type, "goi"),
+              gte(leadActivities.createdAt, dayStart),
+              inArray(leadActivities.userId, teamIds),
+            ),
+          )
+          .groupBy(leadActivities.userId),
+        // HÔM NAY chốt bao nhiêu đơn (theo ngày chốt).
+        db
+          .select({ uid: leads.assignedTo, n: count() })
+          .from(leads)
+          .where(
+            and(
+              inProj,
+              inArray(leads.assignedTo, teamIds),
+              inArray(leads.status, ["chot", "len_don"]),
+              isNotNull(leads.closedAt),
+              gte(leads.closedAt, dayStart),
+            ),
+          )
+          .groupBy(leads.assignedTo),
+      ]);
     const careByUid = new Map(careRows.map((r) => [r.uid, Number(r.n)]));
+    const callsByUid = new Map(callsTodayRows.map((r) => [r.uid, Number(r.n)]));
+    const closedByUid = new Map(closedTodayRows.map((r) => [r.uid, Number(r.n)]));
     teamRows = team
       .map((t) => {
         const mine = assignedRows.filter((r) => r.uid === t.id);
@@ -252,6 +283,8 @@ export default async function DashboardPage() {
           henLai,
           dangCham,
           tong: dangGoi + henLai + dangCham,
+          goiHomNay: callsByUid.get(t.id) ?? 0,
+          chotHomNay: closedByUid.get(t.id) ?? 0,
         };
       })
       .sort((a, b) => b.tong - a.tong);

@@ -12,6 +12,8 @@ export type TeamRow = {
   henLai: number; // hen_lai (assigned)
   dangCham: number; // resale_user_id (chot/len_don)
   tong: number; // tổng data đang giữ
+  goiHomNay: number; // số cuộc gọi hôm nay (giờ VN)
+  chotHomNay: number; // số đơn chốt hôm nay
 };
 
 function Metric({
@@ -85,10 +87,16 @@ export function TeamPanel({
               </span>
             </span>
             <span className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1">
+              {/* Đang giữ */}
               <Metric label="Gọi" n={r.dangGoi} cls="text-primary" />
               <Metric label="Hẹn" n={r.henLai} cls="text-status-hen-lai" />
               <Metric label="Chăm" n={r.dangCham} cls="text-status-len-don" />
               <Metric label="Tổng" n={r.tong} bold />
+              {/* Năng suất HÔM NAY — tách bằng vạch để không lẫn với data đang giữ */}
+              <span className="border-border/70 ml-1 flex items-center gap-x-3 border-l pl-3">
+                <Metric label="Nay gọi" n={r.goiHomNay} cls="text-primary" />
+                <Metric label="Nay chốt" n={r.chotHomNay} cls="text-status-chot" />
+              </span>
             </span>
           </div>
         ))}

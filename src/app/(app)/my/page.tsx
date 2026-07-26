@@ -1,13 +1,33 @@
 import Link from "next/link";
-import { and, asc, count, desc, eq, ilike, inArray, lte, or } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gte,
+  ilike,
+  inArray,
+  isNotNull,
+  lte,
+  or,
+  sql,
+} from "drizzle-orm";
 import { AlarmClock, HeartHandshake, Inbox, PhoneCall, PhoneOff } from "lucide-react";
 import { db } from "@/db";
-import { leads, type Lead } from "@/db/schema";
+import { leadActivities, leads, type Lead } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getMemberProjectIds } from "@/lib/api";
 import { getProjectsForUser, requireRolePage } from "@/lib/scope";
 import { hideWholesaleCond } from "@/lib/wholesale";
-import { formatDateTime, formatMoney, timeAgo, vnEndOfToday } from "@/lib/format";
+import {
+  formatDateTime,
+  formatMoney,
+  timeAgo,
+  vnDayStart,
+  vnEndOfToday,
+} from "@/lib/format";
+import { AutoRefresh } from "@/components/auto-refresh";
 import { STATUS_META, StatusBadge } from "@/lib/status-meta";
 import {
   getLeadInteractions,
@@ -27,6 +47,7 @@ import {
 import { ReturningBadge } from "@/app/(app)/queue/queue-client";
 import { CallButton } from "@/components/call-button";
 import { QuickLeadActions } from "@/components/quick-lead-actions";
+import { StarButton } from "@/components/star-button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { orderNeedCall, type CallListKey } from "@/lib/call-queue";
 import { LeadFilter } from "./lead-filter";
@@ -115,12 +136,15 @@ function LeadCard({
         lead.status === "dang_goi" ||
         lead.status === "hen_lai") && <QuickLeadActions leadId={lead.id} />}
       </div>
-      <CallButton
-        leadId={lead.id}
-        phone={lead.phone}
-        size="icon"
-        className="size-12 shrink-0 self-start rounded-full"
-      />
+      <div className="flex shrink-0 flex-col items-center gap-1.5 self-start">
+        <StarButton leadId={lead.id} starred={lead.starred} />
+        <CallButton
+          leadId={lead.id}
+          phone={lead.phone}
+          size="icon"
+          className="size-12 rounded-full"
+        />
+      </div>
     </div>
   );
 }
@@ -167,7 +191,8 @@ export default async function MyLeadsPage({
                   inArray(leads.projectId, memberIds),
                   hideWholesaleCond(user),
                 ),
-                orderBy: desc(leads.updatedAt),
+                // Lead ưu tiên (sao) lên đầu — khớp nav Trước/Tiếp (call-queue).
+                orderBy: [desc(leads.starred), desc(leads.updatedAt)],
                 limit: 500,
               }),
           // Hôm nay cần chăm — đến hẹn (resaleNextAt <= cuối hôm nay). Ẩn khi đang tìm.
@@ -213,6 +238,42 @@ export default async function MyLeadsPage({
     .filter((l) => careSearch || !dueIdSet.has(l.id))
     .map(toCareLead);
   const careTotal = Number(careTotalR[0]?.n ?? 0);
+
+  // BẢNG THÀNH TÍCH HÔM NAY (giờ VN) cho người GỌI (sale/ql/admin) — tự theo dõi tiến độ.
+  const dayStart = vnDayStart();
+  const [callsTodayR, closedTodayR] =
+    !isResale && memberIds.length > 0
+      ? await Promise.all([
+          db
+            .select({ n: count() })
+            .from(leadActivities)
+            .where(
+              and(
+                eq(leadActivities.userId, user.id),
+                eq(leadActivities.type, "goi"),
+                gte(leadActivities.createdAt, dayStart),
+              ),
+            ),
+          db
+            .select({
+              n: count(),
+              rev: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})), 0)::bigint`,
+            })
+            .from(leads)
+            .where(
+              and(
+                eq(leads.assignedTo, user.id),
+                inArray(leads.projectId, memberIds),
+                inArray(leads.status, ["chot", "len_don"]),
+                isNotNull(leads.closedAt),
+                gte(leads.closedAt, dayStart),
+              ),
+            ),
+        ])
+      : [[{ n: 0 }], [{ n: 0, rev: 0 }]];
+  const callsToday = Number(callsTodayR[0]?.n ?? 0);
+  const closedToday = Number(closedTodayR[0]?.n ?? 0);
+  const revToday = Number(closedTodayR[0]?.rev ?? 0);
 
   // resale: màn chỉ có danh sách khách chăm sóc (tái dùng CareTab của sale).
   if (isResale) {
@@ -264,6 +325,27 @@ export default async function MyLeadsPage({
         description={`${needCall.length} cần gọi · ${careTotal.toLocaleString("vi-VN")} khách chăm sóc`}
         className="mb-3 lg:flex-none"
       />
+
+      {/* Thành tích HÔM NAY của mình — tự theo dõi tiến độ. Tự làm mới định kỳ nên lead
+          hẹn tới giờ nổi lên (tab Cần gọi) và số liệu cập nhật mà không cần F5. */}
+      <AutoRefresh seconds={120} />
+      <div className="mb-3 flex flex-wrap gap-2 lg:flex-none">
+        <div className="border-border bg-card flex items-center gap-2 rounded-lg border px-3 py-1.5">
+          <PhoneCall className="text-primary size-4" aria-hidden />
+          <span className="text-muted-foreground text-xs">Hôm nay đã gọi</span>
+          <span className="font-semibold tabular-nums">{callsToday}</span>
+        </div>
+        <div className="border-border bg-card flex items-center gap-2 rounded-lg border px-3 py-1.5">
+          <span className="text-status-chot text-xs font-medium">Chốt</span>
+          <span className="font-semibold tabular-nums">{closedToday}</span>
+        </div>
+        <div className="border-border bg-card flex items-center gap-2 rounded-lg border px-3 py-1.5">
+          <span className="text-muted-foreground text-xs">Doanh số</span>
+          <span className="text-status-chot font-semibold tabular-nums">
+            {formatMoney(revToday)}
+          </span>
+        </div>
+      </div>
 
       {/* defaultValue theo ?tab= để pagination/tìm/ nút "← danh sách" của tab Chăm sóc
           reload vẫn ở đúng tab (trước đây /my?tab=care vẫn mở tab Cần gọi). */}

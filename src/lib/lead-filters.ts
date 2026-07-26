@@ -38,6 +38,11 @@ export type LeadFilters = {
  * dùng CHUNG một định nghĩa, không lệch nhau.
  */
 export const QUICK_FILTERS = {
+  uu_tien: {
+    label: "★ Ưu tiên",
+    hint: "Lead gắn sao — gọi trước",
+    cond: () => [eq(leads.starred, true)],
+  },
   cho_chia: {
     label: "Chờ chia",
     hint: "Lead trong hàng chờ, chưa giao cho ai",

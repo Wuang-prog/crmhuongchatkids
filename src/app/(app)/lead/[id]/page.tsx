@@ -28,6 +28,7 @@ import { getCallNav, getLeadListNav, isCallListKey } from "@/lib/call-queue";
 import type { LeadFilters } from "@/lib/lead-filters";
 import { CallNavBar } from "./call-nav";
 import { CallHotkeys } from "./call-hotkeys";
+import { StarButton } from "@/components/star-button";
 import { Timeline } from "./timeline";
 
 export const metadata = { title: "Chi tiết lead · HC CRM" };
@@ -246,6 +247,8 @@ export default async function LeadDetailPage({
           />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
+              {/* Sao ưu tiên — người xử lý được lead (sale lead mình / ql / admin) bật/tắt. */}
+              {canWork && <StarButton leadId={lead.id} starred={lead.starred} />}
               <h1 className="font-heading text-xl font-semibold tracking-tight">
                 {lead.name}
               </h1>
