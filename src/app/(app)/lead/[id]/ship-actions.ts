@@ -183,9 +183,18 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
     // Mã đơn gửi Nhanh phải DUY NHẤT mỗi lần lên đơn (chống Nhanh dedupe theo merchant id
     // khi lên đơn LẠI → trùng nhanhOrderId → double-count COD ở /reconcile). Lần đầu = leadId,
     // các lần sau thêm hậu tố -r{n} theo số đơn đã có (đếm dưới lock → nhất quán).
+    //
+    // CHỈ đếm đơn THẬT (nhanhOrderId != null): bản ghi lỗi (dòng dưới, nhanhOrderId=null)
+    // KHÔNG được tính. Nếu tính, kịch bản false-negative (Nhanh tạo đơn xong mới trả
+    // timeout → lưu bản ghi lỗi) khiến retry đổi id gốc → `-r2` → Nhanh coi là đơn MỚI →
+    // tạo đơn thứ 2 (khách nhận 2 kiện, thu COD 2 lần). Đếm đúng thì retry dùng LẠI id
+    // gốc → Nhanh dedupe theo merchant id → trả đơn cũ, không double.
     const existingCount = await tx.$count(
       shippingOrders,
-      eq(shippingOrders.leadId, lead.id),
+      and(
+        eq(shippingOrders.leadId, lead.id),
+        isNotNull(shippingOrders.nhanhOrderId),
+      ),
     );
     const appOrderId =
       existingCount > 0 ? `${lead.id}-r${existingCount + 1}` : String(lead.id);

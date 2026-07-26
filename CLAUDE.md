@@ -82,4 +82,13 @@ Phase 2: cron nhắc quá hạn (CHƯA có kênh gửi — Zalo notify vẫn Pha
 - **Không cắt dữ liệu im lặng**: `syncNhanhOrders` trả `partial` + `partialNote` khi chạm trần quét; nút Đồng bộ báo cảnh báo thay vì "xong".
 - **`next/image` TẮT** (`images.unoptimized`) — app không dùng, mà bật thì dính 4 CVE libvips của `sharp` mà Next 16.2.11 chưa vá.
 - Dashboard bám **job đang chọn**, không gộp mọi job (trước gây sidebar 70 / dashboard 71 cạnh nhau).
+
+## Bài học review 27/07/2026 (đừng lặp lại)
+
+- **Đếm `-r{n}` khi lên đơn Nhanh CHỈ tính đơn thật** (`nhanhOrderId IS NOT NULL`) ở `ship-actions.ts`. Nếu đếm cả bản ghi lỗi (nhanhOrderId=null), false-negative (Nhanh tạo đơn xong mới trả timeout) khiến retry đổi id gốc→`-r2`→Nhanh tạo đơn THỨ 2 (khách nhận 2 kiện, thu COD 2 lần). Đếm đúng thì retry dùng lại id gốc → Nhanh dedupe.
+- **Query đọc lead để check quyền PHẢI select `wholesale`** — `canViewLead`/`blockedWholesale` dựa vào cờ này; thiếu nó (từng sót ở GET `/api/leads/[id]/notes`) → khách sỉ lọt cho telesale/QL qua API dù đã ẩn UI.
+- **Mọi query lead của sale/ql/resale phải kèm `hideWholesaleCond`** — kể cả hàng gọi `call-queue` (nav Trước/Tiếp) và số đếm dashboard/sidebar. Sót → lệch số hoặc "Tiếp" nhảy vào lead bị chặn rồi redirect.
+- **Con số "cần gọi" ở MỌI nơi dùng cùng mốc**: hẹn ĐÃ TỚI GIỜ (`now`), không phải cuối ngày (`endToday`) — badge sidebar/dashboard phải khớp tab "Cần gọi" ở `/my` (`orderNeedCall`), nếu không số lệch cạnh nhau.
+- **Chỉ kéo v3 money cho ĐÚNG dải đã quét** trong `importNhanhSuccessOrders` (start→winEnd cuối), không phải cả `[start,end]` — quét 30 ngày mà kéo tiền cả năm = hàng nghìn API call thừa + risk timeout giết cả mẻ.
+- **Giờ VN ở client**: mốc "9h sáng mai" tính bằng offset +7h → 02:00 UTC, KHÔNG dùng `setHours` giờ máy (máy lệch tz hẹn sai).
 - **Còn treo, cần chủ quyết:** `SESSION_SECRET` chưa rõ độ dài (Vercel lưu Sensitive) — nếu <32 ký tự thì brute-force được chữ ký JWT; xoay = cả công ty đăng nhập lại. `crypto.ts` dùng SHA-256 của passphrase thay KDF — đổi sang scrypt sẽ **hỏng mọi token CAPI đã mã hóa**, phải có bước giải-mã-lại. Rate-limit login vẫn in-memory (mỗi lambda một bộ đếm).

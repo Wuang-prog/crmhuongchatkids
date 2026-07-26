@@ -8,7 +8,6 @@ import { requireUser } from "@/lib/auth";
 import { getMemberProjectIds } from "@/lib/api";
 import { getSelectedProject } from "@/lib/scope";
 import { hideWholesaleCond } from "@/lib/wholesale";
-import { vnEndOfToday } from "@/lib/format";
 import type { NavBadges } from "@/components/app-nav";
 
 export default async function AppLayout({
@@ -31,7 +30,7 @@ export default async function AppLayout({
       user.role === "admin"
         ? projects.map((p) => p.id)
         : await getMemberProjectIds(user.id);
-    const endToday = vnEndOfToday();
+    const nowTs = new Date(); // hẹn ĐÃ TỚI GIỜ — khớp tab "Cần gọi" ở /my, không lệch badge
     const [needCallR, queueR] = await Promise.all([
       memberIds.length > 0
         ? db
@@ -47,7 +46,7 @@ export default async function AppLayout({
                   and(
                     eq(leads.status, "hen_lai"),
                     isNotNull(leads.henLaiAt),
-                    lte(leads.henLaiAt, endToday),
+                    lte(leads.henLaiAt, nowTs),
                   ),
                 ),
               ),

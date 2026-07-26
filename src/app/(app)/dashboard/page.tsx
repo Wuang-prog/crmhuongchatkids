@@ -99,6 +99,7 @@ export default async function DashboardPage() {
   const dayStart = vnDayStart();
   const monthStart = vnMonthStart();
   const endToday = vnEndOfToday();
+  const nowTs = new Date(); // thời điểm hiện tại — cho "cần gọi" (hẹn đã tới giờ)
   const d30 = new Date(dayStart.getTime() - 29 * 86400_000);
   // KPI bám ĐÚNG job đang chọn ở switcher — trước đây gộp mọi job nên sidebar hiện
   // "Hàng chờ 70" (job đang chọn) còn dashboard hiện "71" (cả 2 job) cạnh nhau, và
@@ -157,7 +158,9 @@ export default async function DashboardPage() {
       .select({ n: count() })
       .from(leads)
       .where(and(inProj, isNotNull(leads.resaleNextAt), lte(leads.resaleNextAt, endToday))),
-    // Việc của tôi: lead gán cho chính mình đang cần gọi (mới HOẶC hẹn tới giờ)
+    // Việc của tôi: lead gán cho chính mình đang cần gọi (mới HOẶC hẹn ĐÃ TỚI GIỜ).
+    // Dùng `nowTs` (khớp orderNeedCall ở tab "Cần gọi" của /my) — KHÔNG dùng endToday,
+    // nếu không badge đếm cả hẹn chiều chưa tới giờ → lệch với danh sách khi bấm vào.
     db
       .select({ n: count() })
       .from(leads)
@@ -170,7 +173,7 @@ export default async function DashboardPage() {
             and(
               eq(leads.status, "hen_lai"),
               isNotNull(leads.henLaiAt),
-              lte(leads.henLaiAt, endToday),
+              lte(leads.henLaiAt, nowTs),
             ),
           ),
         ),
