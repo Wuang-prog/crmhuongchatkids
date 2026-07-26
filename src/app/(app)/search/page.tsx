@@ -5,9 +5,10 @@ import { db } from "@/db";
 import { leads } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getMemberProjectIds } from "@/lib/api";
-import { getProjectStaff } from "@/lib/scope";
+import { getProjectResaleStaff, getProjectStaff } from "@/lib/scope";
 import { hideWholesaleCond } from "@/lib/wholesale";
 import { AssignInline } from "./assign-inline";
+import { AssignResaleInline } from "./assign-resale-inline";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import { StatusBadge } from "@/lib/status-meta";
 import { PageHeader } from "@/components/page-header";
@@ -65,15 +66,24 @@ export default async function SearchPage({
   // project xuất hiện trong kết quả (kết quả có thể trải nhiều job với admin).
   const canAssign = user.role === "admin" || user.role === "ql";
   const staffByProject = new Map<number, { id: number; displayName: string }[]>();
+  // Nhân sự nhận CHĂM SÓC (resale) theo project — để chia resale ngay tại kết quả tìm.
+  const resaleByProject = new Map<number, { id: number; displayName: string }[]>();
   if (canAssign && rows.length > 0) {
     const pids = [...new Set(rows.map((l) => l.projectId))];
-    const lists = await Promise.all(pids.map((pid) => getProjectStaff(pid)));
-    pids.forEach((pid, i) =>
+    const [saleLists, resaleLists] = await Promise.all([
+      Promise.all(pids.map((pid) => getProjectStaff(pid))),
+      Promise.all(pids.map((pid) => getProjectResaleStaff(pid))),
+    ]);
+    pids.forEach((pid, i) => {
       staffByProject.set(
         pid,
-        lists[i].map((s) => ({ id: s.id, displayName: s.displayName })),
-      ),
-    );
+        saleLists[i].map((s) => ({ id: s.id, displayName: s.displayName })),
+      );
+      resaleByProject.set(
+        pid,
+        resaleLists[i].map((s) => ({ id: s.id, displayName: s.displayName })),
+      );
+    });
   }
 
   return (
@@ -131,12 +141,20 @@ export default async function SearchPage({
               </Link>
               {/* MỤC 14 — chia ngay tại đây (nằm NGOÀI thẻ Link để bấm không nhảy trang) */}
               {canAssign && (
-                <div className="border-border border-t p-2">
+                <div className="border-border space-y-1.5 border-t p-2">
                   <AssignInline
                     leadId={l.id}
                     assignedTo={l.assignedTo}
                     staff={staffByProject.get(l.projectId) ?? []}
                   />
+                  {/* Lead đã chốt/lên đơn → giao chăm sóc cho resale ngay tại đây. */}
+                  {(l.status === "chot" || l.status === "len_don") && (
+                    <AssignResaleInline
+                      leadId={l.id}
+                      resaleUserId={l.resaleUserId}
+                      staff={resaleByProject.get(l.projectId) ?? []}
+                    />
+                  )}
                 </div>
               )}
             </li>

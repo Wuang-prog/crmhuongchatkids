@@ -31,7 +31,9 @@ export type CareLead = {
 function CareRow({ lead, highlight }: { lead: CareLead; highlight?: boolean }) {
   return (
     <Link
-      href={`/lead/${lead.id}`}
+      // ?from=my-care → trang chi tiết hiện thanh "← Trước · Tiếp →" để chăm xong
+      // nhảy nhanh sang khách kế, không phải quay lại danh sách.
+      href={`/lead/${lead.id}?from=my-care`}
       className="bg-card border-border hover:border-primary/40 focus-visible:ring-ring/40 hc-lift block h-full rounded-lg border p-3 shadow-xs transition-colors focus-visible:ring-2 focus-visible:outline-none pointer-coarse:min-h-11"
       style={{
         borderLeftColor: `var(${STATUS_META[lead.status].cssVar})`,
