@@ -203,6 +203,13 @@ export default async function ReconcilePage({
         <ReconcileTable orders={orders} />
       </div>
 
+      {orders.length >= 500 && (
+        <p className="text-accent-warm text-xs">
+          Bảng hiển thị tối đa 500 đơn mới nhất — các con số TIỀN phía trên vẫn tính
+          đủ toàn bộ đơn trong kỳ. Thu hẹp kỳ (tháng/tuần) để xem chi tiết từng đơn.
+        </p>
+      )}
+
       <p className="text-muted-foreground text-xs">
         Chỉ lấy đơn Nhanh có SĐT trùng lead trong CRM này, theo ngày tạo đơn.{" "}
         <b>Đã giao</b> = hàng tới tay khách nhưng hãng vận chuyển CÒN GIỮ tiền.{" "}
