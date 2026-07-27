@@ -3,6 +3,7 @@ import { Download, Repeat2 } from "lucide-react";
 import { db } from "@/db";
 import { leads, resaleOrders } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
+import { hideWholesaleByLeadCond } from "@/lib/wholesale";
 import {
   getProjectResaleStaff,
   getSelectedProject,
@@ -112,6 +113,7 @@ export default async function ResaleReportPage({
         eq(resaleOrders.projectId, project.id),
         gte(resaleOrders.closedAt, from),
         lte(resaleOrders.closedAt, to),
+        hideWholesaleByLeadCond(user, resaleOrders.leadId),
       ),
       orderBy: desc(resaleOrders.closedAt),
       limit: 500,

@@ -1,5 +1,6 @@
 import "server-only";
 import { eq, inArray, sql, type SQL } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import { leads, wholesaleCustomers, type User } from "@/db/schema";
 import { normPhone } from "@/lib/nhanh-sync-utils";
@@ -38,6 +39,20 @@ function phoneInList(phones: string[]): SQL {
 /** Chỉ admin nhìn thấy khách sỉ. */
 export function canSeeWholesale(user: Pick<User, "role">): boolean {
   return user.role === "admin";
+}
+
+/**
+ * Ẩn bản ghi BẢNG CON (đơn tái mua, vận đơn…) thuộc lead khách sỉ.
+ * Dùng khi query không FROM leads: `hideWholesaleCond` không áp được, mà bỏ qua thì tên
+ * + SĐT khách sỉ lọt ra qua /sales, /reports/resale và CSV. Alias `wl` để không đụng
+ * bảng `leads` mà drizzle tự join trong relational query.
+ */
+export function hideWholesaleByLeadCond(
+  user: Pick<User, "role">,
+  leadIdCol: AnyPgColumn,
+): SQL | undefined {
+  if (canSeeWholesale(user)) return undefined;
+  return sql`not exists (select 1 from leads wl where wl.id = ${leadIdCol} and wl.wholesale = true)`;
 }
 
 /**

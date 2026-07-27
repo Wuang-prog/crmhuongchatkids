@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { leads, projects, resaleOrders } from "@/db/schema";
 import { getMemberProjectIds, jsonError, requireApiUser } from "@/lib/api";
 import { formatCsvDateTime, resolvePeriod } from "@/lib/format";
+import { hideWholesaleByLeadCond, hideWholesaleCond } from "@/lib/wholesale";
 
 function csvCell(v: unknown): string {
   if (v === null || v === undefined) return "";
@@ -46,6 +47,7 @@ export async function GET(req: NextRequest) {
           isNotNull(leads.closedAt),
           gte(leads.closedAt, from),
           lte(leads.closedAt, to),
+          hideWholesaleCond(user),
         ),
         orderBy: desc(leads.closedAt),
         limit: 5000,
@@ -64,6 +66,7 @@ export async function GET(req: NextRequest) {
           eq(resaleOrders.projectId, projectId),
           gte(resaleOrders.closedAt, from),
           lte(resaleOrders.closedAt, to),
+          hideWholesaleByLeadCond(user, resaleOrders.leadId),
         ),
         orderBy: desc(resaleOrders.closedAt),
         limit: 5000,

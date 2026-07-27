@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { projects, resaleOrders } from "@/db/schema";
 import { getMemberProjectIds, jsonError, requireApiUser } from "@/lib/api";
 import { formatCsvDateTime } from "@/lib/format";
+import { hideWholesaleByLeadCond } from "@/lib/wholesale";
 
 function csvCell(v: unknown): string {
   if (v === null || v === undefined) return "";
@@ -49,6 +50,9 @@ export async function GET(req: NextRequest) {
     const conds = [eq(resaleOrders.projectId, projectId)];
     if (from) conds.push(gte(resaleOrders.closedAt, from));
     if (to) conds.push(lte(resaleOrders.closedAt, to));
+    // Khách sỉ không lọt xuống CSV của QL (chỉ admin thấy).
+    const anKhachSi = hideWholesaleByLeadCond(user, resaleOrders.leadId);
+    if (anKhachSi) conds.push(anKhachSi);
 
     const rows = await db.query.resaleOrders.findMany({
       where: and(...conds),

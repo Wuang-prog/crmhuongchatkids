@@ -149,6 +149,10 @@ export async function getLeadListNav(
   filters: LeadFilters,
   leadId: number,
 ): Promise<CallNav | null> {
+  // Chỉ admin/ql mới có màn /leads. Sale/resale tự thêm ?from=leads vào URL sẽ thấy
+  // "7/1.234" (tổng lead cả job) + Trước/Tiếp trỏ sang lead người khác — rò số liệu
+  // ngoài phạm vi. Trả null để họ dùng đúng hàng gọi của mình (my-need/my-all/my-care).
+  if (user.role !== "admin" && user.role !== "ql") return null;
   const conds = buildLeadConditions(projectId, filters, user);
   const orderBy =
     filters.sort === "oldest"

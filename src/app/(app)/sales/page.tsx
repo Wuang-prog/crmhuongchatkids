@@ -3,6 +3,8 @@ import { Download, ShoppingCart } from "lucide-react";
 import { db } from "@/db";
 import { leads, resaleOrders } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
+import { hideWholesaleCond } from "@/lib/wholesale";
+import { hideWholesaleByLeadCond } from "@/lib/wholesale";
 import { getSelectedProject, requireRolePage } from "@/lib/scope";
 import {
   formatDateTime,
@@ -70,6 +72,7 @@ export default async function SalesPage({
           isNotNull(leads.closedAt),
           gte(leads.closedAt, from),
           lte(leads.closedAt, to),
+          hideWholesaleCond(user),
         ),
       ),
     db
@@ -83,6 +86,7 @@ export default async function SalesPage({
           eq(resaleOrders.projectId, pid),
           gte(resaleOrders.closedAt, from),
           lte(resaleOrders.closedAt, to),
+          hideWholesaleByLeadCond(user, resaleOrders.leadId),
         ),
       ),
     db.query.leads.findMany({
@@ -91,6 +95,7 @@ export default async function SalesPage({
         isNotNull(leads.closedAt),
         gte(leads.closedAt, from),
         lte(leads.closedAt, to),
+        hideWholesaleCond(user),
       ),
       orderBy: desc(leads.closedAt),
       limit: LIMIT,
@@ -109,6 +114,7 @@ export default async function SalesPage({
         eq(resaleOrders.projectId, pid),
         gte(resaleOrders.closedAt, from),
         lte(resaleOrders.closedAt, to),
+        hideWholesaleByLeadCond(user, resaleOrders.leadId),
       ),
       orderBy: desc(resaleOrders.closedAt),
       limit: LIMIT,
