@@ -4,6 +4,7 @@ import { STATUS_META, StatusBadge, type LeadStatusValue } from "@/lib/status-met
 import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
 import { PhoneChip } from "@/components/phone-chip";
 import { EmptyState } from "@/components/empty-state";
+import { DateField } from "@/components/date-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -16,8 +17,12 @@ export type CareLead = {
   realValue: number | null;
   closedAt: string | null;
   deliveredAt: string | null;
+  /** Ngày ĐƯỢC CHIA số (resale_assigned_at) — CSKH lọc theo đợt nhận. */
+  resaleAssignedAt: string | null;
   resaleNextAt: string | null;
   resaleNote: string | null;
+  /** Ghi chú TAY gần nhất (note/chăm sóc) từ nhật ký. */
+  lastNote: string | null;
   createdAt: string;
 };
 
@@ -47,6 +52,9 @@ function CareRow({ lead, highlight }: { lead: CareLead; highlight?: boolean }) {
       <div className="text-muted-foreground mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs tabular-nums">
         <span>Chốt: {formatMoney(lead.realValue ?? lead.value)}</span>
         <span>Giao: {formatDate(lead.deliveredAt)}</span>
+        {lead.resaleAssignedAt && (
+          <span>Giao số: {formatDate(lead.resaleAssignedAt)}</span>
+        )}
         {lead.resaleNextAt && (
           <span className={highlight ? "text-accent-warm font-medium" : undefined}>
             <CalendarClock className="mr-0.5 inline size-3" aria-hidden />
@@ -54,9 +62,10 @@ function CareRow({ lead, highlight }: { lead: CareLead; highlight?: boolean }) {
           </span>
         )}
       </div>
-      {lead.resaleNote && (
+      {/* Ghi chú TAY gần nhất từ nhật ký (ưu tiên) — fallback resale_note (lịch sử mua). */}
+      {(lead.lastNote || lead.resaleNote) && (
         <p className="text-muted-foreground mt-1 truncate text-xs">
-          {lead.resaleNote}
+          {lead.lastNote ?? lead.resaleNote}
         </p>
       )}
     </Link>
@@ -78,13 +87,18 @@ export function CareTab({
   list,
   total,
   search,
+  dateFrom,
+  dateTo,
 }: {
   due: CareLead[];
   list: CareLead[];
   total: number;
   search?: string;
+  /** Lọc theo NGÀY GIAO SỐ đang áp ("YYYY-MM-DD") — hiển thị lại trong form. */
+  dateFrom?: string;
+  dateTo?: string;
 }) {
-  const searching = Boolean(search && search.trim());
+  const searching = Boolean(search && search.trim()) || Boolean(dateFrom || dateTo);
 
   if (total === 0 && !searching) {
     return (
@@ -113,30 +127,38 @@ export function CareTab({
       )}
 
       <section>
-        {/* Tìm SĐT/tên trong TOÀN BỘ khách mình chăm (server-side) — resale giữ hàng nghìn
-            số vẫn tra được 1 khách bất kỳ. tab=care ẩn để reload vẫn ở đúng tab. */}
-        <form method="GET" className="mb-3 flex items-center gap-2">
+        {/* Tìm SĐT/tên + lọc theo NGÀY GIAO SỐ (đợt được chia) — server-side, resale giữ
+            hàng nghìn số vẫn tra được. tab=care ẩn để reload vẫn ở đúng tab. */}
+        <form method="GET" className="mb-3 flex flex-wrap items-end gap-2">
           <input type="hidden" name="tab" value="care" />
           <Input
             name="cq"
             defaultValue={search ?? ""}
-            placeholder="Tìm SĐT / tên khách trong danh sách chăm…"
+            placeholder="Tìm SĐT / tên khách…"
             className="h-9 max-w-xs pointer-coarse:h-11"
           />
-          <Button type="submit" size="sm" className="pointer-coarse:h-11">
+          <label className="flex flex-col gap-0.5">
+            <span className="text-muted-foreground text-[11px]">Giao số từ</span>
+            <DateField name="cdf" defaultValue={dateFrom ?? ""} className="w-[140px]" />
+          </label>
+          <label className="flex flex-col gap-0.5">
+            <span className="text-muted-foreground text-[11px]">đến</span>
+            <DateField name="cdt" defaultValue={dateTo ?? ""} className="w-[140px]" />
+          </label>
+          <Button type="submit" size="sm" className="h-9 pointer-coarse:h-11">
             <Search className="size-4" />
-            Tìm
+            Lọc
           </Button>
           {searching && (
-            <Button asChild variant="ghost" size="sm" className="pointer-coarse:h-11">
-              <Link href="/my?tab=care">Xóa tìm</Link>
+            <Button asChild variant="ghost" size="sm" className="h-9 pointer-coarse:h-11">
+              <Link href="/my?tab=care">Xóa lọc</Link>
             </Button>
           )}
         </form>
 
         <h2 className="mb-2 text-sm font-semibold">
           {searching
-            ? `Kết quả tìm “${search}” (${list.length})`
+            ? `Kết quả lọc (${list.length})`
             : `Danh sách chăm sóc (${total.toLocaleString("vi-VN")})`}
         </h2>
 

@@ -149,10 +149,22 @@ function LeadCard({
   );
 }
 
+function vnDayStartOf(s?: string): Date | null {
+  if (!s) return null;
+  const d = new Date(`${s}T00:00:00+07:00`);
+  return isNaN(d.getTime()) ? null : d;
+}
+function vnDayEndOf(s?: string): Date | null {
+  if (!s) return null;
+  const d = new Date(`${s}T23:59:59.999+07:00`);
+  return isNaN(d.getTime()) ? null : d;
+}
+
 export default async function MyLeadsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; cq?: string }>;
+  // cq = tìm SĐT/tên trong khách chăm · cdf/cdt = lọc theo NGÀY GIAO SỐ (ngày được chia)
+  searchParams: Promise<{ tab?: string; cq?: string; cdf?: string; cdt?: string }>;
 }) {
   const user = await requireUser();
   // QL cũng trực tiếp gọi lead (nhận về mình) → dùng chung màn "Lead của tôi" với sale.
@@ -160,6 +172,10 @@ export default async function MyLeadsPage({
   requireRolePage(user, ["sale", "resale", "ql", "admin"]);
   const sp = await searchParams;
   const careSearch = (sp.cq ?? "").trim();
+  // Lọc theo NGÀY GIAO SỐ (resale_assigned_at) — chị QL chia số theo đợt, CSKH lọc đúng
+  // đợt mình vừa nhận (yêu cầu 27/07/2026).
+  const careFrom = vnDayStartOf(sp.cdf);
+  const careTo = vnDayEndOf(sp.cdt);
   // admin thường không nằm project_members → scope theo mọi project admin thấy được
   // (để lead admin tự nhận vẫn hiện). ql/sale/resale scope theo project mình là member.
   const memberIds =
@@ -196,27 +212,36 @@ export default async function MyLeadsPage({
                 limit: 500,
               }),
           // Hôm nay cần chăm — đến hẹn (resaleNextAt <= cuối hôm nay). Ẩn khi đang tìm.
-          careSearch
+          careSearch || careFrom || careTo
             ? Promise.resolve([] as Lead[])
             : db.query.leads.findMany({
                 where: and(careScope, lte(leads.resaleNextAt, endTodayCare)),
                 orderBy: asc(leads.resaleNextAt),
                 limit: 300,
               }),
-          // Danh sách duyệt (gần nhất) HOẶC kết quả tìm SĐT/tên trong khách mình chăm.
+          // Danh sách duyệt (gần nhất) HOẶC kết quả tìm SĐT/tên, có thể kèm lọc theo
+          // NGÀY GIAO SỐ (resale_assigned_at).
           db.query.leads.findMany({
-            where: careSearch
-              ? and(
-                  careScope,
-                  or(ilike(leads.phone, carePhoneLike), ilike(leads.name, carePhoneLike)),
-                )
-              : careScope,
+            where: and(
+              careScope,
+              careSearch
+                ? or(ilike(leads.phone, carePhoneLike), ilike(leads.name, carePhoneLike))
+                : undefined,
+              careFrom ? gte(leads.resaleAssignedAt, careFrom) : undefined,
+              careTo ? lte(leads.resaleAssignedAt, careTo) : undefined,
+            ),
             orderBy: desc(leads.closedAt),
             limit: CARE_LIST_LIMIT,
           }),
           db.select({ n: count() }).from(leads).where(careScope),
         ])
       : [[], [], [], [{ n: 0 }]];
+
+  // Ghi chú TAY gần nhất (note/cham_soc) cho card chăm sóc — chị QL cần thấy dòng chăm
+  // cuối cùng ngay trên danh sách, không phải mở từng khách.
+  const careInteractions = await getLeadInteractions([
+    ...new Set([...careDueRows, ...careListRows].map((l) => l.id)),
+  ]);
 
   const toCareLead = (l: Lead): CareLead => ({
     id: l.id,
@@ -227,15 +252,17 @@ export default async function MyLeadsPage({
     realValue: l.realValue,
     closedAt: l.closedAt?.toISOString() ?? null,
     deliveredAt: l.deliveredAt?.toISOString() ?? null,
+    resaleAssignedAt: l.resaleAssignedAt?.toISOString() ?? null,
     resaleNextAt: l.resaleNextAt?.toISOString() ?? null,
     resaleNote: l.resaleNote,
+    lastNote: careInteractions.get(l.id)?.lastNote ?? null,
     createdAt: l.createdAt.toISOString(),
   });
   const careDue = careDueRows.map(toCareLead);
   const dueIdSet = new Set(careDue.map((l) => l.id));
   // Danh sách duyệt bỏ những khách đã nằm ở "hôm nay cần chăm" (khỏi lặp).
   const careList = careListRows
-    .filter((l) => careSearch || !dueIdSet.has(l.id))
+    .filter((l) => careSearch || careFrom || careTo || !dueIdSet.has(l.id))
     .map(toCareLead);
   const careTotal = Number(careTotalR[0]?.n ?? 0);
 
@@ -286,7 +313,14 @@ export default async function MyLeadsPage({
           className="mb-3 lg:flex-none"
         />
         <div className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
-          <CareTab due={careDue} list={careList} total={careTotal} search={careSearch} />
+          <CareTab
+            due={careDue}
+            list={careList}
+            total={careTotal}
+            search={careSearch}
+            dateFrom={sp.cdf}
+            dateTo={sp.cdt}
+          />
         </div>
       </div>
     );
@@ -422,6 +456,8 @@ export default async function MyLeadsPage({
             list={careList}
             total={careTotal}
             search={careSearch}
+            dateFrom={sp.cdf}
+            dateTo={sp.cdt}
           />
         </TabsContent>
       </Tabs>

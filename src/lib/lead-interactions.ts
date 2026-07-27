@@ -67,7 +67,9 @@ export async function getLeadInteractions(
       .where(
         and(
           inArray(leadActivities.leadId, leadIds),
-          eq(leadActivities.type, "note"),
+          // Gồm cả 'cham_soc': ghi chú chăm sóc của resale cũng là ghi chú tay — card
+          // danh sách chăm phải thấy dòng chăm gần nhất (yêu cầu chị QL 27/07/2026).
+          inArray(leadActivities.type, ["note", "cham_soc"]),
           // Card chỉ hiện note do NGƯỜI ghi (userId != null); log hệ thống (CAPI/Nhanh,
           // userId = null) KHÔNG lọt ra card — vẫn xem được đầy đủ ở Nhật ký của lead.
           isNotNull(leadActivities.userId),
