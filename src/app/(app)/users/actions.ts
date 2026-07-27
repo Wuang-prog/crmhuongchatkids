@@ -145,8 +145,11 @@ export async function updateUser(input: {
         ...(input.displayName !== undefined && {
           displayName: input.displayName.trim(),
         }),
+        // Đặt lại mật khẩu → tăng session_epoch để ĐUỔI mọi phiên đang mở của người đó
+        // (nhân viên nghỉ việc / máy dùng chung vẫn còn cookie 30 ngày).
         ...(input.password !== undefined && {
           passwordHash: hashPassword(input.password),
+          sessionEpoch: sql`${users.sessionEpoch} + 1`,
         }),
         ...(input.active !== undefined && { active: input.active }),
         ...(input.role !== undefined && { role: input.role }),

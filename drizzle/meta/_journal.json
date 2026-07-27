@@ -141,6 +141,13 @@
       "when": 1785069008148,
       "tag": "0019_silent_wasp",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1785149774217,
+      "tag": "0020_slimy_zarek",
+      "breakpoints": true
     }
   ]
 }

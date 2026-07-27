@@ -24,6 +24,11 @@ export async function getCurrentUser(): Promise<User | null> {
     where: eq(users.id, session.userId),
   });
   if (!user || !user.active) return null;
+  // THU HỒI PHIÊN: đổi mật khẩu (tự đổi hoặc admin/QL đặt lại) tăng session_epoch →
+  // token ký trước đó có epoch cũ hơn → hết hiệu lực NGAY, kể cả cookie 30 ngày trên
+  // máy khác. Token cũ chưa mang epoch được coi là 0, khớp mặc định nên không ai bị
+  // đăng xuất oan khi triển khai.
+  if ((session.epoch ?? 0) !== user.sessionEpoch) return null;
   return user;
 }
 

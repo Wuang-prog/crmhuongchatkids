@@ -71,6 +71,10 @@ export const users = pgTable("users", {
   displayName: text("display_name").notNull(),
   role: userRole("role").notNull().default("sale"),
   active: boolean("active").notNull().default(true),
+  // THU HỒI PHIÊN: token mang theo epoch lúc đăng nhập; đổi mật khẩu → tăng số này →
+  // mọi phiên cũ (cookie 30 ngày trên máy khác, người nghỉ việc, máy dùng chung) hết
+  // hiệu lực NGAY. Trước đây đổi mật khẩu không đuổi được ai đang đăng nhập sẵn.
+  sessionEpoch: integer("session_epoch").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),

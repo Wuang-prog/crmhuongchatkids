@@ -1,10 +1,16 @@
 "use server";
 
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { hashPassword, requireUser, verifyPassword } from "@/lib/auth";
 import { clearFails, isRateLimited, recordFail } from "@/lib/rate-limit";
+import { cookies } from "next/headers";
+import {
+  SESSION_COOKIE,
+  sessionCookieOptions,
+  signSession,
+} from "@/lib/session";
 
 type Result = { ok: true } | { ok: false; error: string };
 
@@ -44,10 +50,25 @@ export async function changeMyPassword(input: {
   }
   clearFails(rateKey);
 
-  await db
+  // Tăng session_epoch → MỌI phiên cũ (máy khác, cookie 30 ngày) hết hiệu lực ngay.
+  const [updated] = await db
     .update(users)
-    .set({ passwordHash: hashPassword(newPassword) })
-    .where(eq(users.id, user.id));
+    .set({
+      passwordHash: hashPassword(newPassword),
+      sessionEpoch: sql`${users.sessionEpoch} + 1`,
+    })
+    .where(eq(users.id, user.id))
+    .returning({ epoch: users.sessionEpoch });
+
+  // Cấp lại cookie cho CHÍNH máy đang đổi — người vừa đổi mật khẩu không bị đá ra.
+  const token = await signSession({
+    userId: user.id,
+    username: user.username,
+    displayName: user.displayName,
+    role: user.role,
+    epoch: updated.epoch,
+  });
+  (await cookies()).set(SESSION_COOKIE, token, sessionCookieOptions());
 
   return { ok: true };
 }

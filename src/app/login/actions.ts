@@ -90,6 +90,9 @@ export async function login(
     username: user.username,
     displayName: user.displayName,
     role: user.role,
+    // Mốc thu hồi phiên tại thời điểm đăng nhập — đổi mật khẩu sẽ tăng mốc này ở DB
+    // khiến token cũ hết hiệu lực (xem getCurrentUser).
+    epoch: user.sessionEpoch,
   });
 
   const cookieStore = await cookies();

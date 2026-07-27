@@ -8,6 +8,8 @@ export type SessionPayload = {
   username: string;
   displayName: string;
   role: "admin" | "ql" | "sale" | "resale";
+  /** Mốc thu hồi phiên — khớp users.session_epoch lúc đăng nhập (xem requireUser). */
+  epoch?: number;
 };
 
 let warnedWeakSecret = false;
@@ -49,6 +51,8 @@ export async function verifySession(
       username: payload.username as string,
       displayName: payload.displayName as string,
       role: payload.role as SessionPayload["role"],
+      // Token cũ (ký trước khi có epoch) → undefined, coi như epoch 0.
+      epoch: typeof payload.epoch === "number" ? payload.epoch : 0,
     };
   } catch {
     return null;
