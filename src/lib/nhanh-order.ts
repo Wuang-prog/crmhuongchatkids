@@ -52,8 +52,20 @@ export type NhanhOrderInput = {
     quantity: number;
     price: number | null;
     nhanhProductId?: number | null;
+    /** KL 1 đơn vị (gram) từ danh mục Nhanh — hãng VC tính phí ship theo cân nặng. */
+    weight?: number | null;
   }[];
 };
+
+/** Tổng khối lượng đơn (gram) — dùng cho cả v2 và v3. 0 = không biết, sẽ không gửi. */
+export function totalWeight(input: {
+  productList: { quantity: number; weight?: number | null }[];
+}): number {
+  return input.productList.reduce(
+    (sum, p) => sum + Math.max(0, Math.round(p.weight ?? 0)) * Math.max(0, p.quantity),
+    0,
+  );
+}
 
 /** Nguồn đơn (source_meta) → text trafficSource, theo config sửa được ở admin. */
 export function deriveTrafficSource(
@@ -92,6 +104,9 @@ export function buildNhanhV2Payload(
     moneyTransfer: input.moneyTransfer ?? 0,
     moneyDeposit: input.moneyDeposit ?? 0,
     customerShipFee: input.shipFee ?? 0,
+    // KHỐI LƯỢNG đơn (gram) = Σ(KL 1 đơn vị × SL). Hãng VC tính phí ship theo cân nặng;
+    // thiếu thì Nhanh lấy mặc định → phí ship sai. Chỉ gửi khi biết (>0).
+    ...(totalWeight(input) > 0 ? { weight: totalWeight(input) } : {}),
     ...(input.depotId ? { depotId: input.depotId } : {}),
     ...(input.carrierId
       ? {

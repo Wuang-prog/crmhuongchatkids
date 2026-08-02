@@ -25,6 +25,8 @@ export type ProductPick = {
   name: string;
   price: number | null;
   remain: number | null;
+  /** KL 1 đơn vị (gram) — hãng VC tính phí ship theo cân nặng. */
+  weight: number | null;
 };
 
 export type CityNode = {
@@ -110,6 +112,11 @@ export function ShipOrderDialog({
     (s, l) => s + (Number(l.qty) || 0) * (Number(l.price) || 0),
     0,
   );
+  // Tổng KL (gram) = Σ(KL đơn vị × SL) — chỉ tính dòng đã chọn mã SP thật.
+  const lineWeight = lines.reduce((s, l) => {
+    const p = products.find((x) => String(x.nhanhId) === l.productId);
+    return s + (p?.weight ?? 0) * (Number(l.qty) || 0);
+  }, 0);
   const goodsNum = usePicker ? lineTotal : Number(goods) || 0;
   // COD khách trả khi nhận = tổng tiền hàng + phí ship − đã cọc (số Nhanh thu hộ).
   const codPreview = Math.max(
@@ -401,6 +408,13 @@ export function ShipOrderDialog({
                         ⚠ {p.name} chỉ còn {p.remain ?? 0} trong kho.
                       </p>
                     )}
+                    {/* KL quyết định phí ship — SP thiếu KL trên Nhanh phải báo cho sale
+                        biết, kẻo hãng vận chuyển tính sai cước. */}
+                    {p && !p.weight && (
+                      <p className="text-accent-warm text-xs">
+                        ⚠ {p.name} chưa có khối lượng trên Nhanh → phí ship có thể sai.
+                      </p>
+                    )}
                   </div>
                 );
               })}
@@ -409,6 +423,13 @@ export function ShipOrderDialog({
                   <Plus className="size-4" /> Thêm sản phẩm
                 </Button>
                 <span className="text-sm">
+                  {/* Tổng KL: hãng vận chuyển tính cước theo cân nặng — sale đối chiếu
+                      được ngay tại đây thay vì phát hiện sai sau khi đơn đã đi. */}
+                  {lineWeight > 0 && (
+                    <span className="text-muted-foreground mr-3 text-xs tabular-nums">
+                      KL {(lineWeight / 1000).toFixed(2)} kg
+                    </span>
+                  )}
                   Tổng tiền hàng{" "}
                   <span className="font-heading font-semibold tabular-nums">
                     {formatMoney(lineTotal)}

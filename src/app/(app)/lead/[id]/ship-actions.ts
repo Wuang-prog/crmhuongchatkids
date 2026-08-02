@@ -1,10 +1,11 @@
 "use server";
 
-import { and, eq, isNotNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   leadActivities,
   leads,
+  nhanhProducts,
   nhanhSettings,
   shippingOrders,
 } from "@/db/schema";
@@ -199,6 +200,26 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
     const appOrderId =
       existingCount > 0 ? `${lead.id}-r${existingCount + 1}` : String(lead.id);
 
+    // KHỐI LƯỢNG: tra từ danh mục Nhanh đã sync (nhanh_products.weight, gram/đơn vị).
+    // Hãng vận chuyển tính phí ship theo cân nặng — thiếu KL thì Nhanh áp mặc định và
+    // phí ship lệch. Tra ở SERVER để client không sửa được con số này.
+    const wantIds = [
+      ...new Set(
+        (hasItems
+          ? input.items!.map((it) => it.nhanhProductId)
+          : [input.nhanhProductId]
+        ).filter((v): v is number => typeof v === "number"),
+      ),
+    ];
+    const weightById = new Map<number, number>();
+    if (wantIds.length > 0) {
+      const rows = await tx
+        .select({ id: nhanhProducts.nhanhId, w: nhanhProducts.weight })
+        .from(nhanhProducts)
+        .where(inArray(nhanhProducts.nhanhId, wantIds));
+      for (const r of rows) if (r.w && r.w > 0) weightById.set(r.id, r.w);
+    }
+
     console.info(
       `${tag} calling Nhanh appOrderId=${appOrderId} cod=${cod} goods=${goods} ship=${shipFee} deposit=${deposit}`,
     );
@@ -232,6 +253,8 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
             quantity: it.quantity,
             price: it.price,
             nhanhProductId: it.nhanhProductId ?? null,
+            // KL tra từ DB theo mã SP — KHÔNG tin client (phí ship theo cân nặng).
+            weight: weightById.get(it.nhanhProductId ?? -1) ?? null,
           }))
         : [
             {
@@ -243,6 +266,11 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
               quantity: 1,
               price: goods,
               nhanhProductId: input.nhanhProductId ?? null,
+              // Đường 1-dòng gộp: nhân sẵn KL với SL thật của lead (qty), vì quantity
+              // gửi Nhanh luôn = 1 để tổng tiền khớp tuyệt đối.
+              weight:
+                (weightById.get(input.nhanhProductId ?? -1) ?? 0) *
+                  Math.max(1, lead.qty ?? 1) || null,
             },
           ],
     });

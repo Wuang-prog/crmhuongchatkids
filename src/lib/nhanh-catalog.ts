@@ -21,6 +21,8 @@ export type ProductPick = {
   name: string;
   price: number | null;
   remain: number | null;
+  /** Khối lượng 1 đơn vị (gram) — hãng vận chuyển tính phí ship theo cân nặng. */
+  weight: number | null;
 };
 
 /** Danh mục SP để chọn khi lên đơn: còn hàng lên trước, rồi theo tên. Giới hạn gọn. */
@@ -35,6 +37,7 @@ export async function getNhanhProductPicks(): Promise<ProductPick[]> {
       name: nhanhProducts.name,
       price: nhanhProducts.price,
       remain: nhanhProducts.remain,
+      weight: nhanhProducts.weight,
     })
     .from(nhanhProducts)
     .where(eq(nhanhProducts.active, true))
