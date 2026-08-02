@@ -10,6 +10,7 @@ import {
   shippingOrders,
 } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
+import { customerTag } from "@/lib/customer-tag";
 import { getMemberProjectIds } from "@/lib/api";
 import { createShipOrder } from "@/lib/nhanh";
 import { clampDeposit, computeCod, isValidMoney, sumOrderLines } from "@/lib/money";
@@ -244,6 +245,9 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
       carrierId: input.carrierId ?? null,
       customerNote,
       internalNote: input.internalNote?.trim() || undefined,
+      // Nhãn khách tính ở SERVER theo tỉnh/TP thật của đơn (Hà Nội = nội, còn lại =
+      // tỉnh) — không tin client gửi lên.
+      customerTag: customerTag(input.cityId ?? null, input.cityName ?? null),
       // productList: khách mua NHIỀU mã → mỗi dòng riêng (Nhanh trừ kho đúng từng mã).
       // 1 mã (hoặc client cũ) → giữ đường gộp 1 dòng: giá = TRỌN goods, qty 1 (tổng khớp
       // tuyệt đối, không lệch làm tròn). Cả 2 nhánh: Σ(giá×SL) = goods → COD Nhanh khớp.

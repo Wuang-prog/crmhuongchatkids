@@ -46,6 +46,8 @@ export type NhanhOrderInput = {
   depotId?: number | null;
   customerNote?: string | null; // ghi chú khách (in trên đơn) → description
   internalNote?: string | null; // ghi chú nội bộ → privateDescription (kèm tên sale)
+  /** Nhãn khách: "Khách nội" (Hà Nội) | "Khách tỉnh" — kho/VC nhìn để chọn tuyến. */
+  customerTag?: string | null;
   // v3: mỗi dòng cần id = productId thật trên Nhanh (từ picker mã SP → nhanh_products).
   productList: {
     name: string;
@@ -56,6 +58,20 @@ export type NhanhOrderInput = {
     weight?: number | null;
   }[];
 };
+
+/**
+ * Ghi chú nội bộ gửi Nhanh = "[Nhãn] ghi chú". Nhãn đi kèm ĐÂY thay vì field tag riêng:
+ * order/add v2 không có field nhãn chính thức, đoán bừa field lạ có thể khiến Nhanh từ
+ * chối CẢ ĐƠN (tiền thật). Cách này hiện ngay trên đơn cho kho/VC đọc, không rủi ro.
+ */
+function privateNote(input: {
+  internalNote?: string | null;
+  customerTag?: string | null;
+}): string {
+  const tag = input.customerTag?.trim();
+  const note = input.internalNote?.trim() ?? "";
+  return tag ? `[${tag}]${note ? ` ${note}` : ""}` : note;
+}
 
 /** Tổng khối lượng đơn (gram) — dùng cho cả v2 và v3. 0 = không biết, sẽ không gửi. */
 export function totalWeight(input: {
@@ -119,7 +135,7 @@ export function buildNhanhV2Payload(
       : {}),
     // Ghi chú khách (in đơn) vs nội bộ — 2 field tách bạch của Nhanh.
     description: input.customerNote ?? "",
-    privateDescription: input.internalNote?.trim() || "",
+    privateDescription: privateNote(input),
     // Nhân viên bán: 1 mã CỐ ĐỊNH cấp project (vd "TLsale"). saleId là int → cần tra
     // id từ /api/user/index (làm khi có token); chưa có id thì bỏ qua (đơn không gán NV).
     ...(input.nhanhSaleId ? { saleId: input.nhanhSaleId } : {}),
@@ -169,7 +185,7 @@ export function buildNhanhV3Payload(
         ? { trafficSourceId: input.trafficSourceId }
         : {}),
       description: input.customerNote ?? "",
-      privateDescription: input.internalNote?.trim() || "",
+      privateDescription: privateNote(input),
     },
     shippingAddress: {
       name: input.customerName,

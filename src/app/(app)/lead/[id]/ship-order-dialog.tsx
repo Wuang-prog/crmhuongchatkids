@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { formatMoney } from "@/lib/format";
+import { customerTag } from "@/lib/customer-tag";
 import { createShippingOrder } from "./ship-actions";
 
 export type ProductPick = {
@@ -117,6 +118,10 @@ export function ShipOrderDialog({
     const p = products.find((x) => String(x.nhanhId) === l.productId);
     return s + (p?.weight ?? 0) * (Number(l.qty) || 0);
   }, 0);
+  // NHÃN KHÁCH: Hà Nội = "Khách nội", tỉnh khác = "Khách tỉnh" (chốt 03/08/2026).
+  // Sale nhìn thấy ngay để chọn đúng hãng vận chuyển; nhãn cũng được đẩy sang Nhanh.
+  const tag = customerTag(cityId ? Number(cityId) : null, city);
+
   const goodsNum = usePicker ? lineTotal : Number(goods) || 0;
   // COD khách trả khi nhận = tổng tiền hàng + phí ship − đã cọc (số Nhanh thu hộ).
   const codPreview = Math.max(
@@ -467,7 +472,20 @@ export function ShipOrderDialog({
               <Input id="ship-deposit" type="number" inputMode="numeric" min={0} step={1000} value={deposit} onChange={(e) => setDeposit(e.target.value)} />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="ship-carrier">Hãng vận chuyển</Label>
+              <Label htmlFor="ship-carrier">
+                Hãng vận chuyển
+                {tag && (
+                  <span
+                    className={
+                      tag === "Khách nội"
+                        ? "bg-primary/15 text-primary ml-2 rounded px-1.5 py-0.5 text-[10px] font-semibold"
+                        : "bg-accent-warm/15 text-accent-warm ml-2 rounded px-1.5 py-0.5 text-[10px] font-semibold"
+                    }
+                  >
+                    {tag}
+                  </span>
+                )}
+              </Label>
               <select
                 id="ship-carrier"
                 value={carrierId}
