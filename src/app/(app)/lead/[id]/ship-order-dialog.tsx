@@ -125,6 +125,22 @@ export function ShipOrderDialog({
   // CHẶN TRƯỚC KHI GỬI — audit 03/08/2026 phát hiện đơn thật thiếu 2 thứ khiến kho
   // phải sửa tay: (a) không chọn mã SP → Nhanh ĐẺ SP MỚI mỗi đơn, không trừ tồn kho;
   // (b) thiếu Phường/Xã → hãng vận chuyển không nhận tuyến.
+  // GỢI Ý HÃNG THEO NHÃN (kho khỏi phải sửa tay từng đơn):
+  //   Khách tỉnh → hãng ngoài (ưu tiên J&T);  Khách nội → Tự vận chuyển (12).
+  // Tính TRỰC TIẾP khi render (không setState trong effect): giá trị hiệu dụng =
+  // lựa chọn của sale nếu họ đã tự chọn, ngược lại là gợi ý theo nhãn.
+  const [tuChonHang, setTuChonHang] = useState(false);
+  const hangGoiY = (() => {
+    if (!tag || carriers.length === 0) return "";
+    if (tag === "Khách nội") {
+      return String(carriers.find((c) => c.id === 12)?.id ?? carriers[0].id);
+    }
+    const jt = carriers.find((c) => /j&?t/i.test(c.name));
+    const ngoai = jt ?? carriers.find((c) => c.id !== 12) ?? carriers[0];
+    return String(ngoai.id);
+  })();
+  const carrierHieuDung = tuChonHang || !hangGoiY ? carrierId : hangGoiY;
+
   const thieuMaSP = usePicker && lines.some((l) => !l.productId);
   const thieuDiaGioi = useAddr && (!cityId || !districtId || !wardId);
   const thieuDiaChi = !address.trim();
@@ -162,7 +178,7 @@ export function ShipOrderDialog({
         goodsAmount: usePicker ? null : num(goods),
         shipFee: num(shipFee),
         moneyDeposit: num(deposit),
-        carrierId: carrierId ? Number(carrierId) : null,
+        carrierId: carrierHieuDung ? Number(carrierHieuDung) : null,
         source,
         customerNote,
         internalNote,
@@ -495,8 +511,11 @@ export function ShipOrderDialog({
               </Label>
               <select
                 id="ship-carrier"
-                value={carrierId}
-                onChange={(e) => setCarrierId(e.target.value)}
+                value={carrierHieuDung}
+                onChange={(e) => {
+                  setTuChonHang(true); // sale đã tự quyết → thôi gợi ý
+                  setCarrierId(e.target.value);
+                }}
                 className="border-input bg-background h-9 w-full min-w-0 truncate rounded-md border px-2 text-sm pointer-coarse:min-h-11"
               >
                 {carriers.map((c) => (

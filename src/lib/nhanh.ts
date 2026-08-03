@@ -385,13 +385,29 @@ export async function createShipOrder(
           rawResponse: j3,
         };
       }
+      // v3 TRẢ LỜI RÕ là chưa tạo được (có response, code != ok) → lùi v2 an toàn:
+      // chắc chắn chưa có đơn nào bên Nhanh nên không thể thành đơn đôi.
       console.error(
         `[nhanh] v3 order/add CHƯA ok → lùi v2 (lưới đỡ). response=${JSON.stringify(j3)?.slice(0, 800)}`,
       );
     } catch (e) {
-      console.error("[nhanh] v3 order/add lỗi mạng → lùi v2 (lưới đỡ):", e);
+      // LỖI MẠNG/TIMEOUT: KHÔNG biết Nhanh đã tạo đơn hay chưa. Lùi v2 lúc này là canh
+      // bạc — nếu v3 đã tạo xong mới rớt kết nối thì v2 tạo ĐƠN THỨ HAI (khách nhận 2
+      // kiện, thu COD 2 lần; v3 chống trùng bằng externalId còn v2 bằng id — KHÁC field
+      // nên Nhanh không nhận ra trùng). Thà báo lỗi để sale bấm lại: lần bấm lại dùng
+      // cùng mã đơn nên Nhanh tự dedupe.
+      console.error("[nhanh] v3 order/add LỖI MẠNG → DỪNG, không lùi v2:", e);
+      return {
+        ok: false,
+        isMock: false,
+        error:
+          "Mất kết nối tới Nhanh giữa chừng — CHƯA rõ đơn đã tạo hay chưa. " +
+          "Kiểm tra trên Nhanh trước khi bấm lại (bấm lại dùng đúng mã đơn cũ, không tạo trùng).",
+        rawRequest: v3Request,
+        rawResponse: { error: String(e) },
+      };
     }
-    // rơi xuống v2 bên dưới (đơn ngày mai KHÔNG bị gãy vì v3 chưa khớp)
+    // rơi xuống v2 bên dưới CHỈ khi v3 trả lời rõ là chưa tạo đơn
   }
 
   // ----- v2 (LƯỚI ĐỠ — sẽ gỡ sau khi v3 xác nhận) -----
