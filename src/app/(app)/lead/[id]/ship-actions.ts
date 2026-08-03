@@ -11,6 +11,7 @@ import {
 } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { customerTag } from "@/lib/customer-tag";
+import { blockedWholesale } from "@/lib/wholesale";
 import { getMemberProjectIds } from "@/lib/api";
 import { createShipOrder } from "@/lib/nhanh";
 import { clampDeposit, computeCod, isValidMoney, sumOrderLines } from "@/lib/money";
@@ -72,6 +73,11 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
     where: eq(leads.id, input.leadId),
   });
   if (!lead) return fail("lead_not_found", "Không tìm thấy lead.");
+  // KHÁCH SỈ: sếp giữ riêng — server action gọi thẳng được từ client với leadId bất kỳ,
+  // nên phải chặn ở đây như các route /api/leads/[id]/*, không chỉ giấu nút trên UI.
+  if (blockedWholesale(user, lead)) {
+    return fail("wholesale_forbidden", "Lead khách sỉ — chỉ admin thao tác.");
+  }
 
   // Phân quyền: admin toàn quyền; ql phải là member project; sale chỉ lead của mình.
   const isManager = user.role === "admin" || user.role === "ql";
@@ -103,6 +109,19 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
   const mobile = input.customerMobile.trim() || lead.phone;
   if (!mobile) return fail("no_mobile", "Thiếu số điện thoại giao hàng.");
 
+  // ĐỦ ĐỊA GIỚI 3 CẤP — hãng vận chuyển bắt buộc; thiếu Phường/Xã thì đơn về Nhanh
+  // nhưng không đẩy sang J&T được, kho phải sửa tay từng đơn (audit 03/08/2026).
+  // Chặn ở SERVER vì client chỉ là lớp ngoài (server action gọi thẳng được).
+  if (!input.cityId || !input.districtId || !input.wardId) {
+    return fail(
+      "missing_location",
+      "Chọn đủ Tỉnh/TP · Quận/Huyện · Phường/Xã trước khi lên đơn.",
+    );
+  }
+  if (!(input.customerAddress ?? "").trim()) {
+    return fail("missing_address", "Thiếu địa chỉ chi tiết (số nhà, thôn/xóm).");
+  }
+
   // COD = tiền hàng + phí ship − cọc. Đây LÀ số Nhanh thu hộ (Nhanh tự tính từ
   // productList − cọc + phí ship), nên productList price = goods để 2 bên khớp.
   // Validate tiền: số nguyên ≥ 0 (chặn âm/float/NaN → lệch bigint & lệch số Nhanh).
@@ -123,6 +142,15 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
     );
     if (total === "invalid") {
       return fail("items_invalid", "Dòng sản phẩm có số lượng/giá không hợp lệ.");
+    }
+    // BẮT BUỘC mã SP thật: thiếu mã thì Nhanh TẠO SẢN PHẨM MỚI cho mỗi đơn (đo thật:
+    // productId 333, 334… mỗi đơn một mã rác) → không trừ tồn kho, không có khối lượng
+    // để tính phí ship, báo cáo bán theo SP ở Nhanh vô nghĩa.
+    if (input.items!.some((it) => it.nhanhProductId == null)) {
+      return fail(
+        "missing_product_code",
+        "Chọn mã sản phẩm cho từng dòng (để Nhanh trừ đúng kho và tính phí ship).",
+      );
     }
     goods = total;
   } else {

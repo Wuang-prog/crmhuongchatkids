@@ -117,12 +117,11 @@ export async function getNhanhCarriersV3(): Promise<NhanhCarrier[]> {
 export type NhanhCarrier = { id: number; name: string };
 export type NhanhDepot = { id: number; name: string };
 
-const MOCK_CARRIERS: NhanhCarrier[] = [
-  { id: 12, name: "Tự vận chuyển" },
-  { id: 6, name: "J&T Express" },
-  { id: 1, name: "Giao Hàng Nhanh" },
-  { id: 5, name: "Viettel Post" },
-];
+// CHỈ giữ hãng đã KIỂM CHỨNG id thật (Tự vận chuyển = 12). Trước đây danh sách này bịa
+// id cho hãng thật (J&T ghi 6, thật là 24 — thấy trong webhook đơn 817332273) → khi API
+// carrier lỗi, sale chọn "J&T" mà đơn đi với id sai, không ai biết. Thà thiếu lựa chọn
+// còn hơn gửi id sai sang Nhanh.
+const MOCK_CARRIERS: NhanhCarrier[] = [{ id: 12, name: "Tự vận chuyển" }];
 const MOCK_DEPOTS: NhanhDepot[] = [{ id: 0, name: "Kho mặc định" }];
 
 // v2 trả data dạng OBJECT keyed theo id ({ "2": {...}, "5": {...} }) → Object.values.

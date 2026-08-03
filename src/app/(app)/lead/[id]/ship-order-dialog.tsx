@@ -122,6 +122,13 @@ export function ShipOrderDialog({
   // Sale nhìn thấy ngay để chọn đúng hãng vận chuyển; nhãn cũng được đẩy sang Nhanh.
   const tag = customerTag(cityId ? Number(cityId) : null, city);
 
+  // CHẶN TRƯỚC KHI GỬI — audit 03/08/2026 phát hiện đơn thật thiếu 2 thứ khiến kho
+  // phải sửa tay: (a) không chọn mã SP → Nhanh ĐẺ SP MỚI mỗi đơn, không trừ tồn kho;
+  // (b) thiếu Phường/Xã → hãng vận chuyển không nhận tuyến.
+  const thieuMaSP = usePicker && lines.some((l) => !l.productId);
+  const thieuDiaGioi = useAddr && (!cityId || !districtId || !wardId);
+  const thieuDiaChi = !address.trim();
+
   const goodsNum = usePicker ? lineTotal : Number(goods) || 0;
   // COD khách trả khi nhận = tổng tiền hàng + phí ship − đã cọc (số Nhanh thu hộ).
   const codPreview = Math.max(
@@ -352,7 +359,7 @@ export function ShipOrderDialog({
                         className="border-input bg-background h-9 w-full min-w-0 flex-1 truncate rounded-md border px-2 text-sm pointer-coarse:min-h-11"
                         aria-label="Mã sản phẩm"
                       >
-                        <option value="">Giữ theo lead: {productLabel}</option>
+                        <option value="">— chọn mã sản phẩm —</option>
                         <optgroup label="Còn hàng">
                           {products
                             .filter((x) => (x.remain ?? 0) > 0)
@@ -518,7 +525,26 @@ export function ShipOrderDialog({
             <Label htmlFor="ship-inote">Ghi chú nội bộ</Label>
             <Textarea id="ship-inote" rows={2} value={internalNote} onChange={(e) => setInternalNote(e.target.value)} placeholder="Nội bộ CSKH…" />
           </div>
-          <Button onClick={submit} disabled={pending || !mobile.trim() || goodsNum <= 0} className="h-11 w-full">
+          {/* Nêu RÕ còn thiếu gì thay vì để nút mờ không rõ lý do. */}
+          {(thieuMaSP || thieuDiaGioi || thieuDiaChi) && (
+            <ul className="text-accent-warm space-y-0.5 text-xs">
+              {thieuMaSP && <li>• Chọn mã sản phẩm (để Nhanh trừ đúng kho + tính phí ship theo khối lượng).</li>}
+              {thieuDiaGioi && <li>• Chọn đủ Tỉnh/TP · Quận/Huyện · Phường/Xã (hãng vận chuyển bắt buộc).</li>}
+              {thieuDiaChi && <li>• Nhập địa chỉ chi tiết (số nhà, thôn/xóm).</li>}
+            </ul>
+          )}
+          <Button
+            onClick={submit}
+            disabled={
+              pending ||
+              !mobile.trim() ||
+              goodsNum <= 0 ||
+              thieuMaSP ||
+              thieuDiaGioi ||
+              thieuDiaChi
+            }
+            className="h-11 w-full"
+          >
             {pending && <LoaderCircle className="animate-spin" />}
             {isMock ? "Tạo đơn thử" : "Đẩy đơn sang Nhanh.vn"}
           </Button>
