@@ -3,8 +3,6 @@
 // UI). UI chỉ làm việc với `NhanhOrderInput` (khái niệm CRM); đổi sang API v3 sau
 // này chỉ sửa file NÀY, không đụng dialog/route.
 //
-// Đang dùng: API v2 classic (open.nhanh.vn/api/order/add) — flat fields, địa chỉ
-// theo TÊN, không gắn tag. Quyết định: công ty chưa chốt cần tag hay không → tạm v2.
 //
 // ─── GHI CHÚ CHUYỂN v3 (khi công ty cần Nhãn khách / địa chỉ chuẩn ID) ──────────
 // Chỉ sửa TRONG FILE NÀY:
@@ -14,7 +12,6 @@
 //    carrier:{sendCarrierType,id,serviceId,customerShipFee}, products:[{id,price,
 //    quantity}], payment:{depositAmount,transferAmount}}.
 //  • Địa chỉ: v3 cần cityId/districtId/wardId (tra /v3.0/shipping/location) thay vì tên.
-//  • Nhãn khách: v3 có info.tagIds (array ID) — v2 KHÔNG có (đang bỏ qua).
 //  • saleId: v3 info.saleId (int) — xem placeholder bên dưới.
 // ════════════════════════════════════════════════════════════════════════════
 
@@ -26,7 +23,6 @@ export type NhanhOrderInput = {
   customerCityName?: string | null;
   customerDistrictName?: string | null;
   customerWardName?: string | null;
-  // ID địa giới cho v3 (bắt buộc ở v3 order/add; v2 dùng TÊN nên bỏ qua). Lấy từ picker
   // Tỉnh/Quận/Phường tra bảng nhanh_locations.
   customerCityId?: number | null;
   customerDistrictId?: number | null;
@@ -35,7 +31,7 @@ export type NhanhOrderInput = {
   // Công ty dùng 1 mã chung cho mọi đơn, KHÔNG đẩy tên sale từng người.
   nhanhSaleId?: number | null;
   trafficSource: string; // nguồn đơn (text) — đã derive từ source_meta, sale sửa được
-  trafficSourceId?: number | null; // v3 dùng ID (TLsale = 31); v2 dùng tên.
+  trafficSourceId?: number | null; // ID nguồn đơn trên Nhanh (TLsale = 31).
   codMoney: number | null;
   shipFee?: number | null;
   moneyDeposit?: number | null; // tiền cọc
@@ -61,7 +57,7 @@ export type NhanhOrderInput = {
 
 /**
  * Ghi chú nội bộ gửi Nhanh = "[Nhãn] ghi chú". Nhãn đi kèm ĐÂY thay vì field tag riêng:
- * order/add v2 không có field nhãn chính thức, đoán bừa field lạ có thể khiến Nhanh từ
+ * order/add không có field nhãn chính thức, đoán bừa field lạ có thể khiến Nhanh từ
  * chối CẢ ĐƠN (tiền thật). Cách này hiện ngay trên đơn cho kho/VC đọc, không rủi ro.
  */
 function privateNote(input: {
@@ -73,7 +69,7 @@ function privateNote(input: {
   return tag ? `[${tag}]${note ? ` ${note}` : ""}` : note;
 }
 
-/** Tổng khối lượng đơn (gram) — dùng cho cả v2 và v3. 0 = không biết, sẽ không gửi. */
+/** Tổng khối lượng đơn (gram). 0 = không biết → không gửi, để Nhanh tự áp mặc định. */
 export function totalWeight(input: {
   productList: { quantity: number; weight?: number | null }[];
 }): number {
@@ -100,76 +96,16 @@ export function deriveTrafficSource(
   return isFacebook ? settings.sourceFacebook : settings.sourceDefault;
 }
 
-/** Map NhanhOrderInput → body v2 order/add (flat). ĐỔI v3 = sửa hàm này (xem đầu file). */
-export function buildNhanhV2Payload(
-  input: NhanhOrderInput,
-): Record<string, unknown> {
-  return {
-    id: input.appOrderId, // mã đơn của mình (chống trùng phía Nhanh)
-    customerName: input.customerName,
-    customerMobile: input.customerMobile,
-    customerAddress: input.customerAddress ?? "",
-    customerCityName: input.customerCityName ?? "",
-    customerDistrictName: input.customerDistrictName ?? "",
-    customerWardLocationName: input.customerWardName ?? "",
-    trafficSource: input.trafficSource,
-    // Thu hộ khi giao. COD Nhanh KHÔNG có field riêng → tự tính = tổng productList
-    // − moneyDeposit − moneyTransfer (+ customerShipFee khách trả). Vì thế productList
-    // price PHẢI khớp "tiền hàng" để COD Nhanh = codAmount lưu ở CRM.
-    paymentMethod: "COD",
-    moneyTransfer: input.moneyTransfer ?? 0,
-    moneyDeposit: input.moneyDeposit ?? 0,
-    customerShipFee: input.shipFee ?? 0,
-    // KHỐI LƯỢNG đơn (gram) = Σ(KL 1 đơn vị × SL). Hãng VC tính phí ship theo cân nặng;
-    // thiếu thì Nhanh lấy mặc định → phí ship sai. Chỉ gửi khi biết (>0).
-    ...(totalWeight(input) > 0 ? { weight: totalWeight(input) } : {}),
-    ...(input.depotId ? { depotId: input.depotId } : {}),
-    ...(input.carrierId
-      ? {
-          sendCarrierType: input.sendCarrierType ?? 1,
-          carrierId: input.carrierId, // 12 = Tự vận chuyển
-          ...(input.carrierServiceId
-            ? { carrierServiceId: input.carrierServiceId }
-            : {}),
-        }
-      : {}),
-    // Ghi chú khách (in đơn) vs nội bộ — 2 field tách bạch của Nhanh.
-    description: input.customerNote ?? "",
-    privateDescription: privateNote(input),
-    // Nhân viên bán: 1 mã CỐ ĐỊNH cấp project (vd "TLsale"). saleId là int → cần tra
-    // id từ /api/user/index (làm khi có token); chưa có id thì bỏ qua (đơn không gán NV).
-    ...(input.nhanhSaleId ? { saleId: input.nhanhSaleId } : {}),
-    // id mỗi dòng SP PHẢI KHÁC NHAU khi khách mua nhiều mã (trước đây mọi dòng cùng =
-    // mã đơn → Nhanh gộp/từ chối). Ưu tiên productId THẬT (sale chọn mã → Nhanh trừ kho
-    // đúng). ĐƠN 1 SP KHÔNG chọn mã: GIỮ NGUYÊN id = mã đơn (hành vi đã chạy thật, an
-    // toàn). Nhiều SP không chọn mã: mã đơn + hậu tố dòng (duy nhất).
-    productList: input.productList.map((p, i) => ({
-      id:
-        p.nhanhProductId != null
-          ? String(p.nhanhProductId)
-          : input.productList.length === 1
-            ? String(input.appOrderId)
-            : `${input.appOrderId}-${i + 1}`,
-      name: p.name,
-      quantity: p.quantity,
-      price: p.price ?? 0,
-    })),
-  };
-}
 
 // ════════════════════════════════════════════════════════════════════════════
-// v3 order/add — build body LỒNG (v2 EOL 31/08/2026). CHƯA nối vào runtime: hàm này
+// v3 order/add — build body LỒNG . CHƯA nối vào runtime: hàm này
 // chỉ được test unit + gọi khi flip cờ sau BƯỚC C (chạy thử 1 đơn thật có chủ đứng cùng).
-// Money semantics GIỮ NGUYÊN như v2 (COD = hàng + ship − cọc, đã tính ở ship-actions;
 // products price = tiền hàng để 2 bên khớp).
 //
 // ⚠️ FIELD CẦN XÁC NHẬN Ở ĐƠN THẬT (BƯỚC C) — đánh dấu để review, KHÔNG coi là chân lý:
-//  • Vị trí "mã đơn của mình" (chống trùng): v2 field `id`. v3 giả định `externalId` ở
 //    info — CHƯA chắc, phải soi response đơn thử.
-//  • trafficSource: v3 giả định `info.trafficSourceId` (int 31). Nếu v3 vẫn nhận tên thì
-//    đổi lại `trafficSource`.
-//  • products[].id: v3 cần productId THẬT (không phải mã đơn). Thiếu id → v3 nhiều khả
-//    năng từ chối. Vì thế picker mã SP (nhanh_products) là điều kiện tiên quyết.
+//  • trafficSource: `info.trafficSourceId` (int 31) + `channel.sourceName`.
+//  • products[].id: cần productId THẬT. Thiếu id → Nhanh từ chối. Vì thế picker mã SP (nhanh_products) là điều kiện tiên quyết.
 // ════════════════════════════════════════════════════════════════════════════
 export function buildNhanhV3Payload(
   input: NhanhOrderInput,
@@ -190,7 +126,6 @@ export function buildNhanhV3Payload(
     // MÃ ĐƠN CỦA CRM nằm ở channel.appOrderId (theo apidocs.nhanh.vn/v3/order/add).
     // Nhanh CHẶN TRÙNG theo appId + appOrderId → đây chính là lưới chống đơn đôi khi
     // sale bấm lại. (Code cũ để ở info.externalId là ĐOÁN SAI → v3 luôn bị từ chối,
-    // mọi đơn rơi xuống v2.)
     channel: {
       appOrderId: String(input.appOrderId),
       ...(input.trafficSource ? { sourceName: input.trafficSource } : {}),
@@ -217,7 +152,6 @@ export function buildNhanhV3Payload(
               : {}),
             customerShipFee: num(input.shipFee),
             // KHỐI LƯỢNG nằm trong carrier.orderPackage (v3), không phải field weight
-            // cấp đơn như v2. Hãng VC tính cước theo cân nặng.
             ...(totalWeight(input) > 0
               ? { orderPackage: { weight: totalWeight(input) } }
               : {}),
@@ -230,7 +164,6 @@ export function buildNhanhV3Payload(
     },
     products: input.productList.map((p) => ({
       // v3 cần productId THẬT (nhanh_products); null → 0, Nhanh sẽ từ chối (đúng: buộc
-      // chọn mã SP thật, không đẩy mã đơn giả như v2).
       id: num(p.nhanhProductId),
       name: p.name,
       quantity: p.quantity,

@@ -1,21 +1,14 @@
-// Client Nhanh.vn Open API — tính năng "Lên đơn giao hàng" (API v2 classic).
-//
-// CHẾ ĐỘ MOCK: chưa cấu hình đủ env (NHANH_APP_ID / NHANH_ACCESS_TOKEN /
-// NHANH_BUSINESS_ID) → KHÔNG gọi mạng, trả đơn giả để test toàn luồng. Cắm đủ env
-// → gọi API thật.
-//
-// Tài liệu v2: https://apidocs.nhanh.vn/v2/order/add · danh mục carrier/depot/user.
-// TẤT CẢ map field Nhanh nằm ở src/lib/nhanh-order.ts (đổi v3 chỉ sửa file đó).
+// Client Nhanh.vn Open API v3 — "Lên đơn giao hàng" + đồng bộ đơn/danh mục.
+// Tài liệu: https://apidocs.nhanh.vn/v3 (order/add · order/list · shipping/carrier ·
+// shipping/location). Xác thực: token ở HEADER `Authorization`, appId + businessId ở
+// QUERY, body JSON. Token riêng cho v3: NHANH_ACCESS_TOKEN_V3.
+// Toàn bộ map field payload gom ở nhanh-order.ts.
 
 import type { ShippingOrder } from "@/db/schema";
 import {
-  buildNhanhV2Payload,
   buildNhanhV3Payload,
   type NhanhOrderInput,
 } from "@/lib/nhanh-order";
-
-// Base v2 THẬT (đã xác thực bằng token app 77954). Data endpoints + order/add đều ở đây.
-const NHANH_V2_BASE = "https://pos.open.nhanh.vn/api";
 
 export type LocalShippingStatus = ShippingOrder["status"];
 
@@ -50,27 +43,13 @@ export function isNhanhMock(): boolean {
   return !isNhanhConfigured();
 }
 
-/** POST form v2: version + appId(apiKey) + businessId + accessToken + data(JSON). */
-async function postV2(path: string, data: unknown): Promise<unknown> {
-  const body = new URLSearchParams({
-    version: "2.0",
-    appId: process.env.NHANH_APP_ID!,
-    businessId: process.env.NHANH_BUSINESS_ID!,
-    accessToken: process.env.NHANH_ACCESS_TOKEN!,
-    data: JSON.stringify(data ?? {}),
-  });
-  const res = await fetch(`${NHANH_V2_BASE}${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body,
-  });
-  return res.json().catch(() => null);
-}
 
-// ─── v3 (ĐANG MIGRATE — v2 EOL 31/08/2026) ──────────────────────────────────────
-// Khác v2: auth ở HEADER `Authorization: {token}`, appId+businessId ở QUERY, body JSON.
-// Token v3 RIÊNG (NHANH_ACCESS_TOKEN_V3) — v2 token KHÔNG dùng được (ERR_INVALID_VERSION).
+// ─── Gọi API ────────────────────────────────────────────────────────────────────
+// Token: NHANH_ACCESS_TOKEN_V3.
 const NHANH_V3_BASE = "https://pos.open.nhanh.vn/v3.0";
+
+/** Con trỏ phân trang của v3 /order/list (v3 dùng cursor thay vì số trang). */
+const orderListCursor = new Map<string, unknown>();
 
 export function isNhanhV3Configured(): boolean {
   return Boolean(
@@ -113,7 +92,7 @@ export async function getNhanhCarriersV3(): Promise<NhanhCarrier[]> {
   return self ? [self, ...list.filter((c) => c.id !== 12)] : list;
 }
 
-// ─── Danh mục (carrier / depot) — CACHE + MOCK; nối API thật khi có accessCode ───
+// ─── Danh mục hãng vận chuyển — cache + danh sách dự phòng khi API lỗi ───
 export type NhanhCarrier = { id: number; name: string };
 export type NhanhDepot = { id: number; name: string };
 
@@ -121,18 +100,15 @@ export type NhanhDepot = { id: number; name: string };
 // id cho hãng thật (J&T ghi 6, thật là 24 — thấy trong webhook đơn 817332273) → khi API
 // carrier lỗi, sale chọn "J&T" mà đơn đi với id sai, không ai biết. Thà thiếu lựa chọn
 // còn hơn gửi id sai sang Nhanh.
-const MOCK_CARRIERS: NhanhCarrier[] = [{ id: 12, name: "Tự vận chuyển" }];
-const MOCK_DEPOTS: NhanhDepot[] = [{ id: 0, name: "Kho mặc định" }];
+const FALLBACK_CARRIERS: NhanhCarrier[] = [{ id: 12, name: "Tự vận chuyển" }];
 
-// v2 trả data dạng OBJECT keyed theo id ({ "2": {...}, "5": {...} }) → Object.values.
+// Nhanh có endpoint trả data dạng OBJECT keyed theo id → chuẩn hoá về mảng.
 function objValues<T>(data: unknown): T[] {
   if (Array.isArray(data)) return data as T[];
   if (data && typeof data === "object") return Object.values(data as object) as T[];
   return [];
 }
 
-// Data endpoint Nhanh v2 cần {page, icpp} — thiếu param trả "Invalid data".
-const V2_LIST_PARAMS = { page: 1, icpp: 50 };
 
 // Cache danh sách hãng VC (per-lambda 10'): hàm này gọi API NHANH THẬT, mà mỗi trang lead
 // đã chốt gọi 1 lần → phí + chậm + tốn quota. Chỉ cache KẾT QUẢ THẬT (không cache mock khi
@@ -140,7 +116,7 @@ const V2_LIST_PARAMS = { page: 1, icpp: 50 };
 let carrierCache: { at: number; data: NhanhCarrier[] } | null = null;
 const CARRIER_TTL_MS = 10 * 60 * 1000;
 
-/** Danh sách hãng VC. Ưu tiên v3 (đang migrate) → v2 → mock. Cache 10' kết quả thật. */
+/** Danh sách hãng vận chuyển (cache 10'). Lỗi API → danh sách dự phòng tối thiểu. */
 export async function getNhanhCarriers(): Promise<NhanhCarrier[]> {
   if (carrierCache && Date.now() - carrierCache.at < CARRIER_TTL_MS) {
     return carrierCache.data;
@@ -149,53 +125,18 @@ export async function getNhanhCarriers(): Promise<NhanhCarrier[]> {
     carrierCache = { at: Date.now(), data: list };
     return list;
   };
-  if (isNhanhV3Configured()) {
-    try {
-      const list = await getNhanhCarriersV3();
-      if (list.length) return cacheReal(list);
-    } catch (e) {
-      console.error("[nhanh] getNhanhCarriersV3 lỗi — tạm lùi v2:", e);
-    }
-  }
-  if (isNhanhMock()) return MOCK_CARRIERS;
   try {
-    const j = (await postV2("/shipping/carrier", V2_LIST_PARAMS)) as {
-      data?: unknown;
-    };
-    const list = objValues<NhanhCarrier>(j?.data).map((c) => ({
-      id: c.id,
-      name: c.name,
-    }));
-    if (!list.length) return MOCK_CARRIERS;
-    // Đưa "Tự Vận Chuyển" (id 12) lên đầu — mặc định công ty tự giao.
-    const self = list.find((c) => c.id === 12);
-    return cacheReal(self ? [self, ...list.filter((c) => c.id !== 12)] : list);
+    const list = await getNhanhCarriersV3();
+    if (list.length) return cacheReal(list);
+    console.error("[nhanh] /shipping/carrier trả danh sách RỖNG");
   } catch (e) {
-    // KHÔNG giấu lỗi: Nhanh lỗi (token hết hạn/timeout) mà trả mock âm thầm → sale lên
-    // đơn với hãng mặc định sai mà không ai biết. Log để phát hiện sự cố tích hợp.
-    console.error("[nhanh] getNhanhCarriers lỗi — tạm dùng danh sách mock:", e);
-    return MOCK_CARRIERS;
+    // KHÔNG giấu lỗi: trả danh sách dự phòng âm thầm → sale lên đơn với hãng sai mà
+    // không ai biết. Chỉ còn "Tự vận chuyển" (id 12 đã kiểm chứng) làm lối thoát.
+    console.error("[nhanh] getNhanhCarriers lỗi:", e);
   }
+  return FALLBACK_CARRIERS;
 }
 
-// TODO(v3): path v3 cho danh sách kho CHƯA rõ (đã thử /v3.0/store/depot[/list], /v3.0/depot/list
-// đều 404 — Nhanh chưa ra/khác tên). GIỮ v2 + depotId 216221 hardcode ở ship-actions cho tới
-// khi có path v3 chính thức (KHÔNG đoán path — sai kho = lệch tồn/giao nhầm).
-/** Danh sách kho. Mock khi chưa cắm key; thật = POST /api/store/depot (v2). */
-export async function getNhanhDepots(): Promise<NhanhDepot[]> {
-  if (isNhanhMock()) return MOCK_DEPOTS;
-  try {
-    const j = (await postV2("/store/depot", V2_LIST_PARAMS)) as { data?: unknown };
-    const list = objValues<NhanhDepot>(j?.data).map((d) => ({
-      id: d.id,
-      name: d.name,
-    }));
-    return list.length ? list : MOCK_DEPOTS;
-  } catch (e) {
-    console.error("[nhanh] getNhanhDepots lỗi — tạm dùng kho mock:", e);
-    return MOCK_DEPOTS;
-  }
-}
 
 // ─── Liệt kê đơn (order/index) — để đồng bộ đơn Nhanh khớp SĐT lead CRM về đối soát COD ──
 export type NhanhOrderRow = {
@@ -236,42 +177,79 @@ export async function listNhanhOrders(
   opts?: ListNhanhOrdersOpts,
 ): Promise<{ orders: NhanhOrderRow[]; totalPages: number; totalRecords: number }> {
   if (isNhanhMock()) return { orders: [], totalPages: 0, totalRecords: 0 };
-  const payload: Record<string, unknown> = { fromDate, toDate, page, icpp };
-  if (opts?.statuses?.length) payload.statuses = opts.statuses;
-  if (opts?.fromDeliveryDate) payload.fromDeliveryDate = opts.fromDeliveryDate;
-  if (opts?.toDeliveryDate) payload.toDeliveryDate = opts.toDeliveryDate;
-  const j = (await postV2("/order/index", payload)) as {
+
+  // v3 /order/list: lọc theo mốc thời gian UNIX (giây), phân trang bằng con trỏ `next`
+  // thay vì số trang. Giữ nguyên chữ ký hàm (page/icpp) để chỗ gọi không phải sửa:
+  // page > 1 nghĩa là "lấy trang kế" — dùng con trỏ đã nhớ từ lần gọi trước.
+  const tsFrom = Math.floor(new Date(`${fromDate}T00:00:00+07:00`).getTime() / 1000);
+  const tsTo = Math.floor(new Date(`${toDate}T23:59:59+07:00`).getTime() / 1000);
+  const cursorKey = `${fromDate}|${toDate}|${opts?.statuses?.join(",") ?? ""}`;
+  if (page <= 1) orderListCursor.delete(cursorKey);
+  const next = page > 1 ? orderListCursor.get(cursorKey) : undefined;
+  if (page > 1 && next === undefined) {
+    return { orders: [], totalPages: 0, totalRecords: 0 }; // hết trang
+  }
+
+  const j = (await postV3("/order/list", {
+    filters: {
+      createdAtFrom: tsFrom,
+      createdAtTo: tsTo,
+      ...(opts?.statuses?.length ? { statuses: opts.statuses } : {}),
+    },
+    paginator: { size: Math.min(icpp, 100), ...(next ? { next } : {}) },
+  })) as {
     code?: number;
-    data?: {
-      orders?: unknown;
-      totalPages?: number;
-      totalRecords?: number;
-    };
+    paginator?: { next?: unknown };
+    data?: Array<Record<string, unknown>>;
   } | null;
-  if (!j || j.code !== 1 || !j.data) return { orders: [], totalPages: 0, totalRecords: 0 };
-  const arr = objValues<Record<string, unknown>>(j.data.orders);
-  const orders: NhanhOrderRow[] = arr.map((o) => ({
-    id: String(o.id ?? ""),
-    customerMobile: String(o.customerMobile ?? ""),
-    customerName: String(o.customerName ?? ""),
-    customerAddress: (o.customerAddress as string) ?? null,
-    calcTotalMoney: Number(o.calcTotalMoney ?? 0),
-    moneyDeposit: Number(o.moneyDeposit ?? 0),
-    moneyTransfer: Number(o.moneyTransfer ?? 0),
-    creditAmount: Number(o.creditAmount ?? 0),
-    statusCode: String(o.statusCode ?? ""),
-    statusName: String(o.statusName ?? ""),
-    saleName: String(o.saleName ?? ""),
-    trafficSourceName: String(o.trafficSourceName ?? ""),
-    carrierName: (o.carrierName as string) ?? null,
-    createdDateTime: String(o.createdDateTime ?? ""),
-    deliveryDate: (o.deliveryDate as string) ?? null,
-    raw: o,
-  }));
+
+  if (!j || j.code !== 1 || !Array.isArray(j.data)) {
+    return { orders: [], totalPages: 0, totalRecords: 0 };
+  }
+
+  const nextCursor = j.paginator?.next;
+  if (nextCursor) orderListCursor.set(cursorKey, nextCursor);
+  else orderListCursor.delete(cursorKey);
+
+  const orders: NhanhOrderRow[] = j.data.map((row) => {
+    const info = (row.info ?? {}) as Record<string, unknown>;
+    const addr = (row.shippingAddress ?? {}) as Record<string, unknown>;
+    const pay = (row.payment ?? {}) as Record<string, unknown>;
+    const carrier = (row.carrier ?? {}) as Record<string, unknown>;
+    const channel = (row.channel ?? {}) as Record<string, unknown>;
+    const tsToVn = (v: unknown): string => {
+      const n = Number(v);
+      if (!n) return "";
+      // "YYYY-MM-DD HH:mm:ss" giờ VN — cùng dạng chỗ gọi vẫn parse (parseVn).
+      return new Date(n * 1000)
+        .toLocaleString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" })
+        .replace("T", " ");
+    };
+    return {
+      id: String(info.id ?? ""),
+      customerMobile: String(addr.mobile ?? ""),
+      customerName: String(addr.name ?? ""),
+      customerAddress: (addr.address as string) ?? null,
+      calcTotalMoney: Number(pay.totalAmount ?? pay.total ?? 0),
+      moneyDeposit: Number(pay.depositAmount ?? 0),
+      moneyTransfer: Number(pay.transferAmount ?? 0),
+      creditAmount: Number(pay.creditAmount ?? 0),
+      statusCode: String(info.statusCode ?? info.status ?? ""),
+      statusName: String(info.statusName ?? ""),
+      saleName: String(info.saleName ?? ""),
+      trafficSourceName: String(channel.sourceName ?? info.trafficSourceName ?? ""),
+      carrierName: (carrier.name as string) ?? null,
+      createdDateTime: tsToVn(info.createdAt ?? info.createdDateTime),
+      deliveryDate: info.deliveryAt ? tsToVn(info.deliveryAt).slice(0, 10) : null,
+      raw: row,
+    };
+  });
+
+  // v3 không trả tổng số trang: còn con trỏ = còn trang (page+1), hết = trang cuối.
   return {
     orders,
-    totalPages: Number(j.data.totalPages ?? 1),
-    totalRecords: Number(j.data.totalRecords ?? 0),
+    totalPages: nextCursor ? page + 1 : page,
+    totalRecords: orders.length,
   };
 }
 
@@ -345,14 +323,13 @@ function parseV3OrderAdd(
 
 /**
  * Tạo đơn giao. Mock khi chưa cấu hình env.
- * v3 LÀ ĐƯỜNG CHÍNH (v2 EOL 31/08/2026). v2 chỉ là LƯỚI ĐỠ TỰ ĐỘNG: nếu v3 lỗi/chưa khớp
- * payload thì đơn vẫn đi bằng v2 (không sale nào bị kẹt) — gỡ v2 sau khi đơn v3 thật đầu
- * tiên chạy ổn. Mỗi lần v3 lỗi đều LOG nguyên response để chốt đúng payload.
+ * Tạo đơn giao hàng trên Nhanh. Lỗi → trả về nguyên văn thông báo của Nhanh để sale
+ * biết đường sửa; KHÔNG tự thử đường khác (tránh tạo đơn trùng).
  */
 export async function createShipOrder(
   input: NhanhOrderInput,
 ): Promise<ShipOrderResult> {
-  const rawRequest = buildNhanhV2Payload(input);
+  const rawRequest = buildNhanhV3Payload(input);
 
   // ----- MOCK -----
   if (isNhanhMock()) {
@@ -385,8 +362,6 @@ export async function createShipOrder(
           rawResponse: j3,
         };
       }
-      // v3 trả lời RÕ là chưa tạo được → BÁO LỖI, KHÔNG lùi v2.
-      // (Chốt với sếp 03/08/2026: bỏ hẳn v2 — Nhanh tắt v2 ngày 30/11/2026, và giữ 2
       // đường song song còn tạo rủi ro đơn đôi. Lỗi hiện nguyên văn để sửa cho đúng.)
       console.error(
         `[nhanh] v3 order/add lỗi: ${JSON.stringify(j3)?.slice(0, 800)}`,
@@ -401,12 +376,9 @@ export async function createShipOrder(
         rawResponse: j3,
       };
     } catch (e) {
-      // LỖI MẠNG/TIMEOUT: KHÔNG biết Nhanh đã tạo đơn hay chưa. Lùi v2 lúc này là canh
-      // bạc — nếu v3 đã tạo xong mới rớt kết nối thì v2 tạo ĐƠN THỨ HAI (khách nhận 2
-      // kiện, thu COD 2 lần; v3 chống trùng bằng externalId còn v2 bằng id — KHÁC field
       // nên Nhanh không nhận ra trùng). Thà báo lỗi để sale bấm lại: lần bấm lại dùng
       // cùng mã đơn nên Nhanh tự dedupe.
-      console.error("[nhanh] v3 order/add LỖI MẠNG → DỪNG, không lùi v2:", e);
+      console.error("[nhanh] order/add LỖI MẠNG → DỪNG (không thử lại tự động):", e);
       return {
         ok: false,
         isMock: false,
@@ -419,44 +391,14 @@ export async function createShipOrder(
     }
   }
 
-  // ----- v2: CHỈ dùng khi CHƯA cấu hình token v3 (dự phòng cấu hình lỗi). Nhanh tắt
-  // v2 ngày 30/11/2026 — đường chính là v3 ở trên. -----
-  try {
-    const json = (await postV2("/order/add", rawRequest)) as {
-      code?: number;
-      data?: { orderId?: string | number; carrierName?: string };
-      messages?: unknown;
-      errorCode?: unknown;
-    } | null;
-    const j = json ?? {};
-    if (j.code === 1 && j.data?.orderId != null) {
-      return {
-        ok: true,
-        isMock: false,
-        nhanhOrderId: String(j.data.orderId),
-        carrier: j.data.carrierName ?? null,
-        status: "cho_xac_nhan",
-        rawRequest,
-        rawResponse: json,
-      };
-    }
-    return {
-      ok: false,
-      isMock: false,
-      error:
-        typeof j.messages === "string"
-          ? j.messages
-          : `Nhanh trả code=${j.code ?? "?"} (${JSON.stringify(j.errorCode ?? j.messages ?? "")})`,
-      rawRequest,
-      rawResponse: json,
-    };
-  } catch (e) {
-    return {
-      ok: false,
-      isMock: false,
-      error: e instanceof Error ? e.message : "Lỗi kết nối Nhanh.vn",
-      rawRequest,
-      rawResponse: null,
-    };
-  }
+  // Không có token v3 → KHÔNG lên đơn được. Nhanh đã dừng API cũ; báo rõ để chỉnh
+  // cấu hình thay vì im lặng thất bại.
+  return {
+    ok: false,
+    isMock: false,
+    error:
+      "Chưa cấu hình kết nối Nhanh (thiếu NHANH_ACCESS_TOKEN_V3) — không tạo được đơn.",
+    rawRequest,
+    rawResponse: null,
+  };
 }

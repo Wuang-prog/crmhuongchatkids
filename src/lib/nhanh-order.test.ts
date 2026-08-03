@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
 import {
-  buildNhanhV2Payload,
   buildNhanhV3Payload,
   deriveTrafficSource,
   type NhanhOrderInput,
@@ -84,64 +83,39 @@ describe("buildNhanhV3Payload — cấu trúc lồng đúng đặc tả v3", () 
   });
 });
 
-describe("bất biến TIỀN v2 ≡ v3 (số hàng/cọc/CK/ship phải khớp để COD 2 API trùng)", () => {
-  const v2 = buildNhanhV2Payload(base) as Record<string, unknown>;
-  const v3 = buildNhanhV3Payload(base) as {
-    payment: Record<string, unknown>;
-    carrier: Record<string, unknown>;
-    products: Array<Record<string, unknown>>;
-  };
-  it("giá hàng khớp", () => {
-    const v2products = v2.productList as Array<{ price: number }>;
-    expect(v3.products[0].price).toBe(v2products[0].price);
-  });
-  it("cọc khớp", () => {
-    expect(v3.payment.depositAmount).toBe(v2.moneyDeposit);
-  });
-  it("CK khớp", () => {
-    expect(v3.payment.transferAmount).toBe(v2.moneyTransfer);
-  });
-  it("phí ship khớp", () => {
-    expect(v3.carrier.customerShipFee).toBe(v2.customerShipFee);
-  });
-});
+describe("buildNhanhV3Payload — field bắt buộc theo tài liệu Nhanh v3", () => {
+  const p = buildNhanhV3Payload(base) as Record<string, unknown>;
 
-describe("buildNhanhV2Payload — id dòng SP (an toàn cho đơn combo)", () => {
-  it("đơn 1 SP KHÔNG chọn mã → id = mã đơn (GIỮ hành vi đã chạy thật)", () => {
-    const p = buildNhanhV2Payload({
-      ...base,
-      productList: [{ name: "dk3", quantity: 1, price: 390000 }],
-    }) as { productList: Array<{ id: string }> };
-    expect(p.productList[0].id).toBe("514");
+  it("mã đơn CRM nằm ở channel.appOrderId (Nhanh chặn trùng theo appId + appOrderId)", () => {
+    const channel = p.channel as Record<string, unknown>;
+    expect(channel.appOrderId).toBe(String(base.appOrderId));
   });
-  it("có chọn mã → id = productId THẬT (Nhanh trừ kho đúng)", () => {
-    const p = buildNhanhV2Payload({
-      ...base,
-      productList: [{ name: "Canxi", quantity: 1, price: 390000, nhanhProductId: 25 }],
-    }) as { productList: Array<{ id: string }> };
-    expect(p.productList[0].id).toBe("25");
+
+  it("info.type = 1 (đơn bán hàng) — thiếu thì Nhanh từ chối", () => {
+    expect((p.info as Record<string, unknown>).type).toBe(1);
   });
-  it("combo nhiều SP KHÔNG chọn mã → id KHÁC NHAU từng dòng", () => {
-    const p = buildNhanhV2Payload({
-      ...base,
-      productList: [
-        { name: "A", quantity: 1, price: 100000 },
-        { name: "B", quantity: 1, price: 200000 },
-      ],
-    }) as { productList: Array<{ id: string }> };
-    const ids = p.productList.map((x) => x.id);
-    expect(new Set(ids).size).toBe(2); // không trùng
-    expect(ids).toEqual(["514-1", "514-2"]);
+
+  it("shippingAddress.locationVersion = 'v1' (bộ mã địa giới 3 cấp)", () => {
+    expect((p.shippingAddress as Record<string, unknown>).locationVersion).toBe("v1");
   });
-  it("combo có chọn mã → mỗi dòng productId riêng", () => {
-    const p = buildNhanhV2Payload({
+
+  it("khối lượng nằm trong carrier.orderPackage.weight", () => {
+    const withWeight = buildNhanhV3Payload({
       ...base,
-      productList: [
-        { name: "Canxi", quantity: 1, price: 2480000, nhanhProductId: 25 },
-        { name: "D3K2", quantity: 1, price: 2480000, nhanhProductId: 246 },
-      ],
-    }) as { productList: Array<{ id: string }> };
-    expect(p.productList.map((x) => x.id)).toEqual(["25", "246"]);
+      carrierId: 24,
+      productList: [{ name: "SP", quantity: 2, price: 100000, nhanhProductId: 5, weight: 300 }],
+    }) as Record<string, unknown>;
+    const carrier = withWeight.carrier as Record<string, unknown>;
+    expect((carrier.orderPackage as Record<string, unknown>).weight).toBe(600);
+  });
+
+  it("không biết khối lượng → KHÔNG gửi orderPackage (để Nhanh tự áp mặc định)", () => {
+    const noWeight = buildNhanhV3Payload({
+      ...base,
+      carrierId: 24,
+      productList: [{ name: "SP", quantity: 1, price: 100000, nhanhProductId: 5 }],
+    }) as Record<string, unknown>;
+    expect((noWeight.carrier as Record<string, unknown>).orderPackage).toBeUndefined();
   });
 });
 
