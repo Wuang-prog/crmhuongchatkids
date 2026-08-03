@@ -385,11 +385,21 @@ export async function createShipOrder(
           rawResponse: j3,
         };
       }
-      // v3 TRẢ LỜI RÕ là chưa tạo được (có response, code != ok) → lùi v2 an toàn:
-      // chắc chắn chưa có đơn nào bên Nhanh nên không thể thành đơn đôi.
+      // v3 trả lời RÕ là chưa tạo được → BÁO LỖI, KHÔNG lùi v2.
+      // (Chốt với sếp 03/08/2026: bỏ hẳn v2 — Nhanh tắt v2 ngày 30/11/2026, và giữ 2
+      // đường song song còn tạo rủi ro đơn đôi. Lỗi hiện nguyên văn để sửa cho đúng.)
       console.error(
-        `[nhanh] v3 order/add CHƯA ok → lùi v2 (lưới đỡ). response=${JSON.stringify(j3)?.slice(0, 800)}`,
+        `[nhanh] v3 order/add lỗi: ${JSON.stringify(j3)?.slice(0, 800)}`,
       );
+      const msg3 =
+        (j3 as { messages?: unknown } | null)?.messages ?? "không rõ nguyên nhân";
+      return {
+        ok: false,
+        isMock: false,
+        error: `Nhanh từ chối đơn: ${typeof msg3 === "string" ? msg3 : JSON.stringify(msg3)}`,
+        rawRequest: v3Request,
+        rawResponse: j3,
+      };
     } catch (e) {
       // LỖI MẠNG/TIMEOUT: KHÔNG biết Nhanh đã tạo đơn hay chưa. Lùi v2 lúc này là canh
       // bạc — nếu v3 đã tạo xong mới rớt kết nối thì v2 tạo ĐƠN THỨ HAI (khách nhận 2
@@ -407,10 +417,10 @@ export async function createShipOrder(
         rawResponse: { error: String(e) },
       };
     }
-    // rơi xuống v2 bên dưới CHỈ khi v3 trả lời rõ là chưa tạo đơn
   }
 
-  // ----- v2 (LƯỚI ĐỠ — sẽ gỡ sau khi v3 xác nhận) -----
+  // ----- v2: CHỈ dùng khi CHƯA cấu hình token v3 (dự phòng cấu hình lỗi). Nhanh tắt
+  // v2 ngày 30/11/2026 — đường chính là v3 ở trên. -----
   try {
     const json = (await postV2("/order/add", rawRequest)) as {
       code?: number;

@@ -177,8 +177,8 @@ export function buildNhanhV3Payload(
   const num = (v: number | null | undefined): number => v ?? 0;
   return {
     info: {
-      // mã đơn CRM để chống trùng phía Nhanh (vị trí field cần xác nhận ở bước C)
-      externalId: input.appOrderId,
+      // type 1 = đơn BÁN HÀNG (bắt buộc; thiếu thì Nhanh trả "Bạn chưa chọn loại đơn").
+      type: 1,
       ...(input.nhanhSaleId ? { saleId: input.nhanhSaleId } : {}),
       ...(input.depotId ? { depotId: input.depotId } : {}),
       ...(input.trafficSourceId
@@ -187,15 +187,25 @@ export function buildNhanhV3Payload(
       description: input.customerNote ?? "",
       privateDescription: privateNote(input),
     },
+    // MÃ ĐƠN CỦA CRM nằm ở channel.appOrderId (theo apidocs.nhanh.vn/v3/order/add).
+    // Nhanh CHẶN TRÙNG theo appId + appOrderId → đây chính là lưới chống đơn đôi khi
+    // sale bấm lại. (Code cũ để ở info.externalId là ĐOÁN SAI → v3 luôn bị từ chối,
+    // mọi đơn rơi xuống v2.)
+    channel: {
+      appOrderId: String(input.appOrderId),
+      ...(input.trafficSource ? { sourceName: input.trafficSource } : {}),
+    },
     shippingAddress: {
       name: input.customerName,
       mobile: input.customerMobile,
       address: input.customerAddress ?? "",
-      // v3 định vị theo ID (bắt buộc). Thiếu ID → gửi 0, Nhanh sẽ báo lỗi rõ (đúng ý:
-      // KHÔNG cho lên đơn v3 khi chưa chọn Tỉnh/Quận/Phường, tránh giao nhầm địa chỉ).
+      // v3 định vị theo ID (bắt buộc). Thiếu ID → gửi 0, Nhanh báo lỗi rõ (đúng ý:
+      // KHÔNG cho lên đơn khi chưa chọn Tỉnh/Quận/Phường, tránh giao nhầm địa chỉ).
       cityId: num(input.customerCityId),
       districtId: num(input.customerDistrictId),
       wardId: num(input.customerWardId),
+      // Bộ mã địa giới: "v1" = bộ 3 cấp cũ (Tỉnh/Huyện/Xã) đang dùng.
+      locationVersion: "v1",
     },
     ...(input.carrierId
       ? {
@@ -206,6 +216,11 @@ export function buildNhanhV3Payload(
               ? { serviceId: input.carrierServiceId }
               : {}),
             customerShipFee: num(input.shipFee),
+            // KHỐI LƯỢNG nằm trong carrier.orderPackage (v3), không phải field weight
+            // cấp đơn như v2. Hãng VC tính cước theo cân nặng.
+            ...(totalWeight(input) > 0
+              ? { orderPackage: { weight: totalWeight(input) } }
+              : {}),
           },
         }
       : {}),
