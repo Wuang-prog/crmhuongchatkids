@@ -160,7 +160,8 @@ export type NhanhOrderRow = {
 
 export type ListNhanhOrdersOpts = {
   /** Lọc trạng thái — VD: ["Success"] cho đơn giao thành công. */
-  statuses?: string[];
+  /** Mã trạng thái đơn Nhanh (số). VD 60 = giao thành công. */
+  statuses?: number[];
   fromDeliveryDate?: string;
   toDeliveryDate?: string;
 };

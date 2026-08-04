@@ -34,7 +34,9 @@ export const NHANH_IMPORT_DEFAULT_FROM = "2025-04-01";
  */
 export const NHANH_IMPORT_PROJECT_SLUG =
   process.env.NHANH_IMPORT_PROJECT_SLUG || "hcmab";
-const SUCCESS_STATUSES = ["Success"] as const;
+// Mã trạng thái Nhanh: 60 = "Thành công" (đã giao tới tay khách). Bộ lọc của API nhận
+// MÃ SỐ — truyền chuỗi "Success" thì API trả 0 đơn (im lặng, không báo lỗi).
+const SUCCESS_STATUSES = [60] as const;
 
 export type ImportSuccessOptions = {
   /** "YYYY-MM-DD" — mặc định 2020-01-01 */
