@@ -68,9 +68,63 @@ function tokenMatches(given: string, expected: string): boolean {
   return g.length === e.length && timingSafeEqual(g, e);
 }
 
+/**
+ * Đọc body webhook: JSON thuần hoặc form-urlencoded (dữ liệu trong field `data`).
+ * Trả null nếu không đọc được — chỗ gọi tự trả 400.
+ */
+async function docBody(req: NextRequest): Promise<unknown> {
+  const ct = (req.headers.get("content-type") ?? "").toLowerCase();
+  try {
+    if (ct.includes("application/json")) return await req.json();
+    if (
+      ct.includes("application/x-www-form-urlencoded") ||
+      ct.includes("multipart/form-data")
+    ) {
+      const form = await req.formData();
+      const raw = form.get("data");
+      if (typeof raw === "string") {
+        try {
+          return JSON.parse(raw);
+        } catch {
+          return null;
+        }
+      }
+      // Không có field `data` → gom mọi field thành object phẳng.
+      const obj: Record<string, unknown> = {};
+      for (const [k, v] of form.entries()) obj[k] = typeof v === "string" ? v : null;
+      return Object.keys(obj).length ? obj : null;
+    }
+    // Không rõ content-type: thử JSON, rồi thử parse text.
+    const text = await req.text();
+    if (!text.trim()) return null;
+    try {
+      return JSON.parse(text);
+    } catch {
+      const params = new URLSearchParams(text);
+      const raw = params.get("data");
+      if (raw) {
+        try {
+          return JSON.parse(raw);
+        } catch {
+          return null;
+        }
+      }
+      const obj: Record<string, unknown> = {};
+      for (const [k, v] of params.entries()) obj[k] = v;
+      return Object.keys(obj).length ? obj : null;
+    }
+  } catch {
+    return null;
+  }
+}
+
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json().catch(() => null);
+    // Nhanh bắn webhook ở NHIỀU dạng: JSON thuần, hoặc form-urlencoded với dữ liệu
+    // nằm trong field `data` (chuỗi JSON). Chỉ đọc JSON thì ~50% request trả 400 →
+    // CRM không nhận được tin "đã giao" → khách nhận hàng rồi mà vẫn kẹt "chưa giao",
+    // không chia được cho CSKH (đúng ca chị QL báo 04/08/2026).
+    const body = await docBody(req);
     if (!body || typeof body !== "object") return jsonError(400, "invalid_json");
     const b = body as Record<string, unknown>;
 
