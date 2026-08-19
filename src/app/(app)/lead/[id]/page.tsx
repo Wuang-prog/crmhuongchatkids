@@ -8,6 +8,7 @@ import { requireUser } from "@/lib/auth";
 import { getMemberProjectIds } from "@/lib/api";
 import { canViewLead, getProjectStaff } from "@/lib/scope";
 import { formatDateTime, formatMoney } from "@/lib/format";
+import { stripPhoneFromAddress } from "@/lib/resale-queue";
 import { STATUS_META, StatusBadge } from "@/lib/status-meta";
 import { ShippingBadge } from "@/lib/shipping-meta";
 import { getNhanhCarriers, isNhanhMock } from "@/lib/nhanh";
@@ -18,11 +19,13 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LeadActions } from "./lead-actions";
 import { ResaleForm } from "./resale-form";
 import { ResaleOrderPanel, type ResaleOrderRow } from "./resale-order-panel";
+import { goiYMaSP } from "@/lib/goi-y-ma-sp";
 import { ShipOrderDialog } from "./ship-order-dialog";
 import { CapiStatus } from "./capi-status";
 import { DeleteLeadButton } from "./delete-lead-button";
 import { MarkDeliveredButton } from "./mark-delivered-button";
 import { PhoneChip } from "@/components/phone-chip";
+import { LeadAge } from "@/components/lead-age";
 import { UserAvatar } from "@/components/user-avatar";
 import { getCallNav, getLeadListNav, isCallListKey } from "@/lib/call-queue";
 import type { LeadFilters } from "@/lib/lead-filters";
@@ -38,11 +41,11 @@ export default async function LeadDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<LeadFilters & { from?: string }>;
+  searchParams: Promise<LeadFilters & { from?: string; lenDon?: string }>;
 }) {
   const user = await requireUser();
   const { id } = await params;
-  const { from, ...listFilters } = await searchParams;
+  const { from, lenDon, ...listFilters } = await searchParams;
   const leadId = Number(id);
   if (!Number.isInteger(leadId)) notFound();
 
@@ -93,6 +96,15 @@ export default async function LeadDetailPage({
       createdByName: o.creator?.displayName ?? null,
     }),
   );
+  // VỪA GHI ĐƠN TÁI MUA XONG (?lenDon=<id>) → mở sẵn màn lên đơn Nhanh, điền theo
+  // đúng đơn vừa ghi. Ghi đơn tái mua CHỈ ghi nhận doanh thu, không tạo đơn giao; nối
+  // hai bước lại để người bán không phải nhớ thêm thao tác nào (11/08/2026 — sếp báo
+  // "đơn chưa thấy về Nhanh" chính vì thiếu bước này, đơn 420.000đ nằm im không ai giao).
+  const donTaiMuaVuaGhi =
+    lenDon && /^\d+$/.test(lenDon)
+      ? ((lead.resaleOrders ?? []).find((o) => o.id === Number(lenDon)) ?? null)
+      : null;
+
   // Gợi ý sản phẩm cho form đơn tái mua = sản phẩm đã có trong job (datalist).
   const productOptions = canCare
     ? [
@@ -125,7 +137,19 @@ export default async function LeadDetailPage({
       })
     : [];
 
-  const telesales = isManager ? await getProjectStaff(lead.projectId) : [];
+  /**
+   * Dropdown "Gán cho sale". `getProjectStaff` chỉ trả role `sale` — nhưng lead có thể
+   * đang nằm trong tay QL (nút "Nhận về tôi" ở hàng chờ) hoặc một sale vừa bị khóa/gỡ
+   * khỏi project. Khi đó combobox không có item nào khớp `value` → Radix hiển thị RỖNG,
+   * QL đọc thành "chưa gán ai" rồi gán chồng lên người đang gọi dở. Ghép người đang giữ
+   * vào đầu danh sách để ô luôn nói đúng sự thật.
+   */
+  const staff = isManager ? await getProjectStaff(lead.projectId) : [];
+  const giu = lead.assignee;
+  const telesales =
+    isManager && giu && !staff.some((t) => t.id === giu.id)
+      ? [{ id: giu.id, displayName: giu.displayName }, ...staff]
+      : staff;
 
   const adInfo = ["utm_source", "utm_campaign", "campaign_name", "ad_name"]
     .map((k) => meta[k])
@@ -133,10 +157,14 @@ export default async function LeadDetailPage({
     .join(" · ");
 
   // Lên đơn giao: lead đã chốt/đã lên đơn, sale lead của mình hoặc QL/admin.
+  // 11/08/2026 — THÊM role `resale`. Người chăm sau bán chính là người ghi đơn tái mua
+  // (canWriteResaleOrder ở trên cho họ quyền đó), mà ghi xong lại KHÔNG thấy nút "Lên
+  // đơn Nhanh.vn" nên hàng không bao giờ đi — đúng cái lỗi "đơn chưa thấy về Nhanh".
+  // Vẫn giới hạn ở lead họ ĐANG CHĂM, không mở cho mọi lead.
   const canShip =
     (lead.status === "chot" || lead.status === "len_don") &&
     (isManager ||
-      (user.role === "sale" &&
+      ((user.role === "sale" || user.role === "resale") &&
         (lead.assignedTo === user.id || lead.resaleUserId === user.id)));
   const shipOrders = lead.shippingOrders ?? [];
   // Ẩn nút "Lên đơn Nhanh.vn" khi CHƯA cấu hình Nhanh thật (chế độ mock) để
@@ -166,6 +194,29 @@ export default async function LeadDetailPage({
     (lead.status === "chot" || lead.status === "len_don") && meta.imported !== true;
   const shipCod = lead.realValue ?? lead.value ?? null;
   const shipProductLabel = `${lead.product ?? "Sản phẩm"}${lead.qty ? ` × ${lead.qty}` : ""}`;
+  // GỢI Ý MÃ SP: tên trên Nhanh khác hẳn tên trên landing ("Váng sữa canxi KJM" ↔
+  // "Canxi Hàn"/TPCN00025) nên sale không tự dò ra trong 284 mã. Tính ở SERVER, chỉ
+  // chọn sẵn khi chắc chắn — mơ hồ thì chỉ điền sẵn ô tìm. Xem lib/goi-y-ma-sp.ts.
+  // Dò bằng GIÁ GÓI GỐC trên landing (lead.value) chứ không phải giá sale chốt được
+  // (real_value): sale hay sửa giá khi upsell nên giá chốt lệch khỏi mọi mã. Đo trên
+  // 224 lead của 10 ngày: giá gốc chọn đúng 88%, giá chốt chỉ 80%. Truyền cả `qty` vì
+  // landing gửi value = đơn giá × số lượng (xem lib/goi-y-ma-sp.ts).
+  const shipGoiY = goiYMaSP(
+    lead.product,
+    lead.value ?? lead.realValue,
+    lead.qty,
+    shipProducts,
+  );
+
+  // Dòng sản phẩm điền sẵn cho màn lên đơn, lấy từ đơn tái mua vừa ghi. Mã SP dò bằng
+  // CHÍNH bộ dò đã kiểm chứng (goiYMaSP) — tên trên Nhanh khác tên người bán gõ.
+  const dongTuTaiMua =
+    donTaiMuaVuaGhi?.products?.map((d) => ({
+      nhanhId: goiYMaSP(d.ten, d.gia, 1, shipProducts).nhanhId,
+      ten: d.ten,
+      sl: d.sl,
+      gia: d.gia,
+    })) ?? null;
 
   const hasActionPanel = canWork || canCare || hasShipping;
 
@@ -200,6 +251,9 @@ export default async function LeadDetailPage({
         defaultSource={shipDefaultSource}
         products={shipProducts}
         locations={shipLocations}
+        goiY={shipGoiY}
+        moSan={Boolean(donTaiMuaVuaGhi)}
+        dongTaiMua={dongTuTaiMua}
       />
       {shipOrders.length > 0 && (
         <div className="mt-2.5 space-y-1.5">
@@ -255,10 +309,19 @@ export default async function LeadDetailPage({
               <StatusBadge status={lead.status} />
               {returning && <ReturningBadge />}
             </div>
-            <p className="text-muted-foreground mt-0.5 text-sm">
-              {lead.project.name} · tạo {formatDateTime(lead.createdAt)}
-              {lead.assignee && ` · gán cho ${lead.assignee.displayName}`}
-            </p>
+            {/* Đồng hồ SLA: lead về tay người xử lý bao lâu rồi (xanh <5' → đỏ đậm
+                >24h). Cùng một đồng hồ với thẻ lead ở /my · /queue · /leads. */}
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+              <LeadAge
+                at={(lead.assignedAt ?? lead.createdAt).toISOString()}
+                status={lead.status}
+                prefix={lead.assignedAt ? "nhận" : "về"}
+              />
+              <p className="text-muted-foreground text-sm">
+                {lead.project.name} · tạo {formatDateTime(lead.createdAt)}
+                {lead.assignee && ` · gán cho ${lead.assignee.displayName}`}
+              </p>
+            </div>
           </div>
         </div>
         {user.role === "admin" && (
@@ -298,7 +361,10 @@ export default async function LeadDetailPage({
           {lead.address && (
             <p className="text-muted-foreground flex items-start gap-1.5 text-sm">
               <MapPin className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-              {lead.address}
+              {/* Data import cũ hay dán SĐT vào cuối địa chỉ ("… Nghệ An - 0971577268").
+                  SĐT đã hiện ngay trên, lặp lại chỉ làm địa chỉ khó đọc. CHỈ bỏ cụm số
+                  TRÙNG SĐT của lead — số nhà không bị đụng tới. */}
+              {stripPhoneFromAddress(lead.address, lead.phone) || lead.address}
             </p>
           )}
           <p className="flex items-start gap-1.5 text-sm">

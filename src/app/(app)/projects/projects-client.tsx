@@ -100,7 +100,12 @@ function ProjectCard({
 }) {
   const [reveal, setReveal] = useState(false);
   const webhookUrl = `${baseUrl}/api/webhook/lead/${p.slug}`;
+  // Webhook LƯỢT XEM landing (mẫu số của tỉ lệ điền form ở /reports/funnel). Landing tự
+  // suy ra URL này từ CRM_WEBHOOK_URL (đổi "lead" → "pageview") và dùng CHUNG secret bên
+  // dưới, nên KHÔNG phải cấu hình thêm gì — hiện ra đây để đối chiếu/gọi thử bằng tay.
+  const pageViewUrl = `${baseUrl}/api/webhook/pageview/${p.slug}`;
   const curl = `curl -X POST "${webhookUrl}" \\\n  -H "x-webhook-secret: ${p.webhookSecret}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"name":"Nguyễn Văn A","phone":"0901234567","product":"Combo sữa","qty":1,"value":550000,"source_meta":{"utm_source":"facebook"}}'`;
+  const curlPageView = `curl -X POST "${pageViewUrl}" \\\n  -H "x-webhook-secret: ${p.webhookSecret}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"visitor_id":"test-0001","slug":"vang-sua","campaign_id":"120000000000","ad_id":"120000000001"}'`;
 
   return (
     <Card>
@@ -122,6 +127,17 @@ function ProjectCard({
               {webhookUrl}
             </code>
             <CopyButton value={webhookUrl} label="Copy URL webhook" />
+          </div>
+        </div>
+        <div>
+          <p className="text-muted-foreground mb-1 font-mono text-[11px] tracking-[0.06em] uppercase">
+            URL webhook lượt xem (dùng CHUNG secret)
+          </p>
+          <div className="flex items-center gap-1">
+            <code className="bg-muted min-w-0 flex-1 truncate rounded-md px-2 py-1.5 font-mono text-xs">
+              {pageViewUrl}
+            </code>
+            <CopyButton value={pageViewUrl} label="Copy URL webhook lượt xem" />
           </div>
         </div>
         <div>
@@ -154,6 +170,19 @@ function ProjectCard({
             </pre>
             <div className="absolute top-1.5 right-1.5">
               <CopyButton value={curl} label="Copy lệnh curl" />
+            </div>
+          </div>
+        </details>
+        <details>
+          <summary className="text-muted-foreground cursor-pointer text-sm hover:underline">
+            Lệnh curl mẫu — lượt xem landing
+          </summary>
+          <div className="relative mt-2">
+            <pre className="bg-graphite text-primary-foreground overflow-x-auto rounded-lg p-3 font-mono text-xs leading-relaxed">
+              {curlPageView}
+            </pre>
+            <div className="absolute top-1.5 right-1.5">
+              <CopyButton value={curlPageView} label="Copy lệnh curl lượt xem" />
             </div>
           </div>
         </details>

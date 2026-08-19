@@ -13,10 +13,18 @@ import {
   or,
   sql,
 } from "drizzle-orm";
-import { AlarmClock, HeartHandshake, Inbox, PhoneCall, PhoneOff } from "lucide-react";
+import {
+  AlarmClock,
+  HeartHandshake,
+  History,
+  Inbox,
+  PhoneCall,
+  PhoneOff,
+} from "lucide-react";
 import { db } from "@/db";
 import { leadActivities, leads, type Lead } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
+import { cuoiThangVn, dauThangVn } from "@/lib/thang-vn";
 import { getMemberProjectIds } from "@/lib/api";
 import { getProjectsForUser, requireRolePage } from "@/lib/scope";
 import { hideWholesaleCond } from "@/lib/wholesale";
@@ -35,6 +43,7 @@ import {
 } from "@/lib/lead-interactions";
 import { leadCategory, LEAD_CATS, type LeadCat } from "@/lib/lead-category";
 import { LeadActivityMeta } from "@/components/lead-activity-meta";
+import { LeadAge } from "@/components/lead-age";
 import { LeadQualityBadges } from "@/components/lead-quality-badges";
 import { PhoneChip } from "@/components/phone-chip";
 import { PageHeader } from "@/components/page-header";
@@ -51,6 +60,7 @@ import { StarButton } from "@/components/star-button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { orderNeedCall, type CallListKey } from "@/lib/call-queue";
 import { LeadFilter } from "./lead-filter";
+import { docViecCham } from "@/lib/viec-cham-doc";
 import { CareTab, type CareLead } from "./care-tab";
 
 export const metadata = { title: "Lead của tôi · HC CRM" };
@@ -58,6 +68,7 @@ export const metadata = { title: "Lead của tôi · HC CRM" };
 function LeadCard({
   lead,
   due,
+  stale,
   interaction,
   invalidPhone,
   dupOf,
@@ -67,6 +78,8 @@ function LeadCard({
 }: {
   lead: Lead;
   due?: boolean;
+  /** Lead "đang gọi" bị bỏ quên >24h — nói rõ VÌ SAO nó nằm trong hàng cần gọi. */
+  stale?: boolean;
   interaction?: LeadInteraction;
   invalidPhone?: boolean;
   dupOf?: DupSuspect | null;
@@ -119,16 +132,26 @@ function LeadCard({
           {lead.product ?? "—"} ·{" "}
           <span className="tabular-nums">{formatMoney(lead.value)}</span>
         </p>
-        {due && lead.henLaiAt ? (
+        {due && lead.henLaiAt && (
           <p className="text-status-hen-lai mt-1 flex items-center gap-1 text-xs font-medium">
             <AlarmClock className="size-3" aria-hidden />
             Hẹn {formatDateTime(lead.henLaiAt)}
           </p>
-        ) : (
-          <p className="text-muted-foreground/70 mt-1 text-xs">
-            Nhận {timeAgo(lead.assignedAt ?? lead.createdAt)}
+        )}
+        {stale && (
+          <p className="text-status-bo mt-1 flex items-center gap-1 text-xs font-medium">
+            <History className="size-3" aria-hidden />
+            Đang gọi dở, bỏ quên {timeAgo(lead.updatedAt).replace(" trước", "")}
           </p>
         )}
+        {/* ĐỒNG HỒ SLA — lead nằm trong tay bao lâu rồi, đổi màu theo ngưỡng. */}
+        <LeadAge
+          className="mt-1"
+          at={(lead.assignedAt ?? lead.createdAt).toISOString()}
+          status={lead.status}
+          touched={Boolean(interaction?.lastAt)}
+          prefix={lead.assignedAt ? "nhận" : "về"}
+        />
         <LeadActivityMeta interaction={interaction} leadId={lead.id} />
       </Link>
       {/* Thao tác nhanh — chỉ lead đang xử lý (khỏi mở lead để hẹn lại/ghi chú/bỏ). */}
@@ -164,7 +187,13 @@ export default async function MyLeadsPage({
   searchParams,
 }: {
   // cq = tìm SĐT/tên trong khách chăm · cdf/cdt = lọc theo NGÀY GIAO SỐ (ngày được chia)
-  searchParams: Promise<{ tab?: string; cq?: string; cdf?: string; cdt?: string }>;
+  searchParams: Promise<{
+    tab?: string;
+    cq?: string;
+    cdf?: string;
+    cdt?: string;
+    cmon?: string;
+  }>;
 }) {
   const user = await requireUser();
   // QL cũng trực tiếp gọi lead (nhận về mình) → dùng chung màn "Lead của tôi" với sale.
@@ -193,10 +222,31 @@ export default async function MyLeadsPage({
     inArray(leads.projectId, memberIds),
     hideWholesaleCond(user),
   );
+  /**
+   * LỌC THEO THÁNG KHÁCH NHẬN HÀNG (`delivered_at`).
+   *
+   * 11/08/2026 — nhân viên chăm sóc muốn "lọc số theo tháng để gọi, như tài khoản QL
+   * nhìn được". Màn QL (/resale) có sẵn ô "Tháng giao" kèm số lượng, nhưng màn đó chỉ
+   * admin/QL vào được; người chăm sóc chỉ có tab này, mà tab này lại chỉ lọc theo NGÀY
+   * ĐƯỢC CHIA SỐ — không phải thứ họ cần khi muốn gọi lại khách mua tháng nào.
+   *
+   * Dùng `delivered_at` (ngày khách nhận hàng) chứ không dùng ngày chia: khách mua
+   * tháng nào là mốc gọi lại có ý nghĩa, còn ngày chia chỉ phản ánh lúc quản lý bấm nút.
+   */
+  const cmon = /^\d{4}-\d{2}$/.test(sp.cmon ?? "") ? sp.cmon! : "";
+  // Mốc đầu/cuối tháng tính THẲNG TỪ CHUỖI "YYYY-MM", không đi qua getUTCMonth().
+  //
+  // Bản đầu (11/08/2026) sai đúng chỗ này: `new Date("2026-08-01T00:00:00+07:00")` là
+  // 2026-07-31T17:00Z, nên `getUTCMonth()` trả về THÁNG 7; cộng 1 ra lại tháng 8 và mốc
+  // cuối rơi vào 31/07 16:59Z — tức KẾT THÚC TRƯỚC LÚC BẮT ĐẦU. Mọi tháng đều ra rỗng
+  // trong khi ô chọn vẫn ghi "08/2026 (412)". Cả tính năng chết mà nhìn như không có lỗi.
+  const cmonFrom = cmon ? dauThangVn(cmon) : null;
+  const cmonTo = cmon ? cuoiThangVn(cmon) : null;
+
   const CARE_LIST_LIMIT = 200; // trang duyệt/kết quả tìm — có "đang xem X/Y" nếu vượt
   const carePhoneLike = careSearch ? `%${careSearch}%` : "";
 
-  const [myLeads, careDueRows, careListRows, careTotalR] =
+  const [myLeads, careDueRows, careListRows, careTotalR, careByMonth] =
     memberIds.length > 0
       ? await Promise.all([
           isResale
@@ -212,7 +262,7 @@ export default async function MyLeadsPage({
                 limit: 500,
               }),
           // Hôm nay cần chăm — đến hẹn (resaleNextAt <= cuối hôm nay). Ẩn khi đang tìm.
-          careSearch || careFrom || careTo
+          careSearch || careFrom || careTo || cmon
             ? Promise.resolve([] as Lead[])
             : db.query.leads.findMany({
                 where: and(careScope, lte(leads.resaleNextAt, endTodayCare)),
@@ -229,13 +279,28 @@ export default async function MyLeadsPage({
                 : undefined,
               careFrom ? gte(leads.resaleAssignedAt, careFrom) : undefined,
               careTo ? lte(leads.resaleAssignedAt, careTo) : undefined,
+              cmonFrom ? gte(leads.deliveredAt, cmonFrom) : undefined,
+              cmonTo ? lte(leads.deliveredAt, cmonTo) : undefined,
             ),
             orderBy: desc(leads.closedAt),
             limit: CARE_LIST_LIMIT,
           }),
           db.select({ n: count() }).from(leads).where(careScope),
+          // Số khách theo THÁNG NHẬN HÀNG — để ô chọn tháng hiện luôn số lượng, người
+          // chăm sóc biết tháng nào còn bao nhiêu khách mà chia việc gọi.
+          db
+            .select({
+              mon: sql`to_char(date_trunc('month', ${leads.deliveredAt} at time zone 'Asia/Ho_Chi_Minh'), 'YYYY-MM')`.mapWith(
+                String,
+              ),
+              n: sql`count(*)::int`.mapWith(Number),
+            })
+            .from(leads)
+            .where(and(careScope, isNotNull(leads.deliveredAt)))
+            .groupBy(sql`1`)
+            .orderBy(sql`1 desc`),
         ])
-      : [[], [], [], [{ n: 0 }]];
+      : [[], [], [], [{ n: 0 }], [] as { mon: string; n: number }[]];
 
   // Ghi chú TAY gần nhất (note/cham_soc) cho card chăm sóc — chị QL cần thấy dòng chăm
   // cuối cùng ngay trên danh sách, không phải mở từng khách.
@@ -302,6 +367,15 @@ export default async function MyLeadsPage({
   const closedToday = Number(closedTodayR[0]?.n ?? 0);
   const revToday = Number(closedTodayR[0]?.rev ?? 0);
 
+  // LỊCH CHĂM SAU GIAO HÀNG — việc do cron sinh ở mốc 3/5/7/15/30 ngày.
+  // Lấy khách CỦA MÌNH + khách chưa ai chăm (3.153 khách đã giao hiện không thuộc về
+  // ai; khoá lại thì không ai gọi được). Không tự gán — ai gọi thì bấm "Đã gọi".
+  const viecCham = await docViecCham({
+    projectIds: memberIds,
+    chiCuaUserId: user.id,
+    limit: 30,
+  });
+
   // resale: màn chỉ có danh sách khách chăm sóc (tái dùng CareTab của sale).
   if (isResale) {
     return (
@@ -314,12 +388,15 @@ export default async function MyLeadsPage({
         />
         <div className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
           <CareTab
+            viecCham={viecCham}
             due={careDue}
             list={careList}
             total={careTotal}
             search={careSearch}
             dateFrom={sp.cdf}
             dateTo={sp.cdt}
+            month={cmon || undefined}
+            byMonth={careByMonth}
           />
         </div>
       </div>
@@ -407,7 +484,7 @@ export default async function MyLeadsPage({
               className="col-span-full"
               icon={PhoneOff}
               title="Không còn lead cần gọi"
-              description="Lead mới được chia hoặc hẹn tới giờ sẽ hiện ở đây."
+              description="Lead mới được chia, hẹn tới giờ, hoặc đang gọi dở mà quá 24 giờ chưa đụng lại sẽ hiện ở đây."
             />
           )}
           {needCall.map((l, i) => (
@@ -415,6 +492,7 @@ export default async function MyLeadsPage({
               key={l.id}
               lead={l}
               due={l.status === "hen_lai"}
+              stale={l.status === "dang_goi"}
               interaction={myInteractions.get(l.id)}
               invalidPhone={!isValidVnPhone(l.phone)}
               dupOf={myDupMap.get(l.id) ?? null}
@@ -452,12 +530,15 @@ export default async function MyLeadsPage({
         </TabsContent>
         <TabsContent value="care" className="mt-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
           <CareTab
+            viecCham={viecCham}
             due={careDue}
             list={careList}
             total={careTotal}
             search={careSearch}
             dateFrom={sp.cdf}
             dateTo={sp.cdt}
+            month={cmon || undefined}
+            byMonth={careByMonth}
           />
         </TabsContent>
       </Tabs>

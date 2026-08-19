@@ -8,12 +8,24 @@ export function formatMoney(v: number | null | undefined): string {
   return `${moneyFmt.format(v)} ₫`;
 }
 
+/** "6.96" → "6,96"; "2.50" → "2,5"; "1.00" → "1". Dấu thập phân kiểu VN là PHẨY. */
+function decVn(v: number, digits: number): string {
+  return v
+    .toFixed(digits)
+    .replace(/\.?0+$/, "")
+    .replace(".", ",");
+}
+
+/**
+ * Số tiền RÚT GỌN cho ô hẹp (thẻ KPI trên điện thoại, trục biểu đồ, card kanban).
+ * Mốc tỷ giữ 2 chữ số thập phân: doanh số 12 tháng 6.956.284.426 ₫ phải đọc được là
+ * "6,96 tỷ" — làm tròn 1 chữ số thành "7 tỷ" là mất 44 triệu, còn in đủ 13 chữ số thì
+ * thẻ KPI cắt cụt thành "6.956.284.42".
+ */
 export function formatMoneyCompact(v: number | null | undefined): string {
   if (v === null || v === undefined) return "—";
-  if (Math.abs(v) >= 1_000_000_000)
-    return `${(v / 1_000_000_000).toFixed(1).replace(/\.0$/, "")} tỷ`;
-  if (Math.abs(v) >= 1_000_000)
-    return `${(v / 1_000_000).toFixed(1).replace(/\.0$/, "")} tr`;
+  if (Math.abs(v) >= 1_000_000_000) return `${decVn(v / 1_000_000_000, 2)} tỷ`;
+  if (Math.abs(v) >= 1_000_000) return `${decVn(v / 1_000_000, 1)} tr`;
   if (Math.abs(v) >= 1_000) return `${Math.round(v / 1_000)}k`;
   return moneyFmt.format(v);
 }

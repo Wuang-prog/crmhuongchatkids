@@ -14,10 +14,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { formatMoney, timeAgo } from "@/lib/format";
+import { formatMoney } from "@/lib/format";
 import { LeadQualityBadges } from "@/components/lead-quality-badges";
+import { LeadAge } from "@/components/lead-age";
+import { CallButton } from "@/components/call-button";
 import { PhoneChip } from "@/components/phone-chip";
 import { EmptyState } from "@/components/empty-state";
+import { STATUS_META, StatusBadge, type LeadStatusValue } from "@/lib/status-meta";
 import type { DupSuspect } from "@/lib/lead-quality";
 
 type QueueLead = {
@@ -31,6 +34,12 @@ type QueueLead = {
   returning: boolean;
   invalidPhone?: boolean;
   dupOf?: DupSuspect | null;
+  /**
+   * Chỉ nhóm "lead không có người phụ trách" mới truyền — lead ở đó KHÔNG phải
+   * `cho_chia` (nó là `moi`/`dang_goi`/`hen_lai` bị mất chủ) nên phải hiện rõ trạng
+   * thái thật, không thì QL tưởng là lead mới về.
+   */
+  status?: LeadStatusValue;
 };
 
 export function ReturningBadge() {
@@ -187,11 +196,12 @@ export function QueueClient({
 
       <ul className="hc-stagger grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(300px,1fr))]">
         {leads.map((l) => (
-          <li key={l.id}>
+          // Nút gọi đứng NGOÀI <label> — trong <label> thì bấm gọi cũng tick luôn ô chọn.
+          <li key={l.id} className="flex items-stretch gap-2">
             <label
-              className="bg-card border-border hover:border-primary/40 focus-within:ring-ring/40 hc-lift flex h-full cursor-pointer items-start gap-3 rounded-lg border p-3 shadow-xs transition-colors focus-within:ring-2"
+              className="bg-card border-border hover:border-primary/40 focus-within:ring-ring/40 hc-lift flex h-full min-w-0 flex-1 cursor-pointer items-start gap-3 rounded-lg border p-3 shadow-xs transition-colors focus-within:ring-2"
               style={{
-                borderLeftColor: "var(--status-cho-chia)",
+                borderLeftColor: `var(${STATUS_META[l.status ?? "cho_chia"].cssVar})`,
                 borderLeftWidth: 3,
               }}
             >
@@ -204,6 +214,7 @@ export function QueueClient({
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="font-medium">{l.name}</span>
+                  {l.status && <StatusBadge status={l.status} />}
                   {l.returning && <ReturningBadge />}
                 </div>
                 <PhoneChip phone={l.phone} className="mt-0.5" />
@@ -216,16 +227,26 @@ export function QueueClient({
                   {l.product ?? "—"}
                   {l.qty ? ` × ${l.qty}` : ""}
                 </p>
+                {/* ĐỒNG HỒ SLA — lead về bao lâu rồi. Ở hàng chờ đây là con số đắt
+                    nhất: lead nằm đây càng lâu, tỉ lệ chốt càng rơi. */}
+                <LeadAge
+                  className="mt-1"
+                  at={l.createdAt}
+                  status={l.status ?? "cho_chia"}
+                />
               </div>
               <div className="shrink-0 text-right">
                 <p className="text-sm font-semibold tabular-nums">
                   {formatMoney(l.value)}
                 </p>
-                <p className="text-muted-foreground mt-0.5 text-xs">
-                  {timeAgo(l.createdAt)}
-                </p>
               </div>
             </label>
+            <CallButton
+              leadId={l.id}
+              phone={l.phone}
+              size="icon"
+              className="size-12 shrink-0 self-start rounded-full"
+            />
           </li>
         ))}
       </ul>

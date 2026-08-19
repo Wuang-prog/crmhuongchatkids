@@ -148,6 +148,41 @@
       "when": 1785149774217,
       "tag": "0020_slimy_zarek",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1785835885816,
+      "tag": "0021_omniscient_professor_monster",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1785878152560,
+      "tag": "0022_orange_wolfsbane",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1785878778865,
+      "tag": "0023_silly_omega_flight",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1785915208201,
+      "tag": "0024_loud_kree",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1787132044714,
+      "tag": "0025_funny_shooting_star",
+      "breakpoints": true
     }
   ]
 }

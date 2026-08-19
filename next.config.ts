@@ -33,6 +33,9 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false, // ẩn X-Powered-By: Next.js
+  // Build standalone để deploy VPS (chuyển khỏi Vercel 04/08/2026) — chỉ cần
+  // upload .next/standalone + static, không cần node_modules trên server.
+  output: "standalone",
   // App KHÔNG dùng next/image ở bất kỳ đâu (đã grep toàn src), nhưng Next vẫn mở sẵn
   // endpoint /_next/image chạy qua sharp → dính 4 CVE libvips (GHSA-f88m-g3jw-g9cj) mà
   // bản Next mới nhất 16.2.11 chưa vá (npm audit fix --force sẽ hạ Next về 9.3.3 —

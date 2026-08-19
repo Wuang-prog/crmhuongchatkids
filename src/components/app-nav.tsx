@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   ChartColumn,
   FileUp,
+  Filter,
   HandCoins,
   HeartHandshake,
   Inbox,
@@ -17,6 +18,7 @@ import {
   Repeat2,
   ShoppingCart,
   SquareKanban,
+  Timer,
   Trophy,
   TableProperties,
   Undo2,
@@ -54,6 +56,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
       title: "Báo cáo",
       items: [
         { href: "/reports/monthly", label: "Báo cáo tháng", Icon: ChartColumn },
+        { href: "/reports/funnel", label: "Phễu landing", Icon: Filter },
+        { href: "/reports/speed", label: "Tốc độ gọi lead", Icon: Timer },
         { href: "/reports/overview", label: "Tổng quan job", Icon: LayoutGrid },
         { href: "/reports/resale", label: "Thưởng resale", Icon: Repeat2 },
         { href: "/reports/leaderboard", label: "Bảng xếp hạng", Icon: Trophy },
@@ -98,6 +102,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
       title: "Báo cáo",
       items: [
         { href: "/reports/monthly", label: "Báo cáo tháng", Icon: ChartColumn },
+        { href: "/reports/funnel", label: "Phễu landing", Icon: Filter },
+        { href: "/reports/speed", label: "Tốc độ gọi lead", Icon: Timer },
         { href: "/reports/overview", label: "Tổng quan job", Icon: LayoutGrid },
         { href: "/reports/resale", label: "Thưởng resale", Icon: Repeat2 },
         { href: "/reports/leaderboard", label: "Bảng xếp hạng", Icon: Trophy },

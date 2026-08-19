@@ -3,6 +3,7 @@
 // Khác bản cũ: pixel/token/test_event_code nhận qua tham số (per-project), KHÔNG
 // đọc env — token giải mã từ project_ad_configs.
 import crypto from "node:crypto";
+import { resolveVnProvince } from "@/lib/geo-vn";
 
 const GRAPH_VERSION = "v21.0";
 
@@ -19,19 +20,47 @@ export function normalizePhoneVN(raw: string): string {
   return "84" + d;
 }
 
+/**
+ * Tách tên tiếng Việt → { fn, ln } cho user_data Meta (giữ dấu, lowercase):
+ * "Nguyễn Văn An" → ln "nguyễn" (họ đứng ĐẦU), fn "an" (tên đứng CUỐI).
+ * 1 token → chỉ fn. Rỗng → cả hai undefined.
+ */
+export function splitVnName(raw: string): { fn?: string; ln?: string } {
+  const tokens = (raw || "").trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return {};
+  if (tokens.length === 1) return { fn: tokens[0] };
+  return { fn: tokens[tokens.length - 1], ln: tokens[0] };
+}
+
 export type CapiUserData = {
-  phone?: string; // số gốc — hàm tự chuẩn hóa + hash
+  phone?: string; // số gốc — hàm tự chuẩn hóa + hash (ph + external_id)
+  name?: string; // tên khách thô — hàm tự tách fn/ln (splitVnName) + hash
   fbc?: string; // KHÔNG hash
   fbp?: string; // KHÔNG hash
   clientIp?: string;
   userAgent?: string;
+  // Tỉnh/thành THÔ: tên tỉnh ("Hà Nội") hoặc cả chuỗi địa chỉ ("… , Cầu Giấy, Hà Nội").
+  // Hàm tự rút tỉnh + chuẩn hóa + hash thành ct/st; KHÔNG nhận ra tỉnh → bỏ field.
+  city?: string;
+  state?: string; // để trống = dùng chung nguồn với city (xem chú thích ở sendCapiEvent)
 };
+
+/**
+ * Tên event gửi Meta. "Purchase"/"Lead" là 2 event chuẩn đang dùng; cho phép chuỗi tự do
+ * để bắn CUSTOM EVENT (vd "LeadQualified" — lead được sale xác nhận là khách thật, dùng
+ * làm mục tiêu tối ưu camp sau này). `string & Record<never, never>` giữ được gợi ý IDE
+ * cho 2 giá trị chuẩn mà vẫn nhận chuỗi khác.
+ */
+export type CapiEventName =
+  | "Purchase"
+  | "Lead"
+  | (string & Record<never, never>);
 
 export type SendCapiArgs = {
   pixelId: string;
   accessToken: string;
   testEventCode?: string | null;
-  eventName: "Purchase" | "Lead";
+  eventName: CapiEventName;
   eventId: string;
   actionSource?: string; // mặc định "website"
   eventSourceUrl?: string;
@@ -50,7 +79,26 @@ const FETCH_TIMEOUT_MS = 8000;
 export async function sendCapiEvent(args: SendCapiArgs): Promise<CapiResult> {
   const user_data: Record<string, unknown> = {};
   const ph = normalizePhoneVN(args.userData.phone || "");
-  if (ph) user_data.ph = sha256(ph);
+  if (ph) {
+    user_data.ph = sha256(ph);
+    // external_id = sha256(84xxxxxxxxx) — KHỚP với external_id landing gửi ở event
+    // Lead/PageView → Meta nối chuỗi pixel↔CAPI chính xác hơn (match quality).
+    user_data.external_id = sha256(ph);
+  }
+  if (args.userData.name) {
+    const { fn, ln } = splitVnName(args.userData.name);
+    if (fn) user_data.fn = sha256(fn);
+    if (ln) user_data.ln = sha256(ln);
+  }
+  user_data.country = sha256("vn");
+  // ct/st — TỈNH/THÀNH (EMQ). VN chỉ có 1 cấp hành chính trên cùng (tỉnh/thành trực
+  // thuộc TW) nên ct và st cùng lấy từ đó: với HN/HCM/ĐN/HP/CT thì đó đúng là "city",
+  // với các tỉnh còn lại thì hồ sơ Facebook của người VN cũng thường điền tên tỉnh.
+  // resolveVnProvince trả null khi không chắc → BỎ QUA field (giá trị rác hại hơn thiếu).
+  const ct = resolveVnProvince(args.userData.city);
+  if (ct) user_data.ct = sha256(ct);
+  const st = resolveVnProvince(args.userData.state ?? args.userData.city);
+  if (st) user_data.st = sha256(st);
   if (args.userData.fbc) user_data.fbc = args.userData.fbc;
   if (args.userData.fbp) user_data.fbp = args.userData.fbp;
   if (args.userData.clientIp) user_data.client_ip_address = args.userData.clientIp;

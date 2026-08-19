@@ -30,12 +30,14 @@ export type ShipOrderResult =
       rawResponse: unknown;
     };
 
+// 05/08/2026 — SỬA LỖI ĐỔ ĐƠN GIẢ: hàm này từng kiểm `NHANH_ACCESS_TOKEN`
+// (biến của bản v2 ĐÃ GỠ khỏi dự án, không còn nơi nào dùng để gọi API). Khi
+// dựng env mới trên VPS không có biến chết đó → isNhanhMock()=true → mọi lần
+// "Lên đơn" trả MOCK-xxx: sale thấy thành công, ghi shipping_orders, đẩy lead
+// sang len_don, bắn Purchase CAPI — nhưng kho Nhanh KHÔNG hề có đơn.
+// Cờ mock BẮT BUỘC bám đúng bộ biến mà postV3() thật sự dùng.
 export function isNhanhConfigured(): boolean {
-  return Boolean(
-    process.env.NHANH_APP_ID &&
-      process.env.NHANH_ACCESS_TOKEN &&
-      process.env.NHANH_BUSINESS_ID,
-  );
+  return isNhanhV3Configured();
 }
 
 /** Đang chạy mock (chưa cắm key thật)? */
@@ -59,6 +61,17 @@ export function isNhanhV3Configured(): boolean {
   );
 }
 
+/**
+ * HẠN CHỜ khi gọi Nhanh — BẮT BUỘC, không phải tối ưu vặt.
+ *
+ * `order/add` được gọi TRONG một transaction đang giữ advisory lock (chống đơn đôi).
+ * `fetch` mặc định không có hạn chờ, mà `statement_timeout` của Postgres KHÔNG giết được
+ * kết nối đang "idle in transaction". Bể kết nối chỉ có 5 chỗ (db/index.ts) ⇒ 5 lần
+ * Nhanh treo là hết sạch kết nối và TOÀN BỘ CRM đứng, không ai đăng nhập nổi.
+ * 25 giây: dài hơn mọi lần gọi thật đã đo (dưới 3 giây), đủ ngắn để không nuốt bể.
+ */
+const HAN_CHO_MS = 25_000;
+
 /** POST v3: query appId+businessId + header Authorization(token v3) + body JSON. */
 export async function postV3(path: string, body: unknown): Promise<unknown> {
   const q = new URLSearchParams({
@@ -73,6 +86,9 @@ export async function postV3(path: string, body: unknown): Promise<unknown> {
     },
     body: JSON.stringify(body ?? {}),
     cache: "no-store",
+    // Quá hạn → fetch NÉM lỗi. Chỗ gọi order/add đã bắt lỗi mạng và trả câu "chưa rõ
+    // đơn đã tạo hay chưa, kiểm tra trên Nhanh trước khi bấm lại" — đúng cách xử lý.
+    signal: AbortSignal.timeout(HAN_CHO_MS),
   });
   return res.json().catch(() => null);
 }
@@ -84,23 +100,43 @@ export async function getNhanhCarriersV3(): Promise<NhanhCarrier[]> {
     data?: unknown;
   } | null;
   if (!j || j.code !== 1) throw new Error("v3 carrier trả code≠1");
-  const list = objValues<NhanhCarrier>(j.data).map((c) => ({
+  // GIỮ LẠI `services`. 11/08/2026 — bản cũ vứt mảng này đi, nên CRM không bao giờ gửi
+  // `carrier.serviceId`; Nhanh từ chối thẳng: {"carrierServiceId":"carrier.serviceId
+  // không hợp lệ"}. Sale điền đủ mọi ô mà vẫn không lên được đơn.
+  // Ví dụ thật: JT Express (id 24) có ĐÚNG 1 dịch vụ (id 68 "Tiêu chuẩn"); Viettel Post
+  // có 5; vài hãng (GHTK, EMS, SuperShip) không có dịch vụ nào và không cần gửi.
+  const list = objValues<NhanhCarrier & { services?: unknown }>(j.data).map((c) => ({
     id: c.id,
     name: c.name,
+    services: objValues<{ id: number; name: string }>(c.services).map((s) => ({
+      id: s.id,
+      name: s.name,
+    })),
   }));
   const self = list.find((c) => c.id === 12);
   return self ? [self, ...list.filter((c) => c.id !== 12)] : list;
 }
 
 // ─── Danh mục hãng vận chuyển — cache + danh sách dự phòng khi API lỗi ───
-export type NhanhCarrier = { id: number; name: string };
+export type NhanhCarrier = {
+  id: number;
+  name: string;
+  /** Dịch vụ của hãng (giao nhanh/chậm/hoả tốc…). Rỗng = hãng không đòi serviceId. */
+  services?: { id: number; name: string }[];
+};
 export type NhanhDepot = { id: number; name: string };
 
 // CHỈ giữ hãng đã KIỂM CHỨNG id thật (Tự vận chuyển = 12). Trước đây danh sách này bịa
 // id cho hãng thật (J&T ghi 6, thật là 24 — thấy trong webhook đơn 817332273) → khi API
 // carrier lỗi, sale chọn "J&T" mà đơn đi với id sai, không ai biết. Thà thiếu lựa chọn
 // còn hơn gửi id sai sang Nhanh.
-const FALLBACK_CARRIERS: NhanhCarrier[] = [{ id: 12, name: "Tự vận chuyển" }];
+const FALLBACK_CARRIERS: NhanhCarrier[] = [
+  // Dịch vụ của "Tự vận chuyển" đã kiểm chứng qua API 11/08/2026.
+  { id: 12, name: "Tự vận chuyển", services: [
+    { id: 24, name: "Chuyển Nhanh" },
+    { id: 25, name: "Chuyển Thường" },
+  ] },
+];
 
 // Nhanh có endpoint trả data dạng OBJECT keyed theo id → chuẩn hoá về mảng.
 function objValues<T>(data: unknown): T[] {

@@ -145,9 +145,25 @@ export function buildNhanhV3Payload(
     ...(input.carrierId
       ? {
           carrier: {
-            sendCarrierType: input.sendCarrierType ?? 1,
+            /**
+             * 11/08/2026 — `sendCarrierType` PHẢI khớp cách shop thật sự gửi hàng.
+             *
+             * 1 = đi qua KẾT NỐI CỦA NHANH (Nhanh tự tra bảng giá của mình)
+             * 2 = shop dùng TÀI KHOẢN VẬN CHUYỂN RIÊNG (Nhanh không định giá)
+             *
+             * Code cũ luôn gửi 1. Với "Tự vận chuyển" thì đúng nên không ai phát hiện,
+             * nhưng lần đầu sale chọn JT Express thì Nhanh trả "Không có bảng giá phù
+             * hợp" — vì shop không mua cước qua Nhanh.
+             * Bằng chứng: 501 đơn JT THẬT của shop đều có sendCarrierType = 2 và
+             * service.id = 0; 2 đơn "Tự vận chuyển" có sendCarrierType = 1.
+             */
+            sendCarrierType:
+              input.sendCarrierType ?? (input.carrierId === 12 ? 1 : 2),
             id: input.carrierId,
-            ...(input.carrierServiceId
+            // Chỉ gửi mã dịch vụ khi đi qua kết nối của Nhanh. Dùng tài khoản riêng thì
+            // dịch vụ do shop chọn bên hãng, gửi kèm là thừa (đơn thật đều để 0).
+            ...(input.carrierServiceId &&
+            (input.sendCarrierType ?? (input.carrierId === 12 ? 1 : 2)) === 1
               ? { serviceId: input.carrierServiceId }
               : {}),
             customerShipFee: num(input.shipFee),

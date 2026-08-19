@@ -1,8 +1,10 @@
-import { and, count, eq, inArray, isNotNull, lte, or } from "drizzle-orm";
+import { and, count, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { leads } from "@/db/schema";
+import { needCallCond } from "@/lib/call-queue";
 import { AppSidebar } from "@/components/app-sidebar";
 import { Topbar } from "@/components/topbar";
+import { MobileTabbar } from "@/components/mobile-tabbar";
 import { PageTransition } from "@/components/page-transition";
 import { requireUser } from "@/lib/auth";
 import { getMemberProjectIds } from "@/lib/api";
@@ -24,13 +26,17 @@ export default async function AppLayout({
 
   // Badge sidebar (chỉ role có rail = admin/ql, cũng là role vừa quản vừa gọi):
   // needCall = lead của tôi cần gọi (mọi project mình); queue = hàng chờ project đang chọn.
+  // Sale cũng cần `needCall` — thanh tab dưới (mobile) đeo con số "còn bao nhiêu phải
+  // gọi" lên tab "Việc của tôi". Hàng chờ thì chỉ admin/ql vào được nên không đếm.
   let badges: NavBadges | undefined;
-  if (user.role === "admin" || user.role === "ql") {
+  const canQueue = user.role === "admin" || user.role === "ql";
+  if (canQueue || user.role === "sale") {
     const memberIds =
       user.role === "admin"
         ? projects.map((p) => p.id)
         : await getMemberProjectIds(user.id);
-    const nowTs = new Date(); // hẹn ĐÃ TỚI GIỜ — khớp tab "Cần gọi" ở /my, không lệch badge
+    // "Cần gọi" = mới / hẹn ĐÃ TỚI GIỜ / đang gọi bỏ quên >24h — dùng CHUNG needCallCond
+    // với dashboard và tab "Cần gọi" ở /my (orderNeedCall), nếu không badge lệch số.
     const [needCallR, queueR] = await Promise.all([
       memberIds.length > 0
         ? db
@@ -41,18 +47,11 @@ export default async function AppLayout({
                 eq(leads.assignedTo, user.id),
                 inArray(leads.projectId, memberIds),
                 hideWholesaleCond(user),
-                or(
-                  eq(leads.status, "moi"),
-                  and(
-                    eq(leads.status, "hen_lai"),
-                    isNotNull(leads.henLaiAt),
-                    lte(leads.henLaiAt, nowTs),
-                  ),
-                ),
+                needCallCond(),
               ),
             )
         : Promise.resolve([{ n: 0 }]),
-      project
+      canQueue && project
         ? db
             .select({ n: count() })
             .from(leads)
@@ -90,10 +89,13 @@ export default async function AppLayout({
           selectedProjectId={selectedProjectId}
           badges={badges}
         />
-        <main className="flex-1 overflow-y-auto p-3 pb-20 md:p-6 md:pb-6">
+        <main className="flex-1 overflow-y-auto p-3 pb-24 md:p-6 md:pb-6">
           <PageTransition>{children}</PageTransition>
         </main>
       </div>
+      {/* Thanh tab dưới — chỉ mobile. `pb-24` ở <main> chừa chỗ để dòng cuối không bị
+          thanh tab che. */}
+      <MobileTabbar role={user.role} badges={badges} />
     </div>
   );
 }

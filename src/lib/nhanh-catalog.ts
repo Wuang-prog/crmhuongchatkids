@@ -1,5 +1,5 @@
 import "server-only";
-import { asc, desc, eq, sql } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { nhanhLocations, nhanhProducts } from "@/db/schema";
 
@@ -25,7 +25,17 @@ export type ProductPick = {
   weight: number | null;
 };
 
-/** Danh mục SP để chọn khi lên đơn: còn hàng lên trước, rồi theo tên. Giới hạn gọn. */
+/**
+ * Danh mục SP để chọn khi lên đơn.
+ *
+ * 05/08/2026 — BỎ XẾP THEO TỒN KHO. Nhanh KHÔNG được dùng để quản lý kho (kho thật
+ * nằm ngoài), nên cột `remain` chỉ là ảnh chụp một lần lúc sync và gần như luôn = 0:
+ * 256/274 mã hiện "hết hàng". Xếp "còn hàng lên đầu" vì thế đẩy đúng những mã đang
+ * bán thật xuống tận đáy danh sách 274 dòng → sale không tìm thấy mã, bỏ qua bước
+ * chọn mã, và đơn sang Nhanh không có mã SP (kho phải dò sửa tay từng đơn).
+ * Giờ xếp thuần theo TÊN. Tồn kho vẫn giữ trong bảng cho báo cáo /reports/product —
+ * chỉ thôi dùng nó để quyết định thứ tự hay chặn lên đơn.
+ */
 export async function getNhanhProductPicks(): Promise<ProductPick[]> {
   if (productCache && Date.now() - productCache.at < CATALOG_TTL_MS) {
     return productCache.data;
@@ -41,8 +51,7 @@ export async function getNhanhProductPicks(): Promise<ProductPick[]> {
     })
     .from(nhanhProducts)
     .where(eq(nhanhProducts.active, true))
-    // còn hàng (remain>0) lên đầu; trong mỗi nhóm theo tên
-    .orderBy(desc(sql`(${nhanhProducts.remain} > 0)`), asc(nhanhProducts.name))
+    .orderBy(asc(nhanhProducts.name))
     .limit(500);
   productCache = { at: Date.now(), data: rows };
   return rows;

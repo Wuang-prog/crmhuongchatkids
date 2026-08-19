@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { asc, count, desc, inArray } from "drizzle-orm";
-import { ChevronRight, Download, Users } from "lucide-react";
+import { ChevronRight, Download, SlidersHorizontal, Users } from "lucide-react";
 import { db } from "@/db";
 import { leads, shippingOrders } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
@@ -14,6 +14,7 @@ import {
   QUICK_FILTER_KEYS,
   statusList,
   type LeadFilters,
+  type QuickFilterKey,
 } from "@/lib/lead-filters";
 import {
   getProjectStaff,
@@ -114,6 +115,7 @@ export default async function LeadsPage({
     status: l.status,
     assigneeName: l.assignee?.displayName ?? null,
     createdAt: l.createdAt.toISOString(),
+    assignedAt: l.assignedAt ? l.assignedAt.toISOString() : null,
     deliveredAt: l.deliveredAt ? l.deliveredAt.toISOString() : null,
     returning: Boolean(
       (l.sourceMeta as Record<string, unknown> | null)?.returning,
@@ -128,11 +130,54 @@ export default async function LeadsPage({
   // Đếm điều kiện đang bật để (a) hiện số trên nút "Xóa lọc", (b) tự bung khối nâng cao
   // khi có lọc nâng cao đang áp — nếu không người dùng sẽ tưởng danh sách bị thiếu lead.
   const statusChon = statusList(f.status);
-  const advancedKeys = [f.assigned, f.act, f.sort, f.from, f.to, f.dfrom, f.dto];
+  const advancedKeys = [
+    f.assigned,
+    f.act,
+    f.src,
+    f.sort,
+    f.from,
+    f.to,
+    f.dfrom,
+    f.dto,
+  ];
   const advancedCount = advancedKeys.filter(Boolean).length + statusChon.length;
   const advancedOn = advancedCount > 0;
   const activeCount =
     advancedCount + [f.q, f.quick].filter(Boolean).length;
+
+  const csvHref = `/api/export/leads?project=${project.id}${qs ? `&${qs}` : ""}`;
+  const chipCls = (dang: boolean) =>
+    `inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors pointer-coarse:min-h-11 ${
+      dang
+        ? "border-primary bg-primary text-primary-foreground"
+        : "border-border bg-card text-muted-foreground hover:text-foreground"
+    }`;
+  // Thẻ lọc nhanh: 1 cú bấm ra đúng nhóm việc, kèm số lượng để thấy chỗ đang ứ. Là
+  // <Link> chứ không phải nút JS — giữ trang là server component, bấm xong URL chia sẻ
+  // được. Dựng 1 lần, dùng cho CẢ hàng chip desktop lẫn khối gấp trên mobile.
+  const quickChips = (
+    <>
+      <Link
+        href="/leads"
+        aria-current={!f.quick && !f.status ? "page" : undefined}
+        className={chipCls(!f.quick && !f.status)}
+      >
+        Tất cả
+      </Link>
+      {QUICK_FILTER_KEYS.map((k) => (
+        <Link
+          key={k}
+          href={`/leads?quick=${k}`}
+          title={QUICK_FILTERS[k].hint}
+          aria-current={f.quick === k ? "page" : undefined}
+          className={chipCls(f.quick === k)}
+        >
+          {QUICK_FILTERS[k].label}
+          <span className="tabular-nums opacity-80">{quickMap.get(k) ?? 0}</span>
+        </Link>
+      ))}
+    </>
+  );
 
   return (
     <div className="lg:flex lg:h-[calc(100dvh-6.5rem)] lg:flex-col">
@@ -142,8 +187,15 @@ export default async function LeadsPage({
         title="Danh sách lead"
         description={`${project.name} · ${total} lead khớp bộ lọc`}
         actions={
-          <Button asChild variant="outline" size="sm" className="pointer-coarse:h-11">
-            <a href={`/api/export/leads?project=${project.id}${qs ? `&${qs}` : ""}`}>
+          // Mobile: nút CSV nằm trong khối "Lọc" gấp lại bên dưới (mỗi nút ở đầu trang
+          // đẩy lead đầu tiên xuống dưới màn 1 — sale phải cuộn mới thấy việc).
+          <Button
+            asChild
+            variant="outline"
+            size="sm"
+            className="hidden pointer-coarse:h-11 md:inline-flex"
+          >
+            <a href={csvHref}>
               <Download />
               Xuất CSV
             </a>
@@ -157,40 +209,43 @@ export default async function LeadsPage({
           phần còn lại nằm trong <details> — HTML thuần nên vẫn là server component,
           không cần JS. Tự MỞ SẴN khi đang có lọc nâng cao (không giấu mất bộ lọc đang
           áp), kèm số đếm để biết có bao nhiêu điều kiện đang bật. */}
-      {/* Thẻ lọc nhanh: 1 cú bấm ra đúng nhóm việc, kèm số lượng để thấy chỗ đang ứ.
-          Là <Link> chứ không phải nút JS — giữ trang là server component, bấm xong
-          URL chia sẻ được cho nhau. */}
-      <div className="mb-2 flex flex-wrap gap-1.5 lg:flex-none">
-        <Link
-          href="/leads"
-          aria-current={!f.quick && !f.status ? "page" : undefined}
-          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors pointer-coarse:min-h-11 ${
-            !f.quick && !f.status
-              ? "border-primary bg-primary text-primary-foreground"
-              : "border-border bg-card text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          Tất cả
-        </Link>
-        {QUICK_FILTER_KEYS.map((k) => {
-          const dang = f.quick === k;
-          return (
-            <Link
-              key={k}
-              href={`/leads?quick=${k}`}
-              title={QUICK_FILTERS[k].hint}
-              aria-current={dang ? "page" : undefined}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors pointer-coarse:min-h-11 ${
-                dang
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border bg-card text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {QUICK_FILTERS[k].label}
-              <span className="tabular-nums opacity-80">{quickMap.get(k) ?? 0}</span>
-            </Link>
-          );
-        })}
+      {/* MOBILE: 8 chip lọc + nút CSV chiếm ~1000px, đẩy lead đầu tiên xuống dưới màn
+          1 — gấp hết vào 1 nút "Lọc". <details> HTML thuần nên trang vẫn là server
+          component, không cần JS.
+          05/08/2026 — BỎ luật "tự mở khi đang áp lọc nhanh". Luật đó nhắm đúng ý (đừng
+          giấu bộ lọc vừa bấm) nhưng lại nổ ĐÚNG lúc tệ nhất: người dùng bấm thẻ cảnh báo
+          trên dashboard sang đây là để XEM LEAD, thế mà mở ra gặp một màn hình toàn chip
+          lọc, phải cuộn ~1000px mới thấy lead đầu tiên (đo trên iPhone 390px). Mà bộ lọc
+          đang áp KHÔNG hề bị giấu — tên nó nằm ngay trên dòng "Lọc" ở summary. Đóng sẵn
+          thì lead hiện ngay, vẫn biết đang lọc gì, muốn đổi thì bấm một cái. */}
+      <details className="border-border bg-card group mb-2 rounded-lg border p-2 md:hidden">
+        <summary className="marker:content-none flex cursor-pointer list-none items-center gap-1.5 text-sm font-medium select-none pointer-coarse:min-h-11">
+          <SlidersHorizontal className="text-primary size-4" aria-hidden />
+          Lọc
+          {f.quick && (
+            <span className="bg-primary/15 text-primary rounded-full px-1.5 py-px text-[11px]">
+              {QUICK_FILTERS[f.quick as QuickFilterKey]?.label}
+            </span>
+          )}
+          <ChevronRight
+            className="text-muted-foreground ml-auto size-4 transition-transform duration-150 group-open:rotate-90"
+            aria-hidden
+          />
+        </summary>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {quickChips}
+          <a
+            href={csvHref}
+            className="border-border bg-card text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors pointer-coarse:min-h-11"
+          >
+            <Download className="size-3.5" aria-hidden />
+            Xuất CSV
+          </a>
+        </div>
+      </details>
+
+      <div className="mb-2 hidden flex-wrap gap-1.5 md:flex lg:flex-none">
+        {quickChips}
       </div>
 
       <form
@@ -275,6 +330,21 @@ export default async function LeadsPage({
               <option value="">Mọi hoạt động</option>
               <option value="none">Chưa có hoạt động</option>
               <option value="touched">Đã có hoạt động</option>
+            </select>
+            {/* Nguồn lead — đơn NHẬP TỪ NHANH là khách TỰ MUA, không qua telesale. Tách
+                ra để soi đúng lead landing, và để link từ /reports/speed mở ra đúng nhóm
+                mà báo cáo đó đang tính. ⚠️ "landing" GỒM cả lead nạp từ CSV Sheet cũ
+                (`import_source = 'sheet'`): đó là lead quảng cáo thật thời còn ghi Sheet,
+                không phải khách tự mua — xem `lead-source.ts`. */}
+            <select
+              name="src"
+              defaultValue={f.src ?? ""}
+              className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
+              aria-label="Nguồn lead"
+            >
+              <option value="">Mọi nguồn</option>
+              <option value="landing">Chỉ lead landing</option>
+              <option value="import">Chỉ đơn nhập từ Nhanh</option>
             </select>
             <select
               name="sort"

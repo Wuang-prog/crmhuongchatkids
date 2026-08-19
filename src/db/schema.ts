@@ -5,9 +5,9 @@ import {
   serial,
   text,
   boolean,
+  date,
   integer,
   bigint,
-  real,
   timestamp,
   jsonb,
   primaryKey,
@@ -158,6 +158,73 @@ export const leads = pgTable(
     index("leads_phone_idx").on(t.phone),
     // Mọi màn hình của sale/ql/resale đều lọc wholesale=false → cho vào index chính.
     index("leads_project_wholesale_idx").on(t.projectId, t.wholesale),
+    // /ads khớp lead↔campaign qua source_meta->>'campaign_id' — index biểu thức để
+    // khỏi seq-scan cả bảng leads mỗi lần mở dashboard ads.
+    index("leads_project_campaign_idx").on(
+      t.projectId,
+      sql`(${t.sourceMeta} ->> 'campaign_id')`,
+    ),
+    // /ads tối ưu ở CẤP AD: gộp lead theo source_meta->>'ad_id' (và adset_id) — cùng
+    // lý do như index campaign ở trên, khỏi seq-scan bảng leads mỗi lần mở bảng ad.
+    index("leads_project_ad_idx").on(
+      t.projectId,
+      sql`(${t.sourceMeta} ->> 'ad_id')`,
+    ),
+    index("leads_project_adset_idx").on(
+      t.projectId,
+      sql`(${t.sourceMeta} ->> 'adset_id')`,
+    ),
+  ],
+);
+
+// LƯỢT XEM LANDING — mẫu số của TỈ LỆ ĐIỀN FORM (lead ÷ lượt xem).
+//
+// Vì sao có bảng này: chi phí mỗi lead = chi phí mỗi lượt xem ÷ (tỉ lệ bấm × tỉ lệ điền
+// form). Trước đây hệ chỉ đo được CPL (vế trái) và tỉ lệ bấm (Meta) → CPL cao mà KHÔNG
+// biết do quảng cáo đắt hay do trang đích kém, và mọi thay đổi landing (đổi thứ tự khối,
+// ẩn giá, đổi CTA) đều bay mù. Có bảng này thì `/reports/funnel` tách được 2 nguyên nhân.
+//
+// KHÔNG CHỨA THÔNG TIN CÁ NHÂN: `visitor_id` là UUID ngẫu nhiên do landing sinh và giữ
+// trong cookie 30 ngày — không tên/SĐT/IP (kể cả IP hash cũng không lưu).
+//
+// CHỐNG PHÌNH DB: unique (project, visitor, slug, NGÀY VN) + `on conflict do nothing`
+// → 1 khách xem 1 trang 10 lần/ngày vẫn chỉ 1 dòng; cron dọn bản ghi > 90 ngày
+// (`/api/cron/cleanup-page-views`).
+export const pageViews = pgTable(
+  "page_views",
+  {
+    id: serial("id").primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id),
+    // Slug sản phẩm của landing (vd "vang-sua"). Chuỗi RỖNG khi landing không gửi —
+    // KHÔNG để null vì cột nằm trong unique index dedupe, mà NULL không bao giờ "trùng"
+    // NULL trong Postgres ⇒ null là mất luôn lưới chống phình DB.
+    slug: text("slug").notNull().default(""),
+    visitorId: text("visitor_id").notNull(),
+    campaignId: text("campaign_id"),
+    adsetId: text("adset_id"),
+    adId: text("ad_id"),
+    utmSource: text("utm_source"),
+    utmCampaign: text("utm_campaign"),
+    utmContent: text("utm_content"),
+    // NGÀY VN do SERVER tự tính (không tin client) — khóa dedupe theo ngày. Phải là cột
+    // thật chứ không dùng biểu thức `created_at at time zone 'Asia/Ho_Chi_Minh'` trong
+    // index: hàm đó chỉ STABLE, Postgres cấm đưa vào index.
+    viewDate: date("view_date", { mode: "string" }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("page_views_project_created_idx").on(t.projectId, t.createdAt.desc()),
+    index("page_views_project_campaign_idx").on(t.projectId, t.campaignId),
+    uniqueIndex("page_views_daily_uniq").on(
+      t.projectId,
+      t.visitorId,
+      t.slug,
+      t.viewDate,
+    ),
   ],
 );
 
@@ -257,8 +324,21 @@ export const resaleOrders = pgTable(
       .references(() => users.id),
     // giá trị đơn up (VND, không thập phân)
     value: bigint("value", { mode: "number" }).notNull(),
-    // sản phẩm của đơn tái mua (để báo cáo sản phẩm gộp cả đơn đầu + tái mua)
+    // sản phẩm của đơn tái mua (để báo cáo sản phẩm gộp cả đơn đầu + tái mua).
+    // Giữ nguyên = TÓM TẮT dạng chữ ("Canxi Hàn + VITAMIN D3K2 DROP") cho các đơn cũ
+    // và cho chỗ nào chỉ cần hiện một dòng.
     product: text("product"),
+    // 11/08/2026 — CHI TIẾT TỪNG DÒNG: [{ten, sl, gia}]. Trước đây chỉ có 1 ô chữ nên
+    // khách mua canxi + D3 thì telesale chỉ ghi được MỘT thứ, thứ còn lại biến mất khỏi
+    // báo cáo sản phẩm.
+    // Vì sao phải tách cột riêng thay vì nối chuỗi vào `product`: báo cáo
+    // /reports/product gom nhóm theo ĐÚNG chuỗi đó rồi CỘNG `value` của cả đơn cho mỗi
+    // nhóm. Nối "A + B" thành một chuỗi sẽ đẻ ra một "sản phẩm" thứ ba; còn tách chuỗi
+    // ra hai dòng thì mỗi dòng lại ăn TRỌN giá trị đơn → doanh thu nhân đôi. Có giá
+    // từng dòng mới chia đúng.
+    products: jsonb("products").$type<
+      { ten: string; sl: number; gia: number }[] | null
+    >(),
     note: text("note"),
     // Chống nhân đôi doanh thu tái mua + Purchase CAPI: 1 khóa/lần bấm; double-submit
     // (double-click/retry/2 tab tuần tự) chỉ tạo 1 bản ghi. null = không dedup (client cũ).
@@ -291,6 +371,61 @@ export const resaleOrders = pgTable(
       .where(sql`${t.idempotencyKey} is not null`),
   ],
 );
+
+// VIỆC CHĂM SAU GIAO HÀNG — sinh tự động ở mốc 3/5/7/15/30 ngày kể từ ngày giao.
+// Vì sao cần bảng riêng thay vì dùng lại `leads.resale_next_at`: cột đó chỉ giữ được
+// MỘT hẹn, chăm xong phải nhớ gõ hẹn kế tiếp — đo ngày 13/08/2026 thì 4.412 khách đã
+// giao chỉ có 13 hẹn, cả 13 đều quá hạn. Mỗi mốc là một dòng riêng mới theo dõi được
+// mốc nào đã gọi, mốc nào bỏ, và không đè mất nhau.
+export const viecChamTrangThai = pgEnum("viec_cham_trang_thai", [
+  "cho",
+  "xong",
+  "bo_qua",
+]);
+
+export const careTasks = pgTable(
+  "care_tasks",
+  {
+    id: serial("id").primaryKey(),
+    leadId: integer("lead_id")
+      .notNull()
+      .references(() => leads.id),
+    // denormalize project để lọc theo job mà không phải join
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id),
+    // 3 | 5 | 7 | 15 | 30 — xem MOC_CHAM trong lib/viec-cham.ts
+    moc: integer("moc").notNull(),
+    dueAt: timestamp("due_at", { withTimezone: true }).notNull(),
+    status: viecChamTrangThai("status").notNull().default("cho"),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+    doneBy: integer("done_by").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    // Cron chạy lại nhiều lần vẫn KHÔNG đẻ trùng: insert dựa vào ràng buộc này
+    // (onConflictDoNothing) thay vì đọc-rồi-ghi, nên chạy song song cũng an toàn.
+    uniqueIndex("care_tasks_lead_moc_uniq").on(t.leadId, t.moc),
+    index("care_tasks_cho_idx").on(t.status, t.dueAt),
+  ],
+);
+
+export const careTasksRelations = relations(careTasks, ({ one }) => ({
+  lead: one(leads, {
+    fields: [careTasks.leadId],
+    references: [leads.id],
+  }),
+  project: one(projects, {
+    fields: [careTasks.projectId],
+    references: [projects.id],
+  }),
+  doer: one(users, {
+    fields: [careTasks.doneBy],
+    references: [users.id],
+  }),
+}));
 
 export const leadsRelations = relations(leads, ({ one, many }) => ({
   project: one(projects, {
@@ -442,58 +577,14 @@ export const nhanhLocations = pgTable(
   ],
 );
 
-// ─── ADS AGENT (tối ưu ad tự động) ──────────────────────────────────────────────
-// Config RULE SỐ (sửa được ở UI/DB). Singleton (id=1). Quyết định = RULE cứng, KHÔNG để
-// LLM quyết tắt/scale. GĐ1 shadow: shadow=true → chỉ log agent_decisions, KHÔNG ghi Meta.
-export const agentConfig = pgTable("agent_config", {
-  id: serial("id").primaryKey(),
-  enabled: boolean("enabled").notNull().default(true), // agent có chạy không
-  shadow: boolean("shadow").notNull().default(true), // true = KHÔNG ghi Meta, chỉ log
-  scalePct: integer("scale_pct").notNull().default(30), // +30% budget/lần
-  scaleCooldownHours: integer("scale_cooldown_hours").notNull().default(24), // không scale lại 24h
-  minClicks: integer("min_clicks").notNull().default(50), // <50 click → không hành động
-  minLeads: integer("min_leads").notNull().default(3), // <3 lead → không hành động
-  // tổng spend/ngày vượt ngưỡng → DỪNG scale (chỉ tắt). NULL = chưa set (chủ tự set sau).
-  dailySpendCap: bigint("daily_spend_cap", { mode: "number" }),
-  prefixes: text("prefixes").notNull().default("HCMAB,KBHC"), // chỉ đụng camp prefix này
-  runEveryMinutes: integer("run_every_minutes").notNull().default(30),
-  // MỤC TIÊU tuyệt đối (không chỉ trung vị): scale khi ROAS > roasTarget & CPL < cplTarget;
-  // pause thêm khi ROAS < roasFloor & CPL > cplTarget; activate khi PAUSED mà đạt target.
-  roasTarget: real("roas_target").notNull().default(3), // ROAS > 3 → scale/activate
-  roasFloor: real("roas_floor").notNull().default(1), // ROAS < 1 (+ CPL cao) → pause
-  cplTarget: bigint("cpl_target", { mode: "number" }).notNull().default(300000), // CPL < 300k tốt
-  // Ad phải chạy ≥ minAgeHours mới cho pause/scale (chống giết ad non chưa kịp chốt lead).
-  minAgeHours: integer("min_age_hours").notNull().default(24),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
-
-// Nhật ký MỌI quyết định agent (append-only). GĐ1 executed=false (shadow); GĐ2 ghi thật → executed=true.
-export const agentDecisions = pgTable(
-  "agent_decisions",
-  {
-    id: serial("id").primaryKey(),
-    projectId: integer("project_id")
-      .notNull()
-      .references(() => projects.id),
-    adId: text("ad_id").notNull(), // id ad Meta (số lớn → text)
-    adName: text("ad_name"),
-    adsetId: text("adset_id"),
-    campaignName: text("campaign_name"),
-    action: text("action").notNull(), // 'pause' | 'scale' | 'reduce' | 'none'
-    reason: text("reason").notNull(), // lý do rule (số cứng)
-    layers: jsonb("layers"), // tầng lỗi chẩn đoán (pixel/target/content/landing)
-    metrics: jsonb("metrics"), // snapshot số lúc quyết (spend/cvr/cpl/roas/label…)
-    llmSuggestion: text("llm_suggestion"), // đề xuất content/target từ LLM (diễn giải, KHÔNG quyết)
-    shadow: boolean("shadow").notNull().default(true), // true = chưa ghi Meta
-    executed: boolean("executed").notNull().default(false), // GĐ2: đã ghi Meta thật
-    executedAt: timestamp("executed_at", { withTimezone: true }),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  },
-  (t) => [
-    index("agent_decisions_created_idx").on(t.createdAt.desc()),
-    index("agent_decisions_ad_action_idx").on(t.adId, t.action, t.createdAt.desc()),
-  ],
-);
+// ─── ADS AGENT — ĐÃ GỠ (dọn rác 05/08/2026) ─────────────────────────────────────
+// `agent_config` (1 dòng) + `agent_decisions` (15 dòng, bản ghi cuối 23/07/2026) là dấu
+// vết của bản thử agent tối ưu ad chạy trong CRM. Bản thử đã dừng: KHÔNG code nào trong
+// `src` đọc/ghi 2 bảng này ngoài chính khai báo schema, và trình tối ưu ad đang chạy thật
+// nằm ngoài CRM (`/usr/local/bin/ads-optimizer.js` trên VPS, state ở
+// /var/lib/ads-optimizer, KHÔNG đụng 2 bảng này — đã kiểm 05/08/2026).
+// Lịch sử bật/tắt ad thật vẫn nằm ở `admin_audit` (ads_pause/ads_activate) — GIỮ NGUYÊN.
+// Migration sinh ra sẽ DROP 2 bảng; backup trước khi apply: /srv/backup/truoc-don-rac-*.dump
 
 export const projectAdConfigsRelations = relations(
   projectAdConfigs,
@@ -570,3 +661,4 @@ export type ProjectAdConfig = typeof projectAdConfigs.$inferSelect;
 export type AdminAudit = typeof adminAudit.$inferSelect;
 export type ResaleOrder = typeof resaleOrders.$inferSelect;
 export type NhanhSettings = typeof nhanhSettings.$inferSelect;
+export type PageView = typeof pageViews.$inferSelect;

@@ -13,6 +13,7 @@ import {
 } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { leads, type User } from "@/db/schema";
+import { importedOnlyCond, landingOnlyCond } from "@/lib/lead-source";
 import { hideWholesaleCond } from "@/lib/wholesale";
 import { LEAD_STATUSES, type LeadStatusValue } from "@/lib/status-meta";
 
@@ -21,6 +22,7 @@ export type LeadFilters = {
   status?: string | string[];
   assigned?: string;
   act?: string; // "none" = chưa có hoạt động (soi lead bị bỏ quên) | "touched" = đã xử lý
+  src?: string; // "landing" = lead từ landing | "import" = lead nạp từ Nhanh/CSV
   quick?: string; // thẻ lọc nhanh — xem QUICK_FILTERS
   dtype?: string; // loại ngày áp cho from/to: tao | chot | giao | hen
   from?: string;
@@ -31,6 +33,43 @@ export type LeadFilters = {
   sort?: string;
   page?: string;
 };
+
+/**
+ * "Đã có NGƯỜI làm gì đó với lead này chưa" — EXISTS trên lead_activities. Gói thành hàm
+ * (trả SQL MỚI mỗi lần) để 3 chỗ dùng chung một định nghĩa: quick filter `chua_goi`,
+ * `bo_quen` và bộ lọc `act`.
+ *
+ * `la.user_id is not null` LOẠI dấu vết HỆ THỐNG (import Nhanh ghi 'len_don', log CAPI
+ * ghi 'note'…). Không có nó thì lead chưa ai gọi mà hệ thống lỡ ghi 1 dòng vẫn bị tính là
+ * "đã xử lý" → trốn khỏi bộ lọc bỏ quên, và số này lệch với `/reports/speed` (trang đó đã
+ * yêu cầu user thật ngay từ đầu). Đối chiếu prod 05/08/2026: cùng nhóm lead landing tháng
+ * này, speed đếm 16 lead chưa ai đụng còn /leads chỉ ra 15 — chính là 1 lead loại này.
+ */
+function coHoatDongSql() {
+  return sql`exists (select 1 from lead_activities la where la.lead_id = ${leads.id} and la.user_id is not null and la.type in ('goi','note','doi_trang_thai','cham_soc','len_don','tai_mua'))`;
+}
+
+/**
+ * Lead LANDING vs ĐƠN KHÁCH CŨ NHẬP TỪ NHANH — dùng THẲNG định nghĩa gốc ở
+ * `lead-source.ts` (file đó chỉ phụ thuộc drizzle + schema nên không có vòng phụ thuộc).
+ * Trước đây chỗ này chép lại điều kiện SQL và chính bản chép đó lệch mất `import_source`
+ * → bấm "Chỉ lead landing" ra thiếu 135 lead so với báo cáo. Một định nghĩa, một chỗ.
+ */
+function nguonLeadCond(src: string): SQL | null {
+  if (src === "landing") return landingOnlyCond();
+  if (src === "import") return importedOnlyCond();
+  return null;
+}
+
+/**
+ * Ngưỡng "lead bị bỏ quên" (giờ) — đã chia cho sale quá ngần này mà chưa ai chạm.
+ * Trùng mốc 24h của `STALE_CALL_HOURS` (call-queue) để cảnh báo QL và hàng gọi của sale
+ * nói cùng một ngôn ngữ.
+ */
+export const FORGOTTEN_HOURS = 24;
+
+/** Lead còn trong luồng GỌI (chưa chốt, chưa bỏ) — nhóm duy nhất mà "chưa gọi" là lỗi. */
+const trongLuongGoiSql = sql`${leads.status} in ('moi','dang_goi','hen_lai')`;
 
 /**
  * Thẻ lọc nhanh — 1 cú bấm ra đúng nhóm việc cần làm, thay cho việc dựng tay 3-4 điều
@@ -51,9 +90,44 @@ export const QUICK_FILTERS = {
   chua_goi: {
     label: "Chưa ai gọi",
     hint: "Đã giao cho sale nhưng chưa có hoạt động nào",
+    cond: () => [sql`${leads.assignedTo} is not null`, sql`not ${coHoatDongSql()}`],
+  },
+  /**
+   * TIỀN CHẾT — lead đã tốn tiền quảng cáo, đã chia cho sale, mà quá 24 giờ chưa ai
+   * chạm. Audit 04/08/2026: 58 lead như vậy, 57 nằm trong tay MỘT sale. Không màn nào
+   * làm nổi con số này lên nên chẳng ai biết. Card đỏ trên /dashboard bấm vào ra đây —
+   * dùng CHUNG định nghĩa để số trên card khớp đúng danh sách mở ra.
+   */
+  bo_quen: {
+    label: "Bỏ quên >24h",
+    hint: `Đã chia cho sale quá ${FORGOTTEN_HOURS} giờ mà chưa ai gọi/ghi chú lần nào`,
     cond: () => [
       sql`${leads.assignedTo} is not null`,
-      sql`not exists (select 1 from lead_activities la where la.lead_id = ${leads.id} and la.type in ('goi','note','doi_trang_thai','cham_soc','len_don','tai_mua'))`,
+      trongLuongGoiSql,
+      sql`coalesce(${leads.assignedAt}, ${leads.createdAt}) < now() - ${sql.raw(`interval '${FORGOTTEN_HOURS} hours'`)}`,
+      sql`not ${coHoatDongSql()}`,
+    ],
+  },
+  /**
+   * LEAD ĐỨNG YÊN — vẫn ở "mới"/"đang gọi" sau nhiều ngày: không chốt, không bỏ, không
+   * hẹn lại. Khác `bo_quen` ở chỗ nhóm này ĐÃ CÓ người chạm, nên mọi bộ lọc cũ đều bỏ sót.
+   *
+   * Đo 05/08/2026 (lead landing 30 ngày): 195 lead ở trạng thái "mới", TẤT CẢ đều đã chia
+   * cho sale, 131 lead đã quá 7 ngày; `bo_quen` chỉ bắt được 65 — 130 lead còn lại tàng
+   * hình với mọi màn hình. Tổng giá trị gói khách đã chọn trong nhóm đứng yên:
+   * 260.618.000đ, mà tiền quảng cáo mua chúng thì đã tiêu rồi.
+   *
+   * Vì sao đáng đuổi: tỉ lệ chốt tụt theo thời gian rất dốc — gọi trong 15 phút chốt 25%,
+   * để quá 24 giờ chỉ còn 6,9%. Lead đứng yên nhiều ngày gần như chắc mất, nhưng gọi lại
+   * vẫn rẻ hơn nhiều so với mua lead mới ở 234k/lead.
+   */
+  dung_yen: {
+    label: "Đứng yên >3 ngày",
+    hint: "Vẫn ở 'mới'/'đang gọi' sau 3 ngày — không chốt, không bỏ, không hẹn lại",
+    cond: () => [
+      sql`${leads.status} in ('moi','dang_goi')`,
+      trongLuongGoiSql,
+      sql`${leads.createdAt} < now() - interval '3 days'`,
     ],
   },
   hen_hom_nay: {
@@ -107,7 +181,10 @@ export type QuickFilterKey = keyof typeof QUICK_FILTERS;
 export const QUICK_FILTER_KEYS = Object.keys(QUICK_FILTERS) as QuickFilterKey[];
 
 export function isQuickFilter(v: unknown): v is QuickFilterKey {
-  return typeof v === "string" && v in QUICK_FILTERS;
+  // `in` cũng đúng với KHÓA KẾ THỪA từ Object.prototype: `"toString" in QUICK_FILTERS`
+  // trả true, rồi `QUICK_FILTERS.toString.cond()` nổ → /leads?quick=toString ra lỗi 500.
+  // `Object.hasOwn` chỉ nhận khóa do chính object khai báo.
+  return typeof v === "string" && Object.hasOwn(QUICK_FILTERS, v);
 }
 
 /**
@@ -166,12 +243,24 @@ export function buildLeadConditions(
   // Lọc theo "đã có ai xử lý chưa" — EXISTS hoạt động làm việc (goi/note/đổi trạng
   // thái/chăm sóc/lên đơn/tái mua). Giúp QL soi lead bị bỏ quên.
   if (f.act === "none" || f.act === "touched") {
-    const existsWork = sql`exists (select 1 from lead_activities la where la.lead_id = ${leads.id} and la.type in ('goi','note','doi_trang_thai','cham_soc','len_don','tai_mua'))`;
+    const existsWork = coHoatDongSql();
     conds.push(f.act === "none" ? sql`not ${existsWork}` : existsWork);
+  }
+  // Nguồn lead — để mở đúng danh sách khi bấm số trên /reports/speed (trang đó chỉ tính
+  // lead landing). Không có bộ lọc này thì bấm vào "23 lead bỏ trống" ra 45 dòng.
+  // `landing` GỒM cả lead nạp từ CSV Sheet cũ (lead quảng cáo thật) — xem `lead-source.ts`.
+  if (f.src) {
+    const nguon = nguonLeadCond(f.src);
+    if (nguon) conds.push(nguon);
   }
   // from/to áp cho LOẠI NGÀY đang chọn — QL hay cần "chốt trong tháng" hoặc "đến hẹn
   // tuần này", không chỉ ngày tạo. Mặc định giữ nguyên hành vi cũ: ngày tạo.
-  const cotNgay = DATE_FIELDS[f.dtype ?? ""] ?? leads.createdAt;
+  // Cùng bẫy khóa kế thừa: `?dtype=toString` làm `DATE_FIELDS["toString"]` trả về HÀM
+  // của Object.prototype (không phải undefined), rồi đưa hàm đó cho Drizzle làm cột → 500.
+  const cotNgay =
+    f.dtype && Object.hasOwn(DATE_FIELDS, f.dtype)
+      ? (DATE_FIELDS[f.dtype] ?? leads.createdAt)
+      : leads.createdAt;
   if (f.from) {
     const d = dayStart(f.from);
     if (d) conds.push(gte(cotNgay, d));

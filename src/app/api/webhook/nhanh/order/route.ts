@@ -16,12 +16,13 @@
 // Sau khi soi payload đơn thật đầu tiên sẽ xác định đúng field rồi mới bật auto.
 import { timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { desc, eq, sql } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { leadActivities, leads, shippingOrders } from "@/db/schema";
+import { shippingOrders } from "@/db/schema";
 import { jsonError } from "@/lib/api";
 import { mapNhanhStatus } from "@/lib/nhanh";
-import { SHIPPING_META, type ShippingStatusValue } from "@/lib/shipping-meta";
+import { apDungTrangThai } from "@/lib/nhanh-order-status";
+import { type ShippingStatusValue } from "@/lib/shipping-meta";
 
 /**
  * Dò tín hiệu CÓ THỂ liên quan "hãng VC hoàn tiền COD về shop" — CHỈ để GHI LOG,
@@ -202,37 +203,20 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, status: order.status, unchanged: true });
     }
 
-    await db.transaction(async (tx) => {
-      await tx
-        .update(shippingOrders)
-        .set({
-          status: nextStatus!,
-          // giao thành công lần đầu → mốc hoàn tất (không đè nếu đã có)
-          ...(nextStatus === "da_giao" && !order.shippedAt ? { shippedAt: now } : {}),
-          rawResponse: body as object,
-          updatedAt: now,
-        })
-        .where(eq(shippingOrders.id, order.id));
-
-      await tx.insert(leadActivities).values({
-        leadId: order.leadId,
-        userId: null,
-        type: "note",
-        content: `Nhanh cập nhật đơn ${nhanhOrderId}: ${SHIPPING_META[effectiveStatus].label}`,
-      });
-
-      // Giao thành công → ghi ngày giao trên lead (resale lọc theo delivered_at).
-      // coalesce: GIỮ mốc giao ĐẦU TIÊN — không để đơn giao lại/-r2 (giao lần 2, đổi
-      // trả) ghi đè ngày giao gốc làm lệch mốc lọc chăm sóc của resale.
-      if (nextStatus === "da_giao") {
-        await tx
-          .update(leads)
-          .set({
-            deliveredAt: sql`coalesce(${leads.deliveredAt}, ${now})`,
-            updatedAt: now,
-          })
-          .where(eq(leads.id, order.leadId));
-      }
+    // 05/08/2026 — DÙNG CHUNG với cron đồng bộ trạng thái (lib/nhanh-order-status.ts).
+    // Có HAI đường ghi trạng thái vào cùng một chỗ: webhook này (tức thì, khi Nhanh
+    // chịu bắn) và cron kéo về (lưới đỡ, vì Nhanh đang không bắn). Hai đường mà viết
+    // hai đoạn riêng thì sớm muộn lệch nhau — ví dụ một bên ghi mốc ngày giao, một bên
+    // quên → báo cáo chăm sóc lại sai. Gộp về một hàm để không thể lệch.
+    await apDungTrangThai({
+      orderId: order.id,
+      leadId: order.leadId,
+      nhanhOrderId,
+      trangThaiCu: order.status,
+      trangThaiMoi: nextStatus!,
+      daCoNgayGiao: Boolean(order.shippedAt),
+      raw: body,
+      nguon: "webhook",
     });
 
     return NextResponse.json({ ok: true, status: effectiveStatus });

@@ -31,6 +31,8 @@ import { UserAvatar } from "@/components/user-avatar";
 import { PhoneChip } from "@/components/phone-chip";
 import { EmptyState } from "@/components/empty-state";
 import { LeadActivityMeta } from "@/components/lead-activity-meta";
+import { LeadAge } from "@/components/lead-age";
+import { CallButton } from "@/components/call-button";
 import { LeadQualityBadges } from "@/components/lead-quality-badges";
 import type { LeadInteraction } from "@/lib/lead-interactions";
 import type { DupSuspect } from "@/lib/lead-quality";
@@ -45,6 +47,8 @@ export type LeadRow = {
   status: LeadStatusValue;
   assigneeName: string | null;
   createdAt: string;
+  /** Mốc chia cho sale — gốc của đồng hồ SLA (chưa chia thì tính từ lúc lead về). */
+  assignedAt: string | null;
   deliveredAt: string | null;
   returning: boolean;
   capiSent: boolean;
@@ -226,8 +230,23 @@ export function LeadsTable({
                 <span>Tạo {formatDateTime(l.createdAt)}</span>
                 {l.deliveredAt && <span>Giao {formatDate(l.deliveredAt)}</span>}
               </div>
+              <LeadAge
+                className="mt-1.5"
+                at={l.assignedAt ?? l.createdAt}
+                status={l.status}
+                touched={Boolean(l.interaction?.lastAt)}
+                prefix={l.assignedAt ? "nhận" : "về"}
+              />
               <LeadActivityMeta interaction={l.interaction} leadId={l.id} />
             </Link>
+            {/* Gọi NGAY từ danh sách — trước đây phải mở thêm trang chi tiết mới có
+                nút gọi (+2 chạm cho mỗi cuộc, sale gọi 50-100 số/ngày). */}
+            <CallButton
+              leadId={l.id}
+              phone={l.phone}
+              size="icon"
+              className="size-12 shrink-0 self-start rounded-full"
+            />
           </li>
         ))}
       </ul>
@@ -281,7 +300,16 @@ export function LeadsTable({
                   {l.returning && <ReturningBadge />}
                 </TableCell>
                 <TableCell>
-                  <PhoneChip variant="plain" phone={l.phone} />
+                  <span className="flex items-center gap-1.5">
+                    <PhoneChip variant="plain" phone={l.phone} />
+                    <CallButton
+                      leadId={l.id}
+                      phone={l.phone}
+                      size="icon"
+                      variant="outline"
+                      className="size-8 shrink-0 rounded-full pointer-coarse:size-11"
+                    />
+                  </span>
                   <LeadQualityBadges
                     invalidPhone={l.invalidPhone}
                     dupOf={l.dupOf}
@@ -319,6 +347,14 @@ export function LeadsTable({
                 </TableCell>
                 <TableCell className="text-muted-foreground text-sm tabular-nums">
                   {formatDateTime(l.createdAt)}
+                  <br />
+                  <LeadAge
+                    className="mt-1"
+                    at={l.assignedAt ?? l.createdAt}
+                    status={l.status}
+                    touched={Boolean(l.interaction?.lastAt)}
+                    prefix={l.assignedAt ? "nhận" : "về"}
+                  />
                 </TableCell>
                 <TableCell className="text-muted-foreground text-sm tabular-nums">
                   {formatDate(l.deliveredAt)}
@@ -331,7 +367,9 @@ export function LeadsTable({
 
       {/* Thanh thao tác nổi khi có lead được chọn (QL: thu hồi · admin: + xóa) */}
       {canManage && selected.size > 0 && (
-        <div className="fixed inset-x-0 bottom-4 z-40 flex justify-center px-4">
+        // bottom-20 trên mobile: nhường chỗ cho thanh tab dưới (chồng lên thì bấm
+        // "Thu hồi/Xóa" là trúng tab điều hướng).
+        <div className="fixed inset-x-0 bottom-20 z-40 flex justify-center px-4 md:bottom-4">
           <div className="bg-card border-border flex flex-wrap items-center justify-center gap-2 rounded-2xl border px-4 py-2 shadow-lg">
             <span className="text-sm font-medium">Đã chọn {selected.size}</span>
             <Button

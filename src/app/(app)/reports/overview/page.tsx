@@ -8,6 +8,7 @@ import {
   vnDayStart,
   vnMonthStart,
 } from "@/lib/format";
+import { importedOnlyFilter, landingOnlyFilter } from "@/lib/lead-source";
 import { getProjectsForUser, requireRolePage } from "@/lib/scope";
 import { identitySolid } from "@/lib/identity-colors";
 import {
@@ -69,13 +70,24 @@ export default async function OverviewPage() {
 
   const [today, monthCreated, monthClosed, daily, resaleMonth] =
     await Promise.all([
+    // Đếm lead theo `created_at`: với ĐƠN NHẬP TỪ NHANH mốc này là NGÀY CHẠY IMPORT,
+    // không phải ngày khách mua → số chính đếm lead LANDING, đơn nhập từ Nhanh để riêng
+    // (`imported`). Lead nạp từ CSV Sheet cũ vẫn thuộc landing — xem `lead-source.ts`.
     db
-      .select({ pid: leads.projectId, n: count() })
+      .select({
+        pid: leads.projectId,
+        n: landingOnlyFilter(),
+        imported: importedOnlyFilter(),
+      })
       .from(leads)
       .where(and(inArray(leads.projectId, projectIds), gte(leads.createdAt, dayStart)))
       .groupBy(leads.projectId),
     db
-      .select({ pid: leads.projectId, n: count() })
+      .select({
+        pid: leads.projectId,
+        n: landingOnlyFilter(),
+        imported: importedOnlyFilter(),
+      })
       .from(leads)
       .where(
         and(inArray(leads.projectId, projectIds), gte(leads.createdAt, monthStart)),
@@ -85,6 +97,7 @@ export default async function OverviewPage() {
       .select({
         pid: leads.projectId,
         n: count(),
+        landing: landingOnlyFilter(),
         // coalesce(real_value, value): chốt bỏ trống → lấy value gốc (khớp CAPI)
         revenue: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})), 0)::bigint`,
       })
@@ -97,11 +110,13 @@ export default async function OverviewPage() {
         ),
       )
       .groupBy(leads.projectId),
+    // Biểu đồ 30 ngày: CHỈ lead landing — đơn nhập từ Nhanh vào theo mẻ (4.055 lead cùng ngày
+    // 24/07/2026) sẽ dựng 1 cột chọc trần và ép mọi ngày còn lại phẳng lì ở đáy.
     db
       .select({
         pid: leads.projectId,
         day: sql<string>`to_char(date_trunc('day', ${leads.createdAt} at time zone 'Asia/Ho_Chi_Minh'), 'YYYY-MM-DD')`,
-        n: count(),
+        n: landingOnlyFilter(),
       })
       .from(leads)
       .where(and(inArray(leads.projectId, projectIds), gte(leads.createdAt, d30)))
@@ -144,8 +159,13 @@ export default async function OverviewPage() {
     days.push(row);
   }
 
-  const totalToday = today.reduce((s, r) => s + r.n, 0);
-  const totalCreated = monthCreated.reduce((s, r) => s + r.n, 0);
+  const totalToday = today.reduce((s, r) => s + Number(r.n), 0);
+  const totalTodayImported = today.reduce((s, r) => s + Number(r.imported), 0);
+  const totalCreated = monthCreated.reduce((s, r) => s + Number(r.n), 0);
+  const totalCreatedImported = monthCreated.reduce(
+    (s, r) => s + Number(r.imported),
+    0,
+  );
   const totalClosed = monthClosed.reduce((s, r) => s + Number(r.n), 0);
   const firstRevenue = monthClosed.reduce(
     (s, r) => s + Number(r.revenue ?? 0),
@@ -156,15 +176,32 @@ export default async function OverviewPage() {
     0,
   );
   const totalRevenue = firstRevenue + resaleRevenue; // đơn đầu + tái mua (C1)
+  // Tỉ lệ chốt: lead LANDING ở cả tử lẫn mẫu (đơn nhập từ Nhanh đã chốt sẵn từ trước).
+  // `totalCreated` giờ ĐÃ là lead landing (query lọc sẵn) nên dùng thẳng làm mẫu số.
+  const totalClosedLanding = monthClosed.reduce(
+    (s, r) => s + Number(r.landing ?? 0),
+    0,
+  );
   const closeRate =
-    totalCreated > 0 ? Math.round((totalClosed / totalCreated) * 100) : 0;
+    totalCreated > 0
+      ? Math.round((totalClosedLanding / totalCreated) * 100)
+      : null;
 
   return (
     <div className="space-y-4 lg:max-h-[calc(100dvh-6.5rem)] lg:overflow-y-auto lg:pr-1">
       <PageHeader
         icon={LayoutDashboard}
         title="Tổng quan mọi job"
-        description={`${projects.length} project · doanh số tháng = đơn đầu (lead chốt) + tái mua, theo ngày chốt`}
+        description={
+          <>
+            {projects.length} project · doanh số tháng = đơn đầu (lead chốt) + tái mua,
+            theo ngày chốt
+            <span className="mt-1 block">
+              Số <b>lead</b> và <b>tỉ lệ chốt</b> chỉ tính lead từ landing (quảng cáo);
+              khách cũ nhập từ Nhanh ghi riêng ở dòng phụ, tiền vẫn cộng đủ vào doanh số.
+            </span>
+          </>
+        }
       />
 
       {/* Hàng KPI tổng — dày, đủ bề ngang (thay 1 card lẻ) */}
@@ -173,29 +210,45 @@ export default async function OverviewPage() {
           icon={CalendarDays}
           label="Lead hôm nay"
           value={String(totalToday)}
+          sub={
+            totalTodayImported > 0
+              ? `+ ${totalTodayImported} khách cũ nhập từ Nhanh`
+              : "lead từ landing"
+          }
         />
         <StatTile
           icon={Inbox}
           label="Lead tháng này"
           value={String(totalCreated)}
+          sub={
+            totalCreatedImported > 0
+              ? `+ ${totalCreatedImported} khách cũ nhập từ Nhanh`
+              : "lead từ landing"
+          }
         />
         <StatTile
           icon={BadgeCheck}
           tone="green"
           label="Đơn chốt tháng"
           value={String(totalClosed)}
-          sub={totalCreated > 0 ? `tỉ lệ chốt ${closeRate}%` : undefined}
+          sub={
+            closeRate !== null
+              ? `tỉ lệ chốt ${closeRate}% (${totalClosedLanding}/${totalCreated} lead landing)`
+              : undefined
+          }
         />
+        {/* Dòng chính rút gọn để không bị cắt cụt trên điện thoại; số đủ ở dòng phụ. */}
         <StatTile
           icon={Wallet}
           tone="amber"
           accent
           label="Doanh số tháng"
-          value={formatMoney(totalRevenue)}
+          count={totalRevenue}
+          countFormat="moneyCompact"
           sub={
             resaleRevenue > 0
-              ? `đơn đầu ${formatMoney(firstRevenue)} · tái mua ${formatMoney(resaleRevenue)}`
-              : undefined
+              ? `${formatMoney(totalRevenue)} · đơn đầu ${formatMoney(firstRevenue)} · tái mua ${formatMoney(resaleRevenue)}`
+              : formatMoney(totalRevenue)
           }
         />
       </div>
@@ -205,9 +258,11 @@ export default async function OverviewPage() {
           <SectionLabel>Theo từng job</SectionLabel>
           <div className="hc-stagger grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(320px,1fr))]">
           {projects.map((p) => {
+          // `created` = lead LANDING của project (query đã lọc) → dùng luôn làm mẫu số.
           const created = stat(monthCreated, p.id);
           const closedRow = monthClosed.find((r) => r.pid === p.id);
           const closed = closedRow?.n ?? 0;
+          const closedLanding = Number(closedRow?.landing ?? 0);
           const firstRev = Number(closedRow?.revenue ?? 0);
           const resaleRev = resaleByPid.get(p.id) ?? 0;
           const revenue = firstRev + resaleRev;
@@ -236,10 +291,11 @@ export default async function OverviewPage() {
                 <Stat label="Lead tháng này" value={String(created)} />
                 <Stat
                   label="Chốt tháng này"
-                  value={
+                  value={String(closed)}
+                  sub={
                     created > 0
-                      ? `${closed} (${Math.round((closed / created) * 100)}%)`
-                      : String(closed)
+                      ? `tỉ lệ chốt ${Math.round((closedLanding / created) * 100)}% (lead landing)`
+                      : undefined
                   }
                 />
                 <Stat
@@ -265,10 +321,13 @@ export default async function OverviewPage() {
         <Card>
           <CardHeader>
             <CardTitle className="font-heading text-sm">
-              Lead về theo ngày · 30 ngày gần nhất
+              Lead landing về theo ngày · 30 ngày gần nhất
               {projects.length > 5 &&
                 ` (hiển thị 5 project đầu / ${projects.length})`}
             </CardTitle>
+            <p className="text-muted-foreground text-xs">
+              Chỉ lead từ landing — khách cũ nhập từ Nhanh vào theo mẻ nên không vẽ ở đây
+            </p>
           </CardHeader>
           <CardContent>
             {daily.length === 0 ? (

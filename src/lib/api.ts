@@ -5,8 +5,17 @@ import { db } from "@/db";
 import { projectMembers, type User } from "@/db/schema";
 import { getCurrentUser } from "./auth";
 
-export function jsonError(status: number, error: string) {
-  return NextResponse.json({ ok: false, error }, { status });
+/**
+ * Lỗi API. `error` là MÃ máy đọc (giữ nguyên, client cũ vẫn chạy); `message` là câu
+ * tiếng Việt cho người dùng — UI ưu tiên hiện `message`, không có thì rơi về mã.
+ * Chỗ nào người dùng cần biết PHẢI LÀM GÌ (thiếu giờ hẹn, giá trị đơn sai…) thì bắt
+ * buộc truyền `message`; mã trần kiểu "invalid_status" không giúp sale sửa được.
+ */
+export function jsonError(status: number, error: string, message?: string) {
+  return NextResponse.json(
+    { ok: false, error, ...(message && { message }) },
+    { status },
+  );
 }
 
 type Role = User["role"];
@@ -48,6 +57,10 @@ export function parseDateField(
  * đây (9 triệu tỷ ₫ lọt thẳng vào báo cáo tháng, không cảnh báo gì).
  */
 export const MAX_MONEY_VND = 2_000_000_000;
+
+// Sàn tiền: định nghĩa ở `money.ts` (thuần, KHÔNG server-only) để form client dùng
+// chung đúng một con số với API — re-export ở đây cho route handler tiện import.
+export { MIN_MONEY_VND } from "./money";
 
 /**
  * Parse số nguyên tùy chọn từ body (qty/value/realValue).

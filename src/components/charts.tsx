@@ -141,6 +141,63 @@ export function MonthlyLeadsChart({
   );
 }
 
+/**
+ * ĐƠN CHỐT THEO THÁNG — TẤT CẢ NGUỒN (đơn từ quảng cáo + đơn khách cũ nhập từ Nhanh).
+ *
+ * 11/08/2026 — biểu đồ "Lead nhận vs chốt" bên trên chỉ vẽ lead QUẢNG CÁO, mà CRM mới
+ * nhận lead từ 14/07/2026, nên 10 tháng trước đó trống trơn. Sếp nhìn vào tưởng số liệu
+ * sai/mất — trong khi thực tế các tháng đó có đơn thật và rất lớn (10/2025: 558 đơn,
+ * 982 triệu). Biểu đồ này vẽ đủ mọi tháng để dùng khi lên mục tiêu.
+ */
+export function MonthlyOrdersChart({
+  data,
+}: {
+  data: { label: string; ads: number; cu: number }[];
+}) {
+  if (allZero(data, ["ads", "cu"])) return <ChartEmpty height={200} />;
+  return (
+    <ResponsiveContainer width="100%" height={200}>
+      <BarChart data={data} margin={{ top: 4, right: 4, left: -18, bottom: 0 }} barGap={2}>
+        <defs>
+          <BarGradient id="bar-ads" color="var(--chart-1)" />
+          <BarGradient id="bar-cu" color="var(--status-chot)" />
+        </defs>
+        <CartesianGrid {...GRID} />
+        <XAxis dataKey="label" {...AXIS} />
+        <YAxis allowDecimals={false} {...AXIS} />
+        <Tooltip content={<ChartTooltip />} cursor={{ fill: "var(--muted)" }} />
+        <Legend
+          formatter={(v: string) => (
+            <span className="text-muted-foreground text-xs">{v}</span>
+          )}
+        />
+        {/* Xếp chồng: chiều cao cột = TỔNG đơn chốt của tháng, nhìn phát biết ngay. */}
+        <Bar
+          dataKey="cu"
+          stackId="don"
+          name="Đơn khách cũ"
+          fill="url(#bar-cu)"
+          maxBarSize={18}
+          isAnimationActive
+          animationDuration={850}
+          animationEasing="ease-out"
+        />
+        <Bar
+          dataKey="ads"
+          stackId="don"
+          name="Đơn từ quảng cáo"
+          fill="url(#bar-ads)"
+          radius={[5, 5, 0, 0]}
+          maxBarSize={18}
+          isAnimationActive
+          animationDuration={850}
+          animationEasing="ease-out"
+        />
+      </BarChart>
+    </ResponsiveContainer>
+  );
+}
+
 /** Gradient dọc cho bar: đỉnh sáng đầy → chân mờ dần → cảm giác cột kính bóng (glossy). */
 function BarGradient({ id, color }: { id: string; color: string }) {
   return (

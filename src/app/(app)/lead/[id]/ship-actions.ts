@@ -1,5 +1,6 @@
 "use server";
 
+import { after } from "next/server";
 import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
@@ -14,6 +15,7 @@ import { customerTag } from "@/lib/customer-tag";
 import { blockedWholesale } from "@/lib/wholesale";
 import { getMemberProjectIds } from "@/lib/api";
 import { createShipOrder } from "@/lib/nhanh";
+import { firePurchaseForLead } from "@/lib/purchase-capi";
 import { clampDeposit, computeCod, isValidMoney, sumOrderLines } from "@/lib/money";
 
 export type ShipInput = {
@@ -33,6 +35,12 @@ export type ShipInput = {
   shipFee?: number | null;
   moneyDeposit?: number | null; // tiền cọc/CK trước
   carrierId?: number | null; // 12 = tự vận chuyển
+  /**
+   * Mã DỊCH VỤ của hãng (carrier.serviceId). Thiếu là Nhanh từ chối đơn:
+   * {"carrierServiceId":"carrier.serviceId không hợp lệ"} — 11/08/2026 sale chọn
+   * JT Express, điền đủ mọi ô mà vẫn không gửi được đơn nào.
+   */
+  carrierServiceId?: number | null;
   source?: string; // nguồn đơn (đã derive + sale sửa được)
   customerNote?: string; // ghi chú khách (in đơn)
   internalNote?: string; // ghi chú nội bộ (kèm tên sale)
@@ -88,13 +96,21 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
         return fail("ql_not_member", "Bạn không thuộc job của lead này.");
       }
     }
-  } else if (user.role === "sale") {
+  } else if (user.role === "sale" || user.role === "resale") {
     // Bị gỡ khỏi project = mất quyền thao tác lead project đó (kể cả lead cũ của mình)
     const memberIds = await getMemberProjectIds(user.id);
     if (!memberIds.includes(lead.projectId)) {
       return fail("sale_not_member", "Bạn không còn thuộc job của lead này.");
     }
-    const mine = lead.assignedTo === user.id || lead.resaleUserId === user.id;
+    // 13/08/2026 — MỞ QUYỀN LÊN ĐƠN CHO role `resale`. Hôm 11/08 chỉ mở nút ở trang
+    // (canShip trong page.tsx) mà quên mở ở server action này: người chăm sau bán thấy
+    // nút, mở được form, điền xong bấm gửi thì dính "Không đủ quyền" — nên 3 đơn tái
+    // mua (420k, 1.170k, 2.356k) ghi doanh thu xong vẫn không có vận đơn nào.
+    // Người chăm chỉ được lên đơn cho lead HỌ ĐANG CHĂM, không đụng lead của sale khác.
+    const mine =
+      user.role === "resale"
+        ? lead.resaleUserId === user.id
+        : lead.assignedTo === user.id || lead.resaleUserId === user.id;
     if (!mine) return fail("sale_not_owner", "Chỉ lên đơn cho lead của bạn.");
   } else {
     return fail("role_denied", "Không đủ quyền.");
@@ -184,11 +200,16 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
   const keyRaw = input.idempotencyKey?.trim();
   const idempotencyKey = keyRaw ? keyRaw.slice(0, 100) : null;
 
+  // Bắn BÙ Purchase CAPI: nếu lúc chốt CAPI skip vì chưa có giá (no_value) thì lần lên
+  // đơn này là lúc real_value được ghi → bắn với giá thật. Chỉ khi cờ còn false (đã bắn
+  // rồi thì Meta giữ giá cũ — không bắn lại). Set trong tx, gọi HẬU-COMMIT qua after().
+  let backfillCapi = false;
+
   // CHỐNG NHÂN ĐÔI ĐƠN (double COD): ôm advisory lock theo lead QUA lời gọi Nhanh → 2
   // submit đồng thời cùng lead bị tuần tự hóa; submit sau thấy đơn của submit trước
   // (dedup theo idempotencyKey) → KHÔNG tạo vận đơn Nhanh thứ 2. Lời gọi Nhanh nằm trong
   // transaction (CRM nội bộ, lưu lượng thấp — chấp nhận giữ kết nối trong lúc gọi mạng).
-  return await db.transaction(async (tx): Promise<ShipResult> => {
+  const shipResult = await db.transaction(async (tx): Promise<ShipResult> => {
     await tx.execute(sql`select pg_advisory_xact_lock(${lead.id})`);
 
     // Đã có đơn THÀNH CÔNG cho đúng khóa này → trả lại, không gọi Nhanh lần 2.
@@ -271,8 +292,18 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
       shipFee,
       moneyDeposit: deposit,
       carrierId: input.carrierId ?? null,
+      carrierServiceId: input.carrierServiceId ?? null,
       customerNote,
-      internalNote: input.internalNote?.trim() || undefined,
+      // TÊN SALE LÊN ĐƠN — 05/08/2026, đội vận hành báo đơn về Nhanh "không có tên
+      // sale" nên phải dò tay từng đơn. Nhanh chỉ nhận `saleId` (một tài khoản dùng
+      // chung "Telesale" cho cả nhóm) và API v3 KHÔNG cho lấy danh sách nhân viên để
+      // map từng người sang id riêng — nên tên người lên đơn được ghép vào ghi chú nội
+      // bộ, chỗ này in ra trên đơn cho kho đọc. Ghi chú sale tự nhập vẫn giữ nguyên
+      // phía sau. (Có mã nhân viên Nhanh của từng người thì thay bằng saleId riêng.)
+      internalNote:
+        [`Sale: ${user.displayName || user.username}`, input.internalNote?.trim()]
+          .filter(Boolean)
+          .join(" — ") || undefined,
       // Nhãn khách tính ở SERVER theo tỉnh/TP thật của đơn (Hà Nội = nội, còn lại =
       // tỉnh) — không tin client gửi lên.
       customerTag: customerTag(input.cityId ?? null, input.cityName ?? null),
@@ -361,6 +392,8 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
     // MỘT số. Đã bắn CAPI rồi thì Meta giữ giá cũ → gắn cờ + ghi vết như route status.
     if (goods > 0 && goods !== lead.realValue) {
       const capiStale = lead.capiPurchaseSent;
+      // Lead đang chot/len_don (đã guard trên) + CAPI chưa bắn → bắn bù sau commit.
+      if (!capiStale) backfillCapi = true;
       await tx
         .update(leads)
         .set({
@@ -402,4 +435,16 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
       status: result.status,
     };
   });
+
+  // HẬU-COMMIT: firePurchaseForLead tự re-check guard (status/cờ/config) nên idempotent.
+  if (shipResult.ok && backfillCapi) {
+    after(async () => {
+      try {
+        await firePurchaseForLead(lead.id);
+      } catch (err) {
+        console.error(`${tag} firePurchaseForLead lỗi:`, err);
+      }
+    });
+  }
+  return shipResult;
 }

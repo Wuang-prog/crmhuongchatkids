@@ -24,6 +24,25 @@ export function computeCod(
 export const MAX_MONEY_VND = 2_000_000_000;
 
 /**
+ * SÀN tiền 1 đơn (VND). Đối xứng với trần: trần chặn gõ THỪA số 0, sàn chặn gõ THIẾU.
+ *
+ * Audit 04/08/2026 trên dữ liệu thật: 330 lead có `real_value` < 50.000₫ (thấp nhất
+ * 10₫ — rõ ràng là gõ "550" thay vì "550000"), và một lead trong số đó ĐÃ bắn Purchase
+ * 780₫ lên Meta. event_id cố định nên KHÔNG rút lại được: Meta học rằng khách này chỉ
+ * đáng 780₫ rồi đi tìm thêm người "giá trị thấp" giống vậy — hỏng tín hiệu tối ưu chứ
+ * không chỉ lệch báo cáo. Đơn rẻ nhất công ty vẫn cao hơn 50k rất nhiều.
+ *
+ * Đặt ở đây (module thuần, không `server-only`) để form client và route API dùng CHUNG
+ * đúng một con số — hai nơi hai ngưỡng là sale bị chặn ở chỗ này lọt ở chỗ kia.
+ */
+export const MIN_MONEY_VND = 50_000;
+
+/** Giá trị đơn có đạt sàn không (dùng cho cả UI lẫn API). */
+export function isAboveMoneyFloor(v: number): boolean {
+  return Number.isFinite(v) && v >= MIN_MONEY_VND;
+}
+
+/**
  * Số tiền VND hợp lệ để lưu/gửi: số nguyên trong [0, 2 tỷ].
  * Chặn âm/float/NaN (lệch bigint) VÀ chặn số phi lý (gõ thừa 0 → COD sai gấp 10 lần,
  * shipper đi thu tiền theo số đó).

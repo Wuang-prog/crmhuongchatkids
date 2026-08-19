@@ -1,5 +1,15 @@
 import "server-only";
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  lte,
+  or,
+  type SQL,
+} from "drizzle-orm";
 import { db } from "@/db";
 import { leads, type User } from "@/db/schema";
 import { getMemberProjectIds } from "@/lib/api";
@@ -47,35 +57,78 @@ async function scopeProjectIds(user: User): Promise<number[]> {
 }
 
 /**
- * Lọc + sắp xếp "Cần gọi" — GIỮ ĐÚNG luật của màn /my:
- * lead mới HOẶC hẹn đã tới giờ; hẹn tới giờ lên trước (theo giờ hẹn), rồi lead mới cũ nhất.
+ * MỐC "ĐANG GỌI" BỊ BỎ QUÊN — 24 giờ.
+ *
+ * Audit 04/08/2026 trên dữ liệu thật: 34 lead `dang_goi` tuổi trung bình ~10 ngày (max
+ * 19) KHÔNG hiện ở bất cứ đâu — `dang_goi` không phải `moi` nên rớt khỏi tab "Cần gọi",
+ * cũng không có mốc hẹn nên rớt khỏi nhánh `hen_lai`. Sale bấm "đang gọi" rồi khách
+ * không nghe máy là lead rơi vào hố đen, không ai thấy lại nữa.
+ *
+ * Từ nay: `dang_goi` mà KHÔNG được đụng tới quá 24 giờ (updated_at — mọi ghi chú/đổi
+ * trạng thái/chia đều chạm cột này) coi như CẦN GỌI LẠI và quay lại hàng gọi.
+ */
+export const STALE_CALL_HOURS = 24;
+export const STALE_CALL_MS = STALE_CALL_HOURS * 3_600_000;
+
+/** Mốc thời điểm: `dang_goi` cũ hơn mốc này là bị bỏ quên. */
+export function staleCallCutoff(now: number | Date = Date.now()): Date {
+  const t = typeof now === "number" ? now : now.getTime();
+  return new Date(t - STALE_CALL_MS);
+}
+
+/**
+ * Điều kiện SQL "CẦN GỌI" — mới HOẶC hẹn đã tới giờ HOẶC đang gọi bỏ quên >24h.
+ *
+ * CLAUDE.md: con số "cần gọi" ở MỌI nơi phải dùng CÙNG một mốc. Badge sidebar, card
+ * dashboard và tab "Cần gọi" của /my đều phải đi qua đây (hoặc qua `orderNeedCall`, là
+ * cùng một luật viết bằng JS) — mỗi chỗ tự dựng điều kiện là số lệch nhau cạnh nhau.
+ */
+export function needCallCond(now: Date = new Date()): SQL {
+  return or(
+    eq(leads.status, "moi"),
+    and(
+      eq(leads.status, "hen_lai"),
+      isNotNull(leads.henLaiAt),
+      lte(leads.henLaiAt, now),
+    ),
+    and(eq(leads.status, "dang_goi"), lte(leads.updatedAt, staleCallCutoff(now))),
+  )!;
+}
+
+/**
+ * Lọc + sắp xếp "Cần gọi" — GIỮ ĐÚNG luật của màn /my (bản JS của `needCallCond`):
+ * lead mới HOẶC hẹn đã tới giờ HOẶC `dang_goi` bỏ quên >24h. Việc QUÁ HẠN (hẹn tới giờ,
+ * đang gọi bỏ quên) lên trước theo mốc quá hạn, rồi tới lead mới cũ nhất.
  */
 export function orderNeedCall<
   T extends {
     status: string;
     henLaiAt: Date | null;
     createdAt: Date;
+    updatedAt: Date;
     starred?: boolean;
   },
 >(rows: T[], now: number): T[] {
+  const staleBefore = now - STALE_CALL_MS;
+  // Mốc "đến hạn" của 1 lead: hẹn → giờ hẹn; đang gọi bỏ quên → lần chạm cuối (bỏ quên
+  // lâu nhất lên trước); lead mới → now + createdAt để LUÔN xếp sau nhóm quá hạn.
+  const key = (l: T) =>
+    l.status === "hen_lai"
+      ? l.henLaiAt!.getTime()
+      : l.status === "dang_goi"
+        ? l.updatedAt.getTime()
+        : now + l.createdAt.getTime();
   return rows
     .filter(
       (l) =>
         l.status === "moi" ||
-        (l.status === "hen_lai" && l.henLaiAt && l.henLaiAt.getTime() <= now),
+        (l.status === "hen_lai" && l.henLaiAt && l.henLaiAt.getTime() <= now) ||
+        (l.status === "dang_goi" && l.updatedAt.getTime() <= staleBefore),
     )
     .sort((a, b) => {
       // Lead ƯU TIÊN (sao) luôn lên đầu, rồi tới thứ tự hẹn/mới như cũ.
       if (Boolean(a.starred) !== Boolean(b.starred)) return a.starred ? -1 : 1;
-      const ka =
-        a.status === "hen_lai"
-          ? a.henLaiAt!.getTime()
-          : now + a.createdAt.getTime();
-      const kb =
-        b.status === "hen_lai"
-          ? b.henLaiAt!.getTime()
-          : now + b.createdAt.getTime();
-      return ka - kb;
+      return key(a) - key(b);
     });
 }
 
@@ -111,6 +164,8 @@ export async function getCallQueueIds(
       status: true,
       henLaiAt: true,
       createdAt: true,
+      // updatedAt: mốc "lần chạm cuối" — orderNeedCall cần để bắt `dang_goi` bỏ quên.
+      updatedAt: true,
       starred: true,
     },
     where: and(

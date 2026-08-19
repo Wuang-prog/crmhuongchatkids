@@ -23,6 +23,7 @@ import {
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -41,6 +42,32 @@ export type ResaleOrderRow = {
   capiSent: boolean;
   createdByName: string | null;
 };
+
+/**
+ * Đổi mã lỗi của máy chủ sang câu tiếng Việt nói rõ PHẢI LÀM GÌ.
+ *
+ * 11/08/2026 — telesale bị chặn ghi đơn và chỉ thấy đúng dòng "Thất bại
+ * (closedAt_out_of_range)". Không ai đoán được đó là lỗi gì nên phải nhắn hỏi, mất
+ * cả buổi. Mã lỗi là để lập trình đọc, không phải để người bán hàng đọc.
+ */
+function loiTiengViet(ma: unknown, status: number): string {
+  const bang: Record<string, string> = {
+    closedAt_out_of_range:
+      "Ngày chốt phải trong vòng 60 ngày gần đây và không được ở tương lai.",
+    invalid_closedAt: "Ngày chốt không hợp lệ — chọn lại ngày.",
+    invalid_value: "Nhập giá trị đơn lớn hơn 0.",
+    lead_not_closed: "Khách này chưa ở trạng thái đã chốt nên chưa ghi được đơn tái mua.",
+    lead_not_assigned_resale: "Khách này chưa được giao cho ai chăm sau bán.",
+    not_your_lead: "Khách này do người khác chăm — nhờ quản lý chuyển cho bạn.",
+    not_member_of_project: "Bạn không thuộc job của khách này.",
+    lead_not_found: "Không tìm thấy khách này.",
+  };
+  const s = typeof ma === "string" ? ma : "";
+  if (bang[s]) return bang[s];
+  if (status === 401 || status === 403) return "Bạn không có quyền làm việc này.";
+  // Lỗi lạ: vẫn kèm mã để báo lại cho người sửa, nhưng có câu người đọc hiểu được.
+  return `Chưa ghi được đơn — thử lại giúp. (${s || status})`;
+}
 
 function todayInput(): string {
   // Ngày HÔM NAY theo giờ VN (KHÔNG dùng toISOString/UTC — lúc rạng sáng VN sẽ ra ngày
@@ -72,6 +99,24 @@ export function ResaleOrderPanel({
   const [product, setProduct] = useState("");
   const [note, setNote] = useState("");
   const [date, setDate] = useState(todayInput());
+  // Các dòng sản phẩm của đơn MỚI (sửa đơn cũ vẫn dùng ô chữ đơn — xem chú thích ở form).
+  type Dong = { key: string; ten: string; sl: string; gia: string };
+  const dongMoi = (ten = ""): Dong => ({
+    key: crypto.randomUUID().slice(0, 8),
+    ten,
+    sl: "1",
+    gia: "",
+  });
+  const [dong, setDong] = useState<Dong[]>([dongMoi()]);
+  const suaDong = (key: string, patch: Partial<Dong>) =>
+    setDong((prev) => prev.map((d) => (d.key === key ? { ...d, ...patch } : d)));
+  const themDong = () => setDong((prev) => [...prev, dongMoi()]);
+  const xoaDong = (key: string) =>
+    setDong((prev) => (prev.length > 1 ? prev.filter((d) => d.key !== key) : prev));
+  const tongDong = dong.reduce(
+    (s, d) => s + (Number(d.sl.replace(/\D/g, "")) || 0) * (Number(d.gia.replace(/\D/g, "")) || 0),
+    0,
+  );
   // 1 khóa idempotency / mỗi lần mở "Ghi đơn": double-click/retry → cùng khóa → server
   // chỉ tạo 1 đơn tái mua + bắn 1 Purchase CAPI (chống nhân đôi doanh thu).
   const [idemKey, setIdemKey] = useState("");
@@ -82,6 +127,8 @@ export function ResaleOrderPanel({
     setEditing(null);
     setValue("");
     setProduct(defaultProduct ?? "");
+    // Dòng đầu điền sẵn sản phẩm của đơn gốc — khách tái mua thường mua lại đúng thứ đó.
+    setDong([dongMoi(defaultProduct ?? "")]);
     setNote("");
     setDate(todayInput());
     setIdemKey(crypto.randomUUID());
@@ -97,9 +144,25 @@ export function ResaleOrderPanel({
   }
 
   function submit() {
-    const v = Number(value.replace(/\D/g, ""));
+    // Đơn MỚI: giá trị = tổng các dòng sản phẩm. Đơn SỬA: vẫn là ô "Giá trị đơn".
+    const cacDong = dong
+      .map((d) => ({
+        ten: d.ten.trim(),
+        sl: Number(d.sl.replace(/\D/g, "")) || 0,
+        gia: Number(d.gia.replace(/\D/g, "")) || 0,
+      }))
+      .filter((d) => d.ten && d.sl > 0);
+    const v = editing ? Number(value.replace(/\D/g, "")) : tongDong;
+    if (!editing && cacDong.length === 0) {
+      toast.error("Chọn ít nhất 1 sản phẩm khách mua.");
+      return;
+    }
     if (!Number.isInteger(v) || v <= 0) {
-      toast.error("Nhập giá trị đơn tái mua (> 0).");
+      toast.error(
+        editing
+          ? "Nhập giá trị đơn tái mua (> 0)."
+          : "Nhập đơn giá cho sản phẩm — tổng đơn phải lớn hơn 0.",
+      );
       return;
     }
     startTransition(async () => {
@@ -114,6 +177,8 @@ export function ResaleOrderPanel({
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               value: v,
+              // Server tự dựng tên tóm tắt từ `products`; `product` chỉ để client cũ dùng.
+              products: cacDong,
               product,
               note,
               closedAt: date
@@ -123,12 +188,27 @@ export function ResaleOrderPanel({
             }),
           });
       if (res.ok) {
-        toast.success(editing ? "Đã sửa đơn tái mua" : "Đã ghi đơn tái mua");
         setOpen(false);
         router.refresh();
+        if (editing) {
+          toast.success("Đã sửa đơn tái mua");
+        } else {
+          // GHI ĐƠN XONG LÀ SANG LUÔN MÀN LÊN ĐƠN NHANH, điền sẵn sản phẩm + tiền.
+          // Ghi đơn tái mua chỉ ghi nhận doanh thu, KHÔNG tạo đơn giao — cả đội lại
+          // tưởng ghi xong là hàng đi, nên đơn 420.000đ ngày 11/08 nằm im không ai giao.
+          // Không đẩy ngầm sang Nhanh được: đơn giao bắt buộc có địa chỉ, hãng vận
+          // chuyển và mã SP thật; đẩy thiếu là đẻ ra đúng loại đơn rác kẹt 2 tuần.
+          // Nên mở sẵn màn đã có đủ ràng buộc đó, người bán chỉ soát rồi gửi.
+          const d = await res.json().catch(() => null);
+          toast.success("Đã ghi doanh thu — kiểm địa chỉ rồi gửi đơn sang Nhanh");
+          router.replace(
+            `/lead/${leadId}?lenDon=${d?.orderId ?? ""}`,
+            { scroll: false },
+          );
+        }
       } else {
         const d = await res.json().catch(() => null);
-        toast.error(`Thất bại (${d?.error ?? res.status})`);
+        toast.error(loiTiengViet(d?.error, res.status));
       }
     });
   }
@@ -170,6 +250,19 @@ export function ResaleOrderPanel({
         )}
       </CardHeader>
       <CardContent className="space-y-2">
+        {/* 11/08/2026 — NÓI THẲNG GIỚI HẠN CỦA MÀN NÀY.
+            Sếp báo "đơn chưa thấy về Nhanh": ghi đơn tái mua CHỈ ghi nhận doanh thu
+            trong CRM (tính thưởng + bắn Purchase về Meta), tuyệt đối KHÔNG tạo đơn giao
+            bên Nhanh — trong route không có một dòng nào gọi sang Nhanh. Cả đội lại
+            tưởng ghi xong là hàng sẽ đi, nên đơn khách nằm im không ai giao.
+            Chưa nối thẳng sang Nhanh ở đây vì lên đơn giao cần địa chỉ, hãng vận
+            chuyển, mã SP thật, chống trùng — màn "Lên đơn Nhanh" đã làm đủ những thứ
+            đó rồi; làm lại một bản thứ hai là tự rước rủi ro giao nhầm/đơn đôi. */}
+        <p className="border-accent-warm/40 bg-accent-warm/10 text-accent-warm rounded-md border px-2.5 py-2 text-xs">
+          Mục này chỉ <b>ghi nhận doanh thu</b> để tính thưởng — <b>không tự gửi đơn sang
+          Nhanh</b>. Khách cần nhận hàng thì phải bấm <b>“Lên đơn Nhanh.vn”</b> ở phía
+          trên trang.
+        </p>
         {orders.length === 0 && (
           <p className="text-muted-foreground py-2 text-center text-sm">
             Chưa có đơn tái mua. Khi up thêm được đơn, bấm “Ghi đơn”.
@@ -251,33 +344,108 @@ export function ResaleOrderPanel({
             <DialogTitle className="font-heading">
               {editing ? "Sửa đơn tái mua" : "Ghi đơn tái mua"}
             </DialogTitle>
+            {!editing && (
+              <DialogDescription className="text-accent-warm">
+                Chỉ ghi nhận doanh thu — <b>không gửi đơn sang Nhanh</b>. Muốn giao hàng
+                thì bấm “Lên đơn Nhanh.vn” sau khi ghi xong.
+              </DialogDescription>
+            )}
           </DialogHeader>
           <div className="space-y-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="ro-value">Giá trị đơn (₫)</Label>
-              <Input
-                id="ro-value"
-                inputMode="numeric"
-                value={value}
-                onChange={(e) => setValue(e.target.value)}
-                placeholder="vd: 350000"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="ro-product">Sản phẩm</Label>
-              <Input
-                id="ro-product"
-                list="ro-product-list"
-                value={product}
-                onChange={(e) => setProduct(e.target.value)}
-                placeholder="Chọn hoặc gõ tên sản phẩm"
-              />
-              <datalist id="ro-product-list">
-                {productOptions.map((p) => (
-                  <option key={p} value={p} />
+            {/* NHIỀU SẢN PHẨM: khách mua canxi + D3 trong cùng một lần thì phải ghi
+                được cả hai. Mỗi dòng có giá riêng nên báo cáo sản phẩm chia đúng doanh
+                thu; tổng tự cộng vào "Giá trị đơn" để không phải nhẩm tay.
+                Khi SỬA đơn cũ thì giữ nguyên ô chữ đơn như trước — đơn cũ không có
+                chi tiết dòng, dựng lại sẽ đoán bừa giá. */}
+            {editing ? (
+              <div className="space-y-1.5">
+                <Label htmlFor="ro-product">Sản phẩm</Label>
+                <Input
+                  id="ro-product"
+                  list="ro-product-list"
+                  value={product}
+                  onChange={(e) => setProduct(e.target.value)}
+                  placeholder="Chọn hoặc gõ tên sản phẩm"
+                />
+                <datalist id="ro-product-list">
+                  {productOptions.map((p) => (
+                    <option key={p} value={p} />
+                  ))}
+                </datalist>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <Label>Sản phẩm khách mua</Label>
+                {dong.map((d, i) => (
+                  <div key={d.key} className="border-border space-y-1.5 rounded-md border p-2">
+                    <div className="flex items-center gap-2">
+                      <Input
+                        list="ro-product-list"
+                        value={d.ten}
+                        onChange={(e) => suaDong(d.key, { ten: e.target.value })}
+                        placeholder="Chọn hoặc gõ tên sản phẩm"
+                        className="min-w-0 flex-1"
+                        aria-label={`Sản phẩm ${i + 1}`}
+                      />
+                      {dong.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => xoaDong(d.key)}
+                          aria-label="Xóa sản phẩm này"
+                          className="text-muted-foreground hover:text-destructive shrink-0 rounded-md p-1.5"
+                        >
+                          <Trash2 className="size-4" />
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <Label className="text-muted-foreground text-[11px]">Số lượng</Label>
+                        <Input
+                          inputMode="numeric"
+                          value={d.sl}
+                          onChange={(e) => suaDong(d.key, { sl: e.target.value })}
+                        />
+                      </div>
+                      <div>
+                        <Label className="text-muted-foreground text-[11px]">Đơn giá (₫)</Label>
+                        <Input
+                          inputMode="numeric"
+                          value={d.gia}
+                          onChange={(e) => suaDong(d.key, { gia: e.target.value })}
+                          placeholder="vd: 390000"
+                        />
+                      </div>
+                    </div>
+                  </div>
                 ))}
-              </datalist>
-            </div>
+                <datalist id="ro-product-list">
+                  {productOptions.map((p) => (
+                    <option key={p} value={p} />
+                  ))}
+                </datalist>
+                <Button type="button" variant="outline" size="sm" onClick={themDong}>
+                  <Plus />
+                  Thêm sản phẩm
+                </Button>
+                <div className="bg-muted/50 flex items-center justify-between rounded-md px-2.5 py-2 text-sm">
+                  <span className="text-muted-foreground">Tổng giá trị đơn</span>
+                  <span className="font-semibold tabular-nums">{formatMoney(tongDong)}</span>
+                </div>
+              </div>
+            )}
+            {editing && (
+              <div className="space-y-1.5">
+                <Label htmlFor="ro-value">Giá trị đơn (₫)</Label>
+                <Input
+                  id="ro-value"
+                  inputMode="numeric"
+                  value={value}
+                  onChange={(e) => setValue(e.target.value)}
+                  placeholder="vd: 350000"
+                />
+              </div>
+            )}
             {!editing && (
               <div className="space-y-1.5">
                 <Label htmlFor="ro-date">Ngày chốt</Label>

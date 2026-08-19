@@ -1,10 +1,24 @@
 import Link from "next/link";
-import { and, asc, count, desc, eq, inArray, isNull, isNotNull, lte, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  isNotNull,
+  lte,
+  notInArray,
+  sql,
+} from "drizzle-orm";
 import {
   CalendarClock,
   Database,
   HeartHandshake,
   Inbox,
+  PhoneCall,
   Truck,
   Upload,
   Webhook,
@@ -12,6 +26,7 @@ import {
 import { db } from "@/db";
 import { leads, type Lead } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
+import { getLeadInteractions } from "@/lib/lead-interactions";
 import {
   getProjectResaleStaff,
   getSelectedProject,
@@ -22,8 +37,26 @@ import {
   formatDate,
   formatDateTime,
   formatMoney,
+  ROLE_LABEL,
   vnEndOfToday,
 } from "@/lib/format";
+import {
+  MIN_ORDER_OPTIONS,
+  MIN_VALUE_OPTIONS,
+  MAX_ASSIGN_BATCH,
+  RESALE_PAGE_SIZE,
+  RESALE_SORT_OPTIONS,
+  monthLabel,
+  paginate,
+  parseMinOrders,
+  parseMinValue,
+  parsePage,
+  parseResaleSort,
+  splitImportCode,
+  vnDayEndOf,
+  vnDayStartOf,
+  vnMonthRange,
+} from "@/lib/resale-queue";
 import { STATUS_META, StatusBadge } from "@/lib/status-meta";
 import { resaleEligibleCond, resaleVisibleCond } from "@/lib/resale-gate";
 import { Button } from "@/components/ui/button";
@@ -31,8 +64,11 @@ import { DateField } from "@/components/date-field";
 import { PageHeader } from "@/components/page-header";
 import { PhoneChip } from "@/components/phone-chip";
 import { EmptyState } from "@/components/empty-state";
+import { Pagination } from "@/components/pagination";
 import { shippingOrders } from "@/db/schema";
 import { NHANH_IMPORT_PROJECT_SLUG } from "@/lib/nhanh-import-success";
+import { docViecCham } from "@/lib/viec-cham-doc";
+import { CareTaskList } from "@/components/care-task-list";
 import { ResaleAssignClient } from "./resale-assign-client";
 import { ResaleReassignClient } from "./resale-reassign-client";
 import { ImportNhanhSuccessButton } from "./import-success-button";
@@ -44,27 +80,41 @@ type Filters = {
   to?: string;
   dfrom?: string;
   dto?: string;
-  qmon?: string; // "YYYY-MM" — lọc hàng chờ chia theo tháng chốt
+  lpage?: string; // trang của danh sách "Đã gán resale"
+  // --- Hàng chờ chia (tiền tố q) ---
+  qmon?: string; // "YYYY-MM" — tháng GIAO HÀNG
+  qfrom?: string; // ngày giao từ
+  qto?: string; // ngày giao đến
+  qmin?: string; // số đơn đã mua tối thiểu
+  qval?: string; // giá trị tích luỹ tối thiểu (VND)
+  qsort?: string; // recent | orders | stale
+  qpage?: string;
 };
 
-/** "2026-06" → "Tháng 6/2026". */
-function monthLabel(mon: string): string {
-  const [y, m] = mon.split("-");
-  return `Tháng ${Number(m)}/${y}`;
-}
+/** Số lead "đã gán" mỗi trang — trước đây đổ 200 thẻ 1 lượt cùng 300 thẻ hàng chờ. */
+const ASSIGNED_PAGE_SIZE = RESALE_PAGE_SIZE;
+/** Trần dữ liệu nạp cho panel "Đảo số" (chỉ render khi QL chọn người nguồn). */
+const REASSIGN_POOL = 300;
+/** Trần thẻ "Hôm nay cần chăm" hiển thị cùng lúc. */
+const DUE_LIMIT = 30;
 
-function dayStart(s?: string) {
-  if (!s) return null;
-  const d = new Date(`${s}T00:00:00+07:00`);
-  return isNaN(d.getTime()) ? null : d;
-}
-function dayEnd(s?: string) {
-  if (!s) return null;
-  const d = new Date(`${s}T23:59:59.999+07:00`);
-  return isNaN(d.getTime()) ? null : d;
-}
-
-function ResaleRow({ lead, highlight }: { lead: Lead; highlight?: boolean }) {
+function ResaleRow({
+  lead,
+  highlight,
+  lastNote,
+}: {
+  lead: Lead;
+  highlight?: boolean;
+  /**
+   * GHI CHÚ TAY GẦN NHẤT (note/cham_soc) của khách.
+   *
+   * 11/08/2026 — chị QL cần "nhìn bên ngoài để xem ghi chú gần nhất là gì", không phải
+   * mở từng khách. Màn /leads và tab Chăm sóc ở /my đã có, riêng màn này thì chưa —
+   * mà đây đúng là màn QL dùng để phân việc chăm sóc.
+   */
+  lastNote?: string | null;
+}) {
+  const { code, name } = splitImportCode(lead.name);
   return (
     <Link
       href={`/lead/${lead.id}`}
@@ -81,9 +131,13 @@ function ResaleRow({ lead, highlight }: { lead: Lead; highlight?: boolean }) {
       }}
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="font-medium">{lead.name}</span>
+        <span className="font-medium">{name}</span>
         <StatusBadge status={lead.status} />
       </div>
+      {/* Mã import Sheet cũ tách khỏi tên — để đối chiếu, không chen vào tên khách. */}
+      {code && (
+        <span className="text-muted-foreground/70 font-mono text-[10px]">{code}</span>
+      )}
       <div className="mt-0.5">
         <PhoneChip phone={lead.phone} variant="plain" />
       </div>
@@ -99,9 +153,11 @@ function ResaleRow({ lead, highlight }: { lead: Lead; highlight?: boolean }) {
           </span>
         )}
       </div>
-      {lead.resaleNote && (
-        <p className="text-muted-foreground mt-1 truncate text-xs">
-          {lead.resaleNote}
+      {/* Ưu tiên ghi chú TAY gần nhất (người chăm vừa gọi vừa ghi); không có thì mới
+          hiện ghi chú cố định của hồ sơ. */}
+      {(lastNote || lead.resaleNote) && (
+        <p className="text-muted-foreground mt-1 truncate text-xs italic">
+          {lastNote ?? lead.resaleNote}
         </p>
       )}
     </Link>
@@ -140,62 +196,160 @@ export default async function ResalePage({
   // Hàng chờ chia = đã đủ điều kiện resale, chưa gán ai.
   const queueBase = [...scopeConds, isNull(leads.resaleUserId), resaleEligibleCond()];
 
-  // Lọc theo THÁNG chốt (qmon = "YYYY-MM") — giúp QL chia hàng chờ 4.000+ số theo từng
-  // tháng thay vì chọn tay trong 100 dòng đầu. "" = mọi tháng.
+  /* ---------------- Bộ lọc hàng chờ ---------------- */
+  // Tệp mua lại là nơi ra lãi (ROAS đơn đầu < 1) → QL phải lọc được theo NGÀY GIAO,
+  // SỐ ĐƠN ĐÃ MUA và GIÁ TRỊ TÍCH LUỸ rồi chia cả tệp trong 1 lệnh.
   const qmon = /^\d{4}-\d{2}$/.test(f.qmon ?? "") ? f.qmon! : "";
-  const monExpr = sql<string>`to_char(${leads.closedAt} at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM')`;
-  const queueWhere = qmon
-    ? and(...queueBase, sql`${monExpr} = ${qmon}`)
-    : and(...queueBase);
-  const QUEUE_LIMIT = 300;
+  const monRange = vnMonthRange(qmon);
+  const qFromD = monRange?.from ?? vnDayStartOf(f.qfrom);
+  const qToD = monRange?.to ?? vnDayEndOf(f.qto);
+  const minOrders = parseMinOrders(f.qmin);
+  const minValue = parseMinValue(f.qval);
+  const sort = parseResaleSort(f.qsort);
 
-  const [unassigned, resaleStaff, waitingR, queueTotalR, byMonth, bySource] =
+  // Số đơn + tổng COD của từng khách. CLAUDE.md: import Nhanh gom đơn THEO SĐT →
+  // 1 khách = 1 lead + n `shipping_orders`, nên đếm theo lead_id là đếm theo khách.
+  const orderAgg = db
+    .select({
+      leadId: shippingOrders.leadId,
+      nOrders: sql<number>`count(*)::int`.as("n_orders"),
+      totalCod: sql<number>`coalesce(sum(${shippingOrders.codAmount}), 0)`.as(
+        "total_cod",
+      ),
+    })
+    .from(shippingOrders)
+    .where(
+      and(
+        eq(shippingOrders.projectId, project.id),
+        // 11/08/2026 — CHỈ TÍNH ĐƠN THẬT SỰ MUA. Trước đây gộp mọi đơn bất kể trạng
+        // thái, nên khách đặt 3 lần rồi BOM HÀNG cả 3 (`huy`/`tra_hang`) vẫn hiện
+        // "3 đơn · 4.500.000₫ tích luỹ", lọt qua bộ lọc "đã mua ≥3 đơn" và được đẩy
+        // lên đầu hàng VIP cho QL chia — đúng loại khách phải xếp xuống cuối.
+        // Đơn thử (is_mock) cũng phải loại, nếu không số tích luỹ là số ảo.
+        // Cùng cách loại trừ mà /reconcile dùng khi tính tiền.
+        notInArray(shippingOrders.status, ["huy", "tra_hang"]),
+        eq(shippingOrders.isMock, false),
+      ),
+    )
+    .groupBy(shippingOrders.leadId)
+    .as("order_agg");
+
+  const nOrdersExpr = sql<number>`coalesce(${orderAgg.nOrders}, 0)`;
+  const totalCodExpr = sql<number>`coalesce(${orderAgg.totalCod}, 0)`;
+
+  const queueWhere = and(
+    ...queueBase,
+    ...(qFromD ? [gte(leads.deliveredAt, qFromD)] : []),
+    ...(qToD ? [lte(leads.deliveredAt, qToD)] : []),
+    ...(minOrders > 0 ? [sql`${nOrdersExpr} >= ${minOrders}`] : []),
+    ...(minValue > 0 ? [sql`${totalCodExpr} >= ${minValue}`] : []),
+  );
+
+  // Sắp xếp: mua gần nhất trước (mặc định) / mua nhiều đơn nhất / lâu chưa chăm nhất.
+  // Luôn kèm id làm mốc phá hoà — thiếu nó thì phân trang lặp/nhảy cóc bản ghi.
+  const queueOrder =
+    sort === "orders"
+      ? [desc(nOrdersExpr), desc(leads.deliveredAt), desc(leads.id)]
+      : sort === "stale"
+        ? [asc(leads.deliveredAt), asc(leads.id)]
+        : [desc(leads.deliveredAt), desc(leads.id)];
+
+  const queueSelect = {
+    id: leads.id,
+    name: leads.name,
+    phone: leads.phone,
+    value: leads.value,
+    realValue: leads.realValue,
+    closedAt: leads.closedAt,
+    updatedAt: leads.updatedAt,
+    deliveredAt: leads.deliveredAt,
+    resaleNote: leads.resaleNote,
+    sourceMeta: leads.sourceMeta,
+    nOrders: nOrdersExpr,
+    totalCod: totalCodExpr,
+  };
+
+  const [queueTotalR, byMonth, bySource, resaleStaff, holdingR, waitingR] =
     await Promise.all([
-      // MỤC 11: hàng chờ resale = ĐÃ GIAO (delivered_at). MỤC 22: khách MỚI giao nổi lên
-      // đầu (sắp theo delivered_at desc) — vừa nhận hàng là thấy ngay để chia, không bỏ sót.
-      db.query.leads.findMany({
-        where: queueWhere,
-        orderBy: [desc(leads.deliveredAt), desc(leads.closedAt)],
-        limit: QUEUE_LIMIT,
-      }),
+      // Tổng SỐ THẬT theo bộ lọc đang chọn — không bị chặn bởi phân trang.
+      db
+        .select({ n: count() })
+        .from(leads)
+        .leftJoin(orderAgg, eq(orderAgg.leadId, leads.id))
+        .where(queueWhere),
+      // Phân bổ hàng chờ theo THÁNG GIAO — dropdown chia trọn từng đợt giao.
+      db
+        .select({
+          mon: sql<string>`to_char(${leads.deliveredAt} at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM')`,
+          n: count(),
+        })
+        .from(leads)
+        .where(and(...queueBase))
+        .groupBy(sql`1`)
+        .orderBy(sql`1 desc`),
+      // Nguồn data hàng chờ (theo bộ lọc đang chọn): Nhanh / Import CSV / Webhook. Đây là
+      // 3 ĐƯỜNG DATA VÀO CRM, khác với phân loại landing-vs-khách-cũ ở `lead-source.ts`:
+      // "Import CSV" (Sheet cũ) THUỘC nhóm landing, chỉ "Nhanh.vn" mới là khách tự mua.
+      db
+        .select({
+          // 11/08/2026 — PHÂN LOẠI THEO `import_source`, KHÔNG theo cờ `nhanh_import`.
+          // Có HAI đường kéo đơn Nhanh về: `nhanh-import-success.ts` gắn cờ
+          // `nhanh_import`, còn `nhanh-sync.ts` gắn `nhanh_sync` và KHÔNG gắn
+          // `nhanh_import`. Điều kiện cũ vì thế đẩy toàn bộ khách của đường sync vào ô
+          // "Import CSV (Sheet cũ · landing)" — QL đọc thành khách quảng cáo, và huy
+          // hiệu "Nhanh" trên thẻ không bao giờ hiện.
+          // Ranh giới đúng (xem lead-source.ts): nạp từ Sheet cũ có
+          // `import_source = 'sheet'` và LÀ lead landing; mọi bản ghi `imported` khác
+          // đều là đơn khách cũ kéo từ Nhanh.
+          nhanh: sql<number>`count(*) filter (where ${leads.sourceMeta}->>'imported' = 'true' and coalesce(${leads.sourceMeta}->>'import_source','') <> 'sheet')::int`,
+          importCsv: sql<number>`count(*) filter (where ${leads.sourceMeta}->>'import_source' = 'sheet')::int`,
+          webhook: sql<number>`count(*) filter (where coalesce(${leads.sourceMeta}->>'imported','') <> 'true')::int`,
+        })
+        .from(leads)
+        .leftJoin(orderAgg, eq(orderAgg.leadId, leads.id))
+        .where(queueWhere),
       getProjectResaleStaff(project.id),
-      // Lead đã chốt nhưng CHƯA GIAO — chưa đủ điều kiện vào hàng chờ chăm sóc. Đếm để QL
-      // biết còn bao nhiêu đơn đang chờ giao (giao xong là tự rơi vào hàng chờ chia).
+      // Mỗi người đang GIỮ bao nhiêu khách — QL nhìn số này để không dồn cho người quá tải.
+      db
+        .select({ uid: leads.resaleUserId, n: count() })
+        .from(leads)
+        .where(and(...scopeConds, isNotNull(leads.resaleUserId)))
+        .groupBy(leads.resaleUserId),
+      // Lead đã chốt nhưng CHƯA GIAO — chưa đủ điều kiện vào hàng chờ chăm sóc.
       db
         .select({ n: count() })
         .from(leads)
         .where(and(...scopeConds, isNull(leads.resaleUserId), isNull(leads.deliveredAt))),
-      // Tổng SỐ THẬT của hàng chờ (theo bộ lọc tháng đang chọn) — không bị chặn bởi limit.
-      db.select({ n: count() }).from(leads).where(queueWhere),
-      // Phân bổ hàng chờ theo tháng chốt — cho dropdown lọc + thấy tháng nào còn ứ.
-      db
-        .select({ mon: monExpr, n: count() })
-        .from(leads)
-        .where(and(...queueBase))
-        .groupBy(monExpr)
-        .orderBy(desc(monExpr)),
-      // Nguồn data hàng chờ (theo bộ lọc tháng đang chọn): Nhanh / Import CSV / Webhook.
-      db
-        .select({
-          nhanh: sql<number>`count(*) filter (where ${leads.sourceMeta}->>'nhanh_import' = 'true')::int`,
-          importCsv: sql<number>`count(*) filter (where ${leads.sourceMeta}->>'imported' = 'true' and coalesce(${leads.sourceMeta}->>'nhanh_import','') <> 'true')::int`,
-          webhook: sql<number>`count(*) filter (where coalesce(${leads.sourceMeta}->>'imported','') <> 'true')::int`,
-        })
-        .from(leads)
-        .where(queueWhere),
     ]);
-  const isManager = true;
-  const waitingDelivery = Number(waitingR[0]?.n ?? 0);
+
   const queueTotal = Number(queueTotalR[0]?.n ?? 0);
+  const qPage = paginate(queueTotal, parsePage(f.qpage), RESALE_PAGE_SIZE);
+
+  const [unassigned, batchIdRows] = await Promise.all([
+    db
+      .select(queueSelect)
+      .from(leads)
+      .leftJoin(orderAgg, eq(orderAgg.leadId, leads.id))
+      .where(queueWhere)
+      .orderBy(...queueOrder)
+      .limit(qPage.limit)
+      .offset(qPage.offset),
+    // "Chọn tất cả kết quả lọc": id của TOÀN BỘ tệp lọc, cắt đúng trần 1 lệnh chia (200).
+    // Lấy ở server để client không phải tải 3.600 thẻ mới chọn được hết.
+    db
+      .select({ id: leads.id })
+      .from(leads)
+      .leftJoin(orderAgg, eq(orderAgg.leadId, leads.id))
+      .where(queueWhere)
+      .orderBy(...queueOrder)
+      .limit(MAX_ASSIGN_BATCH),
+  ]);
+
+  const waitingDelivery = Number(waitingR[0]?.n ?? 0);
   // Tổng mọi tháng (không theo bộ lọc) — cho nhãn option "Mọi tháng".
   const queueGrandTotal = byMonth.reduce((s, m) => s + Number(m.n), 0);
   const src = bySource[0] ?? { nhanh: 0, importCsv: 0, webhook: 0 };
-
-  // Lọc ngày tạo / ngày giao làm trong JS trên tập đã scope (≤200 dòng)
-  const fromD = dayStart(f.from);
-  const toD = dayEnd(f.to);
-  const dfromD = dayStart(f.dfrom);
-  const dtoD = dayEnd(f.dto);
+  const holdingBy = new Map(holdingR.map((r) => [r.uid as number, Number(r.n)]));
 
   // Lần import Nhanh gần nhất (từ cron hoặc thủ công) để hiển thị trên UI
   const lastImport = await db
@@ -212,31 +366,107 @@ export default async function ResalePage({
     .orderBy(desc(shippingOrders.createdAt))
     .limit(1);
 
-  const [dueToday, list] = await Promise.all([
+  /* ---------------- Danh sách ĐÃ GÁN (lọc + phân trang ở SQL) ---------------- */
+  // ĐÃ GÁN nghĩa là ĐÃ CÓ NGƯỜI CHĂM. Trước đây khối này dùng `resaleVisibleCond()`
+  // (đã giao HOẶC đã gán) nên gộp luôn 3.602 khách của hàng chờ vào cùng danh sách —
+  // không lộ ra vì bị chặn ở limit 200. Có phân trang là con số thật hiện lên, phải
+  // đúng nghĩa nhãn: chỉ khách đã có resale_user_id.
+  const assignedWhere = and(
+    ...scopeConds,
+    resaleVisibleCond(),
+    isNotNull(leads.resaleUserId),
+    ...(vnDayStartOf(f.from) ? [gte(leads.createdAt, vnDayStartOf(f.from)!)] : []),
+    ...(vnDayEndOf(f.to) ? [lte(leads.createdAt, vnDayEndOf(f.to)!)] : []),
+    ...(vnDayStartOf(f.dfrom) ? [gte(leads.deliveredAt, vnDayStartOf(f.dfrom)!)] : []),
+    ...(vnDayEndOf(f.dto) ? [lte(leads.deliveredAt, vnDayEndOf(f.dto)!)] : []),
+  );
+
+  const [dueTotalR, assignedTotalR] = await Promise.all([
+    db
+      .select({ n: count() })
+      .from(leads)
+      .where(and(...scopeConds, resaleVisibleCond(), lte(leads.resaleNextAt, endToday))),
+    db.select({ n: count() }).from(leads).where(assignedWhere),
+  ]);
+  const dueTotal = Number(dueTotalR[0]?.n ?? 0);
+  const assignedTotal = Number(assignedTotalR[0]?.n ?? 0);
+  const lPage = paginate(assignedTotal, parsePage(f.lpage), ASSIGNED_PAGE_SIZE);
+
+  const [dueToday, list, reassignPool] = await Promise.all([
     db.query.leads.findMany({
-      where: and(
-        ...scopeConds,
-        resaleVisibleCond(),
-        lte(leads.resaleNextAt, endToday),
-      ),
+      where: and(...scopeConds, resaleVisibleCond(), lte(leads.resaleNextAt, endToday)),
       orderBy: asc(leads.resaleNextAt),
-      limit: 100,
+      limit: DUE_LIMIT,
     }),
     db.query.leads.findMany({
-      where: and(...scopeConds, resaleVisibleCond()),
-      orderBy: desc(leads.closedAt),
-      limit: 200,
+      where: assignedWhere,
+      orderBy: [desc(leads.closedAt), desc(leads.id)],
+      limit: lPage.limit,
+      offset: lPage.offset,
     }),
+    // Panel "Đảo số": chỉ cần id/tên/SĐT/tiền — không render ra DOM cho tới khi QL chọn
+    // người nguồn, nên nạp gọn 300 bản ghi là đủ dùng mà payload không phình.
+    db
+      .select({
+        id: leads.id,
+        name: leads.name,
+        phone: leads.phone,
+        realValue: leads.realValue,
+        value: leads.value,
+        resaleUserId: leads.resaleUserId,
+      })
+      .from(leads)
+      .where(and(...scopeConds, isNotNull(leads.resaleUserId)))
+      .orderBy(desc(leads.resaleAssignedAt))
+      .limit(REASSIGN_POOL),
   ]);
 
-  const listFiltered = list.filter((l) => {
-    if (fromD && l.createdAt < fromD) return false;
-    if (toD && l.createdAt > toD) return false;
-    if (dfromD && (!l.deliveredAt || l.deliveredAt < dfromD)) return false;
-    if (dtoD && (!l.deliveredAt || l.deliveredAt > dtoD)) return false;
-    return true;
+  // LỊCH CHĂM SAU GIAO HÀNG (mốc 3/5/7/15/30 ngày) — do cron sinh-viec-cham sinh ra.
+  // Khác với "Hôm nay cần chăm" bên dưới: cái đó chỉ hiện khách được GÕ HẸN TAY, còn
+  // cái này tự nổi lên theo ngày giao nên không phụ thuộc ai có nhớ đặt hẹn hay không.
+  // Màn này chỉ admin/QL vào được nên xem cả job; người chăm xem bản của mình ở /my.
+  const vcThieuNote = await docViecCham({
+    projectIds: [project.id],
+    limit: DUE_LIMIT,
   });
+
   const dueIds = new Set(dueToday.map((l) => l.id));
+  const listRest = list.filter((l) => !dueIds.has(l.id));
+  // Ghi chu TAY gan nhat cho tung khach dang hien — de chi QL doc thang tren danh sach,
+  // khong phai mo tung nguoi. Dung chung ham voi /leads va tab Cham soc o /my.
+  const ghiChu = await getLeadInteractions([
+    ...new Set([
+      ...[...dueToday, ...listRest].map((l) => l.id),
+      ...vcThieuNote.map((v) => v.leadId),
+    ]),
+  ]);
+  const viecCham = vcThieuNote.map((v) => ({
+    ...v,
+    lastNote: ghiChu.get(v.leadId)?.lastNote ?? null,
+  }));
+
+  /** Giữ nguyên các tham số KHÁC khi đổi 1 tham số (phân trang/sắp xếp không mất bộ lọc). */
+  const queueHref = (over: Partial<Record<keyof Filters, string>>) => {
+    const p = new URLSearchParams();
+    const cur: Partial<Record<keyof Filters, string | undefined>> = {
+      from: f.from,
+      to: f.to,
+      dfrom: f.dfrom,
+      dto: f.dto,
+      lpage: f.lpage,
+      qmon,
+      qfrom: f.qfrom,
+      qto: f.qto,
+      qmin: minOrders ? String(minOrders) : "",
+      qval: minValue ? String(minValue) : "",
+      qsort: sort === "recent" ? "" : sort,
+      qpage: f.qpage,
+      ...over,
+    };
+    for (const [k, v] of Object.entries(cur)) if (v) p.set(k, v);
+    const qs = p.toString();
+    return `/resale${qs ? `?${qs}` : ""}`;
+  };
 
   return (
     <div className="lg:flex lg:h-[calc(100dvh-6.5rem)] lg:flex-col">
@@ -269,81 +499,178 @@ export default async function ResalePage({
         </Link>
       )}
 
-      {isManager && (
-        <section className="space-y-2">
-          {/* Card nguồn data + tổng số hàng chờ + lọc theo tháng — để QL chia số cho
-              resale theo từng đợt thay vì bơi trong 4.000+ dòng. */}
-          <div className="bg-card border-border rounded-lg border p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Inbox className="text-status-len-don size-4" aria-hidden />
-                <span className="text-sm font-semibold">
-                  Hàng chờ chia{qmon ? ` · ${monthLabel(qmon)}` : ""}
-                </span>
-                <span className="bg-status-len-don/15 text-status-len-don rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums">
-                  {queueTotal.toLocaleString("vi-VN")} số
-                </span>
-              </div>
-              {/* Lọc theo tháng chốt — form GET, giữ server component */}
-              <form method="GET" className="flex items-center gap-1.5">
-                <select
-                  name="qmon"
-                  defaultValue={qmon}
-                  className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
-                  aria-label="Lọc hàng chờ theo tháng chốt"
-                >
-                  <option value="">Mọi tháng ({queueGrandTotal.toLocaleString("vi-VN")})</option>
-                  {byMonth.map((m) => (
-                    <option key={m.mon} value={m.mon}>
-                      {monthLabel(m.mon)} ({Number(m.n).toLocaleString("vi-VN")})
-                    </option>
-                  ))}
-                </select>
-                <Button type="submit" size="sm" className="h-9 pointer-coarse:min-h-11">
-                  Lọc
-                </Button>
-              </form>
-            </div>
-            {/* Nguồn data đến từ đâu */}
-            <div className="mt-2.5 flex flex-wrap gap-2 text-xs">
-              <span className="border-border bg-muted/40 inline-flex items-center gap-1.5 rounded-md border px-2 py-1">
-                <Database className="text-status-len-don size-3.5" aria-hidden />
-                Nhanh.vn: <b className="tabular-nums">{src.nhanh.toLocaleString("vi-VN")}</b>
+      <section className="space-y-2">
+        {/* Card bộ lọc hàng chờ: ngày giao · số đơn đã mua · giá trị tích luỹ · sắp xếp */}
+        <div className="bg-card border-border rounded-lg border p-3">
+          <div className="mb-2.5 flex flex-wrap items-center gap-2">
+            <Inbox className="text-status-len-don size-4" aria-hidden />
+            <span className="text-sm font-semibold">Hàng chờ chia</span>
+            <span className="bg-status-len-don/15 text-status-len-don rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums">
+              {queueTotal.toLocaleString("vi-VN")} khách
+            </span>
+            {queueTotal !== queueGrandTotal && (
+              <span className="text-muted-foreground text-xs tabular-nums">
+                / {queueGrandTotal.toLocaleString("vi-VN")} toàn hàng chờ
               </span>
-              <span className="border-border bg-muted/40 inline-flex items-center gap-1.5 rounded-md border px-2 py-1">
-                <Upload className="text-accent-warm size-3.5" aria-hidden />
-                Import CSV: <b className="tabular-nums">{src.importCsv.toLocaleString("vi-VN")}</b>
-              </span>
-              <span className="border-border bg-muted/40 inline-flex items-center gap-1.5 rounded-md border px-2 py-1">
-                <Webhook className="text-primary size-3.5" aria-hidden />
-                Webhook/Landing: <b className="tabular-nums">{src.webhook.toLocaleString("vi-VN")}</b>
-              </span>
-            </div>
-            {queueTotal > unassigned.length && (
-              <p className="text-muted-foreground mt-2 text-[11px]">
-                Đang hiện {unassigned.length}/{queueTotal.toLocaleString("vi-VN")} số mới nhất.
-                Lọc theo tháng để chia trọn từng đợt.
-              </p>
             )}
           </div>
 
-          <ResaleAssignClient
-            leads={unassigned.map((l) => ({
+          <form
+            method="GET"
+            className="grid grid-cols-2 items-end gap-2 sm:grid-cols-3 lg:grid-cols-6"
+          >
+            {/* Giữ bộ lọc của danh sách "Đã gán" khi submit form này */}
+            <input type="hidden" name="from" value={f.from ?? ""} />
+            <input type="hidden" name="to" value={f.to ?? ""} />
+            <input type="hidden" name="dfrom" value={f.dfrom ?? ""} />
+            <input type="hidden" name="dto" value={f.dto ?? ""} />
+            <label className="flex flex-col gap-0.5">
+              <span className="text-muted-foreground text-[11px]">Tháng giao</span>
+              <select
+                name="qmon"
+                defaultValue={qmon}
+                className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
+              >
+                <option value="">
+                  Mọi tháng ({queueGrandTotal.toLocaleString("vi-VN")})
+                </option>
+                {byMonth.map((m) => (
+                  <option key={m.mon} value={m.mon}>
+                    {monthLabel(m.mon)} ({Number(m.n).toLocaleString("vi-VN")})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-0.5">
+              <span className="text-muted-foreground text-[11px]">Giao từ</span>
+              <DateField name="qfrom" defaultValue={f.qfrom ?? ""} className="w-full" />
+            </label>
+            <label className="flex flex-col gap-0.5">
+              <span className="text-muted-foreground text-[11px]">đến</span>
+              <DateField name="qto" defaultValue={f.qto ?? ""} className="w-full" />
+            </label>
+            <label className="flex flex-col gap-0.5">
+              <span className="text-muted-foreground text-[11px]">Số đơn đã mua</span>
+              <select
+                name="qmin"
+                defaultValue={String(minOrders)}
+                className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
+              >
+                {MIN_ORDER_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-0.5">
+              <span className="text-muted-foreground text-[11px]">Tích luỹ</span>
+              <select
+                name="qval"
+                defaultValue={String(minValue)}
+                className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
+              >
+                {MIN_VALUE_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="flex items-end gap-2">
+              <label className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="text-muted-foreground text-[11px]">Sắp xếp</span>
+                <select
+                  name="qsort"
+                  defaultValue={sort}
+                  className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 w-full rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
+                >
+                  {RESALE_SORT_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <Button type="submit" size="sm" className="h-9 pointer-coarse:min-h-11">
+                Lọc
+              </Button>
+            </div>
+          </form>
+
+          {/* Nguồn data đến từ đâu */}
+          <div className="mt-2.5 flex flex-wrap gap-2 text-xs">
+            <span className="border-border bg-muted/40 inline-flex items-center gap-1.5 rounded-md border px-2 py-1">
+              <Database className="text-status-len-don size-3.5" aria-hidden />
+              Nhanh.vn: <b className="tabular-nums">{src.nhanh.toLocaleString("vi-VN")}</b>
+            </span>
+            <span className="border-border bg-muted/40 inline-flex items-center gap-1.5 rounded-md border px-2 py-1">
+              <Upload className="text-accent-warm size-3.5" aria-hidden />
+              Import CSV (Sheet cũ · landing):{" "}
+              <b className="tabular-nums">{src.importCsv.toLocaleString("vi-VN")}</b>
+            </span>
+            <span className="border-border bg-muted/40 inline-flex items-center gap-1.5 rounded-md border px-2 py-1">
+              <Webhook className="text-primary size-3.5" aria-hidden />
+              Webhook/Landing: <b className="tabular-nums">{src.webhook.toLocaleString("vi-VN")}</b>
+            </span>
+          </div>
+        </div>
+
+        <ResaleAssignClient
+          leads={unassigned.map((l) => {
+            const { code, name } = splitImportCode(l.name);
+            return {
               id: l.id,
-              name: l.name,
+              name,
+              code,
               phone: l.phone,
               realValue: l.realValue ?? l.value,
               closedAt: (l.closedAt ?? l.updatedAt).toISOString(),
+              deliveredAt: l.deliveredAt ? l.deliveredAt.toISOString() : null,
+              nOrders: Number(l.nOrders ?? 0),
+              totalCod: Number(l.totalCod ?? 0),
               resaleNote: l.resaleNote,
-              nhanhImport:
-                (l.sourceMeta as Record<string, unknown> | null)?.nhanh_import ===
-                true,
+              nhanhImport: (() => {
+                // Cùng ranh giới với ô đếm phía trên: `imported` VÀ KHÔNG phải nạp từ
+                // Sheet cũ. Thiếu vế sau thì 135 lead nạp từ Sheet — vốn là lead QUẢNG
+                // CÁO thật, có fbclid/campaign_id — bị dán nhãn "Nhanh" (khách tự mua).
+                const m = (l.sourceMeta as Record<string, unknown> | null) ?? {};
+                return m.imported === true && m.import_source !== "sheet";
+              })(),
               // MỤC 22: giao trong 3 ngày gần đây = khách MỚI nhận hàng → badge "Mới giao"
               freshDelivered:
                 l.deliveredAt != null && l.deliveredAt.getTime() > freshCutoff,
-            }))}
-            resaleStaff={resaleStaff}
-          />
+            };
+          })}
+          batchIds={batchIdRows.map((r) => r.id)}
+          queueTotal={queueTotal}
+          page={qPage.page}
+          totalPages={qPage.totalPages}
+          resaleStaff={resaleStaff.map((s) => ({
+            id: s.id,
+            displayName: s.displayName,
+            roleLabel: ROLE_LABEL[s.role] ?? s.role,
+            holding: holdingBy.get(s.id) ?? 0,
+          }))}
+        />
+        <Pagination
+          page={qPage.page}
+          totalPages={qPage.totalPages}
+          hrefFor={(p) => queueHref({ qpage: String(p) })}
+        />
+      </section>
+
+      {viecCham.length > 0 && (
+        <section>
+          <h2 className="text-accent-warm mb-2 flex items-center gap-1.5 text-sm font-semibold">
+            <PhoneCall className="size-4" aria-hidden />
+            Lịch chăm sau giao hàng ({viecCham.length})
+          </h2>
+          <p className="text-muted-foreground mb-2 text-xs">
+            Tự nổi lên ở mốc 3 · 5 · 7 · 15 · 30 ngày kể từ ngày giao thành công. Gọi
+            xong bấm <b>Đã gọi</b> để mốc sau còn hiện đúng.
+          </p>
+          <CareTaskList rows={viecCham} />
         </section>
       )}
 
@@ -351,40 +678,49 @@ export default async function ResalePage({
         <section>
           <h2 className="text-accent-warm mb-2 flex items-center gap-1.5 text-sm font-semibold">
             <CalendarClock className="size-4" aria-hidden />
-            Hôm nay cần chăm ({dueToday.length})
+            Hôm nay cần chăm ({dueTotal})
           </h2>
           <div className="hc-stagger grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(320px,1fr))]">
             {dueToday.map((l) => (
-              <ResaleRow key={l.id} lead={l} highlight />
+              <ResaleRow key={l.id} lead={l} highlight lastNote={ghiChu.get(l.id)?.lastNote ?? null} />
             ))}
           </div>
+          {dueTotal > dueToday.length && (
+            <p className="text-muted-foreground mt-2 text-[11px]">
+              Đang hiện {dueToday.length}/{dueTotal} khách tới hạn — chăm xong sẽ hiện tiếp.
+            </p>
+          )}
         </section>
       )}
 
       <section>
         <h2 className="mb-2 text-sm font-semibold">
-          {isManager ? "Đã gán resale" : "Tất cả của tôi"} (
-          {listFiltered.filter((l) => !dueIds.has(l.id)).length})
+          Đã gán resale ({assignedTotal.toLocaleString("vi-VN")})
         </h2>
         {/* MỤC 17 — đảo số chăm sóc giữa 2 resale (QL/admin). */}
-        {isManager && (
-          <ResaleReassignClient
-            leads={list
-              .filter((l) => l.resaleUserId != null)
-              .map((l) => ({
-                id: l.id,
-                name: l.name,
-                phone: l.phone,
-                realValue: l.realValue ?? l.value,
-                resaleUserId: l.resaleUserId as number,
-              }))}
-            resaleStaff={resaleStaff}
-          />
-        )}
+        <ResaleReassignClient
+          leads={reassignPool.map((l) => ({
+            id: l.id,
+            name: splitImportCode(l.name).name,
+            phone: l.phone,
+            realValue: l.realValue ?? l.value,
+            resaleUserId: l.resaleUserId as number,
+          }))}
+          resaleStaff={resaleStaff.map((s) => ({
+            id: s.id,
+            displayName: s.displayName,
+            holding: holdingBy.get(s.id) ?? 0,
+          }))}
+        />
         <form
           method="GET"
           className="bg-card border-border mb-3 grid grid-cols-2 items-end gap-2 rounded-lg border p-3 sm:grid-cols-5"
         >
+          {/* Giữ bộ lọc hàng chờ khi submit form này */}
+          <input type="hidden" name="qmon" value={qmon} />
+          <input type="hidden" name="qmin" value={minOrders || ""} />
+          <input type="hidden" name="qval" value={minValue || ""} />
+          <input type="hidden" name="qsort" value={sort} />
           <label className="flex flex-col gap-0.5">
             <span className="text-muted-foreground text-[11px]">Tạo từ</span>
             <DateField name="from" defaultValue={f.from ?? ""} className="w-[150px]" />
@@ -406,12 +742,10 @@ export default async function ResalePage({
           </Button>
         </form>
         <div className="hc-stagger grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(320px,1fr))]">
-          {listFiltered
-            .filter((l) => !dueIds.has(l.id))
-            .map((l) => (
-              <ResaleRow key={l.id} lead={l} />
-            ))}
-          {listFiltered.length === 0 && (
+          {listRest.map((l) => (
+            <ResaleRow key={l.id} lead={l} lastNote={ghiChu.get(l.id)?.lastNote ?? null} />
+          ))}
+          {listRest.length === 0 && (
             <EmptyState
               className="col-span-full"
               icon={Inbox}
@@ -420,6 +754,11 @@ export default async function ResalePage({
             />
           )}
         </div>
+        <Pagination
+          page={lPage.page}
+          totalPages={lPage.totalPages}
+          hrefFor={(p) => queueHref({ lpage: String(p) })}
+        />
       </section>
       </div>
     </div>

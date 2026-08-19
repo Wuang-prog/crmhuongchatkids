@@ -135,3 +135,50 @@ describe("deriveTrafficSource giữ nguyên (dùng chung v2/v3)", () => {
     expect(deriveTrafficSource(null, cfg)).toBe("TLsale");
   });
 });
+
+describe("carrier — sendCarrierType phải khớp cách shop gửi hàng thật", () => {
+  // `base` có sẵn sendCarrierType: 1 — phải BỎ đi để kiểm đúng mặc định tự suy ra,
+  // vì luồng thật (ship-actions) KHÔNG truyền trường này (đã kiểm: không có dòng nào).
+  const donVoiHang = (carrierId: number, serviceId?: number) =>
+    (buildNhanhV3Payload({
+      ...base,
+      sendCarrierType: undefined,
+      carrierId,
+      carrierServiceId: serviceId ?? null,
+    }).carrier ?? {}) as Record<string, unknown>;
+
+  it("JT Express (24) → sendCarrierType 2, KHÔNG gửi serviceId", () => {
+    // 501 đơn JT thật của shop đều là type 2 / service.id 0 — shop dùng tài khoản JT
+    // riêng nên Nhanh không định giá. Gửi type 1 thì Nhanh trả "Không có bảng giá phù
+    // hợp" và sale không lên được đơn nào (11/08/2026).
+    const c = donVoiHang(24, 68);
+    expect(c.sendCarrierType).toBe(2);
+    expect(c.serviceId).toBeUndefined();
+  });
+
+  it("Tự vận chuyển (12) → sendCarrierType 1", () => {
+    expect(donVoiHang(12).sendCarrierType).toBe(1);
+  });
+
+  it("Tự vận chuyển có chọn dịch vụ → GỬI kèm serviceId", () => {
+    // Đi qua kết nối Nhanh thì Nhanh cần biết dịch vụ để tra bảng giá.
+    expect(donVoiHang(12, 24).serviceId).toBe(24);
+  });
+
+  it("mọi hãng ngoài đều là type 2 (Viettel Post, GHN, Best…)", () => {
+    for (const id of [2, 5, 26, 29, 22]) {
+      expect(donVoiHang(id, 100).sendCarrierType).toBe(2);
+    }
+  });
+
+  it("gọi tay ép sendCarrierType thì tôn trọng lựa chọn đó", () => {
+    const c = (buildNhanhV3Payload({
+      ...base,
+      carrierId: 24,
+      sendCarrierType: 1,
+      carrierServiceId: 68,
+    }).carrier ?? {}) as Record<string, unknown>;
+    expect(c.sendCarrierType).toBe(1);
+    expect(c.serviceId).toBe(68);
+  });
+});

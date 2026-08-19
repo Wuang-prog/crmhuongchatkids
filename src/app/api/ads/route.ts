@@ -5,12 +5,23 @@ import { leads, projectAdConfigs } from "@/db/schema";
 import { getMemberProjectIds, jsonError, requireApiUser } from "@/lib/api";
 import { decryptSecret } from "@/lib/crypto";
 import {
+  fetchAdInsights,
   fetchCampaignInsights,
   fetchCampaignList,
   isValidAdPreset,
   resolveTermsToCampaignIds,
+  rollupAdsToAdsets,
   type AdPreset,
 } from "@/lib/meta-ads";
+import {
+  CPL_MUC_TIEU,
+  CPL_NGUONG_DO,
+  MAU_NHO_TOI_THIEU,
+  gopCrmTheoKhoa,
+  laMauNho,
+  sapXepTheoCpl,
+  tinhChiSoAds,
+} from "@/lib/ads-metrics";
 import { presetToVnRange } from "@/lib/format";
 
 // Cache 60s: Meta API tính rate limit, đừng đập mỗi lần đổi tab/preset.
@@ -95,21 +106,26 @@ export async function GET(req: NextRequest) {
     if (campaignIds.length === 0) campaignIds = ["__no_match__"];
   }
 
-  // Meta insights (spend / lead pixel theo campaign) — đo đúng khung `range`.
-  const meta = await fetchCampaignInsights(
-    cfg.fbAdAccountId,
-    token,
-    preset,
-    campaignIds,
-    range,
-  );
+  // Meta insights — CÙNG khung `range`, CÙNG bộ lọc campaign cho cả 2 cấp:
+  //  · level=campaign: giữ nguyên bảng cũ (không đổi số đang chạy).
+  //  · level=ad: cấp quyết định thật (cắt/scale) + roll-up ra adset, khỏi call thứ 3.
+  const [meta, metaAds] = await Promise.all([
+    fetchCampaignInsights(cfg.fbAdAccountId, token, preset, campaignIds, range),
+    fetchAdInsights(cfg.fbAdAccountId, token, preset, campaignIds, range),
+  ]);
   if (!meta.ok) {
     return NextResponse.json({ ok: false, error: meta.error }, { status: 502 });
   }
+  // Cấp ad lỗi KHÔNG giết cả trang (bảng campaign vẫn dùng được) — báo lỗi ra UI.
+  const adsError = metaAds.ok ? null : metaAds.error;
+  const metaAdMap = metaAds.ok ? metaAds.ads : {};
 
   // Đối chiếu NỘI BỘ: lead thật + đơn chốt + doanh thu từ DB CRM, gom theo
   // campaign_id (source_meta.campaign_id), cùng khung thời gian VN với Meta.
   const cidExpr = sql<string>`${leads.sourceMeta}->>'campaign_id'`;
+  // Cùng khối tracking landing đã lưu sẵn: ad_id + adset_id (36 ad / 20 adset ở prod).
+  const adExpr = sql<string>`${leads.sourceMeta}->>'ad_id'`;
+  const adsetExpr = sql<string>`${leads.sourceMeta}->>'adset_id'`;
   // ĐẾM CẢ LEAD IMPORT vào CPL/CPA/ROAS. Lead import (từ Google Sheet hệ cũ) CŨNG LÀ
   // lead ADS THẬT do chủ chạy — chỉ khác chỗ ghi (Sheet trước khi có CRM). Ngày lead
   // import = ngày chạy ads (17-19/7) khớp với spend cùng khung → tính vào là ĐÚNG.
@@ -139,7 +155,9 @@ export async function GET(req: NextRequest) {
   }
 
   const closedStatuses = sql`status in ('chot','len_don')`;
-  const [leadRows, closeRows] = await Promise.all([
+  // Cấp ad + adset gom trong CÙNG 1 query (group 2 khóa) rồi tách ở JS — 2 query thêm
+  // thay vì 4. Bộ lọc/khung thời gian y hệt cấp campaign nên số 3 cấp cộng lại khớp nhau.
+  const [leadRows, closeRows, adLeadRows, adCloseRows] = await Promise.all([
     db
       .select({ cid: cidExpr, leads: sql<number>`count(*)::int` })
       .from(leads)
@@ -166,6 +184,38 @@ export async function GET(req: NextRequest) {
           .from(leads)
           .where(and(...closeConds2))
           .groupBy(cidExpr),
+    // Lead theo ad + adset (theo ngày lead VÀO, như cấp campaign).
+    db
+      .select({
+        ad: adExpr,
+        adset: adsetExpr,
+        leads: sql<number>`count(*)::int`,
+      })
+      .from(leads)
+      .where(and(...conds))
+      .groupBy(adExpr, adsetExpr),
+    // Đơn chốt + doanh thu theo ad + adset (theo đúng `basis` đang chọn).
+    basis === "created"
+      ? db
+          .select({
+            ad: adExpr,
+            adset: adsetExpr,
+            closed: sql<number>`count(*) filter (where ${closedStatuses})::int`,
+            revenue: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})) filter (where ${closedStatuses}), 0)::bigint`,
+          })
+          .from(leads)
+          .where(and(...conds))
+          .groupBy(adExpr, adsetExpr)
+      : db
+          .select({
+            ad: adExpr,
+            adset: adsetExpr,
+            closed: sql<number>`count(*)::int`,
+            revenue: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})), 0)::bigint`,
+          })
+          .from(leads)
+          .where(and(...closeConds2))
+          .groupBy(adExpr, adsetExpr),
   ]);
 
   const crmByCid = new Map<string, { leads: number; closed: number; revenue: number }>();
@@ -203,15 +253,98 @@ export async function GET(req: NextRequest) {
       crmLeads: c.leads,
       crmClosed: c.closed,
       crmRevenue: c.revenue,
-      // CPL/CPA/ROAS THẬT tính từ lead/đơn CRM (null khi không đủ mẫu số)
-      cpl: c.leads > 0 && spend > 0 ? spend / c.leads : null,
-      cpa: c.closed > 0 && spend > 0 ? spend / c.closed : null,
-      roas: spend > 0 && c.revenue > 0 ? c.revenue / spend : null,
+      // CPL/CPA/tỉ lệ chốt/ROAS THẬT từ lead/đơn CRM (null khi không đủ mẫu số).
+      ...tinhChiSoAds({
+        spend,
+        crmLeads: c.leads,
+        crmClosed: c.closed,
+        crmRevenue: c.revenue,
+      }),
+      mauNho: laMauNho(c.leads),
     };
   });
 
   // Sắp xếp: có chi phí trước (spend giảm dần), rồi tới campaign 0 spend.
   rows.sort((a, b) => b.spend - a.spend || b.crmRevenue - a.crmRevenue);
+
+  // ── CẤP ADSET + AD ─────────────────────────────────────────────────────────
+  // Cùng công thức, cùng khung thời gian, cùng bộ lọc campaign với bảng trên — chỉ
+  // đổi KHÓA gộp. Đây mới là cấp ra quyết định: 2 ad cùng campaign có thể chênh
+  // 40% vs 13% tỉ lệ chốt, trộn chung ở campaign là mù.
+  const KHONG_AD = "(không có ad)";
+  const KHONG_ADSET = "(không có adset)";
+
+  const crmByAd = gopCrmTheoKhoa(
+    [
+      ...adLeadRows.map((r) => ({ khoa: r.ad, leads: r.leads })),
+      ...adCloseRows.map((r) => ({
+        khoa: r.ad,
+        closed: r.closed,
+        revenue: r.revenue,
+      })),
+    ],
+    KHONG_AD,
+  );
+  const crmByAdset = gopCrmTheoKhoa(
+    [
+      ...adLeadRows.map((r) => ({ khoa: r.adset, leads: r.leads })),
+      ...adCloseRows.map((r) => ({
+        khoa: r.adset,
+        closed: r.closed,
+        revenue: r.revenue,
+      })),
+    ],
+    KHONG_ADSET,
+  );
+
+  const metaAdsetMap = rollupAdsToAdsets(metaAdMap, KHONG_ADSET);
+  const RONG = { crmLeads: 0, crmClosed: 0, crmRevenue: 0 };
+
+  const adRows = sapXepTheoCpl(
+    [...new Set([...Object.keys(metaAdMap), ...crmByAd.keys()])].map((adId) => {
+      const m = metaAdMap[adId];
+      const c = crmByAd.get(adId) ?? RONG;
+      const spend = m?.spend ?? 0;
+      return {
+        adId,
+        adName: m?.adName || "",
+        adsetId: m?.adsetId || "",
+        adsetName: m?.adsetName || "",
+        campaignId: m?.campaignId || "",
+        campaignName: m?.campaignName || "",
+        spend,
+        impressions: m?.impressions ?? 0,
+        clicks: m?.clicks ?? 0,
+        leadPixel: m?.leadPixel ?? 0,
+        ...c,
+        ...tinhChiSoAds({ spend, ...c }),
+        mauNho: laMauNho(c.crmLeads),
+      };
+    }),
+  );
+
+  const adsetRows = sapXepTheoCpl(
+    [...new Set([...Object.keys(metaAdsetMap), ...crmByAdset.keys()])].map(
+      (adsetId) => {
+        const m = metaAdsetMap[adsetId];
+        const c = crmByAdset.get(adsetId) ?? RONG;
+        const spend = m?.spend ?? 0;
+        return {
+          adsetId,
+          adsetName: m?.adsetName || "",
+          campaignId: m?.campaignId || "",
+          campaignName: m?.campaignName || "",
+          spend,
+          impressions: m?.impressions ?? 0,
+          clicks: m?.clicks ?? 0,
+          leadPixel: m?.leadPixel ?? 0,
+          ...c,
+          ...tinhChiSoAds({ spend, ...c }),
+          mauNho: laMauNho(c.crmLeads),
+        };
+      },
+    ),
+  );
 
   const totals = rows.reduce(
     (t, r) => ({
@@ -259,11 +392,25 @@ export async function GET(req: NextRequest) {
         ? meta.timezone
         : null,
     rows,
+    // Khối MỚI (thêm, không thay `rows`) — client cũ bỏ qua được.
+    adsets: adsetRows,
+    ads: adRows,
+    // Cấp ad gọi Meta riêng: lỗi ở đây chỉ tắt 2 bảng mới, bảng campaign vẫn chạy.
+    adsError,
+    // Ngưỡng màu/mẫu nhỏ trả kèm để mọi client tô cùng một mốc (nguồn: ads-metrics.ts).
+    nguong: {
+      cplMucTieu: CPL_MUC_TIEU,
+      cplNguongDo: CPL_NGUONG_DO,
+      mauNhoToiThieu: MAU_NHO_TOI_THIEU,
+    },
     totals: {
       ...totals,
-      cpl: totals.crmLeads > 0 && totals.spend > 0 ? totals.spend / totals.crmLeads : null,
-      cpa: totals.crmClosed > 0 && totals.spend > 0 ? totals.spend / totals.crmClosed : null,
-      roas: totals.spend > 0 && totals.crmRevenue > 0 ? totals.crmRevenue / totals.spend : null,
+      ...tinhChiSoAds({
+        spend: totals.spend,
+        crmLeads: totals.crmLeads,
+        crmClosed: totals.crmClosed,
+        crmRevenue: totals.crmRevenue,
+      }),
       // Doanh thu card = TOÀN BỘ đơn chốt trong kỳ (theo ngày chốt); crmRevenue/
       // crmClosed = phần "theo dõi" → "ngoài danh sách" = full − theo dõi.
       fullRevenue: Number(fullClose.revenue),

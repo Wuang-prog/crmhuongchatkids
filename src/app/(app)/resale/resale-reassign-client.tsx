@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { PhoneChip } from "@/components/phone-chip";
 import { formatMoney } from "@/lib/format";
+import { MAX_ASSIGN_BATCH } from "@/lib/resale-queue";
 
 type AssignedLead = {
   id: number;
@@ -28,7 +29,8 @@ export function ResaleReassignClient({
   resaleStaff,
 }: {
   leads: AssignedLead[];
-  resaleStaff: { id: number; displayName: string }[];
+  /** `holding` = số khách THẬT người đó đang giữ (đếm ở DB) — `leads` chỉ là mẫu đã cắt trần. */
+  resaleStaff: { id: number; displayName: string; holding?: number }[];
 }) {
   const router = useRouter();
   const [fromId, setFromId] = useState("");
@@ -41,11 +43,16 @@ export function ResaleReassignClient({
   const ofFrom = fromId
     ? leads.filter((l) => String(l.resaleUserId) === fromId)
     : [];
-  const allPicked = ofFrom.length > 0 && ofFrom.every((l) => selected.has(l.id));
+  // "Chọn tất cả" phải nằm trong trần 1 lệnh chia — chọn 300 rồi bấm là API trả 400
+  // "too_many_leads" và QL không hiểu vì sao.
+  const pickable = ofFrom.slice(0, MAX_ASSIGN_BATCH);
+  const allPicked = pickable.length > 0 && pickable.every((l) => selected.has(l.id));
   const toStaff = resaleStaff.find((s) => String(s.id) === toId);
 
-  // Đếm số mỗi người đang giữ — để QL biết cân tải trước khi đảo.
+  // Đếm số mỗi người đang giữ — để QL biết cân tải trước khi đảo. Ưu tiên số THẬT từ DB;
+  // đếm trong `leads` chỉ đúng khi tệp chưa chạm trần nạp.
   const countOf = (staffId: number) =>
+    resaleStaff.find((s) => s.id === staffId)?.holding ??
     leads.filter((l) => l.resaleUserId === staffId).length;
 
   function move() {
@@ -147,13 +154,19 @@ export function ResaleReassignClient({
                 checked={allPicked}
                 onCheckedChange={() =>
                   setSelected(
-                    allPicked ? new Set() : new Set(ofFrom.map((l) => l.id)),
+                    allPicked ? new Set() : new Set(pickable.map((l) => l.id)),
                   )
                 }
                 aria-label="Chọn tất cả"
               />
-              Chọn tất cả ({ofFrom.length})
+              Chọn tất cả ({pickable.length})
             </label>
+            {countOf(Number(fromId)) > ofFrom.length && (
+              <p className="text-muted-foreground text-[11px]">
+                Đang nạp {ofFrom.length}/{countOf(Number(fromId))} khách của người này —
+                đảo xong mẻ này rồi tải lại trang để lấy tiếp.
+              </p>
+            )}
             <ul className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
               {ofFrom.map((l) => (
                 <li key={l.id}>

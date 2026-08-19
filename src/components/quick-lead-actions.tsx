@@ -79,7 +79,8 @@ export function QuickLeadActions({
           router.refresh();
         } else {
           const d = await res.json().catch(() => null);
-          toast.error(`Không lưu được (${d?.error ?? res.status})`);
+          // Ưu tiên câu tiếng Việt từ API (vd "Chọn 'Hẹn lại' thì phải có giờ hẹn…").
+          toast.error(d?.message ?? `Không lưu được (${d?.error ?? res.status})`);
         }
       } catch {
         toast.error("Lỗi mạng — thử lại.");

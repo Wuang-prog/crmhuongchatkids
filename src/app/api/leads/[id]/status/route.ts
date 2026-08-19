@@ -5,16 +5,20 @@ import { leadActivities, leads, leadStatus } from "@/db/schema";
 import {
   getMemberProjectIds,
   jsonError,
+  MIN_MONEY_VND,
   parseDateField,
   parseOptionalInt,
   requireApiUser,
 } from "@/lib/api";
+import { formatMoney } from "@/lib/format";
 import { blockedWholesale } from "@/lib/wholesale";
 import { firePurchaseForLead } from "@/lib/purchase-capi";
 
-// Purchase CAPI chạy trong after() với retry 1s+3s+9s + 4 lần fetch (8s/lần). Không khai
-// maxDuration thì hàm bị cắt theo mặc định → Meta đã nhận event mà CRM chưa kịp set cờ
-// capi_purchase_sent (hoặc chưa gửi được lần nào) → doanh thu không về Meta.
+// Purchase CAPI chạy trong after() với retry 1s+3s+9s + 4 lần fetch (8s/lần). 04/08:
+// chạy self-host (systemd trên VPS) — `next start` BỎ QUA maxDuration (chỉ có ý nghĩa
+// trên serverless), after() cứ chạy đến khi xong. Giữ dòng khai báo để nếu có ngày quay
+// lại serverless thì hàm không bị cắt giữa chừng → Meta đã nhận event mà CRM chưa kịp
+// set cờ capi_purchase_sent (hoặc chưa gửi được lần nào) → doanh thu không về Meta.
 export const maxDuration = 60;
 
 const SETTABLE = leadStatus.enumValues.filter((s) => s !== "cho_chia");
@@ -43,7 +47,15 @@ export async function PATCH(
     // KHÁCH SỈ: sếp giữ riêng — chặn cả khi lead đang gán cho chính người gọi API.
     if (blockedWholesale(user, lead)) return jsonError(403, "forbidden");
 
-    if (user.role === "sale" && lead.assignedTo !== user.id) {
+    // sale/resale chỉ đổi trạng thái lead của mình (assigned_to hoặc resale_user_id).
+    // 13/08/2026 — trước đây chỉ chặn `sale`, nên role `resale` đổi được trạng thái
+    // MỌI lead trong job, kể cả lead của sale khác. Siết lại cho khớp các route
+    // call/star/resale.
+    if (
+      (user.role === "sale" || user.role === "resale") &&
+      lead.assignedTo !== user.id &&
+      lead.resaleUserId !== user.id
+    ) {
       return jsonError(403, "not_your_lead");
     }
     // Bị gỡ khỏi project = mất quyền thao tác lead project đó ngay (kể cả lead đang gán cho mình)
@@ -80,6 +92,16 @@ export async function PATCH(
       const parsed = parseOptionalInt(body.realValue);
       if (parsed === "invalid") return jsonError(400, "invalid_realValue");
       realValue = parsed;
+      // SÀN GIÁ TRỊ ĐƠN — đối xứng với trần MAX_MONEY_VND. Gõ thiếu số 0 ("550" thay vì
+      // "550000") lọt vào đây là hỏng CẢ báo cáo lẫn tín hiệu Meta (Purchase 780₫ đã
+      // từng bắn thật, event_id cố định nên không rút lại được). Chặn tại cửa.
+      if (realValue !== null && realValue < MIN_MONEY_VND) {
+        return jsonError(
+          400,
+          "real_value_below_floor",
+          `Giá trị đơn quá nhỏ (${formatMoney(realValue)}), kiểm tra lại (thiếu số 0?). Tối thiểu ${formatMoney(MIN_MONEY_VND)}.`,
+        );
+      }
     }
 
     const note: unknown = body?.note;
@@ -89,6 +111,47 @@ export async function PATCH(
     const addressIn =
       typeof body?.address === "string" ? body.address.trim() : undefined;
     const now = new Date();
+
+    /**
+     * ── "HẸN LẠI" BẮT BUỘC CÓ MỐC HẸN ───────────────────────────────────────────────
+     * Audit 04/08/2026 (dữ liệu thật): 13/13 lead `hen_lai` có `hen_lai_at = NULL`.
+     * `orderNeedCall` chỉ nhận `hen_lai` KÈM mốc đã tới giờ → 13 khách này tàng hình
+     * khỏi tab "Cần gọi", khỏi badge sidebar, khỏi card "Hẹn gọi tới hạn" và khỏi bộ
+     * lọc "Quá hẹn". Lead hẹn lại mà không có mốc = lead bị bỏ rơi VĨNH VIỄN, không có
+     * màn hình nào trong CRM đưa nó trở lại. Chặn từ cửa API để lỗi không tái sinh.
+     */
+    const GRACE_MS = 60_000; // dung sai lệch đồng hồ client/server
+    let henLaiFinal: Date | null | undefined = henLaiAt;
+    if (status === "hen_lai") {
+      const eff = henLaiAt !== undefined ? henLaiAt : lead.henLaiAt;
+      if (!eff) {
+        return jsonError(
+          400,
+          "hen_lai_requires_time",
+          "Chọn 'Hẹn lại' thì phải có giờ hẹn gọi lại — không có mốc hẹn thì lead biến mất khỏi hàng cần gọi.",
+        );
+      }
+      // Mốc QUÁ KHỨ bị chặn, TRỪ khi lead đã ở `hen_lai` và giữ nguyên đúng mốc cũ
+      // (sale chỉ ghi thêm ghi chú lên lead quá hẹn — chặn thì họ không lưu nổi).
+      const giuMocCu =
+        lead.status === "hen_lai" &&
+        lead.henLaiAt !== null &&
+        eff.getTime() === lead.henLaiAt.getTime();
+      if (!giuMocCu && eff.getTime() <= now.getTime() - GRACE_MS) {
+        return jsonError(
+          400,
+          "hen_lai_time_in_past",
+          "Giờ hẹn gọi lại phải ở tương lai — chọn lại mốc hẹn.",
+        );
+      }
+      henLaiFinal = eff;
+    } else {
+      // RỜI khỏi `hen_lai` → mốc hẹn vô nghĩa: XÓA, và BỎ QUA mốc mà client lỡ gửi kèm
+      // (nếu không, "chốt" kèm henLaiAt lại đẻ ra mốc mồ côi mới). Mốc mồ côi — audit
+      // 04/08/2026 thấy 4 lead `dang_goi` còn giữ — làm bộ lọc "Quá hẹn" và báo cáo
+      // theo ngày hẹn đếm nhầm lead.
+      henLaiFinal = lead.henLaiAt === null ? undefined : null;
+    }
 
     // closed_at: set khi vào chot/len_don lần đầu; xóa khi rời nhóm chốt (sửa nhầm)
     const isClosed = status === "chot" || status === "len_don";
@@ -125,7 +188,7 @@ export async function PATCH(
         .set({
           status: status as (typeof SETTABLE)[number],
           closedAt,
-          ...(henLaiAt !== undefined && { henLaiAt }),
+          ...(henLaiFinal !== undefined && { henLaiAt: henLaiFinal }),
           ...(realValue !== undefined && { realValue }),
           ...(capiValueChanged && { capiValueChanged: true }),
           ...(nameIn && { name: nameIn }),
@@ -173,7 +236,12 @@ export async function PATCH(
     // Purchase CAPI: bắn HẬU-COMMIT (after) khi lead LẦN ĐẦU vào trạng thái chốt
     // — không chặn response để sale thấy tức thì trên mobile. firePurchaseForLead
     // tự guard (chưa cấu hình / import cũ / đã bắn) nên gọi vô hại nếu không đủ điều kiện.
-    if (isClosed && !wasClosed) {
+    // Bắn BÙ: lead ĐÃ ở chot/len_don từ trước, giờ mới ghi real_value mà CAPI chưa
+    // từng bắn (lần chốt trước skip no_value / lỗi) → bắn lại với giá thật. Cờ đã true
+    // thì KHÔNG bắn lại (event_id cố định, Meta giữ giá cũ — hành vi hiện tại, giữ nguyên).
+    const backfillCapi =
+      isClosed && wasClosed && realValue !== undefined && !lead.capiPurchaseSent;
+    if ((isClosed && !wasClosed) || backfillCapi) {
       after(async () => {
         try {
           await firePurchaseForLead(lead.id);

@@ -27,14 +27,38 @@ import {
   STATUS_META,
   type LeadStatusValue,
 } from "@/lib/status-meta";
+import { MIN_MONEY_VND } from "@/lib/money";
+import { formatMoney } from "@/lib/format";
+import { useNow } from "@/hooks/use-now";
+import {
+  HEN_PRESETS,
+  henPresetInput,
+  toVnInput,
+  vnInputToIso,
+} from "@/lib/hen-presets";
 import { cn } from "@/lib/utils";
 
-function toLocalInput(iso: string | null): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+/**
+ * ── GIỜ HẸN: luôn quy chiếu GIỜ VN, không bao giờ dùng giờ máy ──────────────────────
+ * Toàn bộ phép tính mốc hẹn (offset +7) nằm ở `@/lib/hen-presets` để test được — xem
+ * `hen-presets.test.ts`. KHÔNG dùng `setHours`/`getHours` của máy ở đây.
+ */
+
+/** Gợi ý mặc định khi chọn "Hẹn lại": +2 giờ kể từ bây giờ (tương đối → luôn đúng). */
+function goiYHenLai(): string {
+  return toVnInput(new Date(Date.now() + 2 * 3_600_000));
 }
+
+/**
+ * TRẠNG THÁI LƯU NGAY 1 CHẠM — không cần nhập thêm gì.
+ * Ngoài danh sách này:
+ *  · `hen_lai` BẮT BUỘC có mốc hẹn (lead hẹn lại không mốc = rơi khỏi mọi hàng gọi,
+ *    13 khách thật đã nằm im như vậy) → phải mở ô chọn giờ rồi bấm Lưu.
+ *  · `chot` bắt buộc giá trị thật ≥ sàn và bắn Purchase CAPI (không rút lại được)
+ *    → phải nhập tiền rồi bấm Lưu.
+ *  · `len_don` do hệ thống set khi đơn Nhanh tạo thành công.
+ */
+const INSTANT_STATUSES: LeadStatusValue[] = ["moi", "dang_goi", "bo"];
 
 export function LeadActions({
   leadId,
@@ -68,7 +92,21 @@ export function LeadActions({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [targetStatus, setTargetStatus] = useState<LeadStatusValue>(status);
-  const [henLai, setHenLai] = useState(toLocalInput(henLaiAt));
+  // Trạng thái ĐÃ NẰM TRONG DB theo hiểu biết của màn này. Tách khỏi `targetStatus` để
+  // nút "Lưu thay đổi" biết còn gì chưa lưu sau khi nút trạng thái đã tự lưu (optimistic).
+  const [savedStatus, setSavedStatus] = useState<LeadStatusValue>(status);
+  // Lead ĐANG ở "hẹn lại" mà thiếu mốc (13 lead thật trong audit) → gợi ý sẵn +2 giờ,
+  // sale mở lead ra là sửa được ngay thay vì phải tự đoán là nó đang hỏng.
+  // Lazy init: `goiYHenLai()` đọc đồng hồ → chỉ được chạy 1 lần lúc mount, không phải
+  // mỗi lần render (giá trị render sau bị vứt đi mà vẫn tốn một lần gọi hàm không thuần).
+  const [henLai, setHenLai] = useState(() =>
+    henLaiAt ? toVnInput(henLaiAt) : status === "hen_lai" ? goiYHenLai() : "",
+  );
+  // Mốc "bây giờ" từ đồng hồ chung (tự nhích 30 giây/lần). Nhờ nó, "giờ hẹn ở quá khứ"
+  // là giá trị DẪN XUẤT lúc render — không đọc `Date.now()` trong thân component (hàm
+  // không thuần, render lại ra kết quả khác) và cũng không cần state phụ đi đồng bộ.
+  // Tab mở treo 3 tiếng rồi mới bấm: đồng hồ đã nhích nên mốc cũ tự sáng đỏ.
+  const bayGio = useNow();
   // Prefill "Giá trị thật" = real_value nếu có, else value gốc (khách chốt ở giá
   // đã báo) → sale chỉ sửa khi khác; tránh chốt bỏ trống làm doanh thu về 0.
   const defaultRealValue =
@@ -85,13 +123,28 @@ export function LeadActions({
 
   const showHenLai = targetStatus === "hen_lai";
   const showValue = targetStatus === "chot" || targetStatus === "len_don";
-  // A.2: chốt BẮT BUỘC giá trị thật > 0 (không cho doanh thu/CAPI về 0₫).
+  // A.2: chốt BẮT BUỘC giá trị thật > 0 (không cho doanh thu/CAPI về 0₫) VÀ ≥ sàn
+  // MIN_MONEY_VND (gõ thiếu số 0 → bắn giá rác lên Meta, không rút lại được).
   const valueNum = value.trim() === "" ? NaN : Number(value);
-  const valueOk = !showValue || valueNum > 0;
+  const valueOk = !showValue || valueNum >= MIN_MONEY_VND;
+  /**
+   * MỐC HẸN LÀ BẮT BUỘC khi chọn "Hẹn lại". Trước đây bỏ trống vẫn lưu được → lead
+   * `hen_lai` không mốc rơi khỏi MỌI hàng gọi (13 khách thật đã nằm im như vậy). Chặn
+   * ngay ở nút Lưu, không để đi tới API rồi báo lỗi.
+   */
+  const henLaiIso = showHenLai ? vnInputToIso(henLai) : null;
+  const henLaiTrong = showHenLai && !henLaiIso;
+  // Giữ NGUYÊN mốc cũ của lead đang hẹn quá hạn thì KHÔNG bắt lỗi (sale chỉ ghi thêm
+  // ghi chú) — khớp đúng luật đang enforce ở route /api/leads/[id]/status.
+  const giuMocCu = henLai === toVnInput(henLaiAt);
+  const henLaiQuaKhu = Boolean(
+    henLaiIso && !giuMocCu && new Date(henLaiIso).getTime() <= bayGio,
+  );
+  const henLaiOk = !showHenLai || (!henLaiTrong && !henLaiQuaKhu);
   const changed =
-    targetStatus !== status ||
+    targetStatus !== savedStatus ||
     note.trim() !== "" ||
-    (showHenLai && henLai !== toLocalInput(henLaiAt)) ||
+    (showHenLai && henLai !== toVnInput(henLaiAt)) ||
     (showValue &&
       (value !== defaultRealValue ||
         name.trim() !== leadName ||
@@ -105,9 +158,19 @@ export function LeadActions({
   }
 
   function save() {
+    // Lưới cuối phía client — nút đã disabled, nhưng phím Enter/script không đi qua nút.
+    if (!henLaiOk || !valueOk) return;
+    // Mốc gợi ý +2h có thể TRÔI QUA giữa 2 nhịp đồng hồ (30 giây) → kiểm lại đúng
+    // khoảnh khắc bấm Lưu. API cũng chặn lần nữa (client không phải lưới cuối).
+    if (showHenLai && henLaiIso && !giuMocCu) {
+      if (new Date(henLaiIso).getTime() <= Date.now()) {
+        toast.error("Giờ hẹn đã trôi qua — chọn lại mốc hẹn.");
+        return;
+      }
+    }
     startTransition(async () => {
       const body: Record<string, unknown> = { status: targetStatus };
-      if (showHenLai && henLai) body.henLaiAt = new Date(henLai).toISOString();
+      if (henLaiIso) body.henLaiAt = henLaiIso;
       if (showValue) {
         body.realValue = value.trim() === "" ? null : Number(value);
         if (name.trim() && name.trim() !== leadName) body.name = name.trim();
@@ -122,11 +185,66 @@ export function LeadActions({
       });
       if (res.ok) {
         toast.success(`Đã lưu · ${STATUS_META[targetStatus].label}`);
+        setSavedStatus(targetStatus);
         setNote("");
         router.refresh();
       } else {
         const data = await res.json().catch(() => null);
-        toast.error(`Lưu thất bại (${data?.error ?? res.status})`);
+        // API trả `message` tiếng Việt cho lỗi nghiệp vụ (thiếu giờ hẹn, giá trị đơn
+        // quá nhỏ…) — hiện nguyên câu đó, mã lỗi trần không giúp sale sửa được gì.
+        toast.error(data?.message ?? `Lưu thất bại (${data?.error ?? res.status})`);
+      }
+    });
+  }
+
+  /**
+   * Bấm nút trạng thái = XONG (1 chạm) với những trạng thái không cần nhập thêm.
+   * Trước đây phải bấm trạng thái RỒI bấm "Lưu thay đổi" — 2 chạm cho 1 việc, trên
+   * điện thoại còn phải cuộn xuống tìm nút Lưu. Nút "Lưu" nay chỉ còn phục vụ ô ghi
+   * chú / giá trị / mốc hẹn.
+   *
+   * Optimistic: tô sáng nút ngay rồi mới gọi API; API lỗi thì TRẢ VỀ trạng thái cũ và
+   * báo nguyên câu lỗi tiếng Việt — không để màn hình nói dối là đã lưu.
+   */
+  function pickStatus(s: LeadStatusValue) {
+    setTargetStatus(s);
+    // Chọn "Hẹn lại" mà chưa có mốc → điền sẵn +2 giờ (giờ VN). Không để ô trống: bỏ
+    // trống là lead rơi khỏi hàng gọi.
+    if (s === "hen_lai" && !henLai) setHenLai(goiYHenLai());
+    if (!INSTANT_STATUSES.includes(s) || s === savedStatus || pending) return;
+    // ĐANG Ở TRẠNG THÁI CHỐT thì KHÔNG lưu 1 chạm: rời `chot`/`len_don` là xóa
+    // `closed_at` → đơn biến mất khỏi doanh thu tháng và báo cáo bán hàng. Việc đó
+    // phải đi qua nút "Lưu thay đổi" (chạm có chủ đích), không phải lỡ tay quẹt trúng.
+    if (savedStatus === "chot" || savedStatus === "len_don") return;
+
+    const truoc = savedStatus;
+    // Ghi chú đang gõ dở đi CÙNG chuyến — sale gõ "không nghe máy" rồi bấm "Bỏ" thì
+    // cả hai cùng vào, không rơi mất ghi chú cũng không phải bấm Lưu lần nữa.
+    const ghiChu = note.trim();
+    setSavedStatus(s);
+    startTransition(async () => {
+      try {
+        const res = await fetch(`/api/leads/${leadId}/status`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: s, ...(ghiChu ? { note: ghiChu } : {}) }),
+        });
+        if (res.ok) {
+          toast.success(`Đã lưu · ${STATUS_META[s].label}`);
+          if (ghiChu) setNote("");
+          router.refresh();
+        } else {
+          const data = await res.json().catch(() => null);
+          setSavedStatus(truoc);
+          setTargetStatus(truoc);
+          toast.error(
+            data?.message ?? `Lưu thất bại (${data?.error ?? res.status})`,
+          );
+        }
+      } catch {
+        setSavedStatus(truoc);
+        setTargetStatus(truoc);
+        toast.error("Lỗi mạng — chưa lưu được, thử lại.");
       }
     });
   }
@@ -157,7 +275,14 @@ export function LeadActions({
             value={assignedTo ? String(assignedTo) : undefined}
             onValueChange={assign}
           >
-            <SelectTrigger size="sm" className="w-40" aria-label="Gán cho sale">
+            {/* `telesales` LUÔN chứa người đang giữ lead (ghép ở page.tsx) — nếu thiếu
+                thì Radix không tìm thấy item khớp `value` và hiện Ô RỖNG, QL tưởng lead
+                chưa có ai phụ trách rồi gán chồng lên. */}
+            <SelectTrigger
+              size="sm"
+              className="w-40 pointer-coarse:h-11"
+              aria-label="Gán cho sale"
+            >
               <UserRoundPlus className="size-3.5" />
               <SelectValue placeholder="Gán sale" />
             </SelectTrigger>
@@ -180,7 +305,14 @@ export function LeadActions({
         </Button>
 
         <div>
-          <p className="text-muted-foreground mb-1 text-xs font-medium">Trạng thái</p>
+          <p className="text-muted-foreground mb-1 text-xs font-medium">
+            Trạng thái{" "}
+            {savedStatus !== "chot" && savedStatus !== "len_don" && (
+              <span className="text-muted-foreground/70 font-normal">
+                · bấm là lưu ngay
+              </span>
+            )}
+          </p>
           <div className="grid grid-cols-3 gap-1.5">
             {LEAD_STATUSES.filter((s) => s !== "cho_chia").map((s) => {
               const meta = STATUS_META[s];
@@ -198,7 +330,7 @@ export function LeadActions({
                       ? "Tự động chuyển khi đẩy đơn sang Nhanh.vn thành công"
                       : undefined
                   }
-                  onClick={() => setTargetStatus(s)}
+                  onClick={() => pickStatus(s)}
                   className={cn(
                     "flex min-h-10 flex-col items-center justify-center gap-0.5 rounded-lg border px-1 py-1 text-xs font-medium transition-colors pointer-coarse:min-h-11",
                     "disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-border",
@@ -223,19 +355,63 @@ export function LeadActions({
               );
             })}
           </div>
+          {/* 11/08/2026 — NÓI RA LÝ DO NÚT BỊ MỜ. "Lên đơn" cố tình khoá (hệ thống tự
+              bật khi đẩy đơn sang Nhanh thành công), nhưng lời giải thích lại nằm ở
+              tooltip — trên điện thoại không rê chuột được nên người bán chỉ thấy một
+              nút mờ và tưởng phần mềm hỏng. */}
+          {status !== "len_don" && (
+            <p className="text-muted-foreground mt-1.5 text-xs">
+              Ô <b>“Lên đơn”</b> mờ là đúng — nó tự bật sau khi đẩy đơn sang Nhanh.vn
+              thành công, không bấm tay được.
+            </p>
+          )}
         </div>
 
         {afterStatus}
 
         {showHenLai && (
           <div className="space-y-1.5">
-            <Label htmlFor="hen-lai">Hẹn gọi lại lúc</Label>
+            <Label htmlFor="hen-lai">
+              Hẹn gọi lại lúc <span className="text-destructive">*</span>
+            </Label>
             <DateField
               id="hen-lai"
               type="datetime-local"
+              required
               value={henLai}
               onChange={setHenLai}
+              className={cn(!henLaiOk && "[&>input]:border-destructive")}
             />
+            {/* Chip hẹn nhanh — 1 chạm thay vì mở lịch native rồi xoay 4 bánh xe trên
+                điện thoại. Mốc tính theo GIỜ VN (offset +7), không theo giờ máy. */}
+            <div className="flex flex-wrap gap-1.5">
+              {HEN_PRESETS.map((p) => (
+                <button
+                  key={p.key}
+                  type="button"
+                  onClick={() => setHenLai(henPresetInput(p.key))}
+                  className="border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium transition-colors pointer-coarse:min-h-11"
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+            {henLaiTrong && (
+              <p className="text-destructive text-xs">
+                Bắt buộc chọn giờ hẹn — không có mốc hẹn thì lead biến mất khỏi hàng
+                cần gọi, không ai gọi lại khách nữa.
+              </p>
+            )}
+            {henLaiQuaKhu && (
+              <p className="text-destructive text-xs">
+                Giờ hẹn đang ở quá khứ — chọn lại mốc trong tương lai.
+              </p>
+            )}
+            {henLaiOk && (
+              <p className="text-muted-foreground text-xs">
+                Giờ Việt Nam. Mặc định gợi ý sau 2 giờ nữa.
+              </p>
+            )}
           </div>
         )}
 
@@ -269,7 +445,7 @@ export function LeadActions({
               id="real-value"
               type="number"
               inputMode="numeric"
-              min={1}
+              min={MIN_MONEY_VND}
               step={1000}
               required
               placeholder="vd 550000"
@@ -280,8 +456,8 @@ export function LeadActions({
             />
             {!valueOk && (
               <p className="text-destructive text-xs">
-                Bắt buộc nhập giá trị thật &gt; 0 khi chốt (doanh thu &amp; CAPI không
-                nhận 0₫).
+                Giá trị đơn tối thiểu {formatMoney(MIN_MONEY_VND)} — kiểm tra lại (thiếu
+                số 0?). Số quá nhỏ sẽ bắn giá rác lên Meta, không rút lại được.
               </p>
             )}
           </div>
@@ -300,7 +476,7 @@ export function LeadActions({
 
         <Button
           onClick={save}
-          disabled={pending || !changed || !valueOk}
+          disabled={pending || !changed || !valueOk || !henLaiOk}
           className="h-11 w-full"
         >
           {pending && <LoaderCircle className="animate-spin" />}

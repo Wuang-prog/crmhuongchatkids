@@ -1,0 +1,1 @@
+CREATE INDEX "leads_project_campaign_idx" ON "leads" USING btree ("project_id",("source_meta" ->> 'campaign_id'));

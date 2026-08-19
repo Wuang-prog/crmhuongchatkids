@@ -1,16 +1,31 @@
 import { NextRequest, NextResponse } from "next/server";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { leadActivities, leads, users } from "@/db/schema";
 import { getMemberProjectIds, jsonError, requireApiUser } from "@/lib/api";
 import { blockedWholesale } from "@/lib/wholesale";
 import { isResaleEligible } from "@/lib/resale-gate";
+import {
+  MAX_ASSIGN_BATCH,
+  exceedsAssignBatch,
+  normalizeLeadIds,
+} from "@/lib/resale-queue";
 
-const MAX_BATCH = 200;
+/**
+ * Khoá tuần tự hoá MỌI lệnh chia resale (advisory lock cấp giao dịch). 2 QL bấm "Chia"
+ * cùng lúc trên 2 máy sẽ xếp hàng thay vì đọc-rồi-ghi đè lẫn nhau; kết hợp với
+ * `onlyUnassigned` bên dưới thì người bấm sau nhận số "bỏ qua" đúng thực tế.
+ * Khác id với khoá import Nhanh (732001) để 2 việc không chặn nhau.
+ */
+const ASSIGN_RESALE_LOCK = 732002;
 
 /**
  * QL/Admin gán lead đã chốt (hàng chờ resale) cho 1 nhân viên resale.
- * Body: { leadIds: number[], resaleUserId: number }
+ * Body: { leadIds: number[], resaleUserId: number, onlyUnassigned?: boolean }
+ *
+ * `onlyUnassigned` (màn hàng chờ dùng): CHỈ ghi lead còn trống người chăm — trang đang
+ * mở có thể đã cũ vài phút, không có cờ này thì QL B cướp mất khách QL A vừa chia mà
+ * không ai biết. Luồng ĐẢO SỐ (mục 17) KHÔNG gửi cờ vì nó cố ý ghi đè.
  */
 export async function POST(req: NextRequest) {
   try {
@@ -18,18 +33,19 @@ export async function POST(req: NextRequest) {
     if (error) return error;
 
     const body = await req.json().catch(() => null);
-    const rawIds: unknown = body?.leadIds;
     const resaleUserId: unknown = body?.resaleUserId;
-    if (
-      !Array.isArray(rawIds) ||
-      rawIds.length === 0 ||
-      !rawIds.every((id) => Number.isInteger(id)) ||
-      !Number.isInteger(resaleUserId)
-    ) {
+    const onlyUnassigned = body?.onlyUnassigned === true;
+    const leadIds = normalizeLeadIds(body?.leadIds);
+    if (!leadIds || !Number.isInteger(resaleUserId)) {
       return jsonError(400, "leadIds_and_resaleUserId_required");
     }
-    const leadIds = [...new Set(rawIds as number[])];
-    if (leadIds.length > MAX_BATCH) return jsonError(400, "too_many_leads");
+    if (exceedsAssignBatch(leadIds)) {
+      return jsonError(
+        400,
+        "too_many_leads",
+        `Mỗi lần chia tối đa ${MAX_ASSIGN_BATCH} khách — hãy chia thành nhiều đợt.`,
+      );
+    }
 
     const resaleUser = await db.query.users.findFirst({
       where: eq(users.id, resaleUserId as number),
@@ -97,6 +113,8 @@ export async function POST(req: NextRequest) {
     const now = new Date();
     let assignedIds: number[] = [];
     await db.transaction(async (tx) => {
+      // Tuần tự hoá với lệnh chia khác đang chạy (2 QL bấm cùng lúc).
+      await tx.execute(sql`select pg_advisory_xact_lock(${ASSIGN_RESALE_LOCK})`);
       // Điều kiện chot/len_don lặp lại trong WHERE — chặn race lead vừa bị đổi trạng thái.
       // .returning() → chỉ ghi activity + đếm cho lead thật sự được giao resale.
       const rows = await tx
@@ -110,6 +128,7 @@ export async function POST(req: NextRequest) {
           and(
             inArray(leads.id, leadIds),
             inArray(leads.status, ["chot", "len_don"]),
+            ...(onlyUnassigned ? [isNull(leads.resaleUserId)] : []),
           ),
         )
         .returning({ id: leads.id });
@@ -126,7 +145,13 @@ export async function POST(req: NextRequest) {
       }
     });
 
-    return NextResponse.json({ ok: true, assigned: assignedIds.length });
+    // `skipped` = lead trong lệnh nhưng KHÔNG ghi được (người khác vừa chia mất, hoặc
+    // trạng thái vừa đổi). Phải trả ra để UI nói thật, không báo "đã chia N" trơn.
+    return NextResponse.json({
+      ok: true,
+      assigned: assignedIds.length,
+      skipped: leadIds.length - assignedIds.length,
+    });
   } catch (e) {
     console.error("assign-resale error:", e);
     return jsonError(500, "internal_error");

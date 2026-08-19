@@ -173,6 +173,156 @@ export async function fetchCampaignInsights(
   }
 }
 
+// ─── CẤP AD (quảng cáo) ─────────────────────────────────────────────────────────
+// Campaign trộn chung nhiều ad hiệu quả chênh nhau hàng chục lần → muốn cắt/scale
+// phải đọc ở cấp ad. Lấy MỘT lần level=ad rồi tự roll-up lên adset (adset_id/
+// adset_name có sẵn trong từng dòng) — không tốn thêm 1 call level=adset.
+
+type MetaAdRow = MetaRow & {
+  ad_id?: string;
+  ad_name?: string;
+  adset_id?: string;
+  adset_name?: string;
+};
+
+export type AdInsight = {
+  adId: string;
+  adName: string;
+  adsetId: string;
+  adsetName: string;
+  campaignId: string;
+  campaignName: string;
+  spend: number;
+  impressions: number;
+  clicks: number;
+  leadPixel: number;
+};
+
+export type AdInsightsResult =
+  | { ok: true; ads: Record<string, AdInsight> }
+  | { ok: false; error: string };
+
+/**
+ * Insights cấp AD (chỉ đọc). CÙNG khung thời gian & CÙNG bộ lọc campaign với
+ * `fetchCampaignInsights` → spend cấp ad cộng lại khớp cấp campaign, và cùng mốc với
+ * lead/đơn CRM. Phân trang tới 3 lần (≤1500 ad).
+ */
+export async function fetchAdInsights(
+  adAccountId: string,
+  token: string,
+  preset: AdPreset,
+  campaignIds: string[],
+  range: { from: string; to: string } | null,
+): Promise<AdInsightsResult> {
+  const acct = normalizeAdAccountId(adAccountId);
+  const fields =
+    "ad_id,ad_name,adset_id,adset_name,campaign_id,campaign_name,spend,impressions,clicks,actions";
+  const filtering =
+    campaignIds.length > 0
+      ? `&filtering=${encodeURIComponent(
+          JSON.stringify([
+            { field: "campaign.id", operator: "IN", value: campaignIds },
+          ]),
+        )}`
+      : "";
+  const timeParam = range
+    ? `&time_range=${encodeURIComponent(JSON.stringify({ since: range.from, until: range.to }))}`
+    : `&date_preset=${preset}`;
+
+  let url: string | undefined =
+    `https://graph.facebook.com/${GRAPH_VERSION}/${acct}/insights` +
+    `?level=ad&fields=${fields}${timeParam}&limit=500${filtering}` +
+    `&access_token=${encodeURIComponent(token)}`;
+
+  const ads: Record<string, AdInsight> = {};
+  try {
+    for (let page = 0; url && page < 3; page++) {
+      const res: Response = await fetch(url, { cache: "no-store" });
+      const json: {
+        data?: MetaAdRow[];
+        paging?: { next?: string };
+        error?: { message?: string };
+      } = await res.json().catch(() => ({}));
+      if (!res.ok || json.error) {
+        return {
+          ok: false,
+          error: json.error?.message || `Meta lỗi HTTP ${res.status}`,
+        };
+      }
+      for (const row of json.data ?? []) {
+        const id = row.ad_id;
+        if (!id) continue;
+        const cur = (ads[id] ??= {
+          adId: id,
+          adName: row.ad_name || "",
+          adsetId: row.adset_id || "",
+          adsetName: row.adset_name || "",
+          campaignId: row.campaign_id || "",
+          campaignName: row.campaign_name || "",
+          spend: 0,
+          impressions: 0,
+          clicks: 0,
+          leadPixel: 0,
+        });
+        if (!cur.adName && row.ad_name) cur.adName = row.ad_name;
+        if (!cur.adsetName && row.adset_name) cur.adsetName = row.adset_name;
+        if (!cur.campaignName && row.campaign_name)
+          cur.campaignName = row.campaign_name;
+        cur.spend += Number(row.spend) || 0;
+        cur.impressions += Number(row.impressions) || 0;
+        cur.clicks += Number(row.clicks) || 0;
+        cur.leadPixel += leadFromActions(row.actions);
+      }
+      url = json.paging?.next;
+    }
+    return { ok: true, ads };
+  } catch (e) {
+    return {
+      ok: false,
+      error: e instanceof Error ? e.message : "Không gọi được Meta API.",
+    };
+  }
+}
+
+export type AdsetInsight = {
+  adsetId: string;
+  adsetName: string;
+  campaignId: string;
+  campaignName: string;
+  spend: number;
+  impressions: number;
+  clicks: number;
+  leadPixel: number;
+};
+
+/** Roll-up ad → adset (không gọi thêm API). Ad thiếu adset_id gom vào `khoaTrong`. */
+export function rollupAdsToAdsets(
+  ads: Record<string, AdInsight>,
+  khoaTrong: string,
+): Record<string, AdsetInsight> {
+  const out: Record<string, AdsetInsight> = {};
+  for (const a of Object.values(ads)) {
+    const id = a.adsetId || khoaTrong;
+    const cur = (out[id] ??= {
+      adsetId: id,
+      adsetName: a.adsetName || "",
+      campaignId: a.campaignId || "",
+      campaignName: a.campaignName || "",
+      spend: 0,
+      impressions: 0,
+      clicks: 0,
+      leadPixel: 0,
+    });
+    if (!cur.adsetName && a.adsetName) cur.adsetName = a.adsetName;
+    if (!cur.campaignName && a.campaignName) cur.campaignName = a.campaignName;
+    cur.spend += a.spend;
+    cur.impressions += a.impressions;
+    cur.clicks += a.clicks;
+    cur.leadPixel += a.leadPixel;
+  }
+  return out;
+}
+
 export type CampaignRef = { id: string; name: string };
 export type CampaignListResult =
   | { ok: true; campaigns: CampaignRef[] }

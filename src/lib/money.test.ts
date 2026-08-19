@@ -1,5 +1,13 @@
 import { describe, it, expect } from "vitest";
-import { clampDeposit, computeCod, isValidMoney, sumOrderLines } from "./money";
+import {
+  clampDeposit,
+  computeCod,
+  isAboveMoneyFloor,
+  isValidMoney,
+  MAX_MONEY_VND,
+  MIN_MONEY_VND,
+  sumOrderLines,
+} from "./money";
 
 describe("computeCod — bất biến COD = hàng + ship − cọc", () => {
   it("không cọc, không ship → COD = tiền hàng", () => {
@@ -84,5 +92,35 @@ describe("isValidMoney — số nguyên ≥ 0", () => {
     [Infinity, false],
   ])("isValidMoney(%s) = %s", (v, expected) => {
     expect(isValidMoney(v)).toBe(expected);
+  });
+});
+
+/**
+ * SÀN GIÁ TRỊ ĐƠN — audit 04/08/2026: 330 lead có real_value < 50.000₫ (thấp nhất 10₫)
+ * và MỘT lead đã bắn Purchase 780₫ thật lên Meta, không rút lại được. Sàn là lưới chặn
+ * gõ thiếu số 0, đối xứng với trần 2 tỷ (chặn gõ thừa số 0).
+ */
+describe("isAboveMoneyFloor — sàn 50.000₫", () => {
+  it("sàn đúng 50.000₫ và nằm dưới trần", () => {
+    expect(MIN_MONEY_VND).toBe(50_000);
+    expect(MIN_MONEY_VND).toBeLessThan(MAX_MONEY_VND);
+  });
+
+  it.each([
+    [780, false], // giá trị đã lỡ bắn lên Meta trong thực tế
+    [10, false], // real_value nhỏ nhất tìm thấy trong DB thật
+    [0, false],
+    [49_999, false],
+    [50_000, true], // đúng sàn thì QUA
+    [550_000, true], // đơn thật điển hình
+    [NaN, false],
+    [Infinity, false],
+  ])("isAboveMoneyFloor(%s) = %s", (v, expected) => {
+    expect(isAboveMoneyFloor(v)).toBe(expected);
+  });
+
+  it("gõ thiếu 3 số 0 bị chặn, gõ đủ thì qua", () => {
+    expect(isAboveMoneyFloor(550)).toBe(false);
+    expect(isAboveMoneyFloor(550_000)).toBe(true);
   });
 });

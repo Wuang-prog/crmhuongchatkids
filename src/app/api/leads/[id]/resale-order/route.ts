@@ -9,6 +9,8 @@ import {
   parseOptionalInt,
   requireApiUser,
 } from "@/lib/api";
+import { ngayChotHopLe } from "@/lib/closed-at-range";
+import { chuanHoaDong, tomTat } from "@/lib/resale-products";
 import { blockedWholesale } from "@/lib/wholesale";
 import { fireResalePurchase } from "@/lib/purchase-capi";
 
@@ -60,20 +62,26 @@ export async function POST(
     if (value <= 0) return jsonError(400, "invalid_value");
     const closedAt = parseDateField(body?.closedAt);
     if (closedAt === "invalid") return jsonError(400, "invalid_closedAt");
-    // Kẹp ngày chốt trong [hôm nay − 60 ngày, hôm nay]. Báo cáo thưởng resale
+    // Kẹp ngày chốt trong [hôm nay − 60 ngày, HẾT hôm nay]. Báo cáo thưởng resale
     // (/reports/resale) group ĐÚNG theo closed_at, nên client gửi ngày tự do =
     // dồn/đẩy đơn sang kỳ khác để ăn thưởng. Cần ghi đơn cũ hơn → nhờ admin.
-    if (closedAt) {
-      const nowMs = Date.now();
-      const floorMs = nowMs - 60 * 86_400_000;
-      if (closedAt.getTime() > nowMs || closedAt.getTime() < floorMs) {
-        return jsonError(400, "closedAt_out_of_range");
-      }
+    //
+    // 11/08/2026 — SỬA LỖI CHẶN NHẦM CẢ BUỔI SÁNG. Trần cũ là `Date.now()`, trong khi
+    // giao diện gửi ngày chốt kèm giờ 12:00 TRƯA giờ VN (`${date}T12:00:00+07:00`).
+    // Hệ quả: chọn đúng NGÀY HÔM NAY mà bấm trước 12h trưa thì mốc gửi lên luôn nằm ở
+    // tương lai so với `now` → chặn. Tức là mọi đơn tái mua ghi trong buổi sáng đều
+    // hỏng, mỗi ngày, và telesale chỉ thấy dòng lỗi "closedAt_out_of_range" nên tưởng
+    // mình nhập sai ngày. Trần đúng phải là HẾT NGÀY HÔM NAY theo giờ VN.
+    if (closedAt && !ngayChotHopLe(closedAt.getTime(), Date.now())) {
+      return jsonError(400, "closedAt_out_of_range");
     }
     const noteRaw: unknown = body?.note;
     const note =
       typeof noteRaw === "string" && noteRaw.trim() ? noteRaw.trim() : null;
-    const productRaw: unknown = body?.product;
+    // NHIỀU DÒNG SẢN PHẨM (khách mua canxi + D3 trong cùng một lần). Client cũ không
+    // gửi `products` → `dongSP` = null → chạy y như trước bằng ô chữ `product`.
+    const dongSP = chuanHoaDong(body?.products);
+    const productRaw: unknown = dongSP ? tomTat(dongSP) : body?.product;
     const product =
       typeof productRaw === "string" && productRaw.trim()
         ? productRaw.trim()
@@ -101,6 +109,10 @@ export async function POST(
           resaleUserId: lead.resaleUserId!,
           value,
           product,
+          // Chi tiết từng dòng (kèm giá riêng) — báo cáo sản phẩm chia doanh thu theo
+          // các dòng này. Đơn cũ / client cũ không có thì quay về gom trọn giá trị đơn
+          // vào một tên duy nhất ở cột `product`.
+          products: dongSP,
           note,
           closedAt: closedAt ?? now,
           idempotencyKey,

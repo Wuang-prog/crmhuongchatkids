@@ -72,14 +72,22 @@ export function StatTile({
             <Icon className="size-4" aria-hidden />
           </span>
         )}
-        <span className="text-muted-foreground truncate text-[11px] font-semibold tracking-[0.03em] uppercase">
+        {/* Nhãn XUỐNG DÒNG chứ không cắt cụt: ở lưới 2 cột trên điện thoại, `truncate`
+            biến "Đơn chốt tháng" thành "ĐƠN CHỐT THÁ…" — nhãn cụt thì thẻ KPI hết nghĩa.
+            Tối đa 2 dòng để 5 thẻ vẫn cao bằng nhau. */}
+        <span className="text-muted-foreground line-clamp-2 text-[11px] leading-tight font-semibold tracking-[0.03em] uppercase">
           {label}
         </span>
       </div>
       {/* Số MÀU theo tone. Nền sáng: KHÔNG dùng text-shadow glow (chữ bị nhòe/bẩn) —
-          độ nổi đến từ màu đậm + đậm nét. */}
+          độ nổi đến từ màu đậm + đậm nét.
+          `[overflow-wrap:anywhere]` + `leading-tight`: thẻ có `overflow-hidden` (cần cho
+          quầng sáng + vệt sheen), nên chuỗi dài liền mạch như "6.956.284.426 ₫" từng bị
+          CẮT CỤT thành "6.956.284.42" ở lưới 2 cột trên điện thoại. Nay số dài tự xuống
+          dòng thay vì mất chữ số. Số tiền lớn nên truyền `countFormat="moneyCompact"`
+          để dòng chính gọn ("6,96 tỷ") và để số đầy đủ ở `sub`. */}
       <p
-        className="font-heading relative text-2xl leading-none font-bold tracking-[-0.01em] tabular-nums sm:text-[1.75rem]"
+        className="font-heading relative text-2xl leading-tight font-bold tracking-[-0.01em] tabular-nums [overflow-wrap:anywhere] sm:text-[1.75rem]"
         style={{ color: cv }}
       >
         {count !== undefined ? (
@@ -89,7 +97,9 @@ export function StatTile({
         )}
       </p>
       {sub && (
-        <p className="text-muted-foreground relative text-xs tabular-nums">{sub}</p>
+        <p className="text-muted-foreground relative text-xs tabular-nums [overflow-wrap:anywhere]">
+          {sub}
+        </p>
       )}
     </div>
   );

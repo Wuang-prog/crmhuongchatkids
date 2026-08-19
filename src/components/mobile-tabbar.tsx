@@ -1,0 +1,100 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import {
+  HeartHandshake,
+  Inbox,
+  PhoneCall,
+  Search,
+  TableProperties,
+  type LucideIcon,
+} from "lucide-react";
+import type { NavBadges } from "@/components/app-nav";
+import { cn } from "@/lib/utils";
+
+type Tab = {
+  href: string;
+  label: string;
+  Icon: LucideIcon;
+  /** Con số nào bám vào tab này (nếu có). */
+  badge?: keyof NavBadges;
+};
+
+/**
+ * THANH TAB DƯỚI — chỉ mobile. Trước đây MỌI màn đều tốn 2 chạm (mở drawer hamburger →
+ * chọn mục); 4 màn dùng suốt ngày nay còn 1 chạm, ngón cái với tới được vì nằm ở đáy.
+ * Danh sách tab bám đúng quyền của từng role (sale không vào được /queue, /leads —
+ * hiện tab dẫn tới trang 403 là bẫy).
+ */
+const TABS_BY_ROLE: Record<string, Tab[]> = {
+  admin: [
+    { href: "/my", label: "Việc của tôi", Icon: PhoneCall, badge: "needCall" },
+    { href: "/queue", label: "Hàng chờ", Icon: Inbox, badge: "queue" },
+    { href: "/leads", label: "Danh sách", Icon: TableProperties },
+    { href: "/search", label: "Tìm", Icon: Search },
+  ],
+  ql: [
+    { href: "/my", label: "Việc của tôi", Icon: PhoneCall, badge: "needCall" },
+    { href: "/queue", label: "Hàng chờ", Icon: Inbox, badge: "queue" },
+    { href: "/leads", label: "Danh sách", Icon: TableProperties },
+    { href: "/search", label: "Tìm", Icon: Search },
+  ],
+  sale: [
+    { href: "/my", label: "Việc của tôi", Icon: PhoneCall, badge: "needCall" },
+    { href: "/search", label: "Tìm", Icon: Search },
+  ],
+  resale: [
+    { href: "/my", label: "Khách chăm sóc", Icon: HeartHandshake },
+    { href: "/search", label: "Tìm", Icon: Search },
+  ],
+};
+
+export function MobileTabbar({
+  role,
+  badges,
+}: {
+  role: string;
+  badges?: NavBadges;
+}) {
+  const pathname = usePathname();
+  const tabs = TABS_BY_ROLE[role] ?? [];
+  if (tabs.length === 0) return null;
+
+  return (
+    <nav
+      aria-label="Điều hướng nhanh"
+      className="bg-background/95 border-border fixed inset-x-0 bottom-0 z-30 grid border-t pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden"
+      style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}
+    >
+      {tabs.map(({ href, label, Icon, badge }) => {
+        const active =
+          pathname === href || (href !== "/" && pathname.startsWith(href + "/"));
+        const n = badge ? (badges?.[badge] ?? 0) : 0;
+        return (
+          <Link
+            key={href}
+            href={href}
+            aria-current={active ? "page" : undefined}
+            className={cn(
+              "relative flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-medium transition-colors",
+              active
+                ? "text-primary"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <span className="relative">
+              <Icon className="size-5" aria-hidden />
+              {n > 0 && (
+                <span className="bg-primary text-primary-foreground absolute -top-1.5 -right-2.5 inline-flex min-w-4 items-center justify-center rounded-full px-1 font-mono text-[9px] leading-4 font-semibold tabular-nums">
+                  {n > 99 ? "99+" : n}
+                </span>
+              )}
+            </span>
+            <span className="max-w-full truncate">{label}</span>
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}

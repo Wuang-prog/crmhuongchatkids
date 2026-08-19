@@ -73,24 +73,42 @@ export default async function ProductReportPage({
         ),
       )
       .groupBy(sql`lower(btrim(${leads.product}))`),
-    db
-      .select({
-        key: sql<string>`lower(btrim(${resaleOrders.product}))`,
-        name: sql<string>`min(btrim(${resaleOrders.product}))`,
-        orders: count(),
-        revenue: sql<number>`coalesce(sum(${resaleOrders.value}), 0)::bigint`,
-      })
-      .from(resaleOrders)
-      .where(
-        and(
-          eq(resaleOrders.projectId, pid),
-          gte(resaleOrders.closedAt, from),
-          lte(resaleOrders.closedAt, to),
-          isNotNull(resaleOrders.product),
-          sql`btrim(${resaleOrders.product}) <> ''`,
-        ),
+    // ĐƠN TÁI MUA — 11/08/2026 tách theo TỪNG DÒNG sản phẩm.
+    // Trước đây một đơn chỉ mang một tên, nên khách mua canxi + D3 thì D3 biến mất khỏi
+    // báo cáo. Giờ đơn mới có cột `products` = [{ten, sl, gia}] và mỗi dòng chỉ được
+    // tính ĐÚNG PHẦN TIỀN của nó (sl × gia) — cộng trọn giá trị đơn cho từng dòng là
+    // nhân đôi doanh thu. Đơn CŨ không có `products` thì vẫn dùng tên ở cột `product`
+    // và trọn giá trị đơn, y như trước.
+    db.execute<{ key: string; name: string; orders: number; qty: number; revenue: number }>(sql`
+      with tach as (
+        select
+          case when ${resaleOrders.products} is null
+               then btrim(${resaleOrders.product})
+               else btrim(d->>'ten') end as ten,
+          case when ${resaleOrders.products} is null
+               then ${resaleOrders.value}
+               else (coalesce((d->>'sl')::bigint, 0) * coalesce((d->>'gia')::bigint, 0))
+          end as tien,
+          case when ${resaleOrders.products} is null then 1
+               else coalesce((d->>'sl')::int, 1) end as sl,
+          ${resaleOrders.id} as don_id
+        from ${resaleOrders}
+        left join lateral jsonb_array_elements(
+          case when jsonb_typeof(${resaleOrders.products}) = 'array'
+               then ${resaleOrders.products} else '[]'::jsonb end
+        ) as d on true
+        where ${resaleOrders.projectId} = ${pid}
+          and ${resaleOrders.closedAt} >= ${from}
+          and ${resaleOrders.closedAt} <= ${to}
       )
-      .groupBy(sql`lower(btrim(${resaleOrders.product}))`),
+      select lower(ten) as key, min(ten) as name,
+             count(distinct don_id)::int as orders,
+             coalesce(sum(sl), 0)::int as qty,
+             coalesce(sum(tien), 0)::bigint as revenue
+      from tach
+      where ten is not null and ten <> ''
+      group by lower(ten)
+    `),
   ]);
 
   const map = new Map<string, Agg>();
@@ -102,11 +120,16 @@ export default async function ProductReportPage({
       revenue: Number(r.revenue),
     });
   }
-  for (const r of resaleRows) {
+  // db.execute trả về QueryResult (có `.rows`), khác các query dựng bằng query builder
+  // vốn trả thẳng mảng — phải lấy `.rows` ra mới lặp được.
+  for (const r of resaleRows.rows) {
     const e = map.get(r.key) ?? { name: r.name, orders: 0, qty: 0, revenue: 0 };
-    // đơn tái mua tính 1 sản phẩm/đơn → qty += số đơn
+    // `orders` ở đây là số đơn có chứa SẢN PHẨM NÀY (count distinct đơn), nên cộng vào
+    // dòng của từng sản phẩm là đúng. Nhưng KHÔNG được dùng nó làm SỐ LƯỢNG: từ
+    // 11/08/2026 một đơn tái mua có thể gồm nhiều sản phẩm với số lượng riêng, nên
+    // "3 hộp canxi trong 1 đơn" mà lấy số đơn thì báo cáo ghi 1. Lấy `qty` thật.
     e.orders += Number(r.orders);
-    e.qty += Number(r.orders);
+    e.qty += Number(r.qty ?? r.orders);
     e.revenue += Number(r.revenue);
     if (!e.name) e.name = r.name;
     map.set(r.key, e);

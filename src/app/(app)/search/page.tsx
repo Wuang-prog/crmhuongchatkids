@@ -13,6 +13,7 @@ import { formatDateTime, formatMoney } from "@/lib/format";
 import { StatusBadge } from "@/lib/status-meta";
 import { PageHeader } from "@/components/page-header";
 import { PhoneChip } from "@/components/phone-chip";
+import { CallButton } from "@/components/call-button";
 import { EmptyState } from "@/components/empty-state";
 
 export const metadata = { title: "Tìm kiếm · HC CRM" };
@@ -139,6 +140,19 @@ export default async function SearchPage({
                   </p>
                 )}
               </Link>
+              {/* Gọi NGAY từ kết quả tìm — tra số xong bấm gọi luôn, không phải mở
+                  thêm trang chi tiết. Nằm NGOÀI thẻ Link (không lồng <a> trong <a>). */}
+              <div className="border-border flex items-center gap-2 border-t p-2">
+                <CallButton
+                  leadId={l.id}
+                  phone={l.phone}
+                  size="icon"
+                  className="size-11 shrink-0 rounded-full"
+                />
+                <span className="text-muted-foreground truncate text-xs">
+                  Bấm để gọi {l.phone}
+                </span>
+              </div>
               {/* MỤC 14 — chia ngay tại đây (nằm NGOÀI thẻ Link để bấm không nhảy trang) */}
               {canAssign && (
                 <div className="border-border space-y-1.5 border-t p-2">

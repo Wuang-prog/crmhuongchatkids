@@ -1,4 +1,4 @@
-import { PhoneCall } from "lucide-react";
+import { PhoneCall, TriangleAlert } from "lucide-react";
 import { UserAvatar } from "@/components/user-avatar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ROLE_LABEL } from "@/lib/format";
@@ -14,6 +14,7 @@ export type TeamRow = {
   tong: number; // tổng data đang giữ
   goiHomNay: number; // số cuộc gọi hôm nay (giờ VN)
   chotHomNay: number; // số đơn chốt hôm nay
+  boQuen: number; // lead đã chia >24h mà người này chưa chạm lần nào
 };
 
 function Metric({
@@ -86,16 +87,33 @@ export function TeamPanel({
                 </span>
               </span>
             </span>
-            <span className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1">
+            {/* KHÔNG `shrink-0`: Card bọc ngoài có `overflow-hidden` (cần cho bo góc),
+                nên hàng số liệu cứng đầu là bị CẮT — trên điện thoại nuốt mất cột "Nay
+                chốt". Cho phép co + xuống dòng thì mọi cột luôn đọc được. */}
+            <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
               {/* Đang giữ */}
               <Metric label="Gọi" n={r.dangGoi} cls="text-primary" />
               <Metric label="Hẹn" n={r.henLai} cls="text-status-hen-lai" />
               <Metric label="Chăm" n={r.dangCham} cls="text-status-len-don" />
               <Metric label="Tổng" n={r.tong} bold />
               {/* Năng suất HÔM NAY — tách bằng vạch để không lẫn với data đang giữ */}
-              <span className="border-border/70 ml-1 flex items-center gap-x-3 border-l pl-3">
+              <span className="border-border/70 flex flex-wrap items-center gap-x-3 gap-y-1 border-l pl-3">
                 <Metric label="Nay gọi" n={r.goiHomNay} cls="text-primary" />
                 <Metric label="Nay chốt" n={r.chotHomNay} cls="text-status-chot" />
+                {/* Lead ôm >24h chưa chạm — chỉ hiện khi CÓ, và hiện ĐỎ: đây là tiền
+                    quảng cáo đang nằm chết trong tay người này. */}
+                {r.boQuen > 0 && (
+                  <span
+                    className="bg-status-bo/12 text-status-bo inline-flex items-center gap-1 rounded-md px-1.5 py-0.5"
+                    title={`${r.boQuen} lead đã chia >24h mà chưa gọi/ghi chú lần nào`}
+                  >
+                    <TriangleAlert className="size-3" aria-hidden />
+                    <span className="text-[11px]">Bỏ quên</span>
+                    <span className="text-xs font-semibold tabular-nums">
+                      {r.boQuen}
+                    </span>
+                  </span>
+                )}
               </span>
             </span>
           </div>

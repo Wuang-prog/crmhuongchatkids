@@ -269,19 +269,32 @@ export function BoardClient({
     setBoardLeads((cur) =>
       cur.map((l) => (l.id === leadId ? { ...l, status: target } : l)),
     );
+    // Kéo thẻ sang cột "Hẹn lại" thì KHÔNG có ô nhập giờ — mà lead `hen_lai` thiếu mốc
+    // hẹn là lead rơi khỏi mọi hàng gọi (13 lead thật đã nằm im vì lỗi này). Đặt mặc
+    // định +2 GIỜ (tương đối → không phụ thuộc múi giờ máy) rồi báo rõ để QL mở lead
+    // chỉnh lại giờ nếu cần. Thà hẹn sai giờ còn hơn mất hẳn khách.
+    const henLaiAt =
+      target === "hen_lai"
+        ? new Date(Date.now() + 2 * 3_600_000).toISOString()
+        : undefined;
     startTransition(async () => {
       const res = await fetch(`/api/leads/${leadId}/status`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: target }),
+        body: JSON.stringify({ status: target, ...(henLaiAt && { henLaiAt }) }),
       });
       if (res.ok) {
         toast.success(
           `${lead.name}: ${STATUS_META[from].label} → ${STATUS_META[target].label}`,
+          henLaiAt
+            ? { description: "Đã hẹn sau 2 giờ — mở lead để đổi giờ hẹn nếu cần." }
+            : undefined,
         );
       } else {
         const data = await res.json().catch(() => null);
-        toast.error(`Đổi trạng thái thất bại (${data?.error ?? res.status})`);
+        toast.error(
+          data?.message ?? `Đổi trạng thái thất bại (${data?.error ?? res.status})`,
+        );
         // PATCH lỗi → trả thẻ về cột cũ
         setBoardLeads((cur) =>
           cur.map((l) => (l.id === leadId ? { ...l, status: from } : l)),

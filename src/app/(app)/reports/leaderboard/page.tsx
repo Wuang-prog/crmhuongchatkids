@@ -3,6 +3,7 @@ import { Medal, Repeat2, Trophy } from "lucide-react";
 import { db } from "@/db";
 import { leads, resaleOrders, users } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
+import { landingOnlyFilter } from "@/lib/lead-source";
 import { getSelectedProject, requireRolePage } from "@/lib/scope";
 import { ROLE_LABEL } from "@/lib/format";
 import { formatMoney, resolvePeriod } from "@/lib/format";
@@ -52,9 +53,14 @@ export default async function LeaderboardPage({
   // (chốt 25/07/2026). Vì thế gom thẳng theo assigned_to / resale_user_id, rồi mới tra
   // tên + vai trò từ bảng users.
   const [received, closed, assigned, orders] = await Promise.all([
-    // Sale: lead NHẬN trong kỳ (assigned_at)
+    // Sale: lead NHẬN trong kỳ (assigned_at).
+    // `landing` tách riêng vì tỉ lệ chốt phải tính trên lead landing ở CẢ tử lẫn mẫu:
+    // 101 lead nhập từ Nhanh trên prod CÓ `assigned_at`, mà chúng vào CRM đã ở trạng thái
+    // chốt sẵn — để lẫn vào là sale nào ôm nhiều đơn nhập nhất trông như chốt giỏi nhất.
+    // (Lead nạp từ CSV Sheet cũ thì NGƯỢC LẠI: vẫn là lead landing, vẫn tính.)
+    // Xem `lead-source.ts`.
     db
-      .select({ uid: leads.assignedTo, n: count() })
+      .select({ uid: leads.assignedTo, n: count(), landing: landingOnlyFilter() })
       .from(leads)
       .where(
         and(
@@ -71,6 +77,8 @@ export default async function LeaderboardPage({
       .select({
         uid: leads.assignedTo,
         n: count(),
+        landing: landingOnlyFilter(),
+        // TIỀN không lọc: đơn import là doanh thu thật.
         revenue: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})), 0)::bigint`,
       })
       .from(leads)
@@ -137,9 +145,14 @@ export default async function LeaderboardPage({
       : [];
   const userMap = new Map(userRows.map((u) => [u.id, u]));
 
-  const recBy = new Map(received.map((r) => [r.uid, Number(r.n)]));
+  const recBy = new Map(
+    received.map((r) => [r.uid, { n: Number(r.n), landing: Number(r.landing ?? 0) }]),
+  );
   const closedBy = new Map(
-    closed.map((r) => [r.uid, { n: Number(r.n), rev: Number(r.revenue) }]),
+    closed.map((r) => [
+      r.uid,
+      { n: Number(r.n), landing: Number(r.landing ?? 0), rev: Number(r.revenue) },
+    ]),
   );
   const assignBy = new Map(assigned.map((r) => [r.uid, Number(r.n)]));
   const orderBy = new Map(
@@ -160,15 +173,16 @@ export default async function LeaderboardPage({
   ];
   const saleBoard = saleUids
     .map((uid) => {
-      const nhan = recBy.get(uid) ?? 0;
-      const c = closedBy.get(uid) ?? { n: 0, rev: 0 };
+      const r = recBy.get(uid) ?? { n: 0, landing: 0 };
+      const c = closedBy.get(uid) ?? { n: 0, landing: 0, rev: 0 };
       return {
         id: uid,
         ...tenVaiTro(uid),
-        nhan,
+        nhan: r.n,
         chot: c.n,
         revenue: c.rev,
-        rate: nhan > 0 ? Math.round((c.n / nhan) * 100) : null,
+        // Tỉ lệ chốt: lead landing ở cả tử lẫn mẫu (xem chú thích ở query trên).
+        rate: r.landing > 0 ? Math.round((c.landing / r.landing) * 100) : null,
       };
     })
     .sort((a, b) => b.revenue - a.revenue || b.chot - a.chot)
@@ -257,6 +271,13 @@ export default async function LeaderboardPage({
               </TableBody>
             </Table>
           </div>
+          <p className="text-muted-foreground mt-2 text-xs leading-relaxed">
+            <b>Tỉ lệ chốt</b> chỉ tính trên <b>lead landing</b> (gồm cả lead nạp từ CSV
+            Sheet cũ — đó là lead quảng cáo thật) — <b>đơn nhập từ Nhanh</b> vào CRM đã ở
+            trạng thái chốt sẵn, để lẫn vào thì ai ôm nhiều đơn nhập nhất sẽ trông như
+            chốt giỏi nhất. Cột <b>Lead nhận</b>,{" "}
+            <b>Đơn chốt</b> và <b>Doanh số</b> vẫn là tổng đầy đủ.
+          </p>
         </TabsContent>
 
         <TabsContent value="resale" className="mt-3">

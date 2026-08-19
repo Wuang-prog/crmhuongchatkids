@@ -30,12 +30,21 @@ describe("formatMoneyCompact", () => {
     [999, "999"],
     [1_200, "1k"],
     [12_000, "12k"],
-    [1_500_000, "1.5 tr"],
+    [1_500_000, "1,5 tr"],
     [2_000_000, "2 tr"],
     [1_000_000_000, "1 tỷ"],
-    [2_500_000_000, "2.5 tỷ"],
+    [2_500_000_000, "2,5 tỷ"],
+    // Doanh số 12 tháng thật trên prod 05/08/2026 — thẻ KPI từng cắt cụt thành
+    // "6.956.284.42" trên điện thoại.
+    [6_956_284_426, "6,96 tỷ"],
+    [100_000_000_000, "100 tỷ"],
+    [-2_500_000_000, "-2,5 tỷ"],
   ] as const)("formatMoneyCompact(%s) = %s", (v, expected) => {
     expect(formatMoneyCompact(v)).toBe(expected);
+  });
+
+  it("dùng dấu PHẨY thập phân kiểu VN, không dùng chấm", () => {
+    expect(formatMoneyCompact(6_956_284_426)).not.toContain(".");
   });
 });
 

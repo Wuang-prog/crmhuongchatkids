@@ -1,5 +1,6 @@
+import Link from "next/link";
 import { and, desc, eq } from "drizzle-orm";
-import { SquareKanban } from "lucide-react";
+import { Monitor, SquareKanban, TableProperties } from "lucide-react";
 import { db } from "@/db";
 import { leads } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
@@ -7,6 +8,8 @@ import { getProjectStaff, getSelectedProject, requireRolePage } from "@/lib/scop
 import { getLeadInteractions } from "@/lib/lead-interactions";
 import { hideWholesaleCond } from "@/lib/wholesale";
 import { PageHeader } from "@/components/page-header";
+import { Button } from "@/components/ui/button";
+import { DesktopOnly } from "@/components/desktop-only";
 import { BoardClient, type BoardLead } from "./board-client";
 
 export const metadata = { title: "Kanban · HC CRM" };
@@ -61,11 +64,39 @@ export default async function BoardPage() {
         className="mb-3 lg:flex-none"
       />
       <div className="lg:min-h-0 lg:flex-1">
-        <BoardClient
-          leads={boardLeads}
-          telesales={telesales}
-          canRecall={user.role === "admin" || user.role === "ql"}
-        />
+        {/* KANBAN LÀ MÀN CỦA MÁY TÍNH. Trên điện thoại: 7 cột ép trong 364px làm tên
+            khách còn 2 ký tự, kéo-thả bằng ngón tay không hoạt động (dnd-kit bắt
+            pointer, cuộn dọc chiếm trước), và 9.342 DOM node làm máy giật. Không dựng
+            luôn thay vì ẩn bằng CSS — xem `DesktopOnly`. */}
+        <DesktopOnly
+          fallback={
+            <div className="border-border bg-card mx-auto max-w-md rounded-xl border p-5 text-center">
+              <span className="bg-primary/10 text-primary mx-auto mb-3 flex size-11 items-center justify-center rounded-xl">
+                <Monitor className="size-5" aria-hidden />
+              </span>
+              <h2 className="font-heading text-base font-semibold">
+                Kanban — xem trên máy tính
+              </h2>
+              <p className="text-muted-foreground mt-1.5 text-sm">
+                Bảng 7 cột kéo-thả cần màn rộng và chuột. Trên điện thoại dùng
+                &quot;Danh sách lead&quot; — cùng dữ liệu, có nút gọi ngay trên
+                từng dòng.
+              </p>
+              <Button asChild className="mt-4 h-11 w-full">
+                <Link href="/leads">
+                  <TableProperties />
+                  Mở danh sách lead
+                </Link>
+              </Button>
+            </div>
+          }
+        >
+          <BoardClient
+            leads={boardLeads}
+            telesales={telesales}
+            canRecall={user.role === "admin" || user.role === "ql"}
+          />
+        </DesktopOnly>
       </div>
     </div>
   );

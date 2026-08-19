@@ -3,7 +3,7 @@ import { Download, Repeat2 } from "lucide-react";
 import { db } from "@/db";
 import { leads, resaleOrders } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
-import { hideWholesaleByLeadCond } from "@/lib/wholesale";
+import { hideWholesaleByLeadCond, hideWholesaleCond } from "@/lib/wholesale";
 import {
   getProjectResaleStaff,
   getSelectedProject,
@@ -74,6 +74,7 @@ export default async function ResaleReportPage({
     detail,
     chiaMonthly,
     upMonthly,
+    khachUpMonthly,
     bySalePair,
   ] = await Promise.all([
     getProjectResaleStaff(project.id),
@@ -155,6 +156,31 @@ export default async function ResaleReportPage({
         ),
       )
       .groupBy(sql`1`),
+    /**
+     * TỈ LỆ UP THEO NHÓM KHÁCH ĐƯỢC CHIA (cohort) — đếm theo THÁNG ĐƯỢC CHIA, giống
+     * hệt mẫu số `khach`, nên tỉ lệ không bao giờ vượt 100%.
+     *
+     * Bản đầu (11/08/2026) đếm khách theo THÁNG CHỐT đơn tái mua rồi chia cho khách
+     * được chia trong tháng đó — hai nhóm người khác nhau. Khách chia tháng 6 mà mua
+     * lại tháng 8 thì tháng 8 có tử số mà không có mẫu số tương ứng: 2 khách mới được
+     * chia, 9 khách cũ mua lại → in ra "450%".
+     */
+    db
+      .select({
+        month: sql<string>`to_char(date_trunc('month', ${leads.resaleAssignedAt} at time zone 'Asia/Ho_Chi_Minh'), 'YYYY-MM')`,
+        khachUp: sql<number>`count(distinct ${leads.id})::int`,
+      })
+      .from(leads)
+      .where(
+        and(
+          eq(leads.projectId, project.id),
+          isNotNull(leads.resaleAssignedAt),
+          gte(leads.resaleAssignedAt, since12),
+          hideWholesaleCond(user),
+          sql`exists (select 1 from ${resaleOrders} ro where ro.lead_id = ${leads.id})`,
+        ),
+      )
+      .groupBy(sql`1`),
     // MỤC 27 — doanh số up theo cặp RESALE × SALE GỐC (lead.assigned_to): "Chúc chăm số
     // của Tín được bao nhiêu" → thưởng cho sale có số được chăm tốt. Kỳ theo bộ lọc.
     db
@@ -171,6 +197,10 @@ export default async function ResaleReportPage({
           eq(resaleOrders.projectId, project.id),
           gte(resaleOrders.closedAt, from),
           lte(resaleOrders.closedAt, to),
+          // Khách sỉ KHÔNG được cộng vào doanh số up của bất kỳ sale nào — truy vấn
+          // `detail` ngay phía trên đã lọc, chỗ này bị bỏ sót nên tiền khách sỉ đội
+          // vào cơ sở tính thưởng.
+          hideWholesaleCond(user),
         ),
       )
       .groupBy(resaleOrders.resaleUserId, leads.assignedTo),
@@ -207,6 +237,7 @@ export default async function ResaleReportPage({
     goc: number;
     up: number;
     cumUp: number;
+    khachUp: number;
   }[] = [];
   let cumUp = 0;
   for (let i = 11; i >= 0; i--) {
@@ -223,8 +254,20 @@ export default async function ResaleReportPage({
       goc: Number(c?.goc ?? 0),
       up,
       cumUp,
+      khachUp: Number(khachUpMonthly.find((r) => r.month === key)?.khachUp ?? 0),
     });
   }
+
+  // TỔNG 12 tháng — chị QL cần nhìn tổng DS nhận và tỉ lệ up chung, không phải tự cộng.
+  const regTotal = regMonths.reduce(
+    (a, m) => ({
+      khach: a.khach + m.khach,
+      goc: a.goc + m.goc,
+      up: a.up + m.up,
+      khachUp: a.khachUp + m.khachUp,
+    }),
+    { khach: 0, goc: 0, up: 0, khachUp: 0 },
+  );
 
   const assignedByRid = new Map(assignedRows.map((r) => [r.rid, Number(r.n)]));
   const orderByRid = new Map(
@@ -468,6 +511,9 @@ export default async function ResaleReportPage({
               <TableRow>
                 <TableHead>Tháng</TableHead>
                 <TableHead className="text-right">Khách nhận</TableHead>
+                <TableHead className="text-right">Khách up</TableHead>
+                {/* Tỉ lệ up từng tháng — thước đo chính của đội chăm sóc. */}
+                <TableHead className="text-right">Tỉ lệ up</TableHead>
                 <TableHead className="text-right">DS đơn gốc</TableHead>
                 <TableHead className="text-right">DS up</TableHead>
                 <TableHead className="text-right">Luỹ kế up</TableHead>
@@ -479,6 +525,17 @@ export default async function ResaleReportPage({
                   <TableCell className="font-mono">{m.label}</TableCell>
                   <TableCell className="text-right tabular-nums">{m.khach}</TableCell>
                   <TableCell className="text-right tabular-nums">
+                    {m.khachUp > 0 ? m.khachUp : "—"}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {/* Chỉ tính khi tháng đó CÓ khách được chia — không có mẫu số thì
+                        để gạch, đừng hiện 0% (đọc thành "chăm kém" trong khi thực ra
+                        chưa ai được giao khách tháng đó). */}
+                    {m.khach > 0
+                      ? `${Math.round((m.khachUp / m.khach) * 100)}%`
+                      : "—"}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
                     {m.goc > 0 ? formatMoney(m.goc) : "—"}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
@@ -489,10 +546,38 @@ export default async function ResaleReportPage({
                   </TableCell>
                 </TableRow>
               ))}
+              {/* DÒNG TỔNG — chị QL cần nhìn thẳng tổng DS nhận và tỉ lệ up chung,
+                  không phải tự cộng 12 dòng. */}
+              <TableRow className="bg-muted/40 font-medium">
+                <TableCell className="font-mono">Tổng</TableCell>
+                <TableCell className="text-right tabular-nums">{regTotal.khach}</TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {regTotal.khachUp}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {regTotal.khach > 0
+                    ? `${Math.round((regTotal.khachUp / regTotal.khach) * 100)}%`
+                    : "—"}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {regTotal.goc > 0 ? formatMoney(regTotal.goc) : "—"}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {regTotal.up > 0 ? formatMoney(regTotal.up) : "—"}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {formatMoney(regTotal.up)}
+                </TableCell>
+              </TableRow>
             </TableBody>
           </Table>
         </div>
         <p className="text-muted-foreground mt-2 text-xs">
+          <b>Tỉ lệ up</b> = khách có đơn tái mua ÷ khách nhận trong tháng (đếm theo
+          KHÁCH, một khách mua lại 2 lần vẫn tính 1). ·{" "}
+          <b>Tỉ lệ up</b> tính theo NHÓM khách được chia trong tháng đó: bao nhiêu người
+          trong nhóm ấy đã từng mua lại (nên không bao giờ vượt 100%). <b>DS up</b> là
+          tiền thu về TRONG tháng, có thể đến từ khách được chia tháng trước. ·{" "}
           Khách nhận &amp; DS đơn gốc theo <b>tháng được chia</b> cho resale · DS up
           theo <b>tháng chốt</b> đơn tái mua · Luỹ kế up = cộng dồn DS up từ đầu bảng.
         </p>

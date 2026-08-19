@@ -1,5 +1,5 @@
-import { and, count, desc, eq } from "drizzle-orm";
-import { Inbox } from "lucide-react";
+import { and, count, desc, eq, inArray, isNull } from "drizzle-orm";
+import { Inbox, UserRoundX } from "lucide-react";
 import { db } from "@/db";
 import { leads } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
@@ -13,6 +13,21 @@ import { QueueClient } from "./queue-client";
 export const metadata = { title: "Hàng chờ chưa chia · HC CRM" };
 
 const PAGE_SIZE = 24;
+
+/**
+ * LEAD MẤT CHỦ — nhóm thứ 2 của trang hàng chờ.
+ *
+ * Audit 04/08/2026: 5 lead (id 300-304) `assigned_to IS NULL` + status `hen_lai` từ
+ * 14/07 nằm kẹt cứng — KHÔNG hiện ở `/queue` (vì không phải `cho_chia`), KHÔNG hiện ở
+ * `/my` của ai (vì không có chủ). Không màn hình nào trong CRM đưa chúng ra ánh sáng.
+ *
+ * PHẠM VI: chỉ lead còn trong LUỒNG GỌI (`moi`/`dang_goi`/`hen_lai`). Cố ý KHÔNG gom
+ * `chot`/`len_don` không chủ: prod đang có 4.187 lead như vậy — toàn bộ là đơn import
+ * từ Nhanh, chúng đã đóng và thuộc HÀNG CHỜ RESALE (`/resale`), không phải việc cần
+ * chia để gọi. Gom vào đây thì 5 lead thật sự kẹt sẽ chìm nghỉm giữa 4 nghìn dòng.
+ */
+const ORPHAN_STATUSES = ["moi", "dang_goi", "hen_lai"] as const;
+const ORPHAN_LIMIT = 100;
 
 export default async function QueuePage({
   searchParams,
@@ -39,20 +54,43 @@ export default async function QueuePage({
     hideWholesaleCond(user),
   );
 
-  const [rows, [{ total }], telesales] = await Promise.all([
-    db.query.leads.findMany({
-      where,
-      orderBy: desc(leads.createdAt),
-      limit: PAGE_SIZE,
-      offset: (page - 1) * PAGE_SIZE,
-    }),
-    db.select({ total: count() }).from(leads).where(where),
-    getProjectStaff(project.id),
-  ]);
+  // Lead MẤT CHỦ: không ai phụ trách nhưng vẫn đang trong luồng gọi (xem ORPHAN_STATUSES).
+  const orphanWhere = and(
+    eq(leads.projectId, project.id),
+    isNull(leads.assignedTo),
+    inArray(leads.status, [...ORPHAN_STATUSES]),
+    hideWholesaleCond(user),
+  );
+
+  const [rows, [{ total }], telesales, orphanRows, [{ total: orphanTotal }]] =
+    await Promise.all([
+      db.query.leads.findMany({
+        where,
+        orderBy: desc(leads.createdAt),
+        limit: PAGE_SIZE,
+        offset: (page - 1) * PAGE_SIZE,
+      }),
+      db.select({ total: count() }).from(leads).where(where),
+      getProjectStaff(project.id),
+      db.query.leads.findMany({
+        where: orphanWhere,
+        orderBy: desc(leads.createdAt),
+        limit: ORPHAN_LIMIT,
+      }),
+      db.select({ total: count() }).from(leads).where(orphanWhere),
+    ]);
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   const dupMap = findDuplicateSuspects(
     rows.map((l) => ({
+      id: l.id,
+      name: l.name,
+      phone: l.phone,
+      createdAt: l.createdAt.toISOString(),
+    })),
+  );
+  const orphanDupMap = findDuplicateSuspects(
+    orphanRows.map((l) => ({
       id: l.id,
       name: l.name,
       phone: l.phone,
@@ -87,13 +125,58 @@ export default async function QueuePage({
         telesales={telesales}
         currentUser={{ id: user.id, displayName: user.displayName }}
       />
-      </div>
+      {/* Phân trang nằm NGAY dưới danh sách nó phân trang — nếu để dưới cùng thì người
+          dùng tưởng nó phân trang cả nhóm "lead mất chủ" bên dưới. */}
       <Pagination
-        className="lg:flex-none"
         page={page}
         totalPages={totalPages}
         hrefFor={(p) => `/queue?page=${p}`}
       />
+
+      {/* Nhóm LEAD MẤT CHỦ — chỉ hiện khi CÓ. Chia được y như hàng chờ thường (cùng
+          route /api/leads/assign; route đó chỉ chặn lead đã chốt, còn moi/dang_goi/
+          hen_lai thì gán chủ mới bình thường và giữ nguyên trạng thái). */}
+      {orphanRows.length > 0 && (
+        <div className="border-status-bo/30 mt-5 rounded-xl border border-dashed p-3">
+          <div className="mb-3 flex items-start gap-2.5">
+            <span className="bg-status-bo/12 text-status-bo flex size-9 shrink-0 items-center justify-center rounded-lg">
+              <UserRoundX className="size-4.5" aria-hidden />
+            </span>
+            <div className="min-w-0">
+              <h2 className="font-heading text-sm font-semibold">
+                Lead không có người phụ trách ({orphanTotal})
+              </h2>
+              <p className="text-muted-foreground mt-0.5 text-xs">
+                Đang dở luồng gọi nhưng không thuộc về ai — không nằm trong hàng chờ,
+                cũng không nằm ở &quot;Lead của tôi&quot; của bất kỳ sale nào. Chia lại
+                để có người gọi tiếp.
+                {orphanTotal > ORPHAN_LIMIT &&
+                  ` Đang hiện ${ORPHAN_LIMIT}/${orphanTotal} lead mới nhất.`}
+              </p>
+            </div>
+          </div>
+          <QueueClient
+            leads={orphanRows.map((l) => ({
+              id: l.id,
+              name: l.name,
+              phone: l.phone,
+              product: l.product,
+              qty: l.qty,
+              value: l.value,
+              createdAt: l.createdAt.toISOString(),
+              status: l.status,
+              returning: Boolean(
+                (l.sourceMeta as Record<string, unknown> | null)?.returning,
+              ),
+              invalidPhone: !isValidVnPhone(l.phone),
+              dupOf: orphanDupMap.get(l.id) ?? null,
+            }))}
+            telesales={telesales}
+            currentUser={{ id: user.id, displayName: user.displayName }}
+          />
+        </div>
+      )}
+      </div>
     </div>
   );
 }

@@ -219,7 +219,58 @@ export default async function SalesPage({
           description="Thử đổi kỳ lọc phía trên — đơn được gom theo ngày chốt."
         />
       ) : (
-        <div className="border-border overflow-auto rounded-lg border lg:min-h-0 lg:flex-1">
+        <>
+        {/* MOBILE: bảng 6 cột rộng 832px trong khung 364px → cột "Giá trị" và "Nhân
+            viên" (2 cột QL cần nhất) nằm ngoài màn, phải cuộn ngang mới thấy. Đổi sang
+            thẻ dọc: mọi thông tin trong 1 màn, không cuộn ngang. */}
+        <ul className="space-y-2 md:hidden">
+          {rows.map((r, i) => (
+            <li
+              key={i}
+              className="bg-card border-border rounded-lg border p-3 shadow-xs"
+              style={{
+                borderLeftColor:
+                  r.kind === "resale"
+                    ? "var(--status-len-don)"
+                    : "var(--status-chot)",
+                borderLeftWidth: 3,
+              }}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-medium">{r.name}</p>
+                  {r.phone && (
+                    <PhoneChip phone={r.phone} variant="plain" className="mt-0.5" />
+                  )}
+                </div>
+                <span className="shrink-0 text-right">
+                  <span className="block text-sm font-semibold tabular-nums">
+                    {formatMoney(r.value)}
+                  </span>
+                  <span
+                    className={
+                      "mt-0.5 inline-block rounded px-1.5 py-0.5 text-[11px] font-medium " +
+                      (r.kind === "resale"
+                        ? "bg-status-len-don/10 text-status-len-don"
+                        : "bg-status-chot/10 text-status-chot")
+                    }
+                  >
+                    {r.kind === "resale" ? "Tái mua" : "Đơn đầu"}
+                  </span>
+                </span>
+              </div>
+              <div className="text-muted-foreground mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
+                <span className="tabular-nums">{formatDateTime(r.date)}</span>
+                <span>NV: {r.staff ?? "—"}</span>
+              </div>
+              <p className="text-muted-foreground mt-0.5 truncate text-xs">
+                {r.product ?? "—"}
+              </p>
+            </li>
+          ))}
+        </ul>
+
+        <div className="border-border hidden overflow-auto rounded-lg border md:block lg:min-h-0 lg:flex-1">
           <Table className="min-w-[720px]">
             <TableHeader className="bg-card sticky top-0 z-10">
               <TableRow>
@@ -267,6 +318,7 @@ export default async function SalesPage({
             </TableBody>
           </Table>
         </div>
+        </>
       )}
       <p className="text-muted-foreground text-xs">
         Kỳ: {vnDateString(from)} – {vnDateString(to)}. “Đơn đầu” = lead chốt; “Tái

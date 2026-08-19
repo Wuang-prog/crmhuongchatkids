@@ -1,8 +1,11 @@
 import Link from "next/link";
-import { CalendarClock, HeartHandshake, Search, SearchX } from "lucide-react";
+import { CalendarClock, HeartHandshake, PhoneCall, Search, SearchX } from "lucide-react";
+import { CareTaskList } from "@/components/care-task-list";
+import type { ViecChamDoc } from "@/lib/viec-cham-doc";
 import { STATUS_META, StatusBadge, type LeadStatusValue } from "@/lib/status-meta";
 import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
 import { PhoneChip } from "@/components/phone-chip";
+import { CallButton } from "@/components/call-button";
 import { EmptyState } from "@/components/empty-state";
 import { DateField } from "@/components/date-field";
 import { Button } from "@/components/ui/button";
@@ -28,11 +31,14 @@ export type CareLead = {
 
 function CareRow({ lead, highlight }: { lead: CareLead; highlight?: boolean }) {
   return (
+    // Nút gọi đứng NGOÀI <Link> (không lồng <a> trong <a>) — chăm sóc sau bán cũng là
+    // việc gọi điện, bấm gọi ngay trên danh sách thay vì mở thêm 1 trang.
+    <div className="flex h-full items-stretch gap-2">
     <Link
       // ?from=my-care → trang chi tiết hiện thanh "← Trước · Tiếp →" để chăm xong
       // nhảy nhanh sang khách kế, không phải quay lại danh sách.
       href={`/lead/${lead.id}?from=my-care`}
-      className="bg-card border-border hover:border-primary/40 focus-visible:ring-ring/40 hc-lift block h-full rounded-lg border p-3 shadow-xs transition-colors focus-visible:ring-2 focus-visible:outline-none pointer-coarse:min-h-11"
+      className="bg-card border-border hover:border-primary/40 focus-visible:ring-ring/40 hc-lift block h-full min-w-0 flex-1 rounded-lg border p-3 shadow-xs transition-colors focus-visible:ring-2 focus-visible:outline-none pointer-coarse:min-h-11"
       style={{
         borderLeftColor: `var(${STATUS_META[lead.status].cssVar})`,
         borderLeftWidth: 3,
@@ -69,6 +75,13 @@ function CareRow({ lead, highlight }: { lead: CareLead; highlight?: boolean }) {
         </p>
       )}
     </Link>
+      <CallButton
+        leadId={lead.id}
+        phone={lead.phone}
+        size="icon"
+        className="size-12 shrink-0 self-start rounded-full"
+      />
+    </div>
   );
 }
 
@@ -83,13 +96,18 @@ const GRID = "hc-stagger grid gap-2 [grid-template-columns:repeat(auto-fit,minma
  *   cả nghìn card.
  */
 export function CareTab({
+  viecCham = [],
   due,
   list,
   total,
   search,
   dateFrom,
   dateTo,
+  month,
+  byMonth = [],
 }: {
+  /** Việc chăm tự sinh ở mốc 3/5/7/15/30 ngày sau giao hàng (bảng care_tasks). */
+  viecCham?: ViecChamDoc[];
   due: CareLead[];
   list: CareLead[];
   total: number;
@@ -97,10 +115,16 @@ export function CareTab({
   /** Lọc theo NGÀY GIAO SỐ đang áp ("YYYY-MM-DD") — hiển thị lại trong form. */
   dateFrom?: string;
   dateTo?: string;
+  /** Tháng khách NHẬN HÀNG đang lọc ("YYYY-MM"). */
+  month?: string;
+  /** Danh sách tháng kèm số khách — để chọn tháng thấy luôn còn bao nhiêu người. */
+  byMonth?: { mon: string; n: number }[];
 }) {
   const searching = Boolean(search && search.trim()) || Boolean(dateFrom || dateTo);
 
-  if (total === 0 && !searching) {
+  // Có việc chăm thì KHÔNG hiện màn rỗng: người chăm chưa được giao khách nào vẫn
+  // phải thấy khách chưa ai nhận, nếu không việc sinh ra rồi nằm im không ai thấy.
+  if (total === 0 && !searching && viecCham.length === 0) {
     return (
       <EmptyState
         icon={HeartHandshake}
@@ -112,6 +136,20 @@ export function CareTab({
 
   return (
     <div className="space-y-4">
+      {viecCham.length > 0 && !searching && (
+        <section>
+          <h2 className="text-accent-warm mb-2 flex items-center gap-1.5 text-sm font-semibold">
+            <PhoneCall className="size-4" aria-hidden />
+            Lịch chăm sau giao hàng ({viecCham.length})
+          </h2>
+          <p className="text-muted-foreground mb-2 text-xs">
+            Tự nổi lên ở mốc 3 · 5 · 7 · 15 · 30 ngày kể từ ngày giao thành công. Gọi
+            xong bấm <b>Đã gọi</b> để mốc sau còn hiện đúng.
+          </p>
+          <CareTaskList rows={viecCham} />
+        </section>
+      )}
+
       {due.length > 0 && !searching && (
         <section>
           <h2 className="text-accent-warm mb-2 flex items-center gap-1.5 text-sm font-semibold">
@@ -137,6 +175,29 @@ export function CareTab({
             placeholder="Tìm SĐT / tên khách…"
             className="h-9 max-w-xs pointer-coarse:h-11"
           />
+          {/* THÁNG KHÁCH NHẬN HÀNG — 11/08/2026 người chăm sóc cần "lọc số theo tháng
+              để gọi, như tài khoản QL nhìn được". Màn QL (/resale) có sẵn ô này nhưng
+              chỉ admin/QL vào được. Dùng ngày khách NHẬN HÀNG chứ không dùng ngày được
+              chia số: khách mua tháng nào mới là mốc có nghĩa khi gọi lại. */}
+          {byMonth.length > 0 && (
+            <label className="flex flex-col gap-0.5">
+              <span className="text-muted-foreground text-[11px]">Tháng nhận hàng</span>
+              <select
+                name="cmon"
+                defaultValue={month ?? ""}
+                className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
+              >
+                <option value="">
+                  Mọi tháng ({byMonth.reduce((s, m) => s + m.n, 0).toLocaleString("vi-VN")})
+                </option>
+                {byMonth.map((m) => (
+                  <option key={m.mon} value={m.mon}>
+                    {m.mon.slice(5, 7)}/{m.mon.slice(0, 4)} ({m.n.toLocaleString("vi-VN")})
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <label className="flex flex-col gap-0.5">
             <span className="text-muted-foreground text-[11px]">Giao số từ</span>
             <DateField name="cdf" defaultValue={dateFrom ?? ""} className="w-[140px]" />

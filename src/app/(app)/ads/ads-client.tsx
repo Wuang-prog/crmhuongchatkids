@@ -19,6 +19,12 @@ import {
   X,
 } from "lucide-react";
 import { formatMoney, formatMoneyCompact } from "@/lib/format";
+import {
+  CPL_MUC_TIEU,
+  CPL_NGUONG_DO,
+  MAU_NHO_TOI_THIEU,
+  mucCpl,
+} from "@/lib/ads-metrics";
 import { cn } from "@/lib/utils";
 import { saveAdKeywords } from "@/app/(app)/projects/ad-actions";
 import { PageHeader } from "@/components/page-header";
@@ -66,6 +72,26 @@ type Row = {
   cpa: number | null;
   roas: number | null;
 };
+// Dòng cấp AD / ADSET — cùng bộ chỉ số, khác khóa gộp.
+type AdRow = {
+  adId: string;
+  adName: string;
+  adsetId: string;
+  adsetName: string;
+  campaignId: string;
+  campaignName: string;
+  spend: number;
+  leadPixel: number;
+  crmLeads: number;
+  crmClosed: number;
+  crmRevenue: number;
+  cpl: number | null;
+  cpa: number | null;
+  tiLeChot: number | null;
+  roas: number | null;
+  mauNho: boolean;
+};
+type AdsetRow = Omit<AdRow, "adId" | "adName">;
 type Totals = {
   spend: number;
   leadPixel: number;
@@ -91,9 +117,212 @@ type ApiResp = {
   currencyWarning?: string | null;
   timezoneWarning?: string | null;
   rows?: Row[];
+  adsets?: AdsetRow[];
+  ads?: AdRow[];
+  adsError?: string | null;
   totals?: Totals;
   cached?: boolean;
 };
+
+// Một dòng của bảng ad/adset sau khi chuẩn hóa (2 bảng dùng CHUNG 1 component).
+type CapRow = {
+  key: string;
+  ten: string;
+  phu: string;
+  spend: number;
+  leadPixel: number;
+  crmLeads: number;
+  crmClosed: number;
+  crmRevenue: number;
+  cpl: number | null;
+  cpa: number | null;
+  tiLeChot: number | null;
+  roas: number | null;
+  mauNho: boolean;
+};
+
+/** Màu theo ngưỡng CPL (ngưỡng mục tiêu đặt tại `src/lib/ads-metrics.ts`). */
+const MAU_CPL: Record<string, string> = {
+  xanh: "text-status-chot",
+  vang: "text-accent-warm",
+  do: "text-destructive",
+};
+
+function ChiPhiMoiLead({
+  cpl,
+  money,
+}: {
+  cpl: number | null;
+  money: (n: number | null) => string;
+}) {
+  const muc = mucCpl(cpl);
+  return (
+    <span
+      className={cn("font-medium tabular-nums", muc ? MAU_CPL[muc] : "")}
+      title={
+        muc === "xanh"
+          ? `Đạt mục tiêu (≤ ${formatMoneyCompact(CPL_MUC_TIEU)})`
+          : muc === "vang"
+            ? `Trên mục tiêu (${formatMoneyCompact(CPL_MUC_TIEU)}–${formatMoneyCompact(CPL_NGUONG_DO)})`
+            : muc === "do"
+              ? `Quá đắt (> ${formatMoneyCompact(CPL_NGUONG_DO)})`
+              : undefined
+      }
+    >
+      {money(cpl)}
+    </span>
+  );
+}
+
+/**
+ * Bảng cấp ad/adset — thu gọn được, sắp sẵn theo CPL tăng dần (rẻ nhất lên đầu).
+ * Cột trái là 3 cột quyết định (Tên · CPL · Tỉ lệ chốt) để mobile cuộn ngang vẫn
+ * đọc được ngay; toàn bảng nằm trong khung `overflow-x-auto` riêng, không phá layout.
+ */
+function BangCap({
+  tieuDe,
+  moTa,
+  nhan,
+  rows,
+  money,
+  moneyCompact,
+  loading,
+  loi,
+  mo,
+}: {
+  tieuDe: string;
+  moTa: string;
+  nhan: string;
+  rows: CapRow[];
+  money: (n: number | null) => string;
+  moneyCompact: (n: number) => string;
+  loading: boolean;
+  loi?: string | null;
+  mo?: boolean;
+}) {
+  const soMauNho = rows.filter((r) => r.mauNho).length;
+  return (
+    <details
+      className="group bg-card border-border rounded-lg border"
+      open={mo}
+    >
+      <summary className="marker:content-none flex cursor-pointer list-none flex-wrap items-center gap-1.5 px-3 py-2.5 select-none">
+        <ChevronRight
+          className="text-muted-foreground size-3.5 shrink-0 transition-transform duration-150 group-open:rotate-90"
+          aria-hidden
+        />
+        <span className="font-medium">{tieuDe}</span>
+        <span className="text-muted-foreground text-sm">
+          · {rows.length} {nhan}
+          {soMauNho > 0 ? ` · ${soMauNho} mẫu nhỏ` : ""}
+        </span>
+        <span className="text-muted-foreground ml-auto text-xs">{moTa}</span>
+      </summary>
+
+      {loi && (
+        <p className="text-accent-warm mx-3 mb-3 flex items-start gap-2 rounded-md border border-accent-warm/30 bg-accent-warm/5 px-3 py-2 text-sm">
+          <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+          Không lấy được số cấp {nhan} từ Meta: {loi}
+        </p>
+      )}
+
+      {/* Khung cuộn RIÊNG: mobile kéo ngang trong bảng, layout ngoài không vỡ. */}
+      <div className="border-border/70 overflow-x-auto border-t">
+        <Table className="min-w-[900px]">
+          <TableHeader>
+            <TableRow>
+              <TableHead className="min-w-[200px]">Tên</TableHead>
+              <TableHead className="text-right">CPL thật</TableHead>
+              <TableHead className="text-right">Tỉ lệ chốt</TableHead>
+              <TableHead className="text-right">CPA thật</TableHead>
+              <TableHead className="text-right">Chi tiêu</TableHead>
+              <TableHead className="text-right">Lead pixel</TableHead>
+              <TableHead className="text-right">Lead thật</TableHead>
+              <TableHead className="text-right">Chốt</TableHead>
+              <TableHead className="text-right">Doanh thu</TableHead>
+              <TableHead className="text-right">ROAS</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {loading && rows.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={10} className="text-muted-foreground h-20 text-center">
+                  <LoaderCircle className="mx-auto size-5 animate-spin" />
+                </TableCell>
+              </TableRow>
+            )}
+            {!loading && rows.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={10} className="text-muted-foreground h-20 text-center">
+                  Không có dữ liệu trong khoảng này.
+                </TableCell>
+              </TableRow>
+            )}
+            {rows.map((r) => (
+              <TableRow
+                key={r.key}
+                // Mẫu nhỏ = nhiễu → làm mờ để mắt không bám vào mà quyết sai.
+                className={r.mauNho ? "opacity-55" : undefined}
+              >
+                <TableCell className="max-w-[260px]">
+                  <div className="flex items-center gap-1.5">
+                    <span className="truncate font-medium">
+                      {r.ten || "(không tên)"}
+                    </span>
+                    {r.mauNho && (
+                      <span
+                        className="bg-muted text-muted-foreground shrink-0 rounded px-1.5 py-0.5 text-[10px] whitespace-nowrap"
+                        title={`Dưới ${MAU_NHO_TOI_THIEU} lead — số quá ít để kết luận, đừng cắt/scale theo dòng này`}
+                      >
+                        mẫu nhỏ
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-muted-foreground truncate text-xs">
+                    {r.phu}
+                  </div>
+                </TableCell>
+                <TableCell className="text-right">
+                  <ChiPhiMoiLead cpl={r.cpl} money={money} />
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {r.tiLeChot != null
+                    ? `${(r.tiLeChot * 100).toFixed(1)}%`
+                    : "—"}
+                </TableCell>
+                <TableCell className="text-accent-warm text-right font-medium tabular-nums">
+                  {money(r.cpa)}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {r.spend > 0 ? (
+                    moneyCompact(r.spend)
+                  ) : (
+                    <span className="text-muted-foreground/60">—</span>
+                  )}
+                </TableCell>
+                <TableCell className="text-muted-foreground text-right tabular-nums">
+                  {r.leadPixel}
+                </TableCell>
+                <TableCell className="text-right font-medium tabular-nums">
+                  {r.crmLeads}
+                </TableCell>
+                <TableCell className="text-status-chot text-right tabular-nums">
+                  {r.crmClosed}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {r.crmRevenue > 0 ? moneyCompact(r.crmRevenue) : "—"}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {r.roas != null ? `${r.roas.toFixed(2)}x` : "—"}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+    </details>
+  );
+}
 
 export function AdsClient({
   projectId,
@@ -184,6 +413,47 @@ export function AdsClient({
 
   const t = data?.totals;
   const rows = data?.rows ?? [];
+
+  // Chuẩn hóa 2 khối mới về CHUNG 1 shape cho <BangCap>. Thứ tự (CPL tăng dần) do
+  // server sắp sẵn — giữ nguyên, không sắp lại ở client để 2 phía không lệch nhau.
+  const adRows: CapRow[] = useMemo(
+    () =>
+      (data?.ads ?? []).map((r) => ({
+        key: r.adId,
+        ten: r.adName || r.adId,
+        phu: [r.adsetName, r.campaignName].filter(Boolean).join(" · ") || r.adId,
+        spend: r.spend,
+        leadPixel: r.leadPixel,
+        crmLeads: r.crmLeads,
+        crmClosed: r.crmClosed,
+        crmRevenue: r.crmRevenue,
+        cpl: r.cpl,
+        cpa: r.cpa,
+        tiLeChot: r.tiLeChot,
+        roas: r.roas,
+        mauNho: r.mauNho,
+      })),
+    [data?.ads],
+  );
+  const adsetRows: CapRow[] = useMemo(
+    () =>
+      (data?.adsets ?? []).map((r) => ({
+        key: r.adsetId,
+        ten: r.adsetName || r.adsetId,
+        phu: r.campaignName || r.adsetId,
+        spend: r.spend,
+        leadPixel: r.leadPixel,
+        crmLeads: r.crmLeads,
+        crmClosed: r.crmClosed,
+        crmRevenue: r.crmRevenue,
+        cpl: r.cpl,
+        cpa: r.cpa,
+        tiLeChot: r.tiLeChot,
+        roas: r.roas,
+        mauNho: r.mauNho,
+      })),
+    [data?.adsets],
+  );
   // "Kỳ rỗng" = không tiêu đồng nào VÀ không lead nào (cả pixel lẫn CRM) VÀ không đơn.
   // Chỉ khi cả 4 cùng 0 mới thay 8 ô bằng 1 dòng — có 1 chỉ số khác 0 là vẫn hiện đủ ô.
   const emptyPeriod =
@@ -541,9 +811,54 @@ export function AdsClient({
           </TableBody>
         </Table>
       </div>
-      <p className="text-muted-foreground text-xs">
+      {/* ── CẤP AD & ADSET ────────────────────────────────────────────────────
+          Campaign trộn chung nhiều ad chênh nhau hàng chục lần (số thật: cùng job,
+          1 ad 45 lead→18 chốt = 40%, ad khác 15 lead→2 chốt = 13%). Đây mới là cấp
+          bấm cắt/scale. Mở sẵn bảng AD (bảng adset thu gọn — xem khi cần soi nhóm). */}
+      <BangCap
+        tieuDe="Theo quảng cáo (ad)"
+        moTa="rẻ nhất lên đầu"
+        nhan="ad"
+        rows={adRows}
+        money={money}
+        moneyCompact={moneyCompact}
+        loading={loading}
+        loi={data?.adsError}
+        mo
+      />
+      <BangCap
+        tieuDe="Theo nhóm quảng cáo (adset)"
+        moTa="rẻ nhất lên đầu"
+        nhan="adset"
+        rows={adsetRows}
+        money={money}
+        moneyCompact={moneyCompact}
+        loading={loading}
+        loi={data?.adsError}
+      />
+
+      <p className="text-muted-foreground text-xs leading-relaxed">
         Lead pixel = Meta báo · Lead thật/Chốt/Doanh thu = từ DB CRM
-        (source_meta.campaign_id) · CPL/CPA/ROAS tính trên số CRM thật · cache 60s.
+        (source_meta.campaign_id / ad_id / adset_id) · CPL/CPA/tỉ lệ chốt/ROAS tính
+        trên số CRM thật · cache 60s.{" "}
+        <b className="text-foreground">Cách đọc bảng ad:</b> sắp theo CPL tăng dần —
+        CPL{" "}
+        <span className="text-status-chot">
+          ≤ {formatMoneyCompact(CPL_MUC_TIEU)} xanh
+        </span>{" "}
+        (đạt mục tiêu, cân nhắc scale) ·{" "}
+        <span className="text-accent-warm">
+          {formatMoneyCompact(CPL_MUC_TIEU)}–{formatMoneyCompact(CPL_NGUONG_DO)} vàng
+        </span>{" "}
+        (theo dõi) ·{" "}
+        <span className="text-destructive">
+          &gt; {formatMoneyCompact(CPL_NGUONG_DO)} đỏ
+        </span>{" "}
+        (cân nhắc cắt). Dòng mờ + nhãn “mẫu nhỏ” = dưới {MAU_NHO_TOI_THIEU} lead,
+        tỉ lệ chưa đáng tin — ĐỪNG quyết theo. Quyết định cuối nhìn 2 cột{" "}
+        <b className="text-foreground">Tỉ lệ chốt</b> và{" "}
+        <b className="text-foreground">CPA thật</b>: CPL rẻ mà tỉ lệ chốt thấp vẫn là
+        ad lỗ.
       </p>
     </div>
   );

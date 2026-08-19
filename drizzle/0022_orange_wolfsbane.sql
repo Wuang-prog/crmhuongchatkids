@@ -1,0 +1,2 @@
+CREATE INDEX "leads_project_ad_idx" ON "leads" USING btree ("project_id",("source_meta" ->> 'ad_id'));--> statement-breakpoint
+CREATE INDEX "leads_project_adset_idx" ON "leads" USING btree ("project_id",("source_meta" ->> 'adset_id'));

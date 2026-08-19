@@ -9,6 +9,29 @@ import { isWholesalePhone } from "@/lib/wholesale";
 
 const DEDUPE_WINDOW_MS = 5 * 60 * 1000;
 
+// Submit trùng trong 5 phút thường là lần re-submit CÓ tracking đầy đủ hơn (lần đầu
+// pixel/redirect chưa kịp gắn fbc/fbp/utm). Chỉ merge các key tracking này vào lead cũ
+// khi lead cũ đang THIẾU/rỗng — không bao giờ ghi đè giá trị đã có.
+const TRACKING_KEYS = [
+  "fbclid",
+  "fbc",
+  "fbp",
+  "utm_source",
+  "utm_medium",
+  "utm_campaign",
+  "utm_content",
+  "utm_term",
+  "ad_id",
+  "adset_id",
+  "campaign_id",
+  "ad_name",
+  "campaign_name",
+  "event_id",
+  "landing_url",
+  "client_ip_address",
+  "client_user_agent",
+] as const;
+
 function secretMatches(given: string, expected: string): boolean {
   const a = Buffer.from(given);
   const b = Buffer.from(expected);
@@ -88,11 +111,52 @@ export async function POST(
         orderBy: desc(leads.createdAt),
       });
       if (recent) {
+        // Không vứt tracking của submit trùng: bù key đang THIẾU/rỗng ở lead cũ.
+        const oldMeta =
+          (recent.sourceMeta as Record<string, unknown> | null) ?? {};
+        // PHÂN BIỆT retry mạng với duplicate thật — so event_id TRƯỚC khi merge
+        // patch (patch có thể bù event_id vào lead cũ đang rỗng; rỗng thì KHÔNG
+        // được coi là retry). Kịch bản thật: landing gọi webhook với timeout 3s,
+        // INSERT đã thành công nhưng response về chậm → client abort rồi retry
+        // ~1s sau → request retry rơi đúng cửa sổ dedupe 5 phút. Mỗi lần khách
+        // submit form sinh 1 event_id MỚI, còn retry mạng gửi lại NGUYÊN payload
+        // cũ ⇒ event_id TRÙNG (và không rỗng) = chính submit đó gửi lại → phải
+        // trả {ok, leadId} BÌNH THƯỜNG (không deduped/duplicate), nếu trả
+        // duplicate thì landing sẽ nuốt luôn pixel + CAPI + Zalo của lead THẬT.
+        const newEventId =
+          typeof sourceMeta.event_id === "string" ? sourceMeta.event_id : "";
+        const oldEventId =
+          typeof oldMeta.event_id === "string" ? oldMeta.event_id : "";
+        const isSameSubmitRetry =
+          newEventId !== "" && newEventId === oldEventId;
+        const patch: Record<string, unknown> = {};
+        for (const k of TRACKING_KEYS) {
+          const oldV = oldMeta[k];
+          const newV = sourceMeta[k];
+          const oldEmpty = oldV === undefined || oldV === null || oldV === "";
+          const newFilled = newV !== undefined && newV !== null && newV !== "";
+          if (oldEmpty && newFilled) patch[k] = newV;
+        }
+        if (Object.keys(patch).length > 0) {
+          await tx
+            .update(leads)
+            .set({ sourceMeta: { ...oldMeta, ...patch }, updatedAt: new Date() })
+            .where(eq(leads.id, recent.id));
+        }
+        if (isSameSubmitRetry) {
+          // Retry của chính submit đã tạo lead này — không phải khách gửi lần
+          // 2, không ghi note "trùng lặp" gây hiểu nhầm cho telesale.
+          return { deduped: false, leadId: recent.id, returning: false };
+        }
         await tx.insert(leadActivities).values({
           leadId: recent.id,
           userId: null,
           type: "note",
-          content: `Webhook trùng lặp trong 5 phút (bỏ qua, không tạo lead mới)`,
+          content:
+            `Webhook trùng lặp trong 5 phút (bỏ qua, không tạo lead mới)` +
+            (Object.keys(patch).length > 0
+              ? ` · bù tracking thiếu: ${Object.keys(patch).join(", ")}`
+              : ""),
         });
         return { deduped: true, leadId: recent.id, returning: false };
       }
@@ -139,9 +203,18 @@ export async function POST(
       return { deduped: false, leadId: created.id, returning: Boolean(prior) };
     });
 
-    // Landing không cần biết lỗi trùng — luôn trả 200
+    // Landing không cần biết lỗi trùng — luôn trả 200. duplicate: true để
+    // landing (đang gọi webhook ĐỒNG BỘ trước khi trả lời khách) biết đây là
+    // re-submit trong 5 phút mà KHÔNG bắn pixel/CAPI Lead lần 2. Nhánh tạo
+    // lead mới KHÔNG có field này — và retry mạng của chính submit đó (cùng
+    // event_id, xem trong transaction) cũng đi nhánh thường bên dưới.
     if (result.deduped) {
-      return NextResponse.json({ ok: true, deduped: true, leadId: result.leadId });
+      return NextResponse.json({
+        ok: true,
+        deduped: true,
+        duplicate: true,
+        leadId: result.leadId,
+      });
     }
     return NextResponse.json({
       ok: true,
