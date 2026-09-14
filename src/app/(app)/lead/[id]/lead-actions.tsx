@@ -2,7 +2,7 @@
 
 import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { LoaderCircle, Phone, UserRoundPlus } from "lucide-react";
+import { LoaderCircle, Phone, TriangleAlert, UserRoundPlus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -305,11 +305,15 @@ export function LeadActions({
         </Button>
 
         <div>
+          {/* 03/09/2026 — NÓI ĐÚNG Ô NÀO TỰ LƯU. Trước đây ghi trống "bấm là lưu ngay"
+              cho cả 6 ô, trong khi chỉ Mới/Đang gọi/Bỏ mới lưu thật. Sale bấm "Hẹn lại"
+              thấy ô sáng lên + ô giờ hẹn tự điền → tưởng xong, quét sang lead kế → MẤT
+              MỐC HẸN (đúng loại lỗi đã làm 13 khách nằm im, xem chú thích đầu file). */}
           <p className="text-muted-foreground mb-1 text-xs font-medium">
             Trạng thái{" "}
             {savedStatus !== "chot" && savedStatus !== "len_don" && (
               <span className="text-muted-foreground/70 font-normal">
-                · bấm là lưu ngay
+                · Mới / Đang gọi / Bỏ lưu ngay khi bấm
               </span>
             )}
           </p>
@@ -365,6 +369,25 @@ export function LeadActions({
               thành công, không bấm tay được.
             </p>
           )}
+          {/* CẢNH BÁO CHƯA LƯU — ô đang chọn không thuộc nhóm tự lưu thì phải bấm nút
+              "Lưu thay đổi" bên dưới, nếu không mốc hẹn/giá trị vừa gõ sẽ mất trắng.
+              03/09/2026 — BẮT THÊM CA LEAD ĐÃ CHỐT: `pickStatus` cố ý KHÔNG lưu 1 chạm
+              khi lead đang ở chot/len_don, nhưng ô vẫn sáng lên. Khách huỷ đơn, sale bấm
+              "Bỏ" trên lead đã chốt → nhìn như xong, quét sang lead kế → DB vẫn `chot`,
+              đơn huỷ vẫn nằm trong doanh thu. Trước đây điều kiện loại trừ đúng 3 trạng
+              thái INSTANT nên ca này không có một chữ cảnh báo nào. */}
+          {targetStatus !== savedStatus &&
+            (!INSTANT_STATUSES.includes(targetStatus) ||
+              savedStatus === "chot" ||
+              savedStatus === "len_don") && (
+              <p className="text-accent-warm mt-1.5 flex items-start gap-1 text-xs font-medium">
+                <TriangleAlert className="mt-px size-3.5 shrink-0" aria-hidden />
+                <span>
+                  Chưa lưu — điền đủ thông tin bên dưới rồi bấm{" "}
+                  <b>“Lưu thay đổi”</b> mới ghi vào hệ thống.
+                </span>
+              </p>
+            )}
         </div>
 
         {afterStatus}

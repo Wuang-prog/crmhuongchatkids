@@ -5,30 +5,84 @@ import { and, eq, inArray, notInArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { leadActivities, leads, projectMembers, users } from "@/db/schema";
 import { hashPassword, requireUser } from "@/lib/auth";
-import { getProjectsForUser } from "@/lib/scope";
+import {
+  getMemberships,
+  getProjectsForUser,
+  laAdminHeThong,
+} from "@/lib/scope";
 
 type Result = { ok: true } | { ok: false; error: string };
 
 const USERNAME_RE = /^[a-z0-9_.]{3,30}$/;
 
-/** ql chỉ được tạo/sửa telesale + resale trong project của mình; admin toàn quyền. */
+/**
+ * Phạm vi quản trị nhân sự của người đang thao tác.
+ *
+ * 23/08/2026 — TÍNH THEO VAI TRÒ TRONG TỪNG JOB.
+ * Trước đây dựa vào `users.role` toàn cục nên `ql` là QL ở mọi job họ tham gia.
+ * Giờ: chỉ những job mà người này là `project_admin` hoặc `ql` mới nằm trong phạm vi.
+ * `project_admin` được tạo nhân sự cho job mình (chốt của chủ 23/08).
+ */
 async function getActorScope() {
   const actor = await requireUser();
-  if (actor.role !== "admin" && actor.role !== "ql") {
-    return { actor, error: "Không có quyền." };
+  if (laAdminHeThong(actor)) {
+    const all = (await getProjectsForUser(actor)).map((p) => p.id);
+    return { actor, allowedProjects: all, laAdmin: true, vaiTroCaoNhat: "admin" as const };
   }
-  const allowedProjects = (await getProjectsForUser(actor)).map((p) => p.id);
-  return { actor, allowedProjects };
+  const thanhVien = await getMemberships(actor.id);
+  const quanLy = [...thanhVien.entries()]
+    .filter(([, vt]) => vt === "project_admin" || vt === "ql")
+    .map(([pid]) => pid);
+  if (quanLy.length === 0) return { actor, error: "Không có quyền." };
+  const laQuanTriJob = [...thanhVien.values()].includes("project_admin");
+  return {
+    actor,
+    allowedProjects: quanLy,
+    laAdmin: false,
+    vaiTroCaoNhat: laQuanTriJob ? ("project_admin" as const) : ("ql" as const),
+  };
+}
+
+/**
+ * Vai trò mà người thao tác được phép GÁN cho người khác.
+ * Chặn leo thang: không ai gán được vai trò cao hơn chính mình, và không ai
+ * ngoài admin hệ thống tạo ra được admin hệ thống.
+ */
+function vaiTroDuocGan(vaiTroCaoNhat: "admin" | "project_admin" | "ql"): string[] {
+  if (vaiTroCaoNhat === "admin")
+    return ["admin", "project_admin", "ql", "sale", "resale"];
+  if (vaiTroCaoNhat === "project_admin") return ["ql", "sale", "resale"];
+  return ["sale", "resale"];
+}
+
+/**
+ * Người thao tác có được đụng vào tài khoản `targetId` không.
+ *
+ * LUẬT TẬP CON — vá lỗ hổng phát hiện 21/08: trước đây chỉ cần target CHUNG MỘT job
+ * với actor là qua. Nghĩa là QL của job A đặt lại được mật khẩu của người kiêm nhiệm
+ * job A+B, rồi đăng nhập bằng tài khoản đó để đọc toàn bộ job B. Hiện đã có 4 người
+ * kiêm nhiệm 2 job nên đây là đường đi thật, không phải giả định.
+ *
+ * Giờ: MỌI job của target đều phải nằm trong phạm vi quản trị của actor.
+ */
+async function duocDungTaiKhoan(
+  targetId: number,
+  allowedProjects: number[],
+): Promise<boolean> {
+  const cua = await getMemberships(targetId);
+  const ds = [...cua.keys()];
+  if (ds.length === 0) return false; // chưa thuộc job nào → chỉ admin hệ thống lo
+  return ds.every((pid) => allowedProjects.includes(pid));
 }
 
 export async function createUser(input: {
   username: string;
   displayName: string;
   password: string;
-  role: "ql" | "sale" | "resale";
+  role: "project_admin" | "ql" | "sale" | "resale";
   projectIds: number[];
 }): Promise<Result> {
-  const { actor, allowedProjects, error } = await getActorScope();
+  const { allowedProjects, error, vaiTroCaoNhat } = await getActorScope();
   if (error || !allowedProjects) return { ok: false, error: error! };
 
   const username = input.username.trim().toLowerCase();
@@ -44,10 +98,7 @@ export async function createUser(input: {
   // Whitelist role theo actor (server action gọi thẳng được — KHÔNG tin type client).
   // admin: tạo admin/ql/sale/resale; ql: CHỈ tạo sale/resale (nhân sự trong project,
   // không leo thang được lên admin/ql).
-  const allowedRoles: string[] =
-    actor.role === "admin"
-      ? ["admin", "ql", "sale", "resale"]
-      : ["sale", "resale"];
+  const allowedRoles = vaiTroDuocGan(vaiTroCaoNhat!);
   if (!allowedRoles.includes(input.role)) {
     return { ok: false, error: "Vai trò không hợp lệ hoặc vượt quyền." };
   }
@@ -67,13 +118,19 @@ export async function createUser(input: {
         username,
         displayName: input.displayName.trim(),
         passwordHash: hashPassword(input.password),
-        role: input.role,
+        // `users.role` giữ làm mặc định + cờ admin hệ thống. Vai trò THẬT dùng để
+        // phân quyền nằm ở project_members.role bên dưới.
+        role: input.role === "project_admin" ? "ql" : input.role,
       })
       .returning();
     if (projectIds.length > 0) {
-      await tx
-        .insert(projectMembers)
-        .values(projectIds.map((projectId) => ({ userId: created.id, projectId })));
+      await tx.insert(projectMembers).values(
+        projectIds.map((projectId) => ({
+          userId: created.id,
+          projectId,
+          role: input.role,
+        })),
+      );
     }
   });
 
@@ -87,30 +144,27 @@ export async function updateUser(input: {
   password?: string;
   active?: boolean;
   /** NÂNG/GIẢM QUYỀN (chốt 24/07/2026) — trước đây không đổi được quyền sau khi tạo. */
-  role?: "admin" | "ql" | "sale" | "resale";
+  role?: "admin" | "project_admin" | "ql" | "sale" | "resale";
   projectIds?: number[];
 }): Promise<Result> {
-  const { actor, allowedProjects, error } = await getActorScope();
+  const { actor, allowedProjects, error, laAdmin, vaiTroCaoNhat } =
+    await getActorScope();
   if (error || !allowedProjects) return { ok: false, error: error! };
 
   const target = await db.query.users.findFirst({
     where: eq(users.id, input.userId),
   });
   if (!target) return { ok: false, error: "Không tìm thấy user." };
-  if (actor.role === "ql" && (target.role === "admin" || target.role === "ql")) {
-    return { ok: false, error: "QL không được sửa tài khoản admin/QL." };
+  if (!laAdmin && laAdminHeThong(target)) {
+    return { ok: false, error: "Không được sửa tài khoản quản trị hệ thống." };
   }
-  // QL chỉ sửa được user có chung ít nhất 1 project với mình — không tin UI
-  if (actor.role === "ql") {
-    const targetMemberships = await db
-      .select({ projectId: projectMembers.projectId })
-      .from(projectMembers)
-      .where(eq(projectMembers.userId, target.id));
-    if (
-      !targetMemberships.some((m) => allowedProjects.includes(m.projectId))
-    ) {
-      return { ok: false, error: "User ngoài phạm vi project của bạn." };
-    }
+  // LUẬT TẬP CON — xem chú thích ở duocDungTaiKhoan. Chỉ sửa được người mà MỌI job
+  // của họ đều nằm trong phạm vi quản trị của mình.
+  if (!laAdmin && !(await duocDungTaiKhoan(target.id, allowedProjects))) {
+    return {
+      ok: false,
+      error: "Người này còn thuộc job khác ngoài phạm vi của bạn — nhờ quản trị hệ thống.",
+    };
   }
   if (target.id === actor.id && input.active === false) {
     return { ok: false, error: "Không thể tự khóa chính mình." };
@@ -118,10 +172,7 @@ export async function updateUser(input: {
   // ĐỔI QUYỀN — cùng whitelist với createUser (server tự kiểm, KHÔNG tin client):
   // admin đặt được mọi vai; ql CHỈ đặt sale/resale (không tự nâng ai lên ql/admin).
   if (input.role !== undefined && input.role !== target.role) {
-    const allowedRoles: string[] =
-      actor.role === "admin"
-        ? ["admin", "ql", "sale", "resale"]
-        : ["sale", "resale"];
+    const allowedRoles = vaiTroDuocGan(vaiTroCaoNhat!);
     if (!allowedRoles.includes(input.role)) {
       return { ok: false, error: "Vai trò không hợp lệ hoặc vượt quyền." };
     }
@@ -152,7 +203,11 @@ export async function updateUser(input: {
           sessionEpoch: sql`${users.sessionEpoch} + 1`,
         }),
         ...(input.active !== undefined && { active: input.active }),
-        ...(input.role !== undefined && { role: input.role }),
+        // `users.role` chỉ còn là mặc định + cờ admin hệ thống. Vai trò thật để
+        // phân quyền nằm ở project_members.role (ghi bên dưới).
+        ...(input.role !== undefined && {
+          role: input.role === "project_admin" ? ("ql" as const) : input.role,
+        }),
       })
       .where(eq(users.id, target.id));
 
@@ -173,10 +228,33 @@ export async function updateUser(input: {
           ),
         );
       if (chosen.length > 0) {
+        const vaiTroJob =
+          input.role === undefined || input.role === "admin"
+            ? undefined
+            : input.role;
         await tx
           .insert(projectMembers)
-          .values(chosen.map((projectId) => ({ userId: target.id, projectId })))
+          .values(
+            chosen.map((projectId) => ({
+              userId: target.id,
+              projectId,
+              ...(vaiTroJob ? { role: vaiTroJob } : {}),
+            })),
+          )
           .onConflictDoNothing();
+        // Đổi vai trò thì áp cho ĐÚNG các job trong phạm vi actor — không đụng job
+        // ngoài phạm vi (dù luật tập con đã chặn, vẫn giữ điều kiện cho chắc).
+        if (vaiTroJob) {
+          await tx
+            .update(projectMembers)
+            .set({ role: vaiTroJob })
+            .where(
+              and(
+                eq(projectMembers.userId, target.id),
+                inArray(projectMembers.projectId, chosen),
+              ),
+            );
+        }
       }
     }
   });
@@ -191,7 +269,8 @@ export async function updateUser(input: {
  * nhật ký append-only. User đã có lịch sử → dùng Khóa (active=false) thay vì xóa.
  */
 export async function deleteUser(input: { userId: number }): Promise<Result> {
-  const { actor, allowedProjects, error } = await getActorScope();
+  const { actor, allowedProjects, error, laAdmin, vaiTroCaoNhat } =
+    await getActorScope();
   if (error || !allowedProjects) return { ok: false, error: error! };
 
   const target = await db.query.users.findFirst({
@@ -199,19 +278,25 @@ export async function deleteUser(input: { userId: number }): Promise<Result> {
   });
   if (!target) return { ok: false, error: "Không tìm thấy user." };
   if (target.id === actor.id) return { ok: false, error: "Không thể tự xóa mình." };
-  if (target.role === "admin") {
-    return { ok: false, error: "Không xóa được tài khoản admin." };
+  if (laAdminHeThong(target)) {
+    return { ok: false, error: "Không xóa được tài khoản quản trị hệ thống." };
   }
-  if (actor.role === "ql" && target.role === "ql") {
-    return { ok: false, error: "QL không xóa được tài khoản QL." };
+  // Cùng LUẬT TẬP CON như updateUser: xóa còn nặng hơn đổi mật khẩu, nên tuyệt đối
+  // không cho người quản một job xóa tài khoản còn đang làm ở job khác.
+  if (!laAdmin && !(await duocDungTaiKhoan(target.id, allowedProjects))) {
+    return {
+      ok: false,
+      error: "Người này còn thuộc job khác ngoài phạm vi của bạn — nhờ quản trị hệ thống.",
+    };
   }
-  if (actor.role === "ql") {
-    const targetMemberships = await db
-      .select({ projectId: projectMembers.projectId })
-      .from(projectMembers)
-      .where(eq(projectMembers.userId, target.id));
-    if (!targetMemberships.some((m) => allowedProjects.includes(m.projectId))) {
-      return { ok: false, error: "User ngoài phạm vi project của bạn." };
+  // Không xóa được người có vai trò ngang/cao hơn mình trong bất kỳ job nào.
+  if (!laAdmin) {
+    const vtTarget = await getMemberships(target.id);
+    const duocGan = vaiTroDuocGan(vaiTroCaoNhat!);
+    for (const vt of vtTarget.values()) {
+      if (!duocGan.includes(vt)) {
+        return { ok: false, error: "Không xóa được người có vai trò cao hơn bạn." };
+      }
     }
   }
 

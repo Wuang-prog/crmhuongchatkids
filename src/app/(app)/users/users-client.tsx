@@ -96,18 +96,32 @@ function CreateDialog({
     projects.length === 1 ? [projects[0].id] : [],
   );
   const [pending, startTransition] = useTransition();
+  /**
+   * GIỮ LẠI NHỮNG GÌ NGƯỜI DÙNG ĐÃ GÕ KHI LỖI (03/09/2026).
+   *
+   * Trước đây form dùng `action={submit}` với ô nhập không điều khiển: React tự XOÁ
+   * TRẮNG form ngay khi form action chạy xong, kể cả khi thất bại. Trùng username, mật
+   * khẩu dưới 6 ký tự, mất mạng… đều bắt QL gõ lại từ đầu cả 3 ô. Nay giữ bằng state và
+   * chỉ xoá khi tạo THÀNH CÔNG.
+   */
+  const [username, setUsername] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [password, setPassword] = useState("");
 
-  function submit(formData: FormData) {
+  function submit() {
     startTransition(async () => {
       const res = await createUser({
-        username: String(formData.get("username") ?? ""),
-        displayName: String(formData.get("displayName") ?? ""),
-        password: String(formData.get("password") ?? ""),
+        username: username.trim(),
+        displayName: displayName.trim(),
+        password,
         role: role as "ql" | "sale" | "resale",
         projectIds,
       });
       if (res.ok) {
         toast.success("Đã tạo tài khoản");
+        setUsername("");
+        setDisplayName("");
+        setPassword("");
         setOpen(false);
         router.refresh();
       } else {
@@ -128,12 +142,20 @@ function CreateDialog({
         <DialogHeader>
           <DialogTitle className="font-heading">Tạo tài khoản</DialogTitle>
         </DialogHeader>
-        <form action={submit} className="space-y-3">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            submit();
+          }}
+          className="space-y-3"
+        >
           <div className="space-y-1.5">
             <Label htmlFor="cu-username">Username</Label>
             <Input
               id="cu-username"
               name="username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
               required
               autoCapitalize="none"
               className="pointer-coarse:min-h-11"
@@ -144,6 +166,8 @@ function CreateDialog({
             <Input
               id="cu-display"
               name="displayName"
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
               required
               className="pointer-coarse:min-h-11"
             />
@@ -154,6 +178,8 @@ function CreateDialog({
               id="cu-pass"
               name="password"
               type="text"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
               required
               minLength={6}
               className="pointer-coarse:min-h-11"

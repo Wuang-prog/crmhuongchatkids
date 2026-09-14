@@ -28,6 +28,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { NoProject } from "@/components/no-project";
+// KHÁCH SỈ nằm ngoài MỌI con số của QL (quy tắc ghi ở dashboard). Thiếu lọc thì báo
+// cáo này ra số KHÁC các báo cáo đã lọc cùng kỳ, và QL nhìn thấy doanh số khách sỉ
+// mà sếp giữ riêng. Hàm trả undefined với admin nên admin vẫn thấy đủ.
+import { canSeeWholesale, hideWholesaleCond } from "@/lib/wholesale";
 
 export const metadata = { title: "Báo cáo sản phẩm · HC CRM" };
 
@@ -44,12 +49,22 @@ export default async function ProductReportPage({
   requireRolePage(user, ["admin", "ql"]);
   const { project } = await getSelectedProject(user);
   if (!project) {
-    return <p className="text-muted-foreground">Chưa có project nào.</p>;
+    return <NoProject coTheTao={user.role === "admin"} />;
   }
 
   const sp = await searchParams;
   const { from, to, label } = resolvePeriod(sp.period, sp.from, sp.to);
   const pid = project.id;
+
+  // Lọc KHÁCH SỈ cho 2 truy vấn SQL THÔ bên dưới (truy vấn dựng bằng query builder thì
+  // dùng `hideWholesaleCond`). Hai bảng này không FROM leads nên phải soi ngược qua
+  // lead_id. Admin xem được khách sỉ → không thêm điều kiện nào.
+  const locSiSql = canSeeWholesale(user)
+    ? sql.empty()
+    : sql`and not exists (select 1 from ${leads} wl where wl.id = ${resaleOrders.leadId} and wl.wholesale)`;
+  const locSiDon = canSeeWholesale(user)
+    ? sql.empty()
+    : sql`and not exists (select 1 from ${leads} wl where wl.id = s.lead_id and wl.wholesale)`;
 
   // Chuẩn hóa nhẹ để gộp: lower(btrim(product)). Hiển thị = min(btrim) (1 cách viết).
   const [firstRows, resaleRows] = await Promise.all([
@@ -70,6 +85,7 @@ export default async function ProductReportPage({
           lte(leads.closedAt, to),
           isNotNull(leads.product),
           sql`btrim(${leads.product}) <> ''`,
+          hideWholesaleCond(user),
         ),
       )
       .groupBy(sql`lower(btrim(${leads.product}))`),
@@ -100,6 +116,7 @@ export default async function ProductReportPage({
         where ${resaleOrders.projectId} = ${pid}
           and ${resaleOrders.closedAt} >= ${from}
           and ${resaleOrders.closedAt} <= ${to}
+          ${locSiSql}
       )
       select lower(ten) as key, min(ten) as name,
              count(distinct don_id)::int as orders,
@@ -158,6 +175,7 @@ export default async function ProductReportPage({
       and s.status not in ('tra_hang','huy')
       and s.created_at >= ${from} and s.created_at <= ${to}
       and coalesce(pr->>'productCode','') <> ''
+      ${locSiDon}
     group by pr->>'productCode'
     order by qty desc
   `);
@@ -184,6 +202,9 @@ export default async function ProductReportPage({
     }),
     { qty: 0, revenue: 0, profit: 0 },
   );
+  // Mã BÁN ĐƯỢC nhưng chưa khai giá vốn: doanh thu của chúng vẫn vào tổng, còn lãi thì
+  // cộng 0 → "Lãi gộp ước tính" là con số SÀN. Đếm ra để nói thật trên thẻ KPI.
+  const soMaThieuVon = skuRows.filter((r) => r.profit === null).length;
 
   // ── TỒN KHO hiện tại (kho Hương Chất Kids). Danh mục Nhanh (nhanh_products) đã có sẵn
   // trong DB kèm remain (tồn), giá bán, mã — chỉ đọc, KHÔNG gọi API mới. Đây là snapshot
@@ -241,11 +262,20 @@ export default async function ProductReportPage({
               label="Doanh thu hàng"
               value={formatMoney(skuTotal.revenue)}
             />
+            {/* NÓI THẬT KHI SỐ CHƯA ĐỦ (03/09/2026): mã thiếu giá vốn được cộng lãi = 0
+                nhưng DOANH THU của mã đó vẫn cộng đủ → lãi gộp hiện ra THẤP HƠN thực tế
+                mà không có dấu hiệu nào. Giữ nguyên cách tính, chỉ ghi rõ còn mấy mã chưa
+                khai giá vốn để người đọc biết con số này là sàn, không phải số thật. */}
             <StatTile
               icon={TrendingUp}
               tone="green"
               label="Lãi gộp ước tính"
               value={formatMoney(skuTotal.profit)}
+              sub={
+                soMaThieuVon > 0
+                  ? `${soMaThieuVon} mã chưa khai giá vốn — lãi thật cao hơn`
+                  : undefined
+              }
             />
           </div>
           <div className="border-border overflow-x-auto rounded-lg border">

@@ -1,16 +1,14 @@
 // Cron job: tự động import đơn Nhanh trạng thái thành công → hàng chờ chia resale.
 // Vercel Cron gọi mỗi ngày 1 lần. Bảo vệ bằng CRON_SECRET.
 import { timingSafeEqual } from "node:crypto";
+import { ghiNhipCron } from "@/lib/cron-heartbeat";
 import { NextRequest, NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { projects } from "@/db/schema";
+import { eq } from "drizzle-orm";
+import { nhanhSettings, projects } from "@/db/schema";
 import { jsonError } from "@/lib/api";
-import { isNhanhMock } from "@/lib/nhanh";
-import {
-  importNhanhSuccessOrders,
-  NHANH_IMPORT_PROJECT_SLUG,
-} from "@/lib/nhanh-import-success";
+import { cacJobDungNhanh } from "@/lib/nhanh-cred";
+import { importNhanhSuccessOrders } from "@/lib/nhanh-import-success";
 import { addDaysStr, vnDateStr } from "@/lib/nhanh-sync-utils";
 
 export const maxDuration = 120; // cron có thể chạy lâu hơn, quét nhiều project
@@ -36,23 +34,54 @@ export async function GET(req: NextRequest) {
     return jsonError(401, "unauthorized");
   }
 
-  if (isNhanhMock()) {
-    return NextResponse.json({ ok: true, skipped: "nhanh_not_configured" });
+  // 21/08/2026 — DUYỆT MỌI JOB CÓ CẤU HÌNH NHANH, không còn khoá cứng một job.
+  //
+  // Trước đây câu này là `.where(eq(projects.slug, NHANH_IMPORT_PROJECT_SLUG))`, tức
+  // CHỈ job "hcmab" nhận được đơn giao thành công. Job thứ 3 trở đi vì thế không có
+  // `delivered_at`, không có hàng chờ chăm sóc sau bán, và toàn bộ vòng tái mua chết.
+  // Đây là cái chặn thật sự của việc mở lên 50-100 job.
+  //
+  // Job nào chưa cắm tài khoản Nhanh thì `cacJobDungNhanh` không trả về — bỏ qua im
+  // lặng, không làm hỏng vòng lặp của job khác.
+  const dsJob = await cacJobDungNhanh();
+  if (dsJob.length === 0) {
+    return NextResponse.json({ ok: true, skipped: "khong_job_nao_cau_hinh_nhanh" });
   }
-
-  // CHỈ job được chỉ định nhận đơn Nhanh — xem NHANH_IMPORT_PROJECT_SLUG.
-  const allProjects = await db
-    .select({ id: projects.id, name: projects.name })
-    .from(projects)
-    .where(eq(projects.slug, NHANH_IMPORT_PROJECT_SLUG));
-
-  if (allProjects.length === 0) {
-    return NextResponse.json({
-      ok: false,
-      skipped: "project_not_found",
-      slug: NHANH_IMPORT_PROJECT_SLUG,
-    });
-  }
+  const tenJob = new Map(
+    (
+      await db.select({ id: projects.id, name: projects.name }).from(projects)
+    ).map((p) => [p.id, p.name]),
+  );
+  /**
+   * XOAY VÒNG THEO JOB LÂU NHẤT CHƯA IMPORT (08/09/2026 — chuẩn bị cho 100 job).
+   *
+   * Mỗi job quét tới 30 ngày đơn Nhanh, chạy tuần tự qua 100 job là quá giờ chắc
+   * chắn — và job cuối danh sách sẽ KHÔNG BAO GIỜ tới lượt mà chẳng có lỗi nào báo.
+   * Sắp theo `last_import_at` (job chưa chạy lần nào lên đầu) rồi cắt `?so=` job mỗi
+   * lượt, đổi cron sang chạy dày hơn: mọi job vẫn đến lượt, chỉ là lệch giờ nhau.
+   */
+  const soJobMoiLuot = Math.min(
+    50,
+    Math.max(1, Number(req.nextUrl.searchParams.get("so") ?? 5) || 5),
+  );
+  const mocImport = new Map(
+    (
+      await db
+        .select({
+          projectId: nhanhSettings.projectId,
+          lastImportAt: nhanhSettings.lastImportAt,
+        })
+        .from(nhanhSettings)
+    ).map((r) => [r.projectId, r.lastImportAt?.getTime() ?? 0]),
+  );
+  const allProjects = dsJob
+    .map((j) => ({
+      id: j.projectId,
+      name: tenJob.get(j.projectId) ?? `job#${j.projectId}`,
+      moc: mocImport.get(j.projectId) ?? 0,
+    }))
+    .sort((a, b) => a.moc - b.moc)
+    .slice(0, soJobMoiLuot);
 
   const results: Array<{
     projectId: number;
@@ -91,6 +120,11 @@ export async function GET(req: NextRequest) {
         toDate,
         maxWindows: soCuaSo, // 1 cửa sổ = 10 ngày
       });
+      // Ghi mốc NGAY sau khi job này xong, để lượt sau nhường chỗ cho job khác.
+      await db
+        .update(nhanhSettings)
+        .set({ lastImportAt: new Date() })
+        .where(eq(nhanhSettings.projectId, p.id));
       results.push({
         projectId: p.id,
         projectName: p.name,
@@ -127,6 +161,7 @@ export async function GET(req: NextRequest) {
     }
   }
 
+  await ghiNhipCron("import-nhanh-success", true);
   return NextResponse.json({
     ok: true,
     ts: new Date().toISOString(),

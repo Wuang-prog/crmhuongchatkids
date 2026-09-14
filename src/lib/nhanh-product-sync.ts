@@ -1,5 +1,5 @@
 import "server-only";
-import { sql } from "drizzle-orm";
+import { and, eq, notInArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { nhanhProducts } from "@/db/schema";
 import { isNhanhV3Configured, postV3 } from "@/lib/nhanh";
@@ -139,10 +139,15 @@ export async function dongBoSanPhamNhanh(): Promise<KetQuaDongBoSP> {
   // không quét sạch picker của sale.
   let soTatDi = 0;
   if (thayId.length > 0) {
+    // 21/08/2026 — TRƯỚC ĐÂY CÂU NÀY LUÔN LỖI, và lỗi bị nuốt mất.
+    // Viết `sql\`... <> all(${thayId})\`` khiến drizzle trải MẢNG JS thành từng tham số
+    // rời `all(($2, $3, ... $286))`, Postgres báo "op ANY/ALL (array) requires array on
+    // right side". Cron gọi bằng `curl -sf` nên nuốt luôn nội dung lỗi → danh mục sản
+    // phẩm đứng im nhiều đêm mà không ai biết. Dùng notInArray để drizzle tự bind mảng.
     const r = await db
       .update(nhanhProducts)
       .set({ active: false })
-      .where(sql`${nhanhProducts.nhanhId} <> all(${thayId}) and ${nhanhProducts.active}`)
+      .where(and(notInArray(nhanhProducts.nhanhId, thayId), eq(nhanhProducts.active, true)))
       .returning({ id: nhanhProducts.id });
     soTatDi = r.length;
   }

@@ -4,6 +4,18 @@ import * as React from "react"
 
 import { cn } from "@/lib/utils"
 
+/**
+ * ⚠️ ĐỪNG THÊM "tiêu đề dính" (sticky header) theo cách gỡ `overflow-x` — đã thử và gỡ bỏ
+ * ngày 03/09/2026 sau khi đo thật trong Chrome:
+ *  1. `position: sticky` trên `<th>` KHÔNG bám (cả border-collapse collapse lẫn separate);
+ *     chỉ đặt trên `<thead>` mới bám.
+ *  2. Nhưng `overflow-x: auto` ở wrapper khiến trình duyệt tự tính `overflow-y: auto` →
+ *     wrapper thành vùng cuộn riêng, sticky bám vào nó nên vô dụng.
+ *  3. Gỡ `overflow-x` để cứu (1)+(2) thì bảng RỘNG HƠN KHUNG bị CẮT CỤT: bảng /leads rộng
+ *     1358px trong khung 1136px, hai cột cuối văng ra 1525px/1623px, không cuộn tới được.
+ * ⇒ Muốn sticky thật thì phải cho bảng một khung CUỘN DỌC riêng (max-height + overflow-y),
+ *   tức đổi hành vi cuộn của người dùng — cân nhắc riêng, đừng làm lén trong component này.
+ */
 function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
     <div

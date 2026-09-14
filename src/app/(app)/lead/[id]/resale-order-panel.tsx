@@ -123,17 +123,6 @@ export function ResaleOrderPanel({
 
   const total = orders.reduce((s, o) => s + o.value, 0);
 
-  function openCreate() {
-    setEditing(null);
-    setValue("");
-    setProduct(defaultProduct ?? "");
-    // Dòng đầu điền sẵn sản phẩm của đơn gốc — khách tái mua thường mua lại đúng thứ đó.
-    setDong([dongMoi(defaultProduct ?? "")]);
-    setNote("");
-    setDate(todayInput());
-    setIdemKey(crypto.randomUUID());
-    setOpen(true);
-  }
   function openEdit(o: ResaleOrderRow) {
     setEditing(o);
     setValue(String(o.value));
@@ -243,7 +232,16 @@ export function ResaleOrderPanel({
           )}
         </CardTitle>
         {canWrite && (
-          <Button size="sm" variant="outline" onClick={openCreate}>
+          // 26/08/2026 — BẤM LÀ ĐẨY SANG NHANH. Trước đây nút này chỉ ghi doanh thu,
+          // còn phải bấm tiếp một bước nữa mới ra vận đơn; hai lần đội vấp đúng chỗ đó
+          // (13/08 ba đơn nằm im, 26/08 đơn 1.016.000đ của khách Vũ Mộng Huyền).
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              window.location.href = `/lead/${leadId}?lenDon=tm`;
+            }}
+          >
             <Plus />
             Ghi đơn
           </Button>
@@ -258,10 +256,9 @@ export function ResaleOrderPanel({
             Chưa nối thẳng sang Nhanh ở đây vì lên đơn giao cần địa chỉ, hãng vận
             chuyển, mã SP thật, chống trùng — màn "Lên đơn Nhanh" đã làm đủ những thứ
             đó rồi; làm lại một bản thứ hai là tự rước rủi ro giao nhầm/đơn đôi. */}
-        <p className="border-accent-warm/40 bg-accent-warm/10 text-accent-warm rounded-md border px-2.5 py-2 text-xs">
-          Mục này chỉ <b>ghi nhận doanh thu</b> để tính thưởng — <b>không tự gửi đơn sang
-          Nhanh</b>. Khách cần nhận hàng thì phải bấm <b>“Lên đơn Nhanh.vn”</b> ở phía
-          trên trang.
+        <p className="border-border bg-muted/40 text-muted-foreground rounded-md border px-2.5 py-2 text-xs">
+          Bấm <b>Ghi đơn</b> là mở thẳng màn lên đơn: điền xong thì đơn <b>vừa đi sang
+          Nhanh.vn vừa được tính doanh thu tái mua</b> trong một lần bấm.
         </p>
         {orders.length === 0 && (
           <p className="text-muted-foreground py-2 text-center text-sm">

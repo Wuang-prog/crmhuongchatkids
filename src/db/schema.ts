@@ -80,6 +80,22 @@ export const users = pgTable("users", {
     .defaultNow(),
 });
 
+// VAI TRÒ TRONG TỪNG JOB (23/08/2026).
+//
+// Trước đây vai trò là TOÀN CỤC (users.role): một người là `ql` thì là QL ở MỌI job
+// họ tham gia. Với nhân sự kiêm nhiệm 2-5 job — hiện đã có 4 người như vậy — điều đó
+// vừa sai nghiệp vụ vừa là lỗ rò quyền: QL của job A tự động thành QL ở job B.
+//
+// `project_admin` = quản trị job: tự thêm nhân sự cho job mình, tự cắm tài khoản
+// Nhanh/Page, xem báo cáo job. KHÔNG phải admin hệ thống — không tạo được job mới,
+// không thấy job khác, không thấy khách sỉ.
+export const projectRole = pgEnum("project_role", [
+  "project_admin",
+  "ql",
+  "sale",
+  "resale",
+]);
+
 export const projectMembers = pgTable(
   "project_members",
   {
@@ -89,8 +105,16 @@ export const projectMembers = pgTable(
     projectId: integer("project_id")
       .notNull()
       .references(() => projects.id),
+    // Vai trò của ĐÚNG người này trong ĐÚNG job này.
+    // `users.role` giữ lại làm vai trò mặc định + cờ admin hệ thống trong lúc chuyển
+    // tiếp; xem lib/scope.ts (getProjectRole).
+    role: projectRole("role").notNull().default("sale"),
   },
-  (t) => [primaryKey({ columns: [t.userId, t.projectId] })],
+  (t) => [
+    primaryKey({ columns: [t.userId, t.projectId] }),
+    // Tra "job này có những ai, vai trò gì" — dùng ở mọi dropdown chia lead.
+    index("project_members_project_role_idx").on(t.projectId, t.role),
+  ],
 );
 
 export const leads = pgTable(
@@ -263,6 +287,9 @@ export const shippingOrders = pgTable(
     status: shippingStatus("status").notNull().default("cho_xac_nhan"),
     shipFee: bigint("ship_fee", { mode: "number" }),
     codAmount: bigint("cod_amount", { mode: "number" }),
+    // Chiết khấu (%) áp cho đơn — trừ vào COD. Số tiền CK đã gộp vào khoản trừ gửi
+    // Nhanh nên codAmount ĐÃ là số sau CK; cột này chỉ để HIỂN THỊ lại "CK 5%".
+    discountPercent: integer("discount_percent"),
     // snapshot thông tin giao tại thời điểm lên đơn (sale sửa được trong dialog)
     customerName: text("customer_name").notNull(),
     customerMobile: text("customer_mobile").notNull(),
@@ -521,6 +548,15 @@ export const nhanhSettings = pgTable("nhanh_settings", {
     .notNull()
     .unique()
     .references(() => projects.id),
+  /**
+   * Lần cuối cron import đơn Nhanh chạy cho job này.
+   *
+   * 08/09/2026 — mục tiêu 100 job. Cron import cũ lặp TUẦN TỰ qua MỌI job trong một
+   * lượt, mỗi job quét 30 ngày đơn Nhanh. Với 100 job thì chắc chắn quá giờ, và job
+   * ở cuối danh sách không bao giờ tới lượt — im lặng, không lỗi. Có mốc này thì mỗi
+   * lượt chỉ nhận vài job LÂU NHẤT CHƯA IMPORT, xoay vòng cho công bằng.
+   */
+  lastImportAt: timestamp("last_import_at", { withTimezone: true }),
   sourceFacebook: text("source_facebook").notNull().default("Facebook Ads"),
   sourceDefault: text("source_default").notNull().default("Website"),
   sourceImported: text("source_imported").notNull().default("Khác"),
@@ -533,6 +569,27 @@ export const nhanhSettings = pgTable("nhanh_settings", {
   // Cờ CUTOVER per-project: 'v2' (mặc định — chưa nhảy) | 'v3'. Rollback = đổi về 'v2'.
   // GIỮ 'v2' cho tới khi order/add v3 sẵn sàng + duyệt riêng.
   apiVersion: text("api_version").notNull().default("v2"),
+  // ── TÀI KHOẢN NHANH RIÊNG CHO TỪNG JOB (21/08/2026) ──────────────────────────
+  // Trước đây chỉ có MỘT bộ token trong biến môi trường + kho/nguồn viết cứng, nên
+  // job thứ 3 trở đi không dùng được Nhanh. Chủ đã chốt: MỖI JOB MỘT TÀI KHOẢN.
+  // Để trống = dùng lại biến môi trường như cũ, nên job đang chạy không phải đụng gì.
+  nhanhAppId: text("nhanh_app_id"),
+  nhanhBusinessId: text("nhanh_business_id"),
+  // Mã hoá AES-GCM giống fb_token_cipher — token Nhanh cho phép tạo đơn, mất là mất tiền.
+  nhanhTokenCipher: text("nhanh_token_cipher"),
+  // Kho xuất hàng của job này. Trước viết cứng 216221 trong mã nguồn.
+  nhanhDepotId: integer("nhanh_depot_id"),
+  // Token webhook RIÊNG từng job. Trước dùng chung một token cho mọi job: lộ một cái
+  // là giả mạo được trạng thái giao của TẤT CẢ job.
+  webhookTokenCipher: text("webhook_token_cipher"),
+  // CHO PHÉP DÙNG CHUNG TÀI KHOẢN CŨ (26/08/2026).
+  //
+  // Mặc định false: job chưa cắm tài khoản riêng thì KHÔNG được mượn tài khoản chung,
+  // vì đẩy đơn sang gian hàng job khác là hỏng dữ liệu diện rộng.
+  // Nhưng luật đó làm HC3DO chết ngõ cụt: 29 lead đã chốt không lên đơn được và
+  // không có đường nào tự gỡ. Cờ này là van an toàn — chủ bật CÓ CHỦ Ý cho một job
+  // cụ thể khi chấp nhận dùng chung gian hàng, thay vì để job đứng im chờ token.
+  nhanhDungChung: boolean("nhanh_dung_chung").notNull().default(false),
   updatedBy: integer("updated_by").references(() => users.id),
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()
@@ -662,3 +719,275 @@ export type AdminAudit = typeof adminAudit.$inferSelect;
 export type ResaleOrder = typeof resaleOrders.$inferSelect;
 export type NhanhSettings = typeof nhanhSettings.$inferSelect;
 export type PageView = typeof pageViews.$inferSelect;
+
+// ════════════════════════════════════════════════════════════════════════════
+// HỘP THƯ HỢP NHẤT — nền cho chat Facebook Page (và sau này Zalo OA).
+//
+// Chủ chốt 26/08/2026: mỗi job tự gán tài khoản Facebook riêng, page riêng, dữ liệu
+// riêng. Nên `project_id` có mặt từ bảng ĐẦU TIÊN — không lặp lại sai lầm một-gian-hàng
+// của Nhanh, thứ đã chặn cứng job thứ ba suốt nhiều tuần.
+//
+// Vì sao tự làm thay vì đi qua Pancake: token Meta của công ty ĐÃ có sẵn quyền nhắn
+// tin (đã kiểm: pages_messaging, pages_messaging_subscriptions, read_page_mailboxes)
+// và đọc được hộp thư thật của cả 4 page. Đi qua bên thứ ba nghĩa là toàn bộ tin nhắn
+// khách hàng nằm trên hạ tầng của họ.
+// ════════════════════════════════════════════════════════════════════════════
+
+export const kenhChat = pgEnum("kenh_chat", ["facebook", "instagram", "zalo_oa"]);
+
+/** Tài khoản kênh (page) đã nối vào MỘT job. */
+
+/**
+ * TÊN NGƯỜI LÊN ĐƠN BÊN NHANH  ➜  TÀI KHOẢN CRM.
+ *
+ * 08/09/2026 — đo trên tháng 9: 17/17 đơn đầu (40.652.400đ) KHÔNG gán được cho nhân
+ * sự nào trong CRM. Lý do: đơn đầu về qua đồng bộ Nhanh, mà người lên đơn bên Nhanh
+ * (Quỳnh Như, Vũ Phương Ly, Phạm Thu Huyền…) không có tài khoản CRM. Mọi báo cáo theo
+ * người — doanh số, bảng xếp hạng, thưởng — vì thế mất trắng phần đơn đầu.
+ *
+ * Không đoán bằng cách khớp tên: công ty có hai người tên Hằng, ghép nhầm là sai tiền.
+ * Quản lý tự chọn ai ứng với ai, lưu vào đây, rồi cả lúc đồng bộ lẫn lúc gán bù cho
+ * đơn cũ đều đọc chung một bảng này.
+ */
+export const nhanhSaleMap = pgTable(
+  "nhanh_sale_map",
+  {
+    id: serial("id").primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id),
+    /** Tên đúng như Nhanh ghi trên đơn (`source_meta->>'nhanh_sale'`). */
+    tenNhanh: text("ten_nhanh").notNull(),
+    /** Tài khoản CRM tương ứng. */
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id),
+    /** Ai bấm gán — để truy khi số liệu đổi. */
+    mappedBy: integer("mapped_by").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    // Một tên Nhanh chỉ ứng với MỘT tài khoản trong một job.
+    uniqueIndex("nhanh_sale_map_uniq").on(t.projectId, t.tenNhanh),
+  ],
+);
+
+export const channelAccounts = pgTable(
+  "channel_accounts",
+  {
+    id: serial("id").primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id),
+    kenh: kenhChat("kenh").notNull(),
+    /** ID page/OA phía nền tảng. */
+    externalId: text("external_id").notNull(),
+    ten: text("ten").notNull(),
+    /** Token của page, mã hoá AES-GCM như fb_token_cipher. */
+    tokenCipher: text("token_cipher"),
+    /**
+     * ZALO: TOKEN LÀM MỚI + MỐC HẾT HẠN (08/09/2026).
+     *
+     * Facebook cho token page sống 60 ngày nên chỉ cần một ô. Zalo thì access_token
+     * chỉ sống **1 giờ**, kèm một refresh_token sống 3 tháng — không tự làm mới là OA
+     * rụng sau đúng 60 phút và mọi thứ im lặng dừng, không lỗi nào báo ra.
+     *
+     * ⚠️ Mỗi lần làm mới, Zalo trả refresh_token MỚI và huỷ cái cũ ngay. Phải ghi đè
+     * cả hai ô, giữ lại cái cũ là lần sau mất quyền, phải nối lại tay.
+     */
+    refreshCipher: text("refresh_cipher"),
+    tokenHetHan: timestamp("token_het_han", { withTimezone: true }),
+    /** Người bấm nối — để biết ai chịu trách nhiệm tài khoản này. */
+    connectedBy: integer("connected_by").references(() => users.id),
+    active: boolean("active").notNull().default(true),
+    /** Lần cuối kéo hội thoại về thành công. */
+    syncedAt: timestamp("synced_at", { withTimezone: true }),
+    /**
+     * KÉO LỊCH SỬ HỘP THƯ — con trỏ lật trang của Facebook.
+     *
+     * 04/09/2026 — cron chỉ kéo N hội thoại MỚI NHẤT mỗi phút, nên CRM mãi mãi chỉ có
+     * phần ngọn: đo thật trên page Hương Chất là 100.000+ hội thoại bên Facebook mà
+     * CSDL giữ 306. Con trỏ này để một tiến trình nền lật dần về quá khứ, mỗi lượt vài
+     * trang, và nhớ được đang lật tới đâu giữa hai lần chạy.
+     */
+    backfillCursor: text("backfill_cursor"),
+    /** Đã lật hết phần lịch sử cần lấy (hết trang hoặc chạm mốc thời gian). */
+    backfillXong: boolean("backfill_xong").notNull().default(false),
+    /** Đã quét được bao nhiêu hội thoại theo diện lịch sử — để báo tiến độ. */
+    backfillDaQuet: integer("backfill_da_quet").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    // Một page chỉ thuộc MỘT job — nối hai lần là tin nhắn nhân đôi và hai đội
+    // cùng trả lời một khách.
+    uniqueIndex("channel_accounts_kenh_external_uniq").on(t.kenh, t.externalId),
+    index("channel_accounts_project_idx").on(t.projectId, t.active),
+  ],
+);
+
+/** Một cuộc trò chuyện với một khách trên một kênh. */
+export const conversations = pgTable(
+  "conversations",
+  {
+    id: serial("id").primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id),
+    channelAccountId: integer("channel_account_id")
+      .notNull()
+      .references(() => channelAccounts.id),
+    /** ID hội thoại phía nền tảng (t_xxx của Messenger). */
+    externalId: text("external_id").notNull(),
+    /** ID người dùng phía nền tảng — để gửi tin trả lời. */
+    khachExternalId: text("khach_external_id"),
+    khachTen: text("khach_ten"),
+    /** Nối với lead khi khớp được số điện thoại. null = chưa biết là ai. */
+    leadId: integer("lead_id").references(() => leads.id),
+    /** Người đang nhận xử lý. KHÔNG tự gán — ai bấm "Nhận" mới có. */
+    assignedTo: integer("assigned_to").references(() => users.id),
+    soTinChuaDoc: integer("so_tin_chua_doc").notNull().default(0),
+    tinCuoi: text("tin_cuoi"),
+    tinCuoiAt: timestamp("tin_cuoi_at", { withTimezone: true }),
+    dongLuc: timestamp("dong_luc", { withTimezone: true }),
+    /** Nhãn dán khách kiểu Pancake: "Quan tâm", "Đã chốt", "Cần gọi lại"… */
+    nhan: text("nhan").array(),
+    /** Đánh giá khách 1–5 sao — nhân viên tự chấm để phân loại. */
+    danhGia: integer("danh_gia"),
+    /**
+     * TIN CUỐI CÙNG LÀ CỦA KHÁCH? — thước đo THẬT của "chưa trả lời".
+     *
+     * 08/09/2026 — trước đây màn hộp thư đếm "chưa trả lời" bằng `so_tin_chua_doc`
+     * lấy thẳng từ Facebook. Sai: `unread_count` chỉ có nghĩa "page chưa bấm ĐÃ ĐỌC
+     * trong Business Suite". Đo thật trên 260 hội thoại đã có nội dung: 249 cái
+     * (96%) mang nhãn chưa đọc nhưng TIN CUỐI LÀ CỦA SHOP — tức đã trả lời rồi.
+     * Màn hình vì thế báo 59.470 khách "chưa trả lời" trong khi phần lớn đã xong;
+     * nhìn con số đó là hiểu sai hoàn toàn tình hình đội chăm.
+     *
+     * Cột này lưu đúng thứ cần biết: người nói câu cuối là khách (đang chờ shop) hay
+     * là shop (đã xong). `null` = chưa kéo được tin nào nên chưa biết.
+     */
+    tinCuoiTuKhach: boolean("tin_cuoi_tu_khach"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("conversations_dang_cho_idx")
+      .on(t.projectId, t.tinCuoiAt)
+      .where(sql`${t.tinCuoiTuKhach}`),
+    uniqueIndex("conversations_channel_external_uniq").on(
+      t.channelAccountId,
+      t.externalId,
+    ),
+    // Hàng chờ hộp thư: job này, chưa đóng, mới nhất trước.
+    index("conversations_project_idx").on(t.projectId, t.tinCuoiAt.desc()),
+    index("conversations_assigned_idx").on(t.assignedTo, t.tinCuoiAt.desc()),
+    index("conversations_lead_idx").on(t.leadId),
+  ],
+);
+
+export const conversationMessages = pgTable(
+  "conversation_messages",
+  {
+    id: serial("id").primaryKey(),
+    conversationId: integer("conversation_id")
+      .notNull()
+      .references(() => conversations.id),
+    /** ID tin phía nền tảng — chống lưu trùng khi webhook và kéo tay chồng nhau. */
+    externalId: text("external_id"),
+    /** true = khách gửi tới; false = shop trả lời. */
+    tuKhach: boolean("tu_khach").notNull(),
+    noiDung: text("noi_dung"),
+    /** Ảnh/tệp đính kèm — giữ nguyên khối nền tảng trả về. */
+    dinhKem: jsonb("dinh_kem"),
+    /** Nhân viên gửi (chỉ tin đi). */
+    guiBoi: integer("gui_boi").references(() => users.id),
+    guiLuc: timestamp("gui_luc", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("conversation_messages_external_uniq")
+      .on(t.externalId)
+      .where(sql`${t.externalId} is not null`),
+    index("conversation_messages_conv_idx").on(t.conversationId, t.guiLuc),
+  ],
+);
+
+// Ghi chú nội bộ về khách trong một hội thoại (kiểu Pancake) — KHÔNG gửi cho khách,
+// chỉ nhân viên thấy. Mỗi ghi chú gắn người viết để truy ai ghi gì.
+export const conversationNotes = pgTable(
+  "conversation_notes",
+  {
+    id: serial("id").primaryKey(),
+    conversationId: integer("conversation_id")
+      .notNull()
+      .references(() => conversations.id),
+    userId: integer("user_id").references(() => users.id),
+    noiDung: text("noi_dung").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index("conversation_notes_conv_idx").on(t.conversationId, t.createdAt)],
+);
+
+// Nhịp tim của các cron — để bảng "Sức khỏe hệ thống" biết cron nào lâu chưa chạy.
+// Mỗi cron ghi 1 dòng (upsert theo name) khi chạy xong; dashboard so mốc với chu kỳ
+// mong đợi để báo xanh/đỏ. Không âm thầm hỏng mà không ai biết.
+export const cronHeartbeat = pgTable("cron_heartbeat", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  ranAt: timestamp("ran_at", { withTimezone: true }).notNull().defaultNow(),
+  ok: boolean("ok").notNull().default(true),
+  note: text("note"),
+});
+
+export const channelAccountsRelations = relations(
+  channelAccounts,
+  ({ one, many }) => ({
+    project: one(projects, {
+      fields: [channelAccounts.projectId],
+      references: [projects.id],
+    }),
+    conversations: many(conversations),
+  }),
+);
+
+export const conversationsRelations = relations(
+  conversations,
+  ({ one, many }) => ({
+    project: one(projects, {
+      fields: [conversations.projectId],
+      references: [projects.id],
+    }),
+    channelAccount: one(channelAccounts, {
+      fields: [conversations.channelAccountId],
+      references: [channelAccounts.id],
+    }),
+    lead: one(leads, {
+      fields: [conversations.leadId],
+      references: [leads.id],
+    }),
+    assignee: one(users, {
+      fields: [conversations.assignedTo],
+      references: [users.id],
+    }),
+    messages: many(conversationMessages),
+  }),
+);
+
+export const conversationMessagesRelations = relations(
+  conversationMessages,
+  ({ one }) => ({
+    conversation: one(conversations, {
+      fields: [conversationMessages.conversationId],
+      references: [conversations.id],
+    }),
+  }),
+);

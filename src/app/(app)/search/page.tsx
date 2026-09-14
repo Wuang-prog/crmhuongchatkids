@@ -127,7 +127,7 @@ export default async function SearchPage({
                 </div>
                 <PhoneChip phone={l.phone} className="mt-0.5" />
                 <p className="text-muted-foreground mt-0.5 text-xs tabular-nums">
-                  {formatMoney(l.value)} · {formatDateTime(l.createdAt)}
+                  {formatMoney(l.realValue ?? l.value)} · {formatDateTime(l.createdAt)}
                 </p>
                 {l.assignedTo && (
                   <p className="text-muted-foreground mt-0.5 text-xs">
@@ -161,14 +161,18 @@ export default async function SearchPage({
                     assignedTo={l.assignedTo}
                     staff={staffByProject.get(l.projectId) ?? []}
                   />
-                  {/* Lead đã chốt/lên đơn → giao chăm sóc cho resale ngay tại đây. */}
-                  {(l.status === "chot" || l.status === "len_don") && (
-                    <AssignResaleInline
-                      leadId={l.id}
-                      resaleUserId={l.resaleUserId}
-                      staff={resaleByProject.get(l.projectId) ?? []}
-                    />
-                  )}
+                  {/* GIAO CSKH — hiện với MỌI trạng thái (07/09/2026).
+                      Trước đây ô này chỉ hiện khi lead đã chốt/lên đơn. Kẹt ở chỗ: ô
+                      "Chia cho…" bên trên chỉ liệt kê người có vai trò SALE trong job,
+                      nên một lead chưa chốt KHÔNG có đường nào giao cho CSKH cả — QL
+                      phải nhờ người khác sửa tay trong CSDL. Nay QL tự giao được, và
+                      mỗi lần giao lead chưa chốt đều ghi rõ trong nhật ký lead. */}
+                  <AssignResaleInline
+                    leadId={l.id}
+                    resaleUserId={l.resaleUserId}
+                    staff={resaleByProject.get(l.projectId) ?? []}
+                    daChot={l.status === "chot" || l.status === "len_don"}
+                  />
                 </div>
               )}
             </li>

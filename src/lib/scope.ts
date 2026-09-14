@@ -1,7 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   projectMembers,
@@ -47,6 +47,97 @@ export function requireRolePage(user: User, roles: User["role"][]): void {
   if (!roles.includes(user.role)) redirect("/");
 }
 
+// ════════════════════════════════════════════════════════════════════════════
+// VAI TRÒ THEO TỪNG JOB  (23/08/2026)
+//
+// Mọi chỗ phân quyền PHẢI đi qua các hàm dưới đây thay vì đọc thẳng `user.role`.
+// Lý do: `user.role` là vai trò TOÀN CỤC — một người là `ql` thì là QL ở mọi job.
+// Khảo sát 23/08 đếm được 234 chỗ đọc vai trò, 105 chỗ mà bỏ sót là mất quyền hoặc
+// LỘ quyền giữa các job. Gom về một cửa thì rà được, viết tay từng nơi thì không.
+//
+// Quy ước:
+//   - admin hệ thống  → qua mọi cửa, thấy mọi job (tạo job, khách sỉ, quản trị người)
+//   - project_admin   → toàn quyền TRONG job mình, không thấy job khác
+//   - ql / sale / resale → như cũ, nhưng chỉ trong job được gán
+// ════════════════════════════════════════════════════════════════════════════
+
+export type VaiTroJob = "project_admin" | "ql" | "sale" | "resale";
+/** Vai trò hiệu dụng tại một job: vai trò job, hoặc "admin" nếu là admin hệ thống. */
+export type VaiTroHieuDung = VaiTroJob | "admin";
+
+/** Admin HỆ THỐNG — cấp duy nhất xuyên job. Khách sỉ và tạo job chỉ cấp này. */
+export function laAdminHeThong(user: Pick<User, "role">): boolean {
+  return user.role === "admin";
+}
+
+/** Bảng tra job → vai trò của MỘT người. Một truy vấn, dùng lại cho cả request. */
+export async function getMemberships(
+  userId: number,
+): Promise<Map<number, VaiTroJob>> {
+  const rows = await db
+    .select({ projectId: projectMembers.projectId, role: projectMembers.role })
+    .from(projectMembers)
+    .where(eq(projectMembers.userId, userId));
+  return new Map(rows.map((r) => [r.projectId, r.role as VaiTroJob]));
+}
+
+/**
+ * Vai trò hiệu dụng của `user` tại `projectId`. `null` = không thuộc job này.
+ *
+ * Admin hệ thống luôn trả "admin" kể cả khi không có dòng project_members —
+ * họ không được gán job bao giờ (đã kiểm: tài khoản admin có 0 dòng thành viên).
+ */
+export async function getProjectRole(
+  user: Pick<User, "id" | "role">,
+  projectId: number,
+): Promise<VaiTroHieuDung | null> {
+  if (laAdminHeThong(user)) return "admin";
+  const row = await db.query.projectMembers.findFirst({
+    where: and(
+      eq(projectMembers.userId, user.id),
+      eq(projectMembers.projectId, projectId),
+    ),
+  });
+  return (row?.role as VaiTroJob | undefined) ?? null;
+}
+
+/** Vai trò này có nằm trong nhóm được phép không (admin hệ thống luôn qua). */
+export function vaiTroDat(
+  vaiTro: VaiTroHieuDung | null,
+  chapNhan: readonly VaiTroJob[],
+): boolean {
+  if (vaiTro === "admin") return true;
+  return vaiTro != null && chapNhan.includes(vaiTro);
+}
+
+/** Nhóm "quản lý trong job" — dùng thay cho `isManager` cũ (admin || ql). */
+export const QUAN_LY_JOB = ["project_admin", "ql"] as const;
+
+/**
+ * Cổng quyền cho SERVER ACTION và ROUTE API.
+ * Trả về vai trò hiệu dụng nếu qua; ném lỗi nếu không.
+ *
+ * Dùng khi đã biết `projectId` (lấy từ lead, từ body, hoặc job đang chọn).
+ */
+export async function requireProjectAccess(
+  user: Pick<User, "id" | "role">,
+  projectId: number,
+  chapNhan: readonly VaiTroJob[] = ["project_admin", "ql", "sale", "resale"],
+): Promise<VaiTroHieuDung> {
+  const vt = await getProjectRole(user, projectId);
+  if (!vaiTroDat(vt, chapNhan)) {
+    throw new LoiQuyen(
+      vt == null ? "Bạn không thuộc job này." : "Không đủ quyền trong job này.",
+    );
+  }
+  return vt!;
+}
+
+/** Lỗi phân quyền — chỗ gọi bắt để trả 403 hoặc câu tiếng Việt cho người dùng. */
+export class LoiQuyen extends Error {
+  readonly maLoi = "khong_du_quyen";
+}
+
 export function homePathForRole(role: User["role"]): string {
   if (role === "sale" || role === "resale") return "/my";
   return "/dashboard";
@@ -67,7 +158,10 @@ export async function getProjectStaff(
     .where(
       and(
         eq(projectMembers.projectId, projectId),
-        eq(users.role, "sale"),
+        // 23/08/2026 — lọc theo vai trò TRONG JOB, không phải vai trò toàn cục.
+        // Trước đây `eq(users.role,"sale")`: người làm sale ở job này nhưng là QL ở
+        // job khác sẽ BIẾN MẤT khỏi dropdown chia lead — không chia được cho họ.
+        eq(projectMembers.role, "sale"),
         eq(users.active, true),
       ),
     )
@@ -82,14 +176,17 @@ export async function getProjectTeam(
     .select({
       id: users.id,
       displayName: users.displayName,
-      role: users.role,
+      // Vai trò TRONG JOB — UI "Đội ngũ" phải ghi đúng vai trò tại job đang xem,
+      // không phải vai trò toàn cục của người đó ở job khác.
+      role: sql<User["role"]>`${projectMembers.role}::text`,
     })
     .from(users)
     .innerJoin(projectMembers, eq(projectMembers.userId, users.id))
     .where(
       and(
         eq(projectMembers.projectId, projectId),
-        inArray(users.role, ["sale", "resale", "ql"]),
+        // vai trò TRONG JOB (23/08/2026) — xem chú thích ở getProjectStaff
+        inArray(projectMembers.role, ["project_admin", "ql", "sale", "resale"]),
         eq(users.active, true),
       ),
     )
@@ -112,14 +209,16 @@ export async function getProjectResaleStaff(
       id: users.id,
       displayName: users.displayName,
       username: users.username,
-      role: users.role,
+      role: sql<User["role"]>`${projectMembers.role}::text`,
     })
     .from(users)
     .innerJoin(projectMembers, eq(projectMembers.userId, users.id))
     .where(
       and(
         eq(projectMembers.projectId, projectId),
-        inArray(users.role, ["resale", "sale", "ql"]),
+        // vai trò TRONG JOB (23/08/2026) — người làm resale ở job này nhưng vai trò
+        // toàn cục khác sẽ mất khỏi dropdown chia chăm sóc nếu lọc theo users.role
+        inArray(projectMembers.role, ["project_admin", "ql", "sale", "resale"]),
         eq(users.active, true),
       ),
     )
@@ -135,16 +234,32 @@ export function canViewLead(
     resaleUserId: number | null;
     wholesale?: boolean;
   },
-  memberProjectIds: number[],
+  /**
+   * Vai trò của user theo TỪNG job (getMemberships). Vẫn nhận mảng id như cũ để
+   * 26 chỗ gọi hiện tại không gãy — khi đó rơi về `users.role` như hành vi cũ.
+   */
+  thanhVien: number[] | Map<number, VaiTroJob>,
 ): boolean {
-  if (user.role === "admin") return true;
+  if (laAdminHeThong(user)) return true;
   // KHÁCH SỈ: sếp giữ riêng, telesale không được gọi → chặn kể cả khi lead đang được gán
   // cho chính họ (số cũ có thể đã gán trước khi đưa vào danh sách khách sỉ).
   if (lead.wholesale) return false;
-  if (!memberProjectIds.includes(lead.projectId)) return false;
-  if (user.role === "ql") return true;
+
+  // 23/08/2026 — vai trò TRONG JOB CỦA LEAD, không phải vai trò toàn cục.
+  // Trước đây `user.role === "ql"` cho phép QL của job A xem mọi lead ở job B nơi họ
+  // chỉ là sale. Đây đúng là đường rò lead giữa các job.
+  let vaiTro: VaiTroJob | undefined;
+  if (thanhVien instanceof Map) {
+    vaiTro = thanhVien.get(lead.projectId);
+    if (!vaiTro) return false;
+  } else {
+    if (!thanhVien.includes(lead.projectId)) return false;
+    vaiTro = user.role === "admin" ? "project_admin" : (user.role as VaiTroJob);
+  }
+
+  if (vaiTro === "project_admin" || vaiTro === "ql") return true;
   // resale: CHỈ thấy lead được giao chăm (resale_user_id) — không thấy lead gọi
-  if (user.role === "resale") return lead.resaleUserId === user.id;
+  if (vaiTro === "resale") return lead.resaleUserId === user.id;
   // sale: thấy lead mình gọi (assigned_to) HOẶC lead mình chăm (resale_user_id legacy)
   return lead.assignedTo === user.id || lead.resaleUserId === user.id;
 }

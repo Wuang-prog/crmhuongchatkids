@@ -44,6 +44,8 @@ import { SectionLabel } from "@/components/section-label";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { TeamPanel, type TeamRow } from "./team-panel";
+import { SystemHealth } from "./system-health";
+import { NoProject } from "@/components/no-project";
 
 export const metadata = { title: "Dashboard · HC CRM" };
 
@@ -101,7 +103,7 @@ export default async function DashboardPage() {
   requireRolePage(user, ["admin", "ql"]);
   const { projects, project } = await getSelectedProject(user);
   if (projects.length === 0 || !project) {
-    return <p className="text-muted-foreground">Chưa có project nào.</p>;
+    return <NoProject coTheTao={user.role === "admin"} />;
   }
 
   const dayStart = vnDayStart();
@@ -413,6 +415,14 @@ export default async function DashboardPage() {
           </Link>
         }
       />
+
+      {/* Sức khỏe hệ thống — chỉ admin. Thu gọn khi bình thường (chỉ 1 thanh mảnh),
+          tự bung + đỏ khi có cron trễ hoặc backup cũ. Mobile đẩy xuống cuối. */}
+      {user.role === "admin" && (
+        <div className="order-last lg:order-none">
+          <SystemHealth />
+        </div>
+      )}
 
       {/* Hàng KPI — mobile xuống SAU khối việc cần làm (order-4). */}
       <div className="hc-stagger order-4 grid grid-cols-2 gap-3 lg:order-none lg:grid-cols-5">

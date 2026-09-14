@@ -82,7 +82,7 @@ export function TeamPanel({
                 <span className="block truncate text-sm font-medium">
                   {r.name}
                 </span>
-                <span className="text-muted-foreground/70 text-[10px] font-semibold tracking-[0.04em] uppercase">
+                <span className="text-muted-foreground text-[10px] font-semibold tracking-[0.04em] uppercase">
                   {ROLE_LABEL[r.role] ?? r.role}
                 </span>
               </span>

@@ -32,7 +32,7 @@ export function CallNavBar({ nav }: { nav: CallNav }) {
       </Link>
 
       {/* Gợi ý phím tắt — chỉ hiện trên màn rộng (desktop, nơi có bàn phím). */}
-      <span className="text-muted-foreground/60 ml-auto hidden text-[11px] lg:inline">
+      <span className="text-muted-foreground ml-auto hidden text-[11px] lg:inline">
         Phím: <kbd className="font-mono">g</kbd> gọi ·{" "}
         <kbd className="font-mono">→</kbd> tiếp
       </span>

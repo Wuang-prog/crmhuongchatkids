@@ -193,7 +193,13 @@ export function ImportClient({ projects }: { projects: ProjectOpt[] }) {
             <select
               id="imp-project"
               value={projectId}
-              onChange={(e) => setProjectId(e.target.value)}
+              onChange={(e) => {
+                setProjectId(e.target.value);
+                // ĐỔI JOB LÀ PHẢI CHẠY THỬ LẠI. Kết quả xem trước cũ thuộc job CŨ; giữ
+                // nguyên thì nút "Import thật" vẫn mở và ghi hàng nghìn lead vào SAI JOB.
+                setPreview(null);
+                setDone(null);
+              }}
               className="border-input bg-background h-9 w-full rounded-md border px-2 text-sm pointer-coarse:min-h-11"
             >
               <option value="">— chọn job —</option>
@@ -227,9 +233,12 @@ export function ImportClient({ projects }: { projects: ProjectOpt[] }) {
                   </Label>
                   <select
                     value={mapping[field] ?? ""}
-                    onChange={(e) =>
-                      setMapping((m) => ({ ...m, [field]: e.target.value }))
-                    }
+                    onChange={(e) => {
+                      setMapping((m) => ({ ...m, [field]: e.target.value }));
+                      // Đổi cách map cột → kết quả xem trước cũ không còn đúng nữa.
+                      setPreview(null);
+                      setDone(null);
+                    }}
                     className="border-input bg-background h-9 min-w-0 flex-1 rounded-md border px-2 text-sm pointer-coarse:min-h-11"
                   >
                     <option value="">— không map —</option>

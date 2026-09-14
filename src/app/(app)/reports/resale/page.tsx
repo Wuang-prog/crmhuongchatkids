@@ -31,6 +31,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { NoProject } from "@/components/no-project";
 
 export const metadata = { title: "Thưởng resale · HC CRM" };
 
@@ -56,7 +57,7 @@ export default async function ResaleReportPage({
   requireRolePage(user, ["admin", "ql"]);
   const { project } = await getSelectedProject(user);
   if (!project) {
-    return <p className="text-muted-foreground">Chưa có project nào.</p>;
+    return <NoProject coTheTao={user.role === "admin"} />;
   }
 
   const f = await searchParams;
@@ -70,6 +71,7 @@ export default async function ResaleReportPage({
   const [
     resaleStaff,
     assignedRows,
+    khachUpKy,
     orderRows,
     detail,
     chiaMonthly,
@@ -80,7 +82,15 @@ export default async function ResaleReportPage({
     getProjectResaleStaff(project.id),
     // Lead ĐƯỢC CHIA trong kỳ (resale_assigned_at) theo từng resale
     db
-      .select({ rid: leads.resaleUserId, n: sql<number>`count(*)::int` })
+      .select({
+        rid: leads.resaleUserId,
+        n: sql<number>`count(*)::int`,
+        // DOANH SỐ NHẬN = tổng giá trị ĐƠN GỐC của khách được chia trong kỳ.
+        // Tách hẳn khỏi doanh thu up: người nhận 100 khách trị giá 200tr mà up được
+        // 10tr khác hẳn người nhận 20 khách trị giá 30tr cũng up 10tr. Gộp chung một
+        // cột thì không thấy được chênh lệch đó, tính thưởng và giao việc đều lệch.
+        dsNhan: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})), 0)::bigint`,
+      })
       .from(leads)
       .where(
         and(
@@ -89,6 +99,37 @@ export default async function ResaleReportPage({
           isNotNull(leads.resaleAssignedAt),
           gte(leads.resaleAssignedAt, from),
           lte(leads.resaleAssignedAt, to),
+          // MẪU SỐ phải cùng phạm vi với TỬ SỐ. Sáng 03/09 chỉ thêm lọc khách sỉ cho
+          // orderRows (tử số) mà quên đây → với QL, tỉ lệ up bị chia cho mẫu số CÓ kèm
+          // khách sỉ, tụt giả và khác hẳn số admin thấy. Đây là bảng dùng để CHIA THƯỞNG.
+          hideWholesaleCond(user),
+        ),
+      )
+      .groupBy(leads.resaleUserId),
+    /**
+     * KHÁCH ĐÃ UP trong NHÓM ĐƯỢC CHIA CỦA KỲ (cohort) — 03/09/2026.
+     *
+     * Trước đây "Tỉ lệ up" của kỳ lấy SỐ ĐƠN up trong kỳ chia cho SỐ LEAD được chia
+     * trong kỳ — hai nhóm người khác nhau: khách chia tháng 6 mà mua lại tháng 8 thì
+     * tháng 8 có tử số mà không có mẫu số. Đúng lỗi "450%" mà khối 12 tháng ngay dưới
+     * đã phải sửa. Nay đếm ĐÚNG tập con: trong số khách được chia kỳ này, bao nhiêu
+     * người đã mua lại — nên tỉ lệ không bao giờ vượt 100%.
+     */
+    db
+      .select({
+        rid: leads.resaleUserId,
+        khachUp: sql<number>`count(distinct ${leads.id})::int`,
+      })
+      .from(leads)
+      .where(
+        and(
+          eq(leads.projectId, project.id),
+          isNotNull(leads.resaleUserId),
+          isNotNull(leads.resaleAssignedAt),
+          gte(leads.resaleAssignedAt, from),
+          lte(leads.resaleAssignedAt, to),
+          hideWholesaleCond(user),
+          sql`exists (select 1 from ${resaleOrders} ro where ro.lead_id = ${leads.id})`,
         ),
       )
       .groupBy(leads.resaleUserId),
@@ -105,6 +146,11 @@ export default async function ResaleReportPage({
           eq(resaleOrders.projectId, project.id),
           gte(resaleOrders.closedAt, from),
           lte(resaleOrders.closedAt, to),
+          // 03/09/2026 — CÙNG TRANG MÀ HAI BẢNG LỆCH NHAU: bảng tổng theo resale cộng cả
+          // khách sỉ, còn bảng theo sale gốc (truy vấn chi tiết bên dưới) thì đã lọc. QL
+          // đối chiếu hai bảng thấy "DS up" khác nhau là mất tin vào cả báo cáo. Dùng ĐÚNG
+          // hàm mà truy vấn chi tiết dùng (query này không FROM leads nên phải bản ByLead).
+          hideWholesaleByLeadCond(user, resaleOrders.leadId),
         ),
       )
       .groupBy(resaleOrders.resaleUserId),
@@ -139,6 +185,7 @@ export default async function ResaleReportPage({
           eq(leads.projectId, project.id),
           isNotNull(leads.resaleAssignedAt),
           gte(leads.resaleAssignedAt, since12),
+          hideWholesaleCond(user), // cùng phạm vi với khachUpMonthly (tử số)
         ),
       )
       .groupBy(sql`1`),
@@ -153,6 +200,7 @@ export default async function ResaleReportPage({
         and(
           eq(resaleOrders.projectId, project.id),
           gte(resaleOrders.closedAt, since12),
+          hideWholesaleByLeadCond(user, resaleOrders.leadId), // khớp bảng kỳ ở trên
         ),
       )
       .groupBy(sql`1`),
@@ -269,22 +317,37 @@ export default async function ResaleReportPage({
     { khach: 0, goc: 0, up: 0, khachUp: 0 },
   );
 
-  const assignedByRid = new Map(assignedRows.map((r) => [r.rid, Number(r.n)]));
+  const assignedByRid = new Map(
+    assignedRows.map((r) => [r.rid, { n: Number(r.n), dsNhan: Number(r.dsNhan) }]),
+  );
   const orderByRid = new Map(
     orderRows.map((r) => [r.rid, { n: Number(r.n), val: Number(r.val) }]),
+  );
+  // Khách trong cohort của kỳ đã mua lại — mẫu số và tử số cùng một nhóm người.
+  const khachUpByRid = new Map(
+    khachUpKy.map((r) => [r.rid, Number(r.khachUp)]),
   );
 
   const summary = resaleStaff
     .map((s) => {
-      const assigned = assignedByRid.get(s.id) ?? 0;
+      const a = assignedByRid.get(s.id) ?? { n: 0, dsNhan: 0 };
+      const assigned = a.n;
       const o = orderByRid.get(s.id) ?? { n: 0, val: 0 };
+      const khachUp = khachUpByRid.get(s.id) ?? 0;
       return {
         id: s.id,
         name: s.displayName,
         assigned,
+        dsNhan: a.dsNhan,
         orders: o.n,
         value: o.val,
-        upRate: assigned > 0 ? Math.round((o.n / assigned) * 100) : null,
+        khachUp,
+        // TỈ LỆ UP = trong số khách ĐƯỢC CHIA KỲ NÀY, bao nhiêu % đã mua lại (cohort).
+        // KHÔNG dùng số ĐƠN up chia cho số lead chia — đó là hai nhóm khác nhau.
+        upRate: assigned > 0 ? Math.round((khachUp / assigned) * 100) : null,
+        // Up được bao nhiêu đồng trên mỗi đồng doanh số nhận — thước đo so sánh
+        // được giữa người nhận tệp to và người nhận tệp nhỏ.
+        tyLeTien: a.dsNhan > 0 ? Math.round((o.val / a.dsNhan) * 1000) / 10 : null,
       };
     })
     .sort((a, b) => b.value - a.value || b.orders - a.orders);
@@ -292,10 +355,12 @@ export default async function ResaleReportPage({
   const totals = summary.reduce(
     (t, s) => ({
       assigned: t.assigned + s.assigned,
+      khachUp: t.khachUp + s.khachUp,
+      dsNhan: t.dsNhan + s.dsNhan,
       orders: t.orders + s.orders,
       value: t.value + s.value,
     }),
-    { assigned: 0, orders: 0, value: 0 },
+    { assigned: 0, khachUp: 0, dsNhan: 0, orders: 0, value: 0 },
   );
   const qs = new URLSearchParams({ from: fromStr, to: toStr }).toString();
 
@@ -338,9 +403,10 @@ export default async function ResaleReportPage({
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <StatTile icon={Repeat2} label="Đơn up · kỳ" value={String(totals.orders)} />
         <StatTile label="Lead được chia" value={String(totals.assigned)} />
+        <StatTile label="DS nhận (đơn gốc)" value={formatMoney(totals.dsNhan)} />
         <StatTile
           label="Tỉ lệ up"
-          value={totals.assigned > 0 ? `${Math.round((totals.orders / totals.assigned) * 100)}%` : "—"}
+          value={totals.assigned > 0 ? `${Math.round((totals.khachUp / totals.assigned) * 100)}%` : "—"}
         />
         <StatTile
           tone="amber"
@@ -359,15 +425,19 @@ export default async function ResaleReportPage({
             <TableRow>
               <TableHead>Resale</TableHead>
               <TableHead className="text-right">Lead được chia</TableHead>
+              {/* DOANH SỐ NHẬN — tiền của đơn GỐC, không phải tiền người này làm ra.
+                  Để cạnh doanh thu up mới so được ai nhận tệp to mà up ít. */}
+              <TableHead className="text-right">DS nhận</TableHead>
               <TableHead className="text-right">Đơn up</TableHead>
               <TableHead className="text-right">Tỉ lệ up</TableHead>
-              <TableHead className="text-right">Tổng giá trị up</TableHead>
+              <TableHead className="text-right">DS up</TableHead>
+              <TableHead className="text-right">Up / DS nhận</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {summary.length === 0 && (
               <TableRow>
-                <TableCell colSpan={5} className="text-muted-foreground h-20 text-center">
+                <TableCell colSpan={7} className="text-muted-foreground h-20 text-center">
                   Chưa có tài khoản resale trong job này. Tạo user role resale ở mục
                   Người dùng, rồi chia hàng chờ resale cho họ.
                 </TableCell>
@@ -377,6 +447,9 @@ export default async function ResaleReportPage({
               <TableRow key={s.id}>
                 <TableCell className="font-medium">{s.name}</TableCell>
                 <TableCell className="text-right tabular-nums">{s.assigned}</TableCell>
+                <TableCell className="text-muted-foreground text-right tabular-nums">
+                  {s.dsNhan > 0 ? formatMoney(s.dsNhan) : "—"}
+                </TableCell>
                 <TableCell className="text-right tabular-nums">{s.orders}</TableCell>
                 <TableCell className="text-right tabular-nums">
                   {s.upRate !== null ? `${s.upRate}%` : "—"}
@@ -384,18 +457,29 @@ export default async function ResaleReportPage({
                 <TableCell className="text-right font-medium tabular-nums">
                   {formatMoney(s.value)}
                 </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {s.tyLeTien !== null ? `${s.tyLeTien}%` : "—"}
+                </TableCell>
               </TableRow>
             ))}
             {summary.length > 0 && (
               <TableRow className="bg-muted/50 font-semibold">
                 <TableCell>Tổng</TableCell>
                 <TableCell className="text-right tabular-nums">{totals.assigned}</TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {formatMoney(totals.dsNhan)}
+                </TableCell>
                 <TableCell className="text-right tabular-nums">{totals.orders}</TableCell>
                 <TableCell className="text-right tabular-nums">
                   {totals.assigned > 0 ? `${Math.round((totals.orders / totals.assigned) * 100)}%` : "—"}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">
                   {formatMoney(totals.value)}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {totals.dsNhan > 0
+                    ? `${Math.round((totals.value / totals.dsNhan) * 1000) / 10}%`
+                    : "—"}
                 </TableCell>
               </TableRow>
             )}

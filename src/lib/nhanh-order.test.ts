@@ -99,13 +99,23 @@ describe("buildNhanhV3Payload — field bắt buộc theo tài liệu Nhanh v3",
     expect((p.shippingAddress as Record<string, unknown>).locationVersion).toBe("v1");
   });
 
-  it("khối lượng nằm trong carrier.orderPackage.weight", () => {
+  it("khối lượng đi cùng đơn, tính đúng số lượng", () => {
+    // 26/08/2026 — hãng ngoài không còn khối `carrier`, nên orderPackage nằm ở gốc.
     const withWeight = buildNhanhV3Payload({
       ...base,
       carrierId: 24,
       productList: [{ name: "SP", quantity: 2, price: 100000, nhanhProductId: 5, weight: 300 }],
     }) as Record<string, unknown>;
-    const carrier = withWeight.carrier as Record<string, unknown>;
+    expect((withWeight.orderPackage as Record<string, unknown>).weight).toBe(600);
+  });
+
+  it("Tự vận chuyển thì khối lượng vẫn nằm trong carrier.orderPackage", () => {
+    const tvc = buildNhanhV3Payload({
+      ...base,
+      carrierId: 12,
+      productList: [{ name: "SP", quantity: 2, price: 100000, nhanhProductId: 5, weight: 300 }],
+    }) as Record<string, unknown>;
+    const carrier = tvc.carrier as Record<string, unknown>;
     expect((carrier.orderPackage as Record<string, unknown>).weight).toBe(600);
   });
 
@@ -115,7 +125,7 @@ describe("buildNhanhV3Payload — field bắt buộc theo tài liệu Nhanh v3",
       carrierId: 24,
       productList: [{ name: "SP", quantity: 1, price: 100000, nhanhProductId: 5 }],
     }) as Record<string, unknown>;
-    expect((noWeight.carrier as Record<string, unknown>).orderPackage).toBeUndefined();
+    expect(noWeight.orderPackage).toBeUndefined();
   });
 });
 
@@ -136,49 +146,63 @@ describe("deriveTrafficSource giữ nguyên (dùng chung v2/v3)", () => {
   });
 });
 
-describe("carrier — sendCarrierType phải khớp cách shop gửi hàng thật", () => {
-  // `base` có sẵn sendCarrierType: 1 — phải BỎ đi để kiểm đúng mặc định tự suy ra,
-  // vì luồng thật (ship-actions) KHÔNG truyền trường này (đã kiểm: không có dòng nào).
-  const donVoiHang = (carrierId: number, serviceId?: number) =>
-    (buildNhanhV3Payload({
+describe("carrier — hãng ngoài KHÔNG gửi khối carrier", () => {
+  // 26/08/2026 — viết lại. Bản test trước khoá đúng hành vi mà Nhanh TỪ CHỐI.
+  //
+  // Bằng chứng thật: mọi lần thử đi JT Express đều trả về
+  //   ERR_INVALID_FORM_FIELDS: "carrier.accountId không hợp lệ",
+  //                            "carrier.serviceCode không hợp lệ"
+  // Hai trường đó không lấy được từ API nào — /shipping/carrier chỉ trả
+  // {id, name, logo, status, shortName, services}. Trong 7.018 đơn của hệ thống,
+  // chuỗi "serviceCode" xuất hiện 0 lần.
+  //
+  // Cách shop thật sự làm: 885/888 đơn JT có sendCarrierType = 2 — đơn tạo trước,
+  // KHO mới đẩy sang hãng bằng tài khoản riêng. Nên CRM chỉ tạo đơn kèm phí ship +
+  // khối lượng, không đụng vào việc chọn hãng.
+  const don = (carrierId: number, serviceId?: number) =>
+    buildNhanhV3Payload({
       ...base,
       sendCarrierType: undefined,
       carrierId,
       carrierServiceId: serviceId ?? null,
-    }).carrier ?? {}) as Record<string, unknown>;
+    }) as Record<string, unknown>;
 
-  it("JT Express (24) → sendCarrierType 2, KHÔNG gửi serviceId", () => {
-    // 501 đơn JT thật của shop đều là type 2 / service.id 0 — shop dùng tài khoản JT
-    // riêng nên Nhanh không định giá. Gửi type 1 thì Nhanh trả "Không có bảng giá phù
-    // hợp" và sale không lên được đơn nào (11/08/2026).
-    const c = donVoiHang(24, 68);
-    expect(c.sendCarrierType).toBe(2);
-    expect(c.serviceId).toBeUndefined();
+  it("JT Express (24) → KHÔNG có khối carrier", () => {
+    expect(don(24, 68).carrier).toBeUndefined();
   });
 
-  it("Tự vận chuyển (12) → sendCarrierType 1", () => {
-    expect(donVoiHang(12).sendCarrierType).toBe(1);
-  });
-
-  it("Tự vận chuyển có chọn dịch vụ → GỬI kèm serviceId", () => {
-    // Đi qua kết nối Nhanh thì Nhanh cần biết dịch vụ để tra bảng giá.
-    expect(donVoiHang(12, 24).serviceId).toBe(24);
-  });
-
-  it("mọi hãng ngoài đều là type 2 (Viettel Post, GHN, Best…)", () => {
+  it("mọi hãng ngoài đều bỏ khối carrier (Viettel Post, GHN, Best…)", () => {
     for (const id of [2, 5, 26, 29, 22]) {
-      expect(donVoiHang(id, 100).sendCarrierType).toBe(2);
+      expect(don(id, 100).carrier).toBeUndefined();
     }
   });
 
-  it("gọi tay ép sendCarrierType thì tôn trọng lựa chọn đó", () => {
-    const c = (buildNhanhV3Payload({
+  it("hãng ngoài vẫn mang phí ship và khối lượng lên đơn", () => {
+    // Bỏ khối carrier nhưng KHÔNG được đánh mất hai số này: kho cần khối lượng để
+    // tính cước, và khách phải bị thu đúng phí ship.
+    const p = buildNhanhV3Payload({
       ...base,
+      sendCarrierType: undefined,
       carrierId: 24,
-      sendCarrierType: 1,
-      carrierServiceId: 68,
-    }).carrier ?? {}) as Record<string, unknown>;
+      shipFee: 30000,
+      productList: [
+        { name: "SP", quantity: 2, price: 100000, nhanhProductId: 1, weight: 300 },
+      ],
+    }) as Record<string, unknown>;
+    expect(p.customerShipFee).toBe(30000);
+    expect((p.orderPackage as Record<string, unknown>).weight).toBe(600);
+  });
+
+  it("Tự vận chuyển (12) giữ nguyên đường cũ — hãng DUY NHẤT từng lên đơn được", () => {
+    const c = (don(12).carrier ?? {}) as Record<string, unknown>;
+    expect(c.id).toBe(12);
     expect(c.sendCarrierType).toBe(1);
-    expect(c.serviceId).toBe(68);
+  });
+
+  it("Tự vận chuyển có chọn dịch vụ → vẫn gửi kèm serviceId", () => {
+    const c = (don(12, 24).carrier ?? {}) as Record<string, unknown>;
+    expect(c.serviceId).toBe(24);
   });
 });
+
+

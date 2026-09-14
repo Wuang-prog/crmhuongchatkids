@@ -9,6 +9,7 @@ import {
   Undo2,
   UserRoundPlus,
   type LucideIcon,
+  Repeat2,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatDateTime } from "@/lib/format";
@@ -24,6 +25,10 @@ const TYPE_META: Record<string, { label: string; Icon: LucideIcon }> = {
   giao_resale: { label: "Giao resale", Icon: HeartHandshake },
   cham_soc: { label: "Chăm sóc", Icon: PenLine },
   len_don: { label: "Lên đơn", Icon: Truck },
+  // 03/09/2026 — thiếu nhãn này nên 15 đơn TÁI MUA trong nhật ký bị rơi về nhánh mặc
+  // định, hiện thành "Ghi chú" kèm icon bong bóng chat: resale lướt nhật ký đếm số lần
+  // khách mua lại thì không phân biệt nổi đâu là đơn, đâu là lời ghi tay.
+  tai_mua: { label: "Tái mua", Icon: Repeat2 },
 };
 
 export function Timeline({

@@ -34,22 +34,37 @@ export type ViecChamRow = {
  */
 export function CareTaskList({ rows }: { rows: ViecChamRow[] }) {
   const router = useRouter();
-  const [pending, startTransition] = useTransition();
-  const [dangLam, setDangLam] = useState<number | null>(null);
+  // Khoá hiển thị nay theo TỪNG thẻ (`dangLam`), không dùng cờ `pending` chung nữa —
+  // cờ chung sẽ khoá cả những thẻ người dùng chưa đụng tới.
+  const [, startTransition] = useTransition();
+  // KHOÁ THEO TỪNG THẺ (Set), không phải một ô nhớ duy nhất (03/09/2026).
+  // Trước đây `dangLam` chỉ giữ MỘT id: bấm "Đã gọi" thẻ A rồi bấm tiếp thẻ B là thẻ A
+  // mở khoá giữa chừng trong khi request của nó còn đang bay → bấm lại thẻ A lần nữa là
+  // ghi thêm một dòng nhật ký trùng. CSKH bấm liên tiếp nhiều thẻ là chuyện thường.
+  const [dangLam, setDangLam] = useState<Set<number>>(new Set());
 
   function danhDau(id: number, status: "xong" | "bo_qua") {
-    setDangLam(id);
+    setDangLam((s) => new Set(s).add(id));
     startTransition(async () => {
       const res = await fetch(`/api/care-tasks/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status }),
       });
-      setDangLam(null);
       if (res.ok) {
+        // KHÔNG mở khoá nút khi thành công. Trước đây setDangLam(null) chạy ngay đây, nên
+        // nút sáng lại trong lúc router.refresh() còn đang chạy (1-3 giây trên 4G) mà thẻ
+        // vẫn nằm nguyên trên màn → người chăm tưởng chưa ăn, bấm lần hai, ghi thêm một
+        // dòng nhật ký trùng. Cứ để khoá cho tới khi refresh gỡ thẻ đi.
         toast.success(status === "xong" ? "Đã ghi nhận đã chăm" : "Đã bỏ qua mốc này");
         router.refresh();
       } else {
+        // Chỉ mở khoá THẺ NÀY khi lỗi, các thẻ khác đang bay vẫn giữ nguyên khoá.
+        setDangLam((s) => {
+          const m = new Set(s);
+          m.delete(id);
+          return m;
+        });
         const d = await res.json().catch(() => null);
         toast.error(
           d?.error === "not_your_lead"
@@ -91,13 +106,13 @@ export function CareTaskList({ rows }: { rows: ViecChamRow[] }) {
               )}
             </div>
             {code && (
-              <span className="text-muted-foreground/70 font-mono text-[10px]">
+              <span className="text-muted-foreground font-mono text-[10px]">
                 {code}
               </span>
             )}
             {v.phone && (
               <div className="mt-0.5">
-                <PhoneChip phone={v.phone} variant="plain" />
+                <PhoneChip leadId={v.leadId} phone={v.phone} variant="plain" />
               </div>
             )}
             <p className="mt-1 text-xs">
@@ -120,8 +135,8 @@ export function CareTaskList({ rows }: { rows: ViecChamRow[] }) {
             <div className="mt-2 flex gap-2">
               <Button
                 size="sm"
-                className="h-7 text-xs"
-                disabled={pending && dangLam === v.id}
+                className="h-7 text-xs pointer-coarse:h-11 pointer-coarse:px-3"
+                disabled={dangLam.has(v.id)}
                 onClick={() => danhDau(v.id, "xong")}
               >
                 <Check className="size-3.5" />
@@ -130,8 +145,8 @@ export function CareTaskList({ rows }: { rows: ViecChamRow[] }) {
               <Button
                 size="sm"
                 variant="outline"
-                className="h-7 text-xs"
-                disabled={pending && dangLam === v.id}
+                className="h-7 text-xs pointer-coarse:h-11 pointer-coarse:px-3"
+                disabled={dangLam.has(v.id)}
                 onClick={() => danhDau(v.id, "bo_qua")}
               >
                 <X className="size-3.5" />

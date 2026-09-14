@@ -9,6 +9,7 @@ import { hideWholesaleCond } from "@/lib/wholesale";
 import { PageHeader } from "@/components/page-header";
 import { Pagination } from "@/components/pagination";
 import { QueueClient } from "./queue-client";
+import { NoProject } from "@/components/no-project";
 
 export const metadata = { title: "Hàng chờ chưa chia · HC CRM" };
 
@@ -39,11 +40,7 @@ export default async function QueuePage({
   const { project } = await getSelectedProject(user);
 
   if (!project) {
-    return (
-      <p className="text-muted-foreground">
-        Chưa có project nào. Tạo project ở mục Project &amp; webhook.
-      </p>
-    );
+    return <NoProject coTheTao={user.role === "admin"} />;
   }
 
   const sp = await searchParams;

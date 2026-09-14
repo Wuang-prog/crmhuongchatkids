@@ -60,7 +60,9 @@ export async function GET(req: NextRequest) {
       limit: 5000,
       with: {
         lead: {
-          columns: { name: true, phone: true },
+          // Kèm giá trị ĐƠN GỐC để tách bạch "doanh số nhận" với "doanh thu up"
+          // ngay trong file — chị QL lên mục tiêu bằng bản CSV này.
+          columns: { name: true, phone: true, value: true, realValue: true },
           with: { assignee: { columns: { displayName: true } } },
         },
         resaleUser: { columns: { displayName: true } },
@@ -75,7 +77,8 @@ export async function GET(req: NextRequest) {
       "SĐT",
       "Resale up đơn",
       "Sale chốt đơn gốc",
-      "Giá trị",
+      "Giá trị đơn gốc",
+      "Giá trị up",
       "CAPI",
       "Người ghi",
       "Ghi chú",
@@ -88,6 +91,7 @@ export async function GET(req: NextRequest) {
         o.lead?.phone,
         o.resaleUser?.displayName,
         o.lead?.assignee?.displayName,
+        o.lead?.realValue ?? o.lead?.value ?? "",
         o.value,
         o.capiSent ? "đã gửi" : "chưa",
         o.creator?.displayName,

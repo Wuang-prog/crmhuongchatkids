@@ -143,7 +143,11 @@ export function LeadsTable({
 
   function onDelete() {
     startTransition(async () => {
-      const res = await deleteLeads({ leadIds: [...selected] });
+      // GỬI ĐÚNG CÁI HỘP THOẠI ĐÃ LIỆT KÊ (03/09/2026). `selected` là Set giữ nguyên khi
+      // chuyển trang / đổi bộ lọc, còn hộp thoại xác nhận chỉ liệt kê `selectedRows` =
+      // lead CÓ TRÊN TRANG HIỆN TẠI. Gửi `[...selected]` là xoá luôn những lead người
+      // dùng KHÔNG hề nhìn thấy trong danh sách xác nhận — xoá lead là mất dữ liệu thật.
+      const res = await deleteLeads({ leadIds: selectedRows.map((r) => r.id) });
       if (res.ok) {
         toast.success(`Đã xóa ${res.deleted} lead`);
         if (res.blocked.length > 0) {
@@ -237,8 +241,9 @@ export function LeadsTable({
                 touched={Boolean(l.interaction?.lastAt)}
                 prefix={l.assignedAt ? "nhận" : "về"}
               />
-              <LeadActivityMeta interaction={l.interaction} leadId={l.id} />
             </Link>
+            {/* Nằm NGOÀI <Link> — xem chú thích cùng ngày ở my/page.tsx. */}
+            <LeadActivityMeta interaction={l.interaction} leadId={l.id} />
             {/* Gọi NGAY từ danh sách — trước đây phải mở thêm trang chi tiết mới có
                 nút gọi (+2 chạm cho mỗi cuộc, sale gọi 50-100 số/ngày). */}
             <CallButton
@@ -251,6 +256,13 @@ export function LeadsTable({
         ))}
       </ul>
 
+      {/* ĐÃ THỬ tiêu đề dính (sticky) ngày 03/09/2026 rồi GỠ BỎ — đo thật trong Chrome:
+          bảng này rộng 1358px trong khung 1136px (10 cột, nội dung tự nới), nên khi gỡ
+          `overflow-x` để sticky hoạt động thì hai cột cuối "Tạo lúc" và "Ngày giao" nằm ở
+          1525px/1623px — RA NGOÀI MÀN HÌNH và không cuộn tới được. Mất dữ liệu nhìn thấy
+          còn tệ hơn nhiều so với lợi ích tiêu đề dính. Giữ `overflow-x-auto` ở MỌI kích
+          thước. Muốn có sticky thật thì phải đổi sang khung cuộn dọc riêng (đổi hành vi
+          cuộn của người dùng) — việc lớn, cần cân nhắc riêng. */}
       <div className="border-border hidden overflow-x-auto rounded-lg border md:block">
         <Table className="min-w-[860px]">
           <TableHeader>
@@ -301,7 +313,7 @@ export function LeadsTable({
                 </TableCell>
                 <TableCell>
                   <span className="flex items-center gap-1.5">
-                    <PhoneChip variant="plain" phone={l.phone} />
+                    <PhoneChip leadId={l.id} variant="plain" phone={l.phone} />
                     <CallButton
                       leadId={l.id}
                       phone={l.phone}

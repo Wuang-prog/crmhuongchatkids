@@ -26,7 +26,11 @@ import { leadActivities, leads, type Lead } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { cuoiThangVn, dauThangVn } from "@/lib/thang-vn";
 import { getMemberProjectIds } from "@/lib/api";
-import { getProjectsForUser, requireRolePage } from "@/lib/scope";
+import {
+  getProjectsForUser,
+  getSelectedProject,
+  requireRolePage,
+} from "@/lib/scope";
 import { hideWholesaleCond } from "@/lib/wholesale";
 import {
   formatDateTime,
@@ -58,9 +62,11 @@ import { CallButton } from "@/components/call-button";
 import { QuickLeadActions } from "@/components/quick-lead-actions";
 import { StarButton } from "@/components/star-button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { orderNeedCall, type CallListKey } from "@/lib/call-queue";
+import { needCallCond, orderNeedCall, type CallListKey } from "@/lib/call-queue";
 import { LeadFilter } from "./lead-filter";
+import { CreateLeadDialog } from "@/app/(app)/leads/create-lead-dialog";
 import { docViecCham } from "@/lib/viec-cham-doc";
+import { tomTatDonTheoLead } from "@/lib/tom-tat-don-khach";
 import { CareTab, type CareLead } from "./care-tab";
 
 export const metadata = { title: "Lead của tôi · HC CRM" };
@@ -152,8 +158,12 @@ function LeadCard({
           touched={Boolean(interaction?.lastAt)}
           prefix={lead.assignedAt ? "nhận" : "về"}
         />
-        <LeadActivityMeta interaction={interaction} leadId={lead.id} />
       </Link>
+      {/* 03/09/2026 — PHẢI NẰM NGOÀI <Link>. Nút mở ghi chú là <button> lồng trong <a>:
+          stopPropagation KHÔNG huỷ được hành vi mặc định của thẻ <a>, mà lại chặn luôn
+          onClick của next/link → trình duyệt TẢI LẠI CẢ TRANG sang /lead/[id] thay vì mở
+          ghi chú. Đưa ra ngoài là hết lồng thẻ, bấm mới mở đúng panel ghi chú. */}
+      <LeadActivityMeta interaction={interaction} leadId={lead.id} />
       {/* Thao tác nhanh — chỉ lead đang xử lý (khỏi mở lead để hẹn lại/ghi chú/bỏ). */}
       {(lead.status === "moi" ||
         lead.status === "dang_goi" ||
@@ -211,6 +221,18 @@ export default async function MyLeadsPage({
     user.role === "admin"
       ? (await getProjectsForUser(user)).map((p) => p.id)
       : await getMemberProjectIds(user.id);
+  /**
+   * THÊM SỐ BẰNG TAY NGAY TẠI MÀN LÀM VIỆC (07/09/2026 — chị QL yêu cầu).
+   *
+   * Nút này vốn CHỈ có ở /leads, mà /leads chặn chỉ admin/QL vào. Nghĩa là sale và
+   * CSKH — đúng những người đang cầm điện thoại khi khách quen giới thiệu người mới
+   * — KHÔNG có cửa nào để nhập số, dù server (taoLeadThuCong) vốn đã cho phép họ và
+   * còn revalidate sẵn đường dẫn /my. Số ghi ra giấy rồi mất.
+   *
+   * Sale/CSKH thêm thì số tự về tay chính họ (không có ô "Giao cho"); QL/admin thêm
+   * ở đây cũng về tay mình — muốn chia cho người khác thì dùng /leads như cũ.
+   */
+  const { project: jobDangChon } = await getSelectedProject(user);
   // resale: chỉ chăm sóc, không có lead gọi (assigned_to) → bỏ hẳn query lead gọi.
   const isResale = user.role === "resale";
   const endTodayCare = vnEndOfToday();
@@ -218,7 +240,14 @@ export default async function MyLeadsPage({
   // Chăm sóc: query TÁCH — resale có thể giữ hàng nghìn khách, không load hết 1 lần.
   const careScope = and(
     eq(leads.resaleUserId, user.id),
-    inArray(leads.status, ["chot", "len_don"]),
+    // KHÔNG lọc theo trạng thái (07/09/2026).
+    //
+    // Trước đây chỉ liệt kê lead `chot`/`len_don`. Đúng khi khách vào tay CSKH chỉ
+    // bằng một đường: hàng chờ chăm sóc sau bán. Nay có thêm hai đường — QL giao tay
+    // một số chưa chốt, và chính CSKH tự nhập số khách quen giới thiệu — cả hai đều
+    // tạo lead trạng thái `moi`. Giữ bộ lọc cũ thì số được giao NẰM TRONG CSDL mà
+    // không màn hình nào của người nhận hiện ra: giao xong coi như mất.
+    // Thẻ trạng thái vẫn hiện trên từng dòng nên không lẫn khách đã mua với khách mới.
     inArray(leads.projectId, memberIds),
     hideWholesaleCond(user),
   );
@@ -246,7 +275,16 @@ export default async function MyLeadsPage({
   const CARE_LIST_LIMIT = 200; // trang duyệt/kết quả tìm — có "đang xem X/Y" nếu vượt
   const carePhoneLike = careSearch ? `%${careSearch}%` : "";
 
-  const [myLeads, careDueRows, careListRows, careTotalR, careByMonth] =
+  const [
+    myLeads,
+    needCallRows,
+    myTotalR,
+    careDueRows,
+    careListRows,
+    careTotalR,
+    careByMonth,
+    thangNhanSo,
+  ] =
     memberIds.length > 0
       ? await Promise.all([
           isResale
@@ -261,6 +299,39 @@ export default async function MyLeadsPage({
                 orderBy: [desc(leads.starred), desc(leads.updatedAt)],
                 limit: 500,
               }),
+          /**
+           * LEAD CẦN GỌI — TRUY VẤN RIÊNG, KHÔNG ĐI QUA TRẦN 500 (03/09/2026).
+           *
+           * Trước đây tab "Cần gọi" lọc lại từ chính mảng `myLeads` đã cắt còn 500 lead
+           * mới cập nhật nhất. Sale giữ hơn 500 khách thì lead cần gọi nằm ngoài 500 đó
+           * BIẾN MẤT khỏi màn hình — không ai gọi, không ai biết. Đây là tiền quảng cáo
+           * đã tiêu mà khách nằm im. Dùng chung `needCallCond()` với badge ở layout và
+           * dashboard nên ba nơi luôn ra cùng một con số.
+           */
+          isResale
+            ? Promise.resolve([] as Lead[])
+            : db.query.leads.findMany({
+                where: and(
+                  eq(leads.assignedTo, user.id),
+                  inArray(leads.projectId, memberIds),
+                  hideWholesaleCond(user),
+                  needCallCond(new Date()),
+                ),
+                orderBy: [desc(leads.starred), desc(leads.updatedAt)],
+              }),
+          // Tổng lead đang giữ — để nói THẬT khi tab "Tất cả" bị cắt ở 500.
+          isResale
+            ? Promise.resolve([{ n: 0 }])
+            : db
+                .select({ n: count() })
+                .from(leads)
+                .where(
+                  and(
+                    eq(leads.assignedTo, user.id),
+                    inArray(leads.projectId, memberIds),
+                    hideWholesaleCond(user),
+                  ),
+                ),
           // Hôm nay cần chăm — đến hẹn (resaleNextAt <= cuối hôm nay). Ẩn khi đang tìm.
           careSearch || careFrom || careTo || cmon
             ? Promise.resolve([] as Lead[])
@@ -299,8 +370,37 @@ export default async function MyLeadsPage({
             .where(and(careScope, isNotNull(leads.deliveredAt)))
             .groupBy(sql`1`)
             .orderBy(sql`1 desc`),
+          // SỐ ĐƯỢC CHIA THEO THÁNG + DOANH SỐ NHẬN (26/08/2026).
+          //
+          // Sếp vào thử tài khoản nhân viên: người cầm 500 số cần biết tháng 8 nhận
+          // 100 số trị giá bao nhiêu, tháng 7 nhận 200 số trị giá bao nhiêu. Trước
+          // đây màn này chỉ đếm được số khách theo tháng GIAO HÀNG, không có tiền và
+          // không theo tháng ĐƯỢC CHIA — hai mốc khác hẳn nhau.
+          db
+            .select({
+              mon: sql`to_char(date_trunc('month', ${leads.resaleAssignedAt} at time zone 'Asia/Ho_Chi_Minh'), 'YYYY-MM')`.mapWith(
+                String,
+              ),
+              n: sql`count(*)::int`.mapWith(Number),
+              ds: sql`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})), 0)::bigint`.mapWith(
+                Number,
+              ),
+            })
+            .from(leads)
+            .where(and(careScope, isNotNull(leads.resaleAssignedAt)))
+            .groupBy(sql`1`)
+            .orderBy(sql`1 desc`),
         ])
-      : [[], [], [], [{ n: 0 }], [] as { mon: string; n: number }[]];
+      : [
+          [] as Lead[], // myLeads
+          [] as Lead[], // needCallRows
+          [{ n: 0 }], // myTotalR
+          [] as Lead[], // careDueRows
+          [] as Lead[], // careListRows
+          [{ n: 0 }], // careTotalR
+          [] as { mon: string; n: number }[],
+          [] as { mon: string; n: number; ds: number }[],
+        ];
 
   // Ghi chú TAY gần nhất (note/cham_soc) cho card chăm sóc — chị QL cần thấy dòng chăm
   // cuối cùng ngay trên danh sách, không phải mở từng khách.
@@ -370,6 +470,15 @@ export default async function MyLeadsPage({
   // LỊCH CHĂM SAU GIAO HÀNG — việc do cron sinh ở mốc 3/5/7/15/30 ngày.
   // Lấy khách CỦA MÌNH + khách chưa ai chăm (3.153 khách đã giao hiện không thuộc về
   // ai; khoá lại thì không ai gọi được). Không tự gán — ai gọi thì bấm "Đã gọi".
+  // Đơn đã mua của các khách đang hiện — CSKH cần biết trước khi bấm gọi.
+  const donTheoLead = Object.fromEntries(
+    (
+      await tomTatDonTheoLead([
+        ...new Set([...careDueRows, ...careListRows].map((l) => l.id)),
+      ])
+    ).entries(),
+  );
+
   const viecCham = await docViecCham({
     projectIds: memberIds,
     chiCuaUserId: user.id,
@@ -385,6 +494,9 @@ export default async function MyLeadsPage({
           title="Khách chăm sóc"
           description={`${careTotal.toLocaleString("vi-VN")} khách được giao chăm sóc & up đơn tái mua`}
           className="mb-3 lg:flex-none"
+          actions={
+            jobDangChon ? <CreateLeadDialog projectId={jobDangChon.id} /> : null
+          }
         />
         <div className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
           <CareTab
@@ -397,6 +509,8 @@ export default async function MyLeadsPage({
             dateTo={sp.cdt}
             month={cmon || undefined}
             byMonth={careByMonth}
+            thangNhanSo={thangNhanSo}
+            donTheoLead={donTheoLead}
           />
         </div>
       </div>
@@ -419,7 +533,9 @@ export default async function MyLeadsPage({
   const now = Date.now();
   // Dùng CHUNG hàm sắp xếp với call-queue (nút Trước/Tiếp ở trang chi tiết) — nếu mỗi
   // nơi tự sort thì thứ tự sẽ lệch và "Tiếp" nhảy sai khách.
-  const needCall = orderNeedCall(myLeads, now);
+  // Lấy từ truy vấn RIÊNG (không bị trần 500) — xem chú thích ở khối truy vấn.
+  const needCall = orderNeedCall(needCallRows, now);
+  const myTotal = Number(myTotalR?.[0]?.n ?? myLeads.length);
   // MỤC 19 — đếm theo nhóm tiến độ để hiện số trên từng thẻ lọc.
   const catCounts = Object.fromEntries(
     LEAD_CATS.map((c) => [c, 0]),
@@ -435,6 +551,9 @@ export default async function MyLeadsPage({
         title="Việc của tôi"
         description={`${needCall.length} cần gọi · ${careTotal.toLocaleString("vi-VN")} khách chăm sóc`}
         className="mb-3 lg:flex-none"
+        actions={
+          jobDangChon ? <CreateLeadDialog projectId={jobDangChon.id} /> : null
+        }
       />
 
       {/* Thành tích HÔM NAY của mình — tự theo dõi tiến độ. Tự làm mới định kỳ nên lead
@@ -469,7 +588,7 @@ export default async function MyLeadsPage({
             Cần gọi ({needCall.length})
           </TabsTrigger>
           <TabsTrigger value="all" className="flex-1">
-            Tất cả ({myLeads.length})
+            Tất cả ({myLeads.length === myTotal ? myLeads.length : `${myLeads.length}/${myTotal}`})
           </TabsTrigger>
           <TabsTrigger value="care" className="flex-1">
             Chăm sóc ({careTotal.toLocaleString("vi-VN")})
@@ -539,6 +658,8 @@ export default async function MyLeadsPage({
             dateTo={sp.cdt}
             month={cmon || undefined}
             byMonth={careByMonth}
+            thangNhanSo={thangNhanSo}
+            donTheoLead={donTheoLead}
           />
         </TabsContent>
       </Tabs>

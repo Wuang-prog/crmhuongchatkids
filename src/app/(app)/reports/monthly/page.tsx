@@ -2,6 +2,7 @@ import { and, eq, gte, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { leads, resaleOrders } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
+import { hideWholesaleByLeadCond, hideWholesaleCond } from "@/lib/wholesale";
 import {
   formatMoney,
   vnMonthStartAgo,
@@ -40,6 +41,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { NoProject } from "@/components/no-project";
 
 export const metadata = { title: "Báo cáo tháng · HC CRM" };
 
@@ -54,7 +56,7 @@ export default async function MonthlyReportPage({
   requireRolePage(user, ["admin", "ql"]);
   const { project } = await getSelectedProject(user);
   if (!project) {
-    return <p className="text-muted-foreground">Chưa có project nào.</p>;
+    return <NoProject coTheTao={user.role === "admin"} />;
   }
 
   const { ts } = await searchParams;
@@ -86,7 +88,15 @@ export default async function MonthlyReportPage({
       })
       .from(leads)
       .where(
-        and(eq(leads.projectId, project.id), gte(leads.createdAt, since), ...tsFilter),
+        and(
+          eq(leads.projectId, project.id),
+          gte(leads.createdAt, since),
+          // KHÁCH SỈ nằm ngoài mọi con số của QL (đúng như /sales và /dashboard đang
+          // làm). Thiếu dòng này thì cùng một tháng, Báo cáo tháng ra số KHÁC hẳn
+          // dashboard — và tiền khách sỉ sếp giữ riêng cũng lộ ra đây.
+          hideWholesaleCond(user),
+          ...tsFilter,
+        ),
       )
       .groupBy(sql`1`),
     // CHỐT + DOANH THU — theo tháng CHỐT (closed_at = ngày chốt, doanh thu ghi nhận).
@@ -106,6 +116,7 @@ export default async function MonthlyReportPage({
           eq(leads.projectId, project.id),
           isNotNull(leads.closedAt),
           gte(leads.closedAt, since),
+          hideWholesaleCond(user),
           ...tsFilter,
         ),
       )
@@ -115,12 +126,14 @@ export default async function MonthlyReportPage({
       .select({
         month: sql<string>`to_char(date_trunc('month', ${resaleOrders.closedAt} at time zone 'Asia/Ho_Chi_Minh'), 'YYYY-MM')`,
         revenue: sql<number>`coalesce(sum(${resaleOrders.value}), 0)::bigint`,
+        n: sql<number>`count(*)::int`,
       })
       .from(resaleOrders)
       .where(
         and(
           eq(resaleOrders.projectId, project.id),
           gte(resaleOrders.closedAt, since),
+          hideWholesaleByLeadCond(user, resaleOrders.leadId),
         ),
       )
       .groupBy(sql`1`),
@@ -141,6 +154,8 @@ export default async function MonthlyReportPage({
     importedRevenue: number; // tiền đơn khách cũ
     resaleRevenue: number; // tái mua
     total: number; // landing + khách cũ + tái mua = doanh số thật của tháng
+    donTong: number; // tổng số đơn tháng (landing + khách cũ + tái mua)
+    aov: number; // giá trị đơn trung bình = total / donTong
   }[] = [];
   for (let i = MONTHS - 1; i >= 0; i--) {
     const shifted = new Date(vnMonthStartAgo(i).getTime() + 7 * 3600_000);
@@ -153,17 +168,24 @@ export default async function MonthlyReportPage({
     const revenue = Number(cl?.revenueLanding ?? 0);
     const importedRevenue = Number(cl?.revenueImported ?? 0);
     const resaleRevenue = showResale ? Number(rr?.revenue ?? 0) : 0;
+    const total = revenue + importedRevenue + resaleRevenue;
+    const closed = Number(cl?.closedLanding ?? 0);
+    const closedImported = Number(cl?.closedImported ?? 0);
+    const resaleCount = showResale ? Number(rr?.n ?? 0) : 0;
+    const donTong = closed + closedImported + resaleCount;
     months.push({
       key,
       label: `${key.slice(5, 7)}/${key.slice(2, 4)}`,
       received: Number(rec?.receivedLanding ?? 0),
       receivedImported: Number(rec?.receivedImported ?? 0),
-      closed: Number(cl?.closedLanding ?? 0),
-      closedImported: Number(cl?.closedImported ?? 0),
+      closed,
+      closedImported,
       revenue,
       importedRevenue,
       resaleRevenue,
-      total: revenue + importedRevenue + resaleRevenue,
+      total,
+      donTong,
+      aov: donTong > 0 ? Math.round(total / donTong) : 0,
     });
   }
 
@@ -181,6 +203,7 @@ export default async function MonthlyReportPage({
       importedRevenue: a.importedRevenue + m.importedRevenue,
       resaleRevenue: a.resaleRevenue + m.resaleRevenue,
       total: a.total + m.total,
+      donTong: a.donTong + m.donTong,
     }),
     {
       received: 0,
@@ -191,6 +214,7 @@ export default async function MonthlyReportPage({
       importedRevenue: 0,
       resaleRevenue: 0,
       total: 0,
+      donTong: 0,
     },
   );
 
@@ -430,7 +454,7 @@ export default async function MonthlyReportPage({
       <section className="space-y-2">
         <SectionLabel>Chi tiết theo tháng</SectionLabel>
         <div className="border-border overflow-x-auto rounded-lg border">
-        <Table className={showResale ? "min-w-[900px]" : "min-w-[780px]"}>
+        <Table className={showResale ? "min-w-[1000px]" : "min-w-[880px]"}>
           <TableHeader>
             <TableRow>
               <TableHead>Tháng</TableHead>
@@ -443,6 +467,7 @@ export default async function MonthlyReportPage({
                 Khách cũ (nhập từ Nhanh)
               </TableHead>
               {showResale && <TableHead className="text-right">Tái mua</TableHead>}
+              <TableHead className="text-right">Đơn TB</TableHead>
               <TableHead className="text-right">Tổng</TableHead>
             </TableRow>
           </TableHeader>
@@ -481,6 +506,9 @@ export default async function MonthlyReportPage({
                     {m.resaleRevenue > 0 ? formatMoney(m.resaleRevenue) : "—"}
                   </TableCell>
                 )}
+                <TableCell className="text-muted-foreground text-right tabular-nums">
+                  {m.aov > 0 ? formatMoney(m.aov) : "—"}
+                </TableCell>
                 <TableCell className="text-right font-medium tabular-nums">
                   {formatMoney(m.total)}
                 </TableCell>
@@ -511,6 +539,11 @@ export default async function MonthlyReportPage({
                   {formatMoney(totals.resaleRevenue)}
                 </TableCell>
               )}
+              <TableCell className="text-right tabular-nums">
+                {totals.donTong > 0
+                  ? formatMoney(Math.round(totals.total / totals.donTong))
+                  : "—"}
+              </TableCell>
               <TableCell className="text-right tabular-nums">
                 {formatMoney(totals.total)}
               </TableCell>

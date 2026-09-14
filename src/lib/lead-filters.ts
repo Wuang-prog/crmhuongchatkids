@@ -164,6 +164,7 @@ export const QUICK_FILTERS = {
 /** Loại ngày mà cặp từ/đến áp vào. Khóa trùng giá trị tham số `dtype` trên URL. */
 export const DATE_FIELDS: Record<string, AnyPgColumn | undefined> = {
   tao: leads.createdAt,
+  chia: leads.assignedAt,
   chot: leads.closedAt,
   giao: leads.deliveredAt,
   hen: leads.henLaiAt,
@@ -171,9 +172,14 @@ export const DATE_FIELDS: Record<string, AnyPgColumn | undefined> = {
 
 export const DATE_FIELD_LABEL: Record<string, string> = {
   tao: "Ngày tạo",
+  chia: "Ngày chia",
   chot: "Ngày chốt",
   giao: "Ngày giao",
   hen: "Ngày hẹn gọi lại",
+  // "ghichu" KHÔNG phải cột của lead — nó lọc theo NGÀY CÓ HOẠT ĐỘNG/GHI CHÚ (xem
+  // buildLeadConditions xử lý riêng). Để trong LABEL để hiện ở ô chọn, KHÔNG cho vào
+  // DATE_FIELDS (nếu không sẽ bị đưa cho Drizzle như một cột và gây lỗi).
+  ghichu: "Ngày ghi chú / hoạt động",
 };
 
 export type QuickFilterKey = keyof typeof QUICK_FILTERS;
@@ -253,21 +259,36 @@ export function buildLeadConditions(
     const nguon = nguonLeadCond(f.src);
     if (nguon) conds.push(nguon);
   }
-  // from/to áp cho LOẠI NGÀY đang chọn — QL hay cần "chốt trong tháng" hoặc "đến hẹn
-  // tuần này", không chỉ ngày tạo. Mặc định giữ nguyên hành vi cũ: ngày tạo.
-  // Cùng bẫy khóa kế thừa: `?dtype=toString` làm `DATE_FIELDS["toString"]` trả về HÀM
-  // của Object.prototype (không phải undefined), rồi đưa hàm đó cho Drizzle làm cột → 500.
-  const cotNgay =
-    f.dtype && Object.hasOwn(DATE_FIELDS, f.dtype)
-      ? (DATE_FIELDS[f.dtype] ?? leads.createdAt)
-      : leads.createdAt;
-  if (f.from) {
-    const d = dayStart(f.from);
-    if (d) conds.push(gte(cotNgay, d));
-  }
-  if (f.to) {
-    const d = dayEnd(f.to);
-    if (d) conds.push(lte(cotNgay, d));
+  if (f.dtype === "ghichu") {
+    // NGÀY GHI CHÚ / HOẠT ĐỘNG: lead có hoạt động THẬT (user_id not null) trong khoảng.
+    // QL cần soi "ai được ghi chú/gọi trong tuần này" — không phải ngày của cột lead.
+    const dFrom = f.from ? dayStart(f.from) : null;
+    const dTo = f.to ? dayEnd(f.to) : null;
+    if (dFrom || dTo) {
+      const khoang: SQL[] = [];
+      if (dFrom) khoang.push(sql`la.created_at >= ${dFrom}`);
+      if (dTo) khoang.push(sql`la.created_at <= ${dTo}`);
+      conds.push(
+        sql`exists (select 1 from lead_activities la where la.lead_id = ${leads.id} and la.user_id is not null and la.type in ('goi','note','doi_trang_thai','cham_soc','len_don','tai_mua') and ${sql.join(khoang, sql` and `)})`,
+      );
+    }
+  } else {
+    // from/to áp cho LOẠI NGÀY đang chọn — QL hay cần "chốt trong tháng" hoặc "đến hẹn
+    // tuần này", không chỉ ngày tạo. Mặc định giữ nguyên hành vi cũ: ngày tạo.
+    // Cùng bẫy khóa kế thừa: `?dtype=toString` làm `DATE_FIELDS["toString"]` trả về HÀM
+    // của Object.prototype (không phải undefined), rồi đưa hàm đó cho Drizzle làm cột → 500.
+    const cotNgay =
+      f.dtype && Object.hasOwn(DATE_FIELDS, f.dtype)
+        ? (DATE_FIELDS[f.dtype] ?? leads.createdAt)
+        : leads.createdAt;
+    if (f.from) {
+      const d = dayStart(f.from);
+      if (d) conds.push(gte(cotNgay, d));
+    }
+    if (f.to) {
+      const d = dayEnd(f.to);
+      if (d) conds.push(lte(cotNgay, d));
+    }
   }
   if (f.dfrom) {
     const d = dayStart(f.dfrom);

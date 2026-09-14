@@ -10,7 +10,7 @@ import {
   type SidebarProject,
   type SidebarUser,
 } from "@/components/app-sidebar";
-import { ProjectSwitcher } from "@/components/project-switcher";
+import { CommandPalette } from "@/components/command-palette";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -70,11 +70,13 @@ export function Topbar({
       )}
 
       {!hasRail && projects.length > 0 && (
-        <ProjectSwitcher
-          projects={projects}
-          selectedProjectId={selectedProjectId}
-          className="w-36 shrink-0 sm:w-44"
-        />
+        <div className="w-36 shrink-0 sm:w-44">
+          <CommandPalette
+            role={user.role}
+            projects={projects}
+            selectedProjectId={selectedProjectId}
+          />
+        </div>
       )}
 
       <form action="/search" method="GET" className="relative max-w-md flex-1">
@@ -82,9 +84,13 @@ export function Topbar({
           className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2"
           aria-hidden
         />
+        {/* aria-label BẮT BUỘC: ô này không có <label> nào (placeholder KHÔNG thay được
+            nhãn — nó biến mất ngay khi gõ, và trình đọc màn hình không đọc). Ô nằm trên
+            MỌI trang nên thiếu nhãn là lỗi lặp 27 lần. */}
         <Input
           type="search"
           name="q"
+          aria-label="Tìm khách theo số điện thoại hoặc tên"
           placeholder="Tìm SĐT hoặc tên khách…"
           className="bg-muted/40 h-9 rounded-full border-transparent pl-8 transition-colors focus-visible:bg-transparent"
           autoComplete="off"

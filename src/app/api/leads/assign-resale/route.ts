@@ -35,6 +35,19 @@ export async function POST(req: NextRequest) {
     const body = await req.json().catch(() => null);
     const resaleUserId: unknown = body?.resaleUserId;
     const onlyUnassigned = body?.onlyUnassigned === true;
+    /**
+     * MỞ TAY GIAO CSKH cho lead CHƯA chốt/chưa giao (07/09/2026 — chị QL yêu cầu).
+     *
+     * Vì sao trước đây chặn: "chăm sóc sau bán" chỉ có nghĩa khi khách ĐÃ nhận hàng.
+     * Vì sao phải mở: có khách đã mua từ trước khi dùng CRM, hoặc chính CSKH là người
+     * đang giữ mối — QL biết rõ nhưng hệ thống không có cửa nào để giao, kể cả ô "Chia
+     * cho…" (ô đó chỉ liệt kê người có vai trò SALE trong job, CSKH không hiện ra).
+     * Số bị kẹt, không ai chăm.
+     *
+     * Chỉ QL/Admin bấm được (endpoint này vốn đã chặn vai trò), và mỗi lần mở tay đều
+     * ghi rõ trong nhật ký lead để sau này truy được ai mở, mở cho số nào.
+     */
+    const moKhoaChuaChot = body?.moKhoaChuaChot === true;
     const leadIds = normalizeLeadIds(body?.leadIds);
     if (!leadIds || !Number.isInteger(resaleUserId)) {
       return jsonError(400, "leadIds_and_resaleUserId_required");
@@ -74,11 +87,11 @@ export async function POST(req: NextRequest) {
     if (targetLeads.some((l) => blockedWholesale(user, l))) {
       return jsonError(403, "wholesale_lead_forbidden");
     }
-    // Chỉ lead đã chốt/lên đơn mới vào tay resale
+    // Chỉ lead đã chốt/lên đơn mới vào tay resale — trừ khi QL cố ý mở tay.
     const notClosed = targetLeads.filter(
       (l) => l.status !== "chot" && l.status !== "len_don",
     );
-    if (notClosed.length > 0) {
+    if (notClosed.length > 0 && !moKhoaChuaChot) {
       return jsonError(
         400,
         `leads_not_closed: ${notClosed.map((l) => l.id).join(",")}`,
@@ -91,7 +104,7 @@ export async function POST(req: NextRequest) {
     const notDelivered = targetLeads.filter(
       (l) => !isResaleEligible(l) && l.resaleUserId == null,
     );
-    if (notDelivered.length > 0) {
+    if (notDelivered.length > 0 && !moKhoaChuaChot) {
       return jsonError(
         400,
         `leads_not_delivered: ${notDelivered.map((l) => l.id).join(",")}`,
@@ -127,19 +140,26 @@ export async function POST(req: NextRequest) {
         .where(
           and(
             inArray(leads.id, leadIds),
-            inArray(leads.status, ["chot", "len_don"]),
+            // Mở tay thì KHÔNG lặp lại điều kiện trạng thái ở đây nữa, nếu không lệnh
+            // ghi 0 dòng và người bấm thấy "đã chia 0" mà không hiểu vì sao.
+            ...(moKhoaChuaChot
+              ? []
+              : [inArray(leads.status, ["chot", "len_don"])]),
             ...(onlyUnassigned ? [isNull(leads.resaleUserId)] : []),
           ),
         )
         .returning({ id: leads.id });
       assignedIds = rows.map((r) => r.id);
       if (assignedIds.length > 0) {
+        const chuaChot = new Set(notClosed.map((l) => l.id));
         await tx.insert(leadActivities).values(
           assignedIds.map((id) => ({
             leadId: id,
             userId: user.id,
             type: "giao_resale" as const,
-            content: `Giao resale cho ${resaleUser.displayName} (${resaleUser.username})`,
+            content:
+              `Giao resale cho ${resaleUser.displayName} (${resaleUser.username})` +
+              (chuaChot.has(id) ? " — MỞ TAY: lead chưa chốt/chưa giao" : ""),
           })),
         );
       }

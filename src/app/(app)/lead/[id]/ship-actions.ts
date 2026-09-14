@@ -8,15 +8,18 @@ import {
   leads,
   nhanhProducts,
   nhanhSettings,
+  resaleOrders,
   shippingOrders,
 } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { customerTag } from "@/lib/customer-tag";
 import { blockedWholesale } from "@/lib/wholesale";
 import { getMemberProjectIds } from "@/lib/api";
-import { createShipOrder } from "@/lib/nhanh";
-import { firePurchaseForLead } from "@/lib/purchase-capi";
+import { createShipOrder, datPhiShipBaoKhach } from "@/lib/nhanh";
+import { layCauHinhNhanh } from "@/lib/nhanh-cred";
+import { firePurchaseForLead, fireResalePurchase } from "@/lib/purchase-capi";
 import { clampDeposit, computeCod, isValidMoney, sumOrderLines } from "@/lib/money";
+import { ckPhanTramHopLe, ckTienHopLe, tinhCkTungDong } from "@/lib/chiet-khau";
 
 export type ShipInput = {
   leadId: number;
@@ -33,7 +36,10 @@ export type ShipInput = {
   // Tiền hàng (giá trị SP) — mặc định = real_value khi chốt; COD tính từ đây.
   goodsAmount?: number | null;
   shipFee?: number | null;
-  moneyDeposit?: number | null; // tiền cọc/CK trước
+  moneyDeposit?: number | null; // tiền cọc/CK (chuyển khoản) trước
+  chietKhauPhanTram?: number | null; // CK % áp cho CẢ ĐƠN (dòng nào không có CK riêng)
+  /** CK bằng TIỀN cho cả đơn — cộng thêm lên trên CK %, rải xuống từng dòng. */
+  chietKhauTien?: number | null;
   carrierId?: number | null; // 12 = tự vận chuyển
   /**
    * Mã DỊCH VỤ của hãng (carrier.serviceId). Thiếu là Nhanh từ chối đơn:
@@ -41,7 +47,16 @@ export type ShipInput = {
    * JT Express, điền đủ mọi ô mà vẫn không gửi được đơn nào.
    */
   carrierServiceId?: number | null;
-  source?: string; // nguồn đơn (đã derive + sale sửa được)
+  /**
+   * @deprecated 12/09/2026 — KHÔNG CÒN TÁC DỤNG, giữ lại để chỗ gọi cũ không vỡ.
+   *
+   * Trước đây đây là ô gõ tự do trên màn lên đơn ("sửa lại nếu cần"). Kết quả: người
+   * chăm sóc sửa thành "Resale" cho hợp với việc mình đang làm — đo ngày 12/09/2026
+   * được 12/76 đơn gửi sang Nhanh mang nguồn Resale/resale thay vì TLsale. Chị QL
+   * theo dõi doanh số THEO NGUỒN TLsale nên 12 đơn đó rơi khỏi báo cáo của chị mà
+   * không ai biết. Nguồn giờ do cấu hình job quyết định, màn hình chỉ hiện để đọc.
+   */
+  source?: string;
   customerNote?: string; // ghi chú khách (in đơn)
   internalNote?: string; // ghi chú nội bộ (kèm tên sale)
   note?: string; // tương thích cũ (ghi vào note bản ghi + customerNote)
@@ -58,7 +73,20 @@ export type ShipInput = {
     name: string;
     quantity: number;
     price: number;
+    /** CK RIÊNG của dòng theo %, ưu tiên hơn CK % của cả đơn. */
+    ckPhanTram?: number | null;
+    /** CK RIÊNG của dòng theo TIỀN (cả dòng), ưu tiên hơn cả ckPhanTram. */
+    ckTien?: number | null;
   }[];
+  /**
+   * ĐƠN TÁI MUA — ghi doanh thu tái mua NGAY trong cùng lần lên đơn này.
+   *
+   * 26/08/2026 — chủ chốt: "đã bấm ghi đơn rồi là đẩy qua nhanh". Trước đây ghi doanh
+   * thu và đẩy đơn là HAI bước riêng, nên người bán ghi xong tưởng đã xong: đơn
+   * 1.016.000đ của khách Vũ Mộng Huyền ghi lúc 17:22 mà kho không hề có vận đơn nào.
+   * Lần thứ hai vấp đúng chỗ này (lần đầu 13/08, ba đơn nằm im). Gộp một bước là hết.
+   */
+  taiMua?: boolean;
 };
 
 export type ShipResult =
@@ -177,10 +205,55 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
   const firstErr = sRes.err ?? dRes.err;
   if (firstErr) return fail("money_invalid", firstErr);
   const shipFee = sRes.val!;
-  // Cọc không vượt quá (hàng + ship): clamp để COD ≥ 0 VÀ dùng CÙNG số này cho payload
-  // Nhanh → COD Nhanh = goods − deposit + ship = cod (không lệch, không âm phía Nhanh).
-  const deposit = clampDeposit(dRes.val!, goods, shipFee);
-  const cod = computeCod(goods, shipFee, dRes.val!);
+  // ════ CHIẾT KHẤU % ════ (chị QL 27/08/2026 xin "CK 5%"; 03/09/2026 yêu cầu Nhanh phải
+  // HIỆN NGUYÊN GIÁ + dòng chiết khấu, chứ không phải giá đã trừ sẵn.)
+  //
+  // Gửi qua field `discount` của TỪNG DÒNG sản phẩm. Ngữ nghĩa ĐÃ KIỂM CHỨNG bằng đơn test
+  // thật 839863642 (tạo rồi huỷ ngay, 03/09/2026):
+  //   gửi  price=390.000, quantity=2, discount=39.000
+  //   Nhanh lưu: price=390.000 (NGUYÊN GIÁ), discount=19.500 (mỗi đv), discountAmount=39.000,
+  //              totalAmount=741.000 = 390.000×2 − 39.000
+  // ⇒ `discount` GỬI LÊN là SỐ TIỀN GIẢM CẢ DÒNG (không phải giảm mỗi đơn vị — field cùng
+  //   tên nhưng ĐỌC RA lại là mỗi đơn vị). Đoán theo chiều đọc sẽ áp CK sai (chia cho SL)
+  //   → khách bị thu dư. Công thức Nhanh: totalAmount = price×SL − discount.
+  //
+  // KHÔNG gộp CK vào depositAmount (cách cũ): depositAmount>0 làm Nhanh đòi "tài khoản đặt
+  // cọc" (chưa cấu hình) → từ chối cả đơn. Cọc giữ mặc định 0.
+  const pct = input.chietKhauPhanTram ?? 0;
+  const ckTienDon = input.chietKhauTien ?? 0;
+  if (!ckPhanTramHopLe(pct)) {
+    return fail("money_invalid", "Chiết khấu % phải là số nguyên từ 0 đến 90.");
+  }
+  if (!ckTienHopLe(ckTienDon)) {
+    return fail("money_invalid", "Chiết khấu tiền phải là số nguyên ≥ 0.");
+  }
+  if (hasItems) {
+    for (const it of input.items!) {
+      if (!ckPhanTramHopLe(it.ckPhanTram ?? null) || !ckTienHopLe(it.ckTien ?? null)) {
+        return fail("money_invalid", "Chiết khấu của dòng " + it.name + " không hợp lệ.");
+      }
+    }
+  }
+  // Tính CK từng dòng MỘT LẦN bằng hàm THUẦN dùng chung với màn hình
+  // (lib/chiet-khau.ts) → COD xem trước và COD Nhanh thu không thể lệch nhau.
+  // Đường 1-dòng gộp: cả đơn là 1 dòng giá `goods`, SL 1.
+  const ckTungDong = tinhCkTungDong(
+    hasItems
+      ? input.items!.map((it) => ({
+          gia: it.price,
+          sl: it.quantity,
+          ckPhanTram: it.ckPhanTram ?? null,
+          ckTien: it.ckTien ?? null,
+        }))
+      : [{ gia: goods, sl: 1 }],
+    pct,
+    ckTienDon,
+  );
+  const chietKhau = ckTungDong.reduce((s, v) => s + v, 0);
+  // Tiền hàng THỰC THU = nguyên giá − CK (đúng bằng Σ totalAmount Nhanh tính).
+  const goodsSauCK = goods - chietKhau;
+  const deposit = clampDeposit(dRes.val!, goodsSauCK, shipFee);
+  const cod = computeCod(goodsSauCK, shipFee, dRes.val!);
   const address = input.customerAddress.trim() || lead.address;
 
   // Cấu hình Nhanh cấp project (config UI sửa được); mặc định = giá trị thật đã tra:
@@ -199,6 +272,20 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
   const customerNote = (input.customerNote ?? input.note)?.trim() || undefined;
   const keyRaw = input.idempotencyKey?.trim();
   const idempotencyKey = keyRaw ? keyRaw.slice(0, 100) : null;
+  /** Id đơn tái mua vừa ghi (nếu có) — để bắn Purchase sau khi commit. */
+  let idTaiMua: number | null = null;
+
+  // TÀI KHOẢN NHANH CỦA ĐÚNG JOB NÀY (26/08/2026).
+  // Chủ đã chốt mỗi job một tài khoản. Không có cấu hình thì DỪNG — thà không lên
+  // được đơn còn hơn đẩy nhầm sang gian hàng của job khác rồi kho bên đó đi giao.
+  // Lấy NGOÀI transaction vì bước set phí ship sau khi commit cũng cần.
+  const cauHinhNhanh = await layCauHinhNhanh(lead.projectId);
+  if (!cauHinhNhanh) {
+    return fail(
+      "nhanh_chua_cau_hinh",
+      "Job này chưa cắm tài khoản Nhanh.vn — báo quản trị job vào Cài đặt để thêm.",
+    );
+  }
 
   // Bắn BÙ Purchase CAPI: nếu lúc chốt CAPI skip vì chưa có giá (no_value) thì lần lên
   // đơn này là lúc real_value được ghi → bắn với giá thật. Chỉ khi cờ còn false (đã bắn
@@ -285,8 +372,12 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
       customerDistrictId: input.districtId ?? null,
       customerWardId: input.wardId ?? null,
       nhanhSaleId: cfgSaleId,
-      depotId: NHANH_DEFAULT_DEPOT_ID,
-      trafficSource: input.source?.trim() || cfgSource, // nguồn cố định "TLsale"
+      // Kho của job này; chưa cấu hình thì dùng kho mặc định cũ.
+      depotId: cauHinhNhanh.depotId ?? NHANH_DEFAULT_DEPOT_ID,
+      // NGUỒN CỐ ĐỊNH THEO CẤU HÌNH JOB — cố tình KHÔNG đọc `input.source`.
+      // Trình duyệt gửi gì cũng mặc kệ: chặn ở màn hình thôi thì một lệnh gọi API
+      // thẳng vẫn nhét được nguồn lạ, mà báo cáo theo nguồn của chị QL thì hỏng im.
+      trafficSource: cfgSource,
       trafficSourceId: NHANH_DEFAULT_SOURCE_ID, // v3 (TLsale=31)
       codMoney: cod,
       shipFee,
@@ -301,20 +392,37 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
       // bộ, chỗ này in ra trên đơn cho kho đọc. Ghi chú sale tự nhập vẫn giữ nguyên
       // phía sau. (Có mã nhân viên Nhanh của từng người thì thay bằng saleId riêng.)
       internalNote:
-        [`Sale: ${user.displayName || user.username}`, input.internalNote?.trim()]
+        [
+          `Sale: ${user.displayName || user.username}`,
+          // CK đã giảm THẲNG vào giá SP; ghi rõ % ở đây cho kho/kế toán đối chiếu.
+          // Nói rõ TỔNG chiết khấu cho kho/kế toán đối chiếu — nay CK có thể đến từ
+          // % cả đơn, tiền cả đơn, và CK riêng của từng dòng nên chỉ ghi % là thiếu.
+          chietKhau > 0
+            ? "CK " +
+              [pct > 0 ? pct + "%" : null, ckTienDon > 0 ? ckTienDon.toLocaleString("vi-VN") + "đ" : null]
+                .filter(Boolean)
+                .join(" + ") +
+              (pct > 0 || ckTienDon > 0 ? " " : "") +
+              "(tổng -" + chietKhau.toLocaleString("vi-VN") + "đ)"
+            : null,
+          input.internalNote?.trim(),
+        ]
           .filter(Boolean)
           .join(" — ") || undefined,
       // Nhãn khách tính ở SERVER theo tỉnh/TP thật của đơn (Hà Nội = nội, còn lại =
       // tỉnh) — không tin client gửi lên.
       customerTag: customerTag(input.cityId ?? null, input.cityName ?? null),
       // productList: khách mua NHIỀU mã → mỗi dòng riêng (Nhanh trừ kho đúng từng mã).
-      // 1 mã (hoặc client cũ) → giữ đường gộp 1 dòng: giá = TRỌN goods, qty 1 (tổng khớp
-      // tuyệt đối, không lệch làm tròn). Cả 2 nhánh: Σ(giá×SL) = goods → COD Nhanh khớp.
+      // 1 mã (hoặc client cũ) → giữ đường gộp 1 dòng: giá = TRỌN goods, qty 1.
+      // Cả 2 nhánh gửi NGUYÊN GIÁ + `discount` (tiền CK cả dòng) để trên Nhanh hiện đúng
+      // nguyên giá và dòng chiết khấu. Nhanh tính Σ(giá×SL − discount) = goodsSauCK →
+      // COD Nhanh = goodsSauCK + ship − cọc = codAmount CRM lưu (khớp tuyệt đối).
       productList: hasItems
-        ? input.items!.map((it) => ({
+        ? input.items!.map((it, i) => ({
             name: it.name.trim() || (lead.product ?? "Sản phẩm"),
             quantity: it.quantity,
-            price: it.price,
+            price: it.price, // NGUYÊN GIÁ (CK đi riêng ở `discount`)
+            discount: ckTungDong[i],
             nhanhProductId: it.nhanhProductId ?? null,
             // KL tra từ DB theo mã SP — KHÔNG tin client (phí ship theo cân nặng).
             weight: weightById.get(it.nhanhProductId ?? -1) ?? null,
@@ -327,7 +435,8 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
                   ? `${lead.product ?? "Sản phẩm"} (x${lead.qty})`
                   : (lead.product ?? "Sản phẩm")),
               quantity: 1,
-              price: goods,
+              price: goods, // NGUYÊN GIÁ (CK đi riêng ở `discount`)
+              discount: ckTungDong[0],
               nhanhProductId: input.nhanhProductId ?? null,
               // Đường 1-dòng gộp: nhân sẵn KL với SL thật của lead (qty), vì quantity
               // gửi Nhanh luôn = 1 để tổng tiền khớp tuyệt đối.
@@ -336,7 +445,11 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
                   Math.max(1, lead.qty ?? 1) || null,
             },
           ],
-    });
+    },
+      // TRUYỀN TÀI KHOẢN CỦA ĐÚNG JOB. Quên đối số này thì đơn bay lên gian hàng
+      // job khác mà lại mang mã kho của job này — đơn rơi vào kho lạ.
+      cauHinhNhanh,
+    );
 
     if (!result.ok) {
       // Phase 0: Nhanh (hoặc build payload) TRẢ LỖI → log nguyên văn để chẩn đoán.
@@ -374,6 +487,7 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
       carrier: result.carrier,
       status: result.status,
       codAmount: cod,
+      discountPercent: pct > 0 ? pct : null,
       customerName: name,
       customerMobile: mobile,
       customerAddress: address,
@@ -386,18 +500,83 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
       createdBy: user.id,
     });
 
+    // ĐƠN TÁI MUA: ghi doanh thu trong CÙNG giao dịch với vận đơn. Cùng một lần bấm
+    // ra cả hàng lẫn tiền — không còn bước thứ hai để quên.
+    if (input.taiMua && lead.resaleUserId) {
+      const [taiMua] = await tx
+        .insert(resaleOrders)
+        .values({
+          leadId: lead.id,
+          projectId: lead.projectId,
+          resaleUserId: lead.resaleUserId,
+          // TIỀN THỰC THU, không phải nguyên giá (03/09/2026). Đơn có chiết khấu thì
+          // Nhanh chỉ thu `goodsSauCK`; ghi `goods` vào đây là doanh thu tái mua bị
+          // THỔI LÊN đúng bằng tiền CK, kéo theo cả báo cáo thưởng resale và tỉ lệ up.
+          value: goodsSauCK,
+          product: hasItems
+            ? input.items!.map((it) => it.name.trim()).filter(Boolean).join(" + ")
+            : (input.productName?.trim() || lead.product),
+          products: hasItems
+            ? input.items!.map((it) => ({
+                ten: it.name.trim(),
+                sl: it.quantity,
+                gia: it.price,
+              }))
+            : [
+                {
+                  ten: input.productName?.trim() || lead.product || "Sản phẩm",
+                  sl: 1,
+                  // Snapshot dòng hàng giữ NGUYÊN GIÁ (khớp cách Nhanh hiển thị: nguyên giá
+                  // + dòng chiết khấu riêng). Tổng thực thu nằm ở `value` phía trên.
+                  gia: goods,
+                },
+              ],
+          note: input.internalNote?.trim() || null,
+          closedAt: now,
+          // Cùng khoá chống trùng với vận đơn: bấm hai lần chỉ ra một đơn, một khoản.
+          idempotencyKey: idempotencyKey ? `tm-${idempotencyKey}` : null,
+          createdBy: user.id,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .onConflictDoNothing()
+        .returning({ id: resaleOrders.id });
+      if (taiMua) {
+        await tx.insert(leadActivities).values({
+          leadId: lead.id,
+          userId: user.id,
+          type: "tai_mua",
+          // In ĐÚNG số đã ghi vào resale_orders.value (tiền thực thu sau CK), nếu không
+          // nhật ký và báo cáo nói hai con số khác nhau cho cùng một đơn.
+          content:
+            `Đơn tái mua ${goodsSauCK.toLocaleString("vi-VN")}₫` +
+            (chietKhau > 0
+              ? ` (nguyên giá ${goods.toLocaleString("vi-VN")}₫ − CK ${chietKhau.toLocaleString("vi-VN")}₫)`
+              : "") +
+            ` — đã đẩy sang Nhanh.vn`,
+        });
+        idTaiMua = taiMua.id;
+      }
+    }
+
     // ĐỒNG BỘ NGƯỢC "tiền hàng" -> giá trị thật khi chốt. Trước đây sale sửa Tiền hàng
     // trong dialog thì COD đi theo số mới nhưng leads.real_value GIỮ số cũ → báo cáo
     // doanh thu và tiền thực thu trôi xa nhau vĩnh viễn, không ai biết. Nay 2 nơi là
     // MỘT số. Đã bắn CAPI rồi thì Meta giữ giá cũ → gắn cờ + ghi vết như route status.
-    if (goods > 0 && goods !== lead.realValue) {
+    //
+    // 03/09/2026 — DÙNG `goodsSauCK`, KHÔNG PHẢI `goods`. Chính khối này đặt mục tiêu
+    // "doanh thu ghi nhận = tiền thực thu", nhưng đơn có chiết khấu thì Nhanh chỉ thu
+    // `goodsSauCK` (đã trừ CK) trong khi ta lại ghi nguyên giá → doanh thu cao hơn tiền
+    // về đúng bằng tiền CK, và Purchase CAPI cũng báo Meta số cao hơn thực tế nên tối ưu
+    // quảng cáo chạy trên giá trị ảo.
+    if (goodsSauCK > 0 && goodsSauCK !== lead.realValue) {
       const capiStale = lead.capiPurchaseSent;
       // Lead đang chot/len_don (đã guard trên) + CAPI chưa bắn → bắn bù sau commit.
       if (!capiStale) backfillCapi = true;
       await tx
         .update(leads)
         .set({
-          realValue: goods,
+          realValue: goodsSauCK,
           ...(capiStale && { capiValueChanged: true }),
           updatedAt: now,
         })
@@ -408,7 +587,8 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
         type: "note",
         content:
           `Giá trị thật khi chốt cập nhật theo đơn giao: ` +
-          `${(lead.realValue ?? 0).toLocaleString("vi-VN")}₫ → ${goods.toLocaleString("vi-VN")}₫` +
+          `${(lead.realValue ?? 0).toLocaleString("vi-VN")}₫ → ${goodsSauCK.toLocaleString("vi-VN")}₫` +
+          (chietKhau > 0 ? ` (đã trừ CK ${chietKhau.toLocaleString("vi-VN")}₫)` : "") +
           (capiStale ? " · CẢNH BÁO: đã bắn Purchase CAPI, Meta giữ giá cũ." : ""),
       });
     }
@@ -443,6 +623,42 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
         await firePurchaseForLead(lead.id);
       } catch (err) {
         console.error(`${tag} firePurchaseForLead lỗi:`, err);
+      }
+    });
+  }
+
+  // PHÍ SHIP BÁO KHÁCH — phải set RIÊNG sau khi tạo đơn.
+  //
+  // Nhanh bỏ qua im lặng `customerShipFee` khi đơn không kèm khối `carrier`, mà đường
+  // duy nhất đi được với hãng ngoài lại là KHÔNG kèm khối đó. Không set thì khách bị
+  // thu thiếu đúng số phí ship và không ai biết — đơn 835270543 hụt 30.000đ.
+  //
+  // Chạy trong `after()` để không giữ người bán chờ, nhưng lỗi thì LA TO trong log:
+  // đây là chênh lệch tiền giữa CRM và Nhanh, không được im lặng.
+  if (shipResult.ok && !shipResult.isMock && (input.shipFee ?? 0) > 0) {
+    const maDon = shipResult.nhanhOrderId;
+    const phi = input.shipFee!;
+    after(async () => {
+      const r = await datPhiShipBaoKhach(maDon, phi, cauHinhNhanh);
+      if (r.ok) {
+        console.info(`${tag} da set phi ship bao khach ${phi} cho don ${maDon}`);
+      } else {
+        console.error(
+          `${tag} KHONG set duoc phi ship ${phi} cho don ${maDon}: ${r.loi} — ` +
+            `Nhanh se thu THIEU ${phi}d so voi COD ghi trong CRM. Phai sua tay ben Nhanh.`,
+        );
+      }
+    });
+  }
+
+  // Đơn tái mua vừa ghi cùng lần lên đơn → bắn Purchase, hậu-commit như đường cũ.
+  if (idTaiMua) {
+    const id = idTaiMua;
+    after(async () => {
+      try {
+        await fireResalePurchase(id);
+      } catch (err) {
+        console.error(`${tag} fireResalePurchase lỗi:`, err);
       }
     });
   }

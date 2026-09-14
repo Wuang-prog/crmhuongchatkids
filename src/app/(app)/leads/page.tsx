@@ -25,11 +25,13 @@ import { LEAD_STATUSES, STATUS_META } from "@/lib/status-meta";
 import { getLeadInteractions } from "@/lib/lead-interactions";
 import { findDuplicateSuspects, isValidVnPhone } from "@/lib/lead-quality";
 import { Button } from "@/components/ui/button";
+import { CreateLeadDialog } from "./create-lead-dialog";
 import { Input } from "@/components/ui/input";
 import { DateField } from "@/components/date-field";
 import { PageHeader } from "@/components/page-header";
 import { Pagination } from "@/components/pagination";
 import { LeadsTable, type LeadRow } from "./leads-table";
+import { NoProject } from "@/components/no-project";
 
 export const metadata = { title: "Danh sách lead · HC CRM" };
 
@@ -44,7 +46,7 @@ export default async function LeadsPage({
   requireRolePage(user, ["admin", "ql"]);
   const { project } = await getSelectedProject(user);
   if (!project) {
-    return <p className="text-muted-foreground">Chưa có project nào.</p>;
+    return <NoProject coTheTao={user.role === "admin"} />;
   }
 
   const f = await searchParams;
@@ -111,7 +113,9 @@ export default async function LeadsPage({
     name: l.name,
     phone: l.phone,
     product: l.product ?? null,
-    value: l.value ?? null,
+    // Đã chốt thì hiện GIÁ TRỊ THẬT (sale sửa lại lúc chốt), chưa chốt mới lấy giá dự
+    // kiến. Trước đây luôn lấy l.value nên cộng cột này ra số KHÁC hẳn báo cáo/doanh thu.
+    value: l.realValue ?? l.value ?? null,
     status: l.status,
     assigneeName: l.assignee?.displayName ?? null,
     createdAt: l.createdAt.toISOString(),
@@ -187,19 +191,30 @@ export default async function LeadsPage({
         title="Danh sách lead"
         description={`${project.name} · ${total} lead khớp bộ lọc`}
         actions={
-          // Mobile: nút CSV nằm trong khối "Lọc" gấp lại bên dưới (mỗi nút ở đầu trang
-          // đẩy lead đầu tiên xuống dưới màn 1 — sale phải cuộn mới thấy việc).
-          <Button
-            asChild
-            variant="outline"
-            size="sm"
-            className="hidden pointer-coarse:h-11 md:inline-flex"
-          >
-            <a href={csvHref}>
-              <Download />
-              Xuất CSV
-            </a>
-          </Button>
+          <div className="flex items-center gap-2">
+            {/* THÊM SỐ BẰNG TAY — khách giới thiệu / gọi thẳng. Trước 26/08/2026 loại
+                khách này không có chỗ nhập nên thường bị mất. */}
+            <CreateLeadDialog
+              projectId={project.id}
+              staff={telesales}
+              /* Trang này đã chặn chỉ admin/QL vào (requireRolePage ở trên) nên
+                 người mở luôn có quyền giao số. */
+              canAssign
+            />
+            {/* Mobile: nút CSV nằm trong khối "Lọc" gấp lại bên dưới (mỗi nút ở đầu trang
+                đẩy lead đầu tiên xuống dưới màn 1 — sale phải cuộn mới thấy việc). */}
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="hidden pointer-coarse:h-11 md:inline-flex"
+            >
+              <a href={csvHref}>
+                <Download />
+                Xuất CSV
+              </a>
+            </Button>
+          </div>
         }
       />
 

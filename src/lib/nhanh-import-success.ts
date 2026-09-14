@@ -6,10 +6,12 @@ import {
   listNhanhOrders,
   mapNhanhStatus,
   type NhanhOrderRow,
+  type NhanhCred,
   isNhanhMock,
-  isNhanhV3Configured,
   postV3,
 } from "@/lib/nhanh";
+import { layCauHinhNhanh } from "@/lib/nhanh-cred";
+import { apDungMapNhanhSale } from "@/lib/nhanh-sale-map";
 import {
   addDaysStr,
   normPhone,
@@ -59,6 +61,8 @@ export type ImportSuccessResult = {
   skippedAlready: number;
   leadsCreated: number;
   leadsLinked: number;
+  /** Lead vô chủ vừa được gán theo bảng "tên bên Nhanh ➜ tài khoản CRM". */
+  daGanTheoMap?: number;
   /** Lead cũ CHƯA chốt (đang gọi/hẹn lại/bỏ) được nâng lên len_don vì Nhanh báo đã giao. */
   leadsUpgraded: number;
   /** Số khách (SĐT) sau khi gom đơn — 1 khách nhiều đơn vẫn tính 1. */
@@ -126,9 +130,13 @@ type V3Money = {
 async function listNhanhOrdersV3Money(
   fromStr: string,
   toStr: string,
+  cred: NhanhCred | null,
 ): Promise<Map<string, V3Money>> {
   const map = new Map<string, V3Money>();
-  if (!isNhanhV3Configured()) return map;
+  // 21/08/2026 — BẮT BUỘC có cred của ĐÚNG job. Trước đây hàm này gọi Nhanh bằng token
+  // trong biến môi trường; từ khi cron duyệt nhiều job, thiếu cred nghĩa là job B sẽ
+  // hút đơn của gian hàng job A về làm khách của mình. Không có cred thì THÔI.
+  if (!cred) return map;
   const fromTs = (s: string) =>
     Math.floor(new Date(`${s}T00:00:00+07:00`).getTime() / 1000);
   const toTs = (s: string) =>
@@ -149,7 +157,7 @@ async function listNhanhOrdersV3Money(
             statuses: [...SUCCESS_STATUSES],
           },
           paginator: { size: 100, ...(next ? { next } : {}) },
-        })) as {
+        }, cred)) as {
           code?: number;
           paginator?: { next?: unknown };
           data?: Array<{
@@ -268,6 +276,8 @@ export async function importNhanhSuccessOrders(
   projectId: number,
   opts: ImportSuccessOptions = {},
 ): Promise<ImportSuccessResult> {
+  // Tài khoản Nhanh của ĐÚNG job này (xem lib/nhanh-cred.ts).
+  const cauHinh = await layCauHinhNhanh(projectId);
   const base: ImportSuccessResult = {
     ok: false,
     scanned: 0,
@@ -404,7 +414,7 @@ export async function importNhanhSuccessOrders(
   // [startStr, endStr]. Backfill thủ công quét 30 ngày/lượt mà v3 quét cả năm → hàng nghìn
   // API call thừa + risk timeout 60s giết cả mẻ. cursor = winEnd_cuối + 1 nên trừ 1 ngày.
   const scannedTo = addDaysStr(cursor, -1);
-  const v3Money = await listNhanhOrdersV3Money(startStr, scannedTo);
+  const v3Money = await listNhanhOrdersV3Money(startStr, scannedTo, cauHinh);
   const nhanhIds = [...ordersToProcess.keys()];
   // Khách sỉ mua hàng thì đơn vẫn về CRM, nhưng lead phải khuất mắt telesale ngay từ lúc
   // tạo — nếu không, mẻ import kế tiếp lại đổ số của sếp vào hàng chờ resale.
@@ -659,8 +669,14 @@ export async function importNhanhSuccessOrders(
     }
   });
 
+  // ĐƠN ĐẦU PHẢI CÓ CHỦ. Đơn về từ Nhanh không mang tài khoản CRM nào, nên nếu
+  // quản lý đã khai "tên bên Nhanh ứng với ai" thì áp ngay tại đây — không thì
+  // mỗi lần đồng bộ lại đẻ thêm một mớ đơn vô chủ, báo cáo theo người thiếu mãi.
+  const daGanTheoMap = await apDungMapNhanhSale(projectId);
+
   return {
     ok: true,
+    daGanTheoMap,
     scanned,
     successOrders: ordersToProcess.size,
     skippedNotSuccess,

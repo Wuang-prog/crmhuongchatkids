@@ -276,7 +276,7 @@ export function ResaleAssignClient({
                   )}
                 </p>
                 {l.code && (
-                  <span className="text-muted-foreground/70 font-mono text-[10px]">
+                  <span className="text-muted-foreground font-mono text-[10px]">
                     {l.code}
                   </span>
                 )}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { LoaderCircle, Plus, Trash2, Truck } from "lucide-react";
 import { toast } from "sonner";
@@ -19,6 +19,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatMoney } from "@/lib/format";
 import { customerTag } from "@/lib/customer-tag";
 import { doDiaGioi } from "@/lib/do-dia-gioi";
+import { tinhCkTungDong } from "@/lib/chiet-khau";
 import { createShippingOrder } from "./ship-actions";
 
 export type ProductPick = {
@@ -71,6 +72,35 @@ export type CityNode = {
   }[];
 };
 
+/**
+ * Tải cây địa giới MỘT LẦN cho cả phiên làm việc.
+ *
+ * Cache ở cấp module (ngoài React) nên: mở hộp thoại lên đơn cho khách thứ hai, thứ ba…
+ * là có ngay, không gọi lại mạng; và hai hộp thoại mở cùng lúc cũng chỉ tạo MỘT request
+ * (dùng chung promise đang bay). Response còn kèm Cache-Control 1 giờ nên tải lại trang
+ * cũng lấy từ cache trình duyệt.
+ */
+let cayDiaGioi: CityNode[] | null = null;
+let dangBay: Promise<CityNode[]> | null = null;
+function taiCayDiaGioi(): Promise<CityNode[]> {
+  const daCo = cayDiaGioi;
+  if (daCo) return Promise.resolve(daCo);
+  if (!dangBay) {
+    dangBay = fetch("/api/nhanh/locations")
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((d: { locations?: CityNode[] }) => {
+        const cay = Array.isArray(d.locations) ? d.locations : [];
+        cayDiaGioi = cay;
+        return cay;
+      })
+      .catch((e) => {
+        dangBay = null; // cho phép thử lại ở lần mở sau
+        throw e;
+      });
+  }
+  return dangBay;
+}
+
 export function ShipOrderDialog({
   leadId,
   defaultName,
@@ -86,6 +116,7 @@ export function ShipOrderDialog({
   locations = [],
   goiY,
   moSan = false,
+  taiMua = false,
   dongTaiMua = null,
 }: {
   leadId: number;
@@ -108,6 +139,8 @@ export function ShipOrderDialog({
   goiY?: { nhanhId: number | null; tuKhoa: string; lyDo: string };
   /** Mở sẵn ngay khi vào trang — dùng khi vừa ghi đơn tái mua xong. */
   moSan?: boolean;
+  /** Đây là đơn TÁI MUA — ghi doanh thu tái mua cùng lúc với vận đơn. */
+  taiMua?: boolean;
   /** Dòng sản phẩm lấy từ đơn tái mua vừa ghi (đã dò sẵn mã SP ở server). */
   dongTaiMua?: { nhanhId: number | null; ten: string; sl: number; gia: number }[] | null;
 }) {
@@ -135,8 +168,16 @@ export function ShipOrderDialog({
   const [city, setCity] = useState("");
   const [district, setDistrict] = useState("");
   const [ward, setWard] = useState("");
+  // ── CÂY ĐỊA GIỚI: TẢI KHI MỞ HỘP THOẠI, KHÔNG NHÚNG SẴN VÀO TRANG ──────────────
+  // Đo 03/09/2026: nhúng sẵn làm trang chi tiết khách nặng 707 KB / 1.204 ms (wardId
+  // xuất hiện 10.554 lần), trong khi /my chỉ 79 KB / 110 ms. CSKH mở trang khách hàng
+  // trăm lượt mỗi ngày bằng 4G mà phần lớn không đụng tới hộp thoại lên đơn.
+  // `locations` (prop) nay thường rỗng; cây thật lấy qua /api/nhanh/locations lúc mở.
+  const [locs, setLocs] = useState<CityNode[]>(locations);
+  // DẪN XUẤT, không phải state: mở hộp thoại mà chưa có cây tức là đang tải.
+  const dangTaiDiaGioi = open && locs.length === 0;
   // Địa chỉ theo ID (v3): chọn Tỉnh→Quận→Phường từ nhanh_locations. "" = chưa chọn.
-  const useAddr = locations.length > 0;
+  const useAddr = locs.length > 0;
   const doLanDau = doDiaGioi(defaultAddress, locations);
   const [cityId, setCityId] = useState(doLanDau.cityId ? String(doLanDau.cityId) : "");
   const [districtId, setDistrictId] = useState(
@@ -148,11 +189,39 @@ export function ShipOrderDialog({
     [doLanDau.tenPhuong, doLanDau.tenQuan, doLanDau.tenTinh].filter(Boolean) as string[],
   );
 
+  // Cây địa giới về tới nơi → lưu lại RỒI dò địa chỉ hiện có một lần, đúng như trước đây
+  // dò lúc dựng component. Mọi setState nằm trong callback bất đồng bộ (không phải thân
+  // effect) nên không tạo chuỗi render nối tiếp.
+  useEffect(() => {
+    if (!open || locs.length > 0) return;
+    let huy = false;
+    taiCayDiaGioi()
+      .then((cay) => {
+        if (huy || cay.length === 0) return;
+        setLocs(cay);
+        const r = doDiaGioi(address, cay);
+        if (r.cityId) {
+          setCityId(String(r.cityId));
+          setDistrictId(r.districtId ? String(r.districtId) : "");
+          setWardId(r.wardId ? String(r.wardId) : "");
+          setTenDaDo(
+            [r.tenPhuong, r.tenQuan, r.tenTinh].filter(Boolean) as string[],
+          );
+        }
+      })
+      .catch(() => {
+        if (!huy) toast.error("Không tải được danh mục Tỉnh/Quận/Phường — thử mở lại.");
+      });
+    return () => {
+      huy = true;
+    };
+  }, [open, locs.length, address]);
+
   /** Gõ/sửa địa chỉ → dò lại và nhảy 3 ô. Dò không ra thì GIỮ NGUYÊN lựa chọn đang có. */
   function doiDiaChi(v: string) {
     setAddress(v);
     if (!useAddr) return;
-    const r = doDiaGioi(v, locations);
+    const r = doDiaGioi(v, locs);
     if (r.cityId) {
       setCityId(String(r.cityId));
       setDistrictId(r.districtId ? String(r.districtId) : "");
@@ -162,13 +231,23 @@ export function ShipOrderDialog({
       setTenDaDo([]);
     }
   }
-  const cityNode = locations.find((c) => String(c.cityId) === cityId) ?? null;
+  const cityNode = locs.find((c) => String(c.cityId) === cityId) ?? null;
   const distNode =
     cityNode?.districts.find((d) => String(d.districtId) === districtId) ?? null;
+  // Tên địa giới ĐANG CHỌN THẬT — đọc thẳng từ 3 ô select nên đổi ô là dòng hiển thị đổi
+  // theo ngay. Xếp Phường · Quận · Tỉnh cho khớp cách người Việt đọc địa chỉ.
+  const diaGioiDangChon = [
+    distNode?.wards.find((w) => String(w.wardId) === wardId)?.ward,
+    distNode?.district,
+    cityNode?.city,
+  ].filter(Boolean) as string[];
   const [goods, setGoods] = useState(defaultCod != null ? String(defaultCod) : "");
   const [shipFee, setShipFee] = useState("");
   const [deposit, setDeposit] = useState("");
-  const [source, setSource] = useState(defaultSource);
+  const [chietKhau, setChietKhau] = useState(""); // CK % cả đơn
+  // CK bằng TIỀN cho cả đơn (chị QL 03/09/2026 — "thêm 1 phần ck tiền nữa").
+  const [chietKhauTien, setChietKhauTien] = useState("");
+
   const [carrierId, setCarrierId] = useState(
     carriers.length ? String(carriers[0].id) : "",
   );
@@ -190,13 +269,24 @@ export function ShipOrderDialog({
   // Chữ đang gõ ở ô tìm mã SP (lọc chung cho mọi dòng sản phẩm trong đơn).
   // Điền sẵn chữ máy suy ra từ sản phẩm khách đặt → danh sách mở ra đã thu hẹp.
   const [timSP, setTimSP] = useState(goiY?.tuKhoa ?? "");
-  type Line = { key: string; productId: string; qty: string; price: string };
+  // ckPct / ckTien: CHIẾT KHẤU RIÊNG của dòng (chị QL 03/09/2026 — trước chỉ có CK
+  // cả đơn). Để chuỗi rỗng = dòng ăn theo CK % của cả đơn.
+  type Line = {
+    key: string;
+    productId: string;
+    qty: string;
+    price: string;
+    ckPct: string;
+    ckTien: string;
+  };
   const [lines, setLines] = useState<Line[]>(
     // Đến từ đơn tái mua vừa ghi → dựng đúng từng dòng khách đã mua (canxi + D3…).
     dongTaiMua && dongTaiMua.length > 0
       ? dongTaiMua.map((d, i) => ({
           key: `tm${i}`,
           productId: d.nhanhId ? String(d.nhanhId) : "",
+          ckPct: "",
+          ckTien: "",
           qty: String(d.sl),
           price: String(d.gia),
         }))
@@ -206,6 +296,8 @@ export function ShipOrderDialog({
             // Chọn sẵn mã khi server chắc chắn (tên hoặc giá khớp DUY NHẤT). Sale vẫn đổi
             // được; mơ hồ thì để trống chứ không đoán bừa (chọn nhầm = giao nhầm hàng).
             productId: goiY?.nhanhId ? String(goiY.nhanhId) : "",
+            ckPct: "",
+            ckTien: "",
             qty: "1",
             price: defaultCod != null ? String(defaultCod) : "",
           },
@@ -268,14 +360,48 @@ export function ShipOrderDialog({
             .every((t) => boDau(`${x.code ?? ""} ${x.name}`).includes(t)),
         ).length;
   const thieuMaSP = usePicker && lines.some((l) => !l.productId);
-  const thieuDiaGioi = useAddr && (!cityId || !districtId || !wardId);
+  // CHẶN GỬI KHI CÂY ĐỊA GIỚI CHƯA VỀ. `useAddr` còn false thì `thieuDiaGioi` cũng false
+  // → nút mở khoá, mà lúc đó form đang ở nhánh Ô CHỮ nên gửi đi KHÔNG CÓ cityId/districtId/
+  // wardId → Nhanh từ chối đơn (v3 bắt buộc 3 ID). Chỉ hở đúng vài trăm mili giây lúc mở
+  // hộp thoại, nhưng telesale bấm nhanh là trúng ngay.
+  const thieuDiaGioi =
+    dangTaiDiaGioi || (useAddr && (!cityId || !districtId || !wardId));
   const thieuDiaChi = !address.trim();
+  /**
+   * SỐ LƯỢNG PHẢI ≥ 1 Ở MỌI DÒNG — nếu không, COD xem trước và COD Nhanh thu LỆCH NHAU.
+   * Ô số lượng để rỗng: `Number("") || 0` = 0 nên `lineTotal` (COD hiện trên màn) bỏ qua
+   * dòng đó, trong khi server lại gửi dòng ấy sang Nhanh với số lượng đã chuẩn hoá → Nhanh
+   * thu của khách một số khác với số telesale vừa đọc cho khách nghe. Chặn ngay ở nút.
+   */
+  const soLuongSai = usePicker && lines.some((l) => !(Number(l.qty) >= 1));
 
   const goodsNum = usePicker ? lineTotal : Number(goods) || 0;
-  // COD khách trả khi nhận = tổng tiền hàng + phí ship − đã cọc (số Nhanh thu hộ).
+  // Chiết khấu %: tính ra tiền từ tổng hàng (kẹp 0–90%).
+  const ckPhanTram = Math.min(90, Math.max(0, Math.round(Number(chietKhau) || 0)));
+  // CK tính THEO TỪNG DÒNG y hệt server (ship-actions gửi Nhanh mỗi dòng một `discount`),
+  // để số COD xem trước khớp tuyệt đối số thu thật — cộng gộp rồi mới nhân % sẽ lệch làm
+  // tròn vài đồng khi đơn nhiều dòng.
+  // CK TIỀN của cả đơn (ô riêng, cộng thêm lên trên CK %).
+  const ckTienDon = Math.max(0, Math.round(Number(chietKhauTien) || 0));
+  // Dùng ĐÚNG hàm thuần mà server dùng (lib/chiet-khau.ts) → COD xem trước ở đây và
+  // COD Nhanh thu KHÔNG THỂ lệch nhau, kể cả khi có CK riêng từng dòng.
+  const ckTungDongXem = tinhCkTungDong(
+    usePicker
+      ? lines.map((l) => ({
+          gia: Number(l.price) || 0,
+          sl: Number(l.qty) || 0,
+          ckPhanTram: l.ckPct === "" ? null : Number(l.ckPct) || 0,
+          ckTien: l.ckTien === "" ? null : Number(l.ckTien) || 0,
+        }))
+      : [{ gia: goodsNum, sl: 1 }],
+    ckPhanTram,
+    ckTienDon,
+  );
+  const ckTien = ckTungDongXem.reduce((s, v) => s + v, 0);
+  // COD khách trả khi nhận = tổng tiền hàng + phí ship − đã cọc − chiết khấu (Nhanh thu hộ).
   const codPreview = Math.max(
     0,
-    goodsNum + (Number(shipFee) || 0) - (Number(deposit) || 0),
+    goodsNum + (Number(shipFee) || 0) - (Number(deposit) || 0) - ckTien,
   );
 
   const setLine = (key: string, patch: Partial<Line>) =>
@@ -283,7 +409,14 @@ export function ShipOrderDialog({
   const addLine = () =>
     setLines((prev) => [
       ...prev,
-      { key: `l${crypto.randomUUID().slice(0, 8)}`, productId: "", qty: "1", price: "" },
+      {
+        key: `l${crypto.randomUUID().slice(0, 8)}`,
+        productId: "",
+        qty: "1",
+        price: "",
+        ckPct: "",
+        ckTien: "",
+      },
     ]);
   const removeLine = (key: string) =>
     setLines((prev) => (prev.length > 1 ? prev.filter((l) => l.key !== key) : prev));
@@ -304,13 +437,16 @@ export function ShipOrderDialog({
         goodsAmount: usePicker ? null : num(goods),
         shipFee: num(shipFee),
         moneyDeposit: num(deposit),
+        chietKhauPhanTram: ckPhanTram || null,
+        chietKhauTien: ckTienDon || null,
         carrierId: carrierHieuDung ? Number(carrierHieuDung) : null,
         // Thiếu mã này là Nhanh từ chối thẳng đơn (carrier.serviceId không hợp lệ).
         carrierServiceId: serviceHieuDung ? Number(serviceHieuDung) : null,
-        source,
         customerNote,
         internalNote,
         idempotencyKey: idemKey,
+        // Đơn tái mua: ghi doanh thu NGAY trong lần lên đơn này, không có bước hai.
+        taiMua,
         // NHIỀU dòng SP (khi có danh mục): mỗi dòng mã + SL + giá. Chưa chọn mã → tên
         // free-text từ lead. Server tự cộng Σ(giá×SL) = goods (không tin client).
         items: usePicker
@@ -321,6 +457,9 @@ export function ShipOrderDialog({
                 name: p ? p.name : productLabel,
                 quantity: Number(l.qty) || 1,
                 price: Number(l.price) || 0,
+                // CK RIÊNG của dòng — rỗng thì để null để dòng ăn theo CK % cả đơn.
+                ckPhanTram: l.ckPct === "" ? null : Number(l.ckPct) || 0,
+                ckTien: l.ckTien === "" ? null : Number(l.ckTien) || 0,
               };
             })
           : undefined,
@@ -368,15 +507,20 @@ export function ShipOrderDialog({
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
+          {/* NGUỒN ĐƠN — CHỈ ĐỌC (12/09/2026).
+              Trước đây là ô gõ tự do kèm dòng "sửa lại nếu cần", nên người chăm sóc
+              sửa thành "Resale" cho khớp việc mình làm. Đo được 12/76 đơn đã gửi sang
+              Nhanh mang nguồn Resale — mà chị QL theo dõi doanh số THEO NGUỒN TLsale,
+              nên 12 đơn đó biến khỏi báo cáo của chị mà không ai hay. */}
           <div className="space-y-1.5">
-            <Label htmlFor="ship-source">Nguồn đơn</Label>
-            <Input
-              id="ship-source"
-              value={source}
-              onChange={(e) => setSource(e.target.value)}
-            />
+            <Label>Nguồn đơn</Label>
+            <p className="border-input bg-muted/40 text-muted-foreground rounded-md border px-3 py-2 text-sm">
+              <b className="text-foreground">{defaultSource}</b> · cố định cho mọi đơn
+              lên từ CRM
+            </p>
             <p className="text-muted-foreground text-xs">
-              Tự điền từ nguồn lead — sửa lại nếu cần.
+              Quản lý theo dõi doanh số theo đúng nguồn này. Cần đổi thì sửa ở cấu hình
+              job, không sửa từng đơn.
             </p>
           </div>
           <div className="space-y-1.5">
@@ -402,21 +546,30 @@ export function ShipOrderDialog({
               onChange={(e) => doiDiaChi(e.target.value)}
               placeholder="Gõ cả dòng khách đọc — Tỉnh/Quận/Phường tự nhảy"
             />
-            {useAddr && tenDaDo.length > 0 && (
+            {/* 03/09/2026 — DÒNG NÀY TÍNH LẠI TỪ Ô ĐANG CHỌN, không dùng state `tenDaDo`
+                nữa. `tenDaDo` chỉ được set trong doiDiaChi() (lúc GÕ địa chỉ), nên khi
+                sale tự chọn lại Phường/Xã ở ô dưới thì nó vẫn trưng tên phường CŨ và vẫn
+                giục "sai thì chọn lại" — hai chỗ nói hai đằng, không còn cách nào biết
+                đơn sẽ đi về đâu. Sai địa giới = giao sai/trả về = tiền thật. */}
+            {useAddr && diaGioiDangChon.length > 0 && (
               <p className="text-muted-foreground text-xs">
-                Tự nhận ra: <span className="text-foreground">{tenDaDo.join(" · ")}</span>{" "}
-                — sai thì chọn lại ở 3 ô dưới.
+                Đang chọn:{" "}
+                <span className="text-foreground">{diaGioiDangChon.join(" · ")}</span>
+                {tenDaDo.length > 0 && " (máy tự nhận ra từ địa chỉ — sai thì chọn lại ở 3 ô dưới)"}
               </p>
             )}
           </div>
           {useAddr ? (
-            <div className="grid grid-cols-3 gap-2">
+            // Điện thoại: 3 ô xếp DỌC. Ép 3 cột trên màn 390px thì mỗi ô còn ~87px chữ,
+            // "Thành phố Hồ Chí Minh" / "Phường Nguyễn Thái Bình" bị truncate cắt mất
+            // phần nhận dạng — sale không đọc được mình đang chọn đúng hay sai.
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               <div className="min-w-0 space-y-1">
                 <Label className="text-xs">Tỉnh/TP</Label>
                 <select
                   value={cityId}
                   onChange={(e) => {
-                    const c = locations.find((x) => String(x.cityId) === e.target.value);
+                    const c = locs.find((x) => String(x.cityId) === e.target.value);
                     setCityId(e.target.value);
                     setCity(c?.city ?? "");
                     setDistrictId("");
@@ -428,7 +581,7 @@ export function ShipOrderDialog({
                   aria-label="Tỉnh/TP"
                 >
                   <option value="">— chọn —</option>
-                  {locations.map((c) => (
+                  {locs.map((c) => (
                     <option key={c.cityId} value={c.cityId}>{c.city}</option>
                   ))}
                 </select>
@@ -475,7 +628,8 @@ export function ShipOrderDialog({
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-3 gap-2">
+            // Nhánh nhập tay: cũng xếp dọc trên điện thoại như nhánh chọn ở trên.
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               <div className="space-y-1">
                 <Label htmlFor="ship-city" className="text-xs">Tỉnh/TP</Label>
                 <Input id="ship-city" value={city} onChange={(e) => setCity(e.target.value)} placeholder="Hà Nội" />
@@ -529,7 +683,7 @@ export function ShipOrderDialog({
                   giúp, sai thì chọn mã khác.
                 </p>
               )}
-              {lines.map((l) => {
+              {lines.map((l, iDong) => {
                 const p = products.find((x) => String(x.nhanhId) === l.productId);
                 return (
                   <div key={l.key} className="border-border min-w-0 space-y-1.5 rounded-md border p-2">
@@ -607,6 +761,49 @@ export function ShipOrderDialog({
                         />
                       </div>
                     </div>
+                    {/* CHIẾT KHẤU RIÊNG CỦA DÒNG (chị QL 03/09/2026). Để trống thì dòng
+                        ăn theo CK % của cả đơn ở dưới. Nhập TIỀN thì tiền thắng %. */}
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <Label className="text-muted-foreground text-[11px]">
+                          CK dòng (%)
+                        </Label>
+                        <Input
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          max={90}
+                          placeholder="theo đơn"
+                          value={l.ckPct}
+                          onChange={(e) => setLine(l.key, { ckPct: e.target.value })}
+                        />
+                      </div>
+                      <div>
+                        <Label className="text-muted-foreground text-[11px]">
+                          CK dòng (₫)
+                        </Label>
+                        <Input
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          step={1000}
+                          placeholder="0"
+                          value={l.ckTien}
+                          onChange={(e) => setLine(l.key, { ckTien: e.target.value })}
+                        />
+                      </div>
+                    </div>
+                    {/* Hiện TIỀN GIẢM THẬT của dòng này (đã gồm cả phần CK tiền cả đơn
+                        rải xuống) để sale soát ngay, không phải nhẩm. */}
+                    {(ckTungDongXem[iDong] ?? 0) > 0 && (
+                      <p className="text-accent-warm text-xs tabular-nums">
+                        Giảm {formatMoney(ckTungDongXem[iDong])} · còn{" "}
+                        {formatMoney(
+                          (Number(l.price) || 0) * (Number(l.qty) || 0) -
+                            (ckTungDongXem[iDong] ?? 0),
+                        )}
+                      </p>
+                    )}
                     {/* 05/08/2026 — BỎ cảnh báo "chỉ còn N trong kho": số tồn lấy từ
                         Nhanh mà Nhanh không quản kho, nên cảnh báo này nổ ở gần như
                         mọi mã và làm sale ngại lên đơn. Kho thật do bên vận hành nắm. */}
@@ -663,10 +860,59 @@ export function ShipOrderDialog({
               <Input id="ship-fee" type="number" inputMode="numeric" min={0} step={1000} value={shipFee} onChange={(e) => setShipFee(e.target.value)} />
             </div>
           </div>
+          {/* CHIẾT KHẤU CẢ ĐƠN — % và/hoặc TIỀN (chị QL 03/09/2026 xin thêm ô tiền).
+              Áp cho những dòng KHÔNG có CK riêng; dòng nào đã nhập CK riêng thì giữ
+              CK của dòng đó. Ô tiền cộng thêm lên trên phần %, rải xuống từng dòng. */}
+          <div className="space-y-1.5">
+            <Label htmlFor="ship-ck">Chiết khấu cả đơn</Label>
+            <div className="grid grid-cols-2 gap-2">
+              <Input
+                id="ship-ck"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={90}
+                step={1}
+                placeholder="% — vd: 5"
+                aria-label="Chiết khấu cả đơn theo phần trăm"
+                value={chietKhau}
+                onChange={(e) => setChietKhau(e.target.value)}
+              />
+              <Input
+                id="ship-ck-tien"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                step={1000}
+                placeholder="₫ — vd: 50000"
+                aria-label="Chiết khấu cả đơn theo số tiền"
+                value={chietKhauTien}
+                onChange={(e) => setChietKhauTien(e.target.value)}
+              />
+            </div>
+            {ckTien > 0 && (
+              <p className="text-accent-warm text-xs tabular-nums">
+                Tổng giảm {formatMoney(ckTien)} (trừ vào COD)
+                {lines.length > 1 && usePicker
+                  ? " — xem chi tiết giảm ở từng dòng sản phẩm phía trên"
+                  : ""}
+              </p>
+            )}
+            <p className="text-muted-foreground text-[11px]">
+              Dòng nào đã nhập CK riêng thì giữ CK của dòng đó; ô ở đây áp cho các dòng
+              còn lại. Trên Nhanh vẫn hiện NGUYÊN GIÁ + dòng chiết khấu.
+            </p>
+          </div>
           <div className="grid grid-cols-2 gap-2">
             <div className="space-y-1.5">
               <Label htmlFor="ship-deposit">Đã cọc/CK (₫)</Label>
               <Input id="ship-deposit" type="number" inputMode="numeric" min={0} step={1000} value={deposit} onChange={(e) => setDeposit(e.target.value)} />
+              {(Number(deposit) || 0) > 0 && (
+                <p className="text-accent-warm text-[11px]">
+                  Nhanh chưa cấu hình tài khoản đặt cọc — để 0 nếu bị từ chối. Muốn giảm
+                  COD thì dùng ô Chiết khấu.
+                </p>
+              )}
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="ship-carrier">
@@ -728,8 +974,9 @@ export function ShipOrderDialog({
             </span>
           </div>
           <p className="text-muted-foreground text-xs">
-            = tổng tiền hàng ({formatMoney(goodsNum)}) + phí ship − đã cọc. Đây là số
-            Nhanh thu hộ{usePicker ? " (tổng cộng từ các dòng sản phẩm)" : ""}.
+            = tổng tiền hàng ({formatMoney(goodsNum)}) + phí ship − đã cọc
+            {ckTien > 0 && ` − chiết khấu ${formatMoney(ckTien)}`}.
+            Đây là số Nhanh thu hộ{usePicker ? " (tổng cộng từ các dòng sản phẩm)" : ""}.
           </p>
           <div className="space-y-1.5">
             <Label htmlFor="ship-cnote">Ghi chú khách (in trên đơn)</Label>
@@ -739,12 +986,20 @@ export function ShipOrderDialog({
             <Label htmlFor="ship-inote">Ghi chú nội bộ</Label>
             <Textarea id="ship-inote" rows={2} value={internalNote} onChange={(e) => setInternalNote(e.target.value)} placeholder="Nội bộ CSKH…" />
           </div>
-          {/* Nêu RÕ còn thiếu gì thay vì để nút mờ không rõ lý do. */}
-          {(thieuMaSP || thieuDiaGioi || thieuDiaChi) && (
+          {/* Nêu RÕ còn thiếu gì thay vì để nút mờ không rõ lý do.
+              03/09/2026 — BỔ SUNG 2 lý do còn sót: nút cũng bị khoá khi thiếu SĐT hoặc
+              tổng tiền hàng = 0 (lead chốt chưa có giá, hoặc đơn đổi/bảo hành để đơn giá
+              0 đúng như hướng dẫn ngay trên), nhưng danh sách lại không nhắc → sale điền
+              đủ mọi ô nhìn thấy mà nút vẫn mờ, tưởng phần mềm hỏng. */}
+          {(thieuMaSP || thieuDiaGioi || thieuDiaChi || !mobile.trim() || goodsNum <= 0 || soLuongSai) && (
             <ul className="text-accent-warm space-y-0.5 text-xs">
+              {!mobile.trim() && <li>• Nhập số điện thoại người nhận (hãng vận chuyển bắt buộc).</li>}
+              {goodsNum <= 0 && <li>• Nhập đơn giá cho ít nhất 1 dòng — tổng tiền hàng đang là 0đ nên chưa gửi được.</li>}
               {thieuMaSP && <li>• Chọn mã sản phẩm (để Nhanh trừ đúng kho + tính phí ship theo khối lượng).</li>}
-              {thieuDiaGioi && <li>• Chọn đủ Tỉnh/TP · Quận/Huyện · Phường/Xã (hãng vận chuyển bắt buộc).</li>}
+              {dangTaiDiaGioi && <li>• Đang tải danh mục Tỉnh/Quận/Phường — chờ một giây.</li>}
+              {!dangTaiDiaGioi && thieuDiaGioi && <li>• Chọn đủ Tỉnh/TP · Quận/Huyện · Phường/Xã (hãng vận chuyển bắt buộc).</li>}
               {thieuDiaChi && <li>• Nhập địa chỉ chi tiết (số nhà, thôn/xóm).</li>}
+              {soLuongSai && <li>• Nhập số lượng ≥ 1 cho mọi dòng — dòng để trống làm COD hiển thị lệch với số Nhanh thu.</li>}
             </ul>
           )}
           <Button
@@ -753,6 +1008,7 @@ export function ShipOrderDialog({
               pending ||
               !mobile.trim() ||
               goodsNum <= 0 ||
+              soLuongSai ||
               thieuMaSP ||
               thieuDiaGioi ||
               thieuDiaChi

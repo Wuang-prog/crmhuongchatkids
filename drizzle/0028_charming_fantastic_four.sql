@@ -1,0 +1,1 @@
+ALTER TABLE "shipping_orders" ADD COLUMN "discount_percent" integer;

@@ -77,6 +77,13 @@ export function QuickLeadActions({
           setDone(label);
           toast.success(label);
           router.refresh();
+          // 03/09/2026 — TRẢ NÚT VỀ SAU 1,5 GIÂY. Trước đây `done` không bao giờ được
+          // đặt lại: `router.refresh()` chỉ vẽ lại phía server, component client này giữ
+          // nguyên instance nên state sống mãi. Sale bấm "Ghi nhanh → Không nghe máy"
+          // (lead vẫn ở moi/dang_goi nên vẫn nằm trong danh sách), muốn bấm tiếp "Hẹn lại
+          // chiều nay" thì cả 3 nút đã biến mất, phải F5 cả trang — đúng thứ mà component
+          // này sinh ra để tránh. Toast đã báo thành công rồi nên nút về lại là hợp lý.
+          setTimeout(() => setDone(null), 1500);
         } else {
           const d = await res.json().catch(() => null);
           // Ưu tiên câu tiếng Việt từ API (vd "Chọn 'Hẹn lại' thì phải có giờ hẹn…").

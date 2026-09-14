@@ -111,9 +111,20 @@ export function NoteThread({
   const [open, setOpen] = useState(false);
   const isMobile = useIsMobile();
 
+  // Chặn nổi bọt cho trường hợp component nằm trong <label> hoặc vùng có onClick.
+  //
+  // ⚠️ ĐỪNG dựa vào đây để chống thẻ <a> bọc ngoài — đã thử sáng 03/09 và SAI:
+  // stopPropagation không huỷ hành vi mặc định của <a> (chỉ preventDefault mới huỷ), mà
+  // lại chặn luôn onClick nội bộ của next/link → trình duyệt TẢI LẠI CẢ TRANG thay vì
+  // chuyển trang mềm. Cách đúng là đặt component NGOÀI <Link> (xem my/page.tsx,
+  // leads-table.tsx). Cũng đừng đổi thành preventDefault: Radix có checkForDefaultPrevented
+  // nên panel sẽ thôi không mở nữa.
+  const chanNoiBot = (e: React.MouseEvent) => e.stopPropagation();
+
   const trigger = preview ? (
     <button
       type="button"
+      onClick={chanNoiBot}
       className="text-muted-foreground hover:text-foreground group flex w-full items-start gap-1 text-left text-xs italic transition-colors pointer-coarse:min-h-11"
       aria-label="Xem toàn bộ ghi chú & lần gọi"
     >
@@ -123,6 +134,7 @@ export function NoteThread({
   ) : (
     <button
       type="button"
+      onClick={chanNoiBot}
       className="text-muted-foreground hover:text-foreground group flex items-center gap-1 text-left text-xs transition-colors pointer-coarse:min-h-11"
       aria-label="Xem lịch sử gọi & ghi chú"
     >

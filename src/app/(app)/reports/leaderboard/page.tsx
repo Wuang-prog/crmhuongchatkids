@@ -3,6 +3,9 @@ import { Medal, Repeat2, Trophy } from "lucide-react";
 import { db } from "@/db";
 import { leads, resaleOrders, users } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
+// KHÁCH SỈ nằm ngoài MỌI con số của QL (quy tắc đã ghi ở dashboard). Thiếu lọc thì bảng
+// xếp hạng ra số khác /reports/monthly cùng kỳ, và QL nhìn thấy doanh số khách sỉ của sếp.
+import { hideWholesaleByLeadCond, hideWholesaleCond } from "@/lib/wholesale";
 import { landingOnlyFilter } from "@/lib/lead-source";
 import { getSelectedProject, requireRolePage } from "@/lib/scope";
 import { ROLE_LABEL } from "@/lib/format";
@@ -18,6 +21,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { NoProject } from "@/components/no-project";
 
 export const metadata = { title: "Bảng xếp hạng · HC CRM" };
 
@@ -41,7 +45,7 @@ export default async function LeaderboardPage({
   requireRolePage(user, ["admin", "ql"]);
   const { project } = await getSelectedProject(user);
   if (!project) {
-    return <p className="text-muted-foreground">Chưa có project nào.</p>;
+    return <NoProject coTheTao={user.role === "admin"} />;
   }
 
   const sp = await searchParams;
@@ -69,6 +73,7 @@ export default async function LeaderboardPage({
           isNotNull(leads.assignedAt),
           gte(leads.assignedAt, from),
           lte(leads.assignedAt, to),
+          hideWholesaleCond(user),
         ),
       )
       .groupBy(leads.assignedTo),
@@ -89,6 +94,7 @@ export default async function LeaderboardPage({
           isNotNull(leads.closedAt),
           gte(leads.closedAt, from),
           lte(leads.closedAt, to),
+          hideWholesaleCond(user),
         ),
       )
       .groupBy(leads.assignedTo),
@@ -103,6 +109,7 @@ export default async function LeaderboardPage({
           isNotNull(leads.resaleAssignedAt),
           gte(leads.resaleAssignedAt, from),
           lte(leads.resaleAssignedAt, to),
+          hideWholesaleCond(user),
         ),
       )
       .groupBy(leads.resaleUserId),
@@ -119,6 +126,7 @@ export default async function LeaderboardPage({
           eq(resaleOrders.projectId, pid),
           gte(resaleOrders.closedAt, from),
           lte(resaleOrders.closedAt, to),
+          hideWholesaleByLeadCond(user, resaleOrders.leadId),
         ),
       )
       .groupBy(resaleOrders.resaleUserId),

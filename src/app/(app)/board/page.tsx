@@ -11,6 +11,7 @@ import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { DesktopOnly } from "@/components/desktop-only";
 import { BoardClient, type BoardLead } from "./board-client";
+import { NoProject } from "@/components/no-project";
 
 export const metadata = { title: "Kanban · HC CRM" };
 
@@ -21,7 +22,7 @@ export default async function BoardPage() {
   requireRolePage(user, ["admin", "ql"]);
   const { project } = await getSelectedProject(user);
   if (!project) {
-    return <p className="text-muted-foreground">Chưa có project nào.</p>;
+    return <NoProject coTheTao={user.role === "admin"} />;
   }
 
   const [rows, telesales] = await Promise.all([
@@ -39,7 +40,8 @@ export default async function BoardPage() {
     id: l.id,
     name: l.name,
     phone: l.phone,
-    value: l.value,
+    // Giá trị THẬT khi đã có — để tổng đầu cột kanban khớp doanh thu ở báo cáo.
+    value: l.realValue ?? l.value,
     status: l.status,
     assigneeName: l.assignee?.displayName ?? null,
     createdAt: l.createdAt.toISOString(),

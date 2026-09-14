@@ -65,11 +65,14 @@ export function DateField({
           onChange?.(e.target.value);
         }}
         className={cn(
-          "border-input bg-background h-9 w-full rounded-md border px-3 text-sm outline-none",
+          "border-input bg-background h-9 w-full rounded-md border px-3 text-sm outline-none pointer-coarse:h-11",
           "focus-visible:border-ring focus-visible:ring-ring/40 focus-visible:ring-2",
-          // ẩn chữ locale của native input nhưng GIỮ biểu tượng lịch bấm được
-          // app 1 chế độ TỐI → biểu tượng lịch của trình duyệt cũng phải tối
-          "text-transparent [color-scheme:dark]",
+          // Ẩn chữ locale của native input nhưng GIỮ biểu tượng lịch bấm được.
+          // 03/09/2026 — SỬA: trước đây để [color-scheme:dark] kèm chú thích "app 1 chế độ
+          // TỐI", sót lại từ thời nền tối. App đã chốt CHỈ NỀN SÁNG (tokens.css) nên
+          // Chrome/Edge vẽ biểu tượng lịch màu SÁNG trên nền input gần trắng → gần như
+          // vô hình, người dùng không biết bấm vào đâu để mở lịch.
+          "text-transparent [color-scheme:light]",
           "[&::-webkit-datetime-edit]:opacity-0",
           "[&::-webkit-calendar-picker-indicator]:opacity-100 [&::-webkit-calendar-picker-indicator]:cursor-pointer",
         )}

@@ -3,16 +3,20 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  CalendarClock,
   ChartColumn,
   FileUp,
   Filter,
+  BadgeDollarSign,
   HandCoins,
   HeartHandshake,
   Inbox,
   LayoutDashboard,
   Lock,
   LayoutGrid,
+  Link2,
   Megaphone,
+  MessagesSquare,
   Package,
   PhoneCall,
   Repeat2,
@@ -49,6 +53,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/sales", label: "Bán hàng", Icon: ShoppingCart },
         { href: "/recall", label: "Thu hồi & chia lại", Icon: Undo2 },
         { href: "/resale", label: "Chăm sóc sau bán", Icon: HeartHandshake },
+        { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
+        { href: "/settings/channels", label: "Kênh chat", Icon: Link2 },
         { href: "/reconcile", label: "Đối soát COD", Icon: HandCoins },
       ],
     },
@@ -58,9 +64,12 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/reports/monthly", label: "Báo cáo tháng", Icon: ChartColumn },
         { href: "/reports/funnel", label: "Phễu landing", Icon: Filter },
         { href: "/reports/speed", label: "Tốc độ gọi lead", Icon: Timer },
+        { href: "/reports/calls", label: "Cuộc gọi", Icon: PhoneCall },
         { href: "/reports/overview", label: "Tổng quan job", Icon: LayoutGrid },
         { href: "/reports/resale", label: "Thưởng resale", Icon: Repeat2 },
         { href: "/reports/leaderboard", label: "Bảng xếp hạng", Icon: Trophy },
+        { href: "/reports/nhan-su", label: "Doanh số nhân sự", Icon: BadgeDollarSign },
+        { href: "/reports/data-thang", label: "Data theo tháng", Icon: CalendarClock },
         { href: "/reports/product", label: "Báo cáo sản phẩm", Icon: Package },
         { href: "/ads", label: "Quảng cáo", Icon: Megaphone },
       ],
@@ -95,6 +104,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/sales", label: "Bán hàng", Icon: ShoppingCart },
         { href: "/recall", label: "Thu hồi & chia lại", Icon: Undo2 },
         { href: "/resale", label: "Chăm sóc sau bán", Icon: HeartHandshake },
+        { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
+        { href: "/settings/channels", label: "Kênh chat", Icon: Link2 },
         { href: "/reconcile", label: "Đối soát COD", Icon: HandCoins },
       ],
     },
@@ -104,9 +115,12 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/reports/monthly", label: "Báo cáo tháng", Icon: ChartColumn },
         { href: "/reports/funnel", label: "Phễu landing", Icon: Filter },
         { href: "/reports/speed", label: "Tốc độ gọi lead", Icon: Timer },
+        { href: "/reports/calls", label: "Cuộc gọi", Icon: PhoneCall },
         { href: "/reports/overview", label: "Tổng quan job", Icon: LayoutGrid },
         { href: "/reports/resale", label: "Thưởng resale", Icon: Repeat2 },
         { href: "/reports/leaderboard", label: "Bảng xếp hạng", Icon: Trophy },
+        { href: "/reports/nhan-su", label: "Doanh số nhân sự", Icon: BadgeDollarSign },
+        { href: "/reports/data-thang", label: "Data theo tháng", Icon: CalendarClock },
         { href: "/reports/product", label: "Báo cáo sản phẩm", Icon: Package },
         { href: "/ads", label: "Quảng cáo", Icon: Megaphone },
       ],
@@ -119,11 +133,32 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
       ],
     },
   ],
-  sale: [{ items: [{ href: "/my", label: "Lead của tôi", Icon: PhoneCall }] }],
+  sale: [
+    {
+      items: [
+        { href: "/my", label: "Lead của tôi", Icon: PhoneCall },
+        { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
+      ],
+    },
+  ],
   resale: [
-    { items: [{ href: "/my", label: "Khách chăm sóc", Icon: HeartHandshake }] },
+    {
+      items: [
+        { href: "/my", label: "Khách chăm sóc", Icon: HeartHandshake },
+        { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
+      ],
+    },
   ],
 };
+
+/** Mọi mục điều hướng của 1 role, trải phẳng — dùng cho bảng lệnh Ctrl+K. */
+export function navItemsForRole(
+  role: string,
+): { href: string; label: string; nhom: string }[] {
+  return (NAV_BY_ROLE[role] ?? []).flatMap((g) =>
+    g.items.map((i) => ({ href: i.href, label: i.label, nhom: g.title ?? "Chung" })),
+  );
+}
 
 /** Tổng số mục nav của 1 role — dùng để quyết định có dựng side-rail hay không. */
 export function navItemCount(role: string): number {
@@ -164,7 +199,7 @@ export function AppNav({
       {groups.map((group, gi) => (
         <div key={group.title ?? gi} className="flex flex-col gap-0.5">
           {group.title && (
-            <p className="text-muted-foreground/60 px-2.5 pt-1 pb-0.5 text-[10px] font-semibold tracking-[0.05em] uppercase">
+            <p className="text-muted-foreground px-2.5 pt-1 pb-0.5 text-[10px] font-semibold tracking-[0.05em] uppercase">
               {group.title}
             </p>
           )}

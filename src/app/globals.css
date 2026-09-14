@@ -87,6 +87,38 @@
     @apply font-heading;
     font-style: normal;
   }
+
+  /* ── CHI TIẾT NHỎ, CẢM NHẬN NGAY (03/09/2026) ────────────────────────────────
+   * Bôi đen văn bản: mặc định của trình duyệt là xanh dương hệ thống, lạc hẳn khỏi
+   * bảng màu — nhân viên bôi đen SĐT/mã đơn để copy suốt ngày nên chỗ này lộ nhiều. */
+  ::selection {
+    background-color: color-mix(in oklab, var(--primary) 22%, transparent);
+    color: var(--foreground);
+  }
+
+  /* Thanh cuộn mảnh, chìm vào nền, đậm lên khi rê chuột. Thanh cuộn xám to mặc định
+   * của Windows là thứ làm giao diện web trông "thô" nhất trên máy nhân viên. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--foreground) 18%, transparent) transparent;
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background-color: color-mix(in oklab, var(--foreground) 16%, transparent);
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: color-mix(in oklab, var(--foreground) 30%, transparent);
+    background-clip: content-box;
+  }
   /* Tôn trọng prefers-reduced-motion: gần như tắt mọi animation/transition
    * (overlay animate-in/out, Skeleton pulse, switch/checkbox…) cho người nhạy
    * chuyển động. Giữ tức thời, không giật. */
@@ -187,10 +219,18 @@
     display: none;
   }
 
-  /* Reveal 1 khối khi vào màn */
+  /* Reveal 1 khối khi vào màn.
+   *
+   * ⚠️ KHÔNG THÊM `will-change: transform` VÀO ĐÂY (đã gỡ 03/09/2026).
+   * `PageTransition` bọc TOÀN BỘ nội dung mọi trang bằng lớp này, mà `will-change:
+   * transform` tạo KHUNG NEO cho mọi `position: fixed` con — nên thanh thao tác hàng loạt
+   * của /leads (`fixed inset-x-0 bottom-20`) neo vào thẻ bọc thay vì màn hình và rơi
+   * xuống cuối nội dung. Đo thật trong Chrome: có will-change thì mép dưới thanh nằm ở
+   * 1284px trong khi màn cao 900px — tức khuất hẳn ngoài màn.
+   * Bỏ đi không mất gì: keyframe kết thúc bằng `transform: none` nên sau 0,44s không còn
+   * transform, animation ngắn cũng chẳng cần gợi ý tối ưu này. */
   .hc-reveal {
     animation: hc-fade-up 0.44s cubic-bezier(0.16, 1, 0.3, 1) both;
-    will-change: transform, opacity;
   }
   /* Reveal có TẦNG (con lần lượt trồi lên) — dùng cho lưới KPI / danh sách card */
   .hc-stagger > * {

@@ -1,0 +1,583 @@
+import { and, count, desc, eq, ilike, isNull, or, sql } from "drizzle-orm";
+import { ChevronLeft, MessagesSquare, Search } from "lucide-react";
+import Link from "next/link";
+import { db } from "@/db";
+import {
+  channelAccounts,
+  conversationMessages,
+  conversationNotes,
+  conversations,
+  users,
+} from "@/db/schema";
+import { requireUser } from "@/lib/auth";
+import { getProjectRole, getSelectedProject } from "@/lib/scope";
+import { formatDateTime } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { PageHeader } from "@/components/page-header";
+import { ReplyBox } from "./reply-box";
+import { CustomerPanel } from "./customer-panel";
+import { mediaDinhKem } from "@/lib/media-tin";
+import { keoTinCuaHoiThoai } from "@/lib/hop-thu-meta";
+import { getProjectTeam, vaiTroDat } from "@/lib/scope";
+import { GiaoInline } from "./giao-inline";
+import { NoProject } from "@/components/no-project";
+
+export const metadata = { title: "Hộp thư · HC CRM" };
+
+/** Số tin nhắn MỚI NHẤT nạp cho một hội thoại. Đủ cho ngữ cảnh trả lời, không kéo cả
+ *  lịch sử vài trăm tin của khách quen xuống điện thoại. */
+const SO_TIN_HIEN = 60;
+
+/**
+ * Số hội thoại nạp mỗi lượt, và trần tuyệt đối cho một lần mở trang.
+ *
+ * 04/09/2026 — trước đây danh sách bị CHẶN CỨNG 150 hội thoại: không nói với ai, không
+ * có cách xem tiếp. Hộp thư page có hàng chục nghìn hội thoại mà màn hình chỉ hiện 150
+ * rồi hết. Nay có tìm kiếm + lọc + "xem thêm", và tiêu đề nói rõ đang hiện bao nhiêu
+ * trên tổng bao nhiêu. Vẫn giữ trần vì mỗi hội thoại là một khối HTML kết xuất sẵn —
+ * nhồi cả chục nghìn xuống trình duyệt là treo máy sale.
+ */
+const MOI_LUOT = 100;
+const TRAN_MOT_LAN = 600;
+
+// HỘP THƯ FACEBOOK — đọc và trả lời tin khách ngay trong CRM (master–detail qua ?c=).
+// Server-render cho chắc: danh sách trái + thread phải; bấm hội thoại đổi ?c=, trả lời
+// xong router.refresh() nạp lại.
+export default async function InboxPage({
+  searchParams,
+}: {
+  searchParams: Promise<{
+    c?: string;
+    q?: string;
+    chuaDoc?: string;
+    n?: string;
+    nv?: string;
+  }>;
+}) {
+  const user = await requireUser();
+  const sp = await searchParams;
+  const { project } = await getSelectedProject(user);
+  if (!project) {
+    return <NoProject coTheTao={user.role === "admin"} />;
+  }
+  const vaiTro = await getProjectRole(user, project.id);
+
+  const q = (sp.q ?? "").trim().slice(0, 60);
+  const chiDangCho = sp.chuaDoc === "1";
+  /**
+   * LỌC THEO NGƯỜI PHỤ TRÁCH — "me" của tôi, "chua" chưa giao ai, rỗng = tất cả.
+   *
+   * 08/09/2026 — cột `conversations.assigned_to` có sẵn từ đầu nhưng chưa màn hình nào
+   * ghi vào, nên 69.347 hội thoại đều vô chủ: ai cũng thấy mọi thứ, nên không ai thấy
+   * việc của riêng mình và khách chờ thì cả đội cùng tưởng người khác đã trả lời.
+   */
+  const loc = sp.nv ?? "";
+  const soHien = Math.min(
+    TRAN_MOT_LAN,
+    Math.max(MOI_LUOT, Number(sp.n) || MOI_LUOT),
+  );
+
+  /** Giữ nguyên bộ lọc đang xem khi bấm sang hội thoại khác / xem thêm. */
+  function duongDan(doi: Record<string, string | undefined>): string {
+    const p = new URLSearchParams();
+    if (q) p.set("q", q);
+    if (chiDangCho) p.set("chuaDoc", "1");
+    if (loc) p.set("nv", loc);
+    if (soHien !== MOI_LUOT) p.set("n", String(soHien));
+    for (const [k, v] of Object.entries(doi)) {
+      if (v === undefined) p.delete(k);
+      else p.set(k, v);
+    }
+    const s = p.toString();
+    return s ? `/hop-thu?${s}` : "/hop-thu";
+  }
+
+  // Tổng THẬT của cả job — để tiêu đề không nói dối về số hội thoại đang có.
+  const [tongHop] = await db
+    .select({
+      tong: count(),
+      /**
+       * KHÁCH ĐANG CHỜ = tin cuối cùng là của khách.
+       *
+       * 08/09/2026 — bản đầu đếm bằng `so_tin_chua_doc > 0` lấy thẳng từ Facebook và
+       * gắn nhãn "chưa trả lời". Sai to: `unread_count` chỉ nói page chưa bấm ĐÃ ĐỌC
+       * trong Business Suite. Đo trên 260 hội thoại đã có nội dung thì 249 cái (96%)
+       * có nhãn chưa đọc mà TIN CUỐI LÀ CỦA SHOP — đã trả lời xong. Màn hình vì thế
+       * báo 59.470 "chưa trả lời", ai nhìn cũng tưởng gần 60 nghìn khách bị bỏ rơi.
+       * Nay đếm đúng thứ cần biết: còn bao nhiêu người shop chưa nói câu cuối.
+       */
+      dangCho:
+        sql<number>`count(*) filter (where ${conversations.tinCuoiTuKhach})`.mapWith(
+          Number,
+        ),
+      /** Chưa kéo được tin nào nên chưa biết ai nói câu cuối — nói thật thay vì đoán. */
+      cuaToi:
+        sql<number>`count(*) filter (where ${conversations.assignedTo} = ${user.id})`.mapWith(
+          Number,
+        ),
+      chuaGiao:
+        sql<number>`count(*) filter (where ${conversations.assignedTo} is null)`.mapWith(
+          Number,
+        ),
+      chuaRo:
+        sql<number>`count(*) filter (where ${conversations.tinCuoiTuKhach} is null)`.mapWith(
+          Number,
+        ),
+    })
+    .from(conversations)
+    .where(eq(conversations.projectId, project.id));
+
+  const dieuKien = and(
+    eq(conversations.projectId, project.id),
+    q
+      ? or(
+          ilike(conversations.khachTen, `%${q}%`),
+          ilike(conversations.tinCuoi, `%${q}%`),
+        )
+      : undefined,
+    chiDangCho ? eq(conversations.tinCuoiTuKhach, true) : undefined,
+    loc === "me"
+      ? eq(conversations.assignedTo, user.id)
+      : loc === "chua"
+        ? isNull(conversations.assignedTo)
+        : undefined,
+  );
+
+  // Lấy DƯ 1 dòng để biết còn nữa hay không mà không phải đếm lại lần hai.
+  const duLieu = await db
+    .select({
+      id: conversations.id,
+      khachTen: conversations.khachTen,
+      tinCuoi: conversations.tinCuoi,
+      tinCuoiAt: conversations.tinCuoiAt,
+      soTinChuaDoc: conversations.soTinChuaDoc,
+      leadId: conversations.leadId,
+      khachExternalId: conversations.khachExternalId,
+      nhan: conversations.nhan,
+      danhGia: conversations.danhGia,
+      assignedTo: conversations.assignedTo,
+      page: channelAccounts.ten,
+      kenh: channelAccounts.kenh,
+    })
+    .from(conversations)
+    .leftJoin(channelAccounts, eq(channelAccounts.id, conversations.channelAccountId))
+    .where(dieuKien)
+    .orderBy(desc(conversations.tinCuoiAt))
+    .limit(soHien + 1);
+  const nhanSuJob = await getProjectTeam(project.id);
+  const laQuanLy = vaiTroDat(vaiTro, ["project_admin", "ql"]);
+  const tenNhanSu = new Map(nhanSuJob.map((u) => [u.id, u.displayName]));
+  const conNua = duLieu.length > soHien;
+  const ds = conNua ? duLieu.slice(0, soHien) : duLieu;
+
+  const boLoc = (
+    <div className="flex flex-wrap items-center gap-2">
+      {/* Biểu mẫu GET thuần: không cần mã trình duyệt, Enter là tìm, bấm Back là quay
+          lại đúng kết quả cũ. */}
+      <form action="/hop-thu" method="get" className="flex min-w-0 flex-1 items-center">
+        {chiDangCho && <input type="hidden" name="chuaDoc" value="1" />}
+        {loc && <input type="hidden" name="nv" value={loc} />}
+        <div className="relative w-full max-w-sm">
+          <Search
+            className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2"
+            aria-hidden
+          />
+          <input
+            type="search"
+            name="q"
+            defaultValue={q}
+            placeholder="Tìm tên khách hoặc nội dung tin…"
+            aria-label="Tìm hội thoại"
+            className="border-input bg-background h-9 w-full rounded-md border pr-2 pl-8 text-sm pointer-coarse:min-h-11"
+          />
+        </div>
+      </form>
+      <Link
+        href={duongDan({
+          chuaDoc: chiDangCho ? undefined : "1",
+          c: undefined,
+          n: undefined,
+        })}
+        title="Hội thoại mà người nói câu cuối là khách — shop chưa trả lời"
+        className={cn(
+          "rounded-md border px-2.5 py-1.5 text-xs font-medium",
+          chiDangCho
+            ? "border-primary bg-primary/10 text-primary"
+            : "border-border text-muted-foreground hover:bg-muted/50",
+        )}
+      >
+        Khách đang chờ ({tongHop?.dangCho ?? 0})
+      </Link>
+      {/* AI LÀM VIỆC NÀY — hai nút dưới biến hộp thư chung thành việc có chủ. */}
+      <Link
+        href={duongDan({ nv: loc === "me" ? undefined : "me", c: undefined, n: undefined })}
+        className={cn(
+          "rounded-md border px-2.5 py-1.5 text-xs font-medium",
+          loc === "me"
+            ? "border-primary bg-primary/10 text-primary"
+            : "border-border text-muted-foreground hover:bg-muted/50",
+        )}
+      >
+        Của tôi ({tongHop?.cuaToi ?? 0})
+      </Link>
+      <Link
+        href={duongDan({ nv: loc === "chua" ? undefined : "chua", c: undefined, n: undefined })}
+        className={cn(
+          "rounded-md border px-2.5 py-1.5 text-xs font-medium",
+          loc === "chua"
+            ? "border-primary bg-primary/10 text-primary"
+            : "border-border text-muted-foreground hover:bg-muted/50",
+        )}
+      >
+        Chưa giao ({tongHop?.chuaGiao ?? 0})
+      </Link>
+      {(q || chiDangCho || loc) && (
+        <Link href="/hop-thu" className="text-muted-foreground text-xs underline">
+          Xoá lọc
+        </Link>
+      )}
+    </div>
+  );
+
+  if ((tongHop?.tong ?? 0) === 0) {
+    return (
+      <div className="space-y-4">
+        <PageHeader
+          icon={MessagesSquare}
+          title="Hộp thư"
+          description={`${project.name} · tin nhắn Facebook`}
+        />
+        <p className="text-muted-foreground text-sm">
+          Chưa có hội thoại nào. Nối page ở <b>Kênh chat</b> rồi chờ hệ thống kéo về
+          (mỗi phút một lần).
+        </p>
+      </div>
+    );
+  }
+
+  const moTa =
+    `${project.name} · ${ds.length}/${tongHop.tong} hội thoại` +
+    (tongHop.dangCho > 0 ? ` · ${tongHop.dangCho} khách đang chờ` : "") +
+    // Nói rõ phần CHƯA BIẾT thay vì lặng lẽ gộp vào "đã xong": hội thoại lịch sử
+    // chưa kéo tin thì chưa xác định được ai nói câu cuối.
+    (tongHop.chuaRo > 0 ? ` · ${tongHop.chuaRo} chưa rõ` : "");
+
+  if (ds.length === 0) {
+    return (
+      <div className="space-y-3">
+        <PageHeader icon={MessagesSquare} title="Hộp thư" description={moTa} />
+        {boLoc}
+        <p className="text-muted-foreground text-sm">
+          Không có hội thoại nào khớp bộ lọc.
+        </p>
+      </div>
+    );
+  }
+
+  const chonId = Number(sp.c) || ds[0].id;
+  const chon = ds.find((c) => c.id === chonId) ?? ds[0];
+  // Người dùng CÓ CHỦ Ý mở một hội thoại (khác với mặc định chọn cái đầu danh sách).
+  // Trên điện thoại đây là cờ quyết định hiện danh sách hay hiện tin nhắn.
+  const daChon = Boolean(sp.c);
+
+  const docTin = (id: number) =>
+    db
+      .select({
+        id: conversationMessages.id,
+        tuKhach: conversationMessages.tuKhach,
+        noiDung: conversationMessages.noiDung,
+        dinhKem: conversationMessages.dinhKem,
+        guiLuc: conversationMessages.guiLuc,
+        // Tên nhân viên đã trả lời (chỉ tin gửi QUA CRM mới có gui_boi; trả lời ngoài
+        // Business Suite thì Facebook không cho biết ai gửi → hiện "Shop").
+        nhanVien: users.displayName,
+      })
+      .from(conversationMessages)
+      .leftJoin(users, eq(users.id, conversationMessages.guiBoi))
+      .where(eq(conversationMessages.conversationId, id))
+      // 03/09/2026 — CHẶN SỐ TIN. Trước đây không có limit: khách quen nhắn nhiều tháng
+      // có hàng trăm–hàng nghìn tin, mở đúng hội thoại đó là server đọc hết bảng rồi
+      // nhồi hết xuống điện thoại, dù người dùng chỉ cần vài tin cuối. Lấy 60 tin MỚI
+      // NHẤT (order giảm dần + limit) rồi để CSS đảo chiều lo phần hiển thị.
+      .orderBy(desc(conversationMessages.guiLuc))
+      .limit(SO_TIN_HIEN);
+
+  let tin = await docTin(chon.id);
+  // Hội thoại kéo về theo diện LỊCH SỬ chỉ có phần vỏ (tên khách, mốc thời gian) — nội
+  // dung tin nạp NGAY LÚC MỞ, một lần, rồi nằm luôn trong CSDL. Nhờ vậy CRM giữ được
+  // toàn bộ hộp thư mà không phải tải hàng trăm nghìn tin về trước.
+  if (tin.length === 0) {
+    try {
+      await keoTinCuaHoiThoai(chon.id);
+      tin = await docTin(chon.id);
+    } catch {
+      // Facebook lỗi / token hết hạn: vẫn hiện khung hội thoại, không làm sập trang.
+    }
+  }
+  // KHÔNG đảo mảng ở đây: giữ thứ tự MỚI→CŨ rồi để CSS flex-col-reverse lo phần hiển
+  // thị (xem khung tin nhắn bên dưới) — nhờ vậy trình duyệt TỰ NEO thanh cuộn ở tin mới
+  // nhất, không cần thêm dòng mã client nào.
+
+  const ghiChu = await db
+    .select({
+      id: conversationNotes.id,
+      noiDung: conversationNotes.noiDung,
+      tacGia: users.displayName,
+      createdAt: conversationNotes.createdAt,
+    })
+    .from(conversationNotes)
+    .leftJoin(users, eq(users.id, conversationNotes.userId))
+    .where(eq(conversationNotes.conversationId, chon.id))
+    .orderBy(desc(conversationNotes.createdAt));
+
+  return (
+    <div className="space-y-3">
+      <PageHeader icon={MessagesSquare} title="Hộp thư" description={moTa} />
+      <div className={cn(daChon && "hidden md:block")}>{boLoc}</div>
+      {/* BA CỘT CHỈ KHI THẬT SỰ VỪA (04/09/2026).
+          Trước đây bố cục bật 3 cột ngay từ md (768px) với hai cột hai bên KHOÁ CỨNG
+          288px + 256px. Cửa sổ hẹp hơn ~1.150px là khung tin nhắn bị bóp còn vài chục
+          pixel — chữ rơi xuống mỗi dòng MỘT KÝ TỰ, đọc không nổi (đo thật: 72px ở cửa
+          sổ 929px). Nay dùng lưới: md–lg hai cột (danh sách + tin nhắn, thông tin khách
+          nằm dưới), từ xl mới tách cột thứ ba, bề rộng nới dần theo màn hình. */}
+      <div
+        className={cn(
+          "grid gap-3",
+          "md:h-[calc(100dvh-13rem)]",
+          "md:grid-cols-[13rem_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)_auto]",
+          "lg:grid-cols-[16rem_minmax(0,1fr)]",
+          "xl:grid-cols-[17rem_minmax(0,1fr)_16rem] xl:grid-rows-[minmax(0,1fr)]",
+          "2xl:grid-cols-[19rem_minmax(0,1fr)_18rem]",
+        )}
+      >
+        {/* Danh sách hội thoại */}
+        <div
+          className={cn(
+            "border-border max-h-[65dvh] min-w-0 overflow-y-auto rounded-lg border md:row-span-2 md:max-h-none xl:row-span-1",
+            daChon && "hidden md:block",
+          )}
+        >
+          {ds.map((c) => (
+            <Link
+              key={c.id}
+              href={duongDan({ c: String(c.id) })}
+              className={cn(
+                "border-border/60 block border-b p-2.5 last:border-b-0",
+                c.id === chon.id ? "bg-primary/10" : "hover:bg-muted/50",
+              )}
+            >
+              <div className="flex items-center gap-1.5">
+                <span className="flex-1 truncate text-sm font-medium">
+                  {c.khachTen ?? "Khách"}
+                </span>
+                {c.soTinChuaDoc > 0 && (
+                  <span className="bg-primary/15 text-primary inline-flex min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold">
+                    {c.soTinChuaDoc}
+                  </span>
+                )}
+              </div>
+              <p className="text-muted-foreground truncate text-xs">
+                {c.tinCuoi ?? "…"}
+              </p>
+              <p className="text-muted-foreground truncate text-[11px]">
+                {/* HUY HIEU KENH — mot hop thu chung cho Facebook va Zalo thi phai nhin
+                    ra ngay dang tra loi ai qua duong nao, ke ca khi ten page giong nhau. */}
+                <span className="bg-muted text-foreground mr-1 rounded px-1 py-px text-[9px] font-medium">
+                  {c.kenh === "zalo_oa" ? "Zalo" : c.kenh === "instagram" ? "IG" : "FB"}
+                </span>
+                {c.page}
+                {c.tinCuoiAt ? ` · ${formatDateTime(c.tinCuoiAt)}` : ""}
+                {c.assignedTo
+                  ? ` · ${tenNhanSu.get(c.assignedTo) ?? "đã giao"}`
+                  : ""}
+              </p>
+              {c.nhan && c.nhan.length > 0 && (
+                <div className="mt-1 flex flex-wrap gap-1">
+                  {c.nhan.slice(0, 3).map((l) => (
+                    <span
+                      key={l}
+                      className="bg-primary/15 text-primary rounded-full px-1.5 py-px text-[9px] font-medium"
+                    >
+                      {l}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </Link>
+          ))}
+          {conNua &&
+            (soHien < TRAN_MOT_LAN ? (
+              <Link
+                href={duongDan({
+                  n: String(Math.min(TRAN_MOT_LAN, soHien + MOI_LUOT)),
+                  c: String(chon.id),
+                })}
+                className="text-primary hover:bg-muted/50 border-border/60 block border-t p-2.5 text-center text-xs font-medium"
+              >
+                Xem thêm {MOI_LUOT} hội thoại
+              </Link>
+            ) : (
+              <p className="text-muted-foreground border-border/60 border-t p-2.5 text-center text-[11px]">
+                Đang xem {TRAN_MOT_LAN} hội thoại gần nhất — dùng ô tìm kiếm để lọc tiếp.
+              </p>
+            ))}
+        </div>
+
+        {/* Thread + trả lời */}
+        <div
+          className={cn(
+            // Điện thoại: khoá chiều cao 70dvh để TIN NHẮN cuộn bên trong và ô trả lời
+            // luôn nằm trong tầm mắt — để cao tự do thì tin dài đẩy ô trả lời xuống tận
+            // cuối trang, sale phải cuộn cả trang mới nhắn được.
+            "border-border flex h-[70dvh] min-h-0 min-w-0 flex-col rounded-lg border md:col-start-2 md:row-start-1 md:h-auto",
+            !daChon && "hidden md:flex",
+          )}
+        >
+          <div className="border-border flex items-center gap-2 border-b p-3">
+            {/* Quay lại danh sách — chỉ cần trên điện thoại (máy tính thấy cả 2 cột). */}
+            <Link
+              href={duongDan({ c: undefined })}
+              aria-label="Quay lại danh sách hội thoại"
+              className="text-muted-foreground hover:text-foreground -ml-1 shrink-0 md:hidden"
+            >
+              <ChevronLeft className="size-5" aria-hidden />
+            </Link>
+            <span className="truncate font-semibold">{chon.khachTen ?? "Khách"}</span>
+            {chon.leadId && (
+              <Link
+                href={`/lead/${chon.leadId}`}
+                className="text-primary shrink-0 text-xs underline"
+              >
+                Xem lead
+              </Link>
+            )}
+            <span className="ml-auto flex items-center gap-2">
+              <GiaoInline
+                key={chon.id}
+                conversationId={chon.id}
+                assignedTo={chon.assignedTo}
+                staff={nhanSuJob}
+                laQuanLy={laQuanLy}
+                toiLaAi={user.id}
+              />
+              <span className="text-muted-foreground hidden truncate text-xs 2xl:block">
+                {chon.page}
+              </span>
+            </span>
+          </div>
+
+          {/* flex-col-reverse + mảng tin theo thứ tự MỚI→CŨ: trình duyệt tự neo thanh
+              cuộn ở đáy (tin mới nhất) và GIỮ nguyên đáy khi có tin mới về. Trước đây
+              mảng được đảo sẵn thành cũ→mới nên mở hội thoại ra là đứng ở TIN CŨ NHẤT —
+              sale phải cuộn qua cả trăm tin mới thấy tin khách vừa nhắn. */}
+          <div className="flex flex-1 flex-col-reverse gap-2 overflow-y-auto p-3">
+            {tin.length === 0 && (
+              <p className="text-muted-foreground self-center text-xs">
+                Chưa nạp được nội dung tin của hội thoại này.
+              </p>
+            )}
+            {tin.map((m) => (
+              <div
+                key={m.id}
+                className={cn(
+                  "max-w-[75%] rounded-lg px-3 py-1.5 text-sm break-words whitespace-pre-wrap",
+                  m.tuKhach
+                    ? "bg-muted self-start"
+                    : "bg-primary text-primary-foreground self-end",
+                )}
+              >
+                {m.noiDung && (
+                  <span className="block break-words whitespace-pre-wrap">
+                    {m.noiDung}
+                  </span>
+                )}
+                {(() => {
+                  const media = mediaDinhKem(m.dinhKem);
+                  if (media.length === 0) {
+                    return m.noiDung ? null : (
+                      <span className="italic opacity-70">[tệp đính kèm]</span>
+                    );
+                  }
+                  return (
+                    <div className="mt-1 flex flex-wrap gap-1">
+                      {media.map((mm, i) => (
+                        <a
+                          key={i}
+                          href={mm.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="relative block"
+                        >
+                          {/* Ảnh từ CDN Facebook — URL có hạn dùng, tin cũ có thể hết
+                              hạn (hiện ô vỡ). Tin gần đây thì xem được. */}
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={mm.url}
+                            alt="ảnh đính kèm"
+                            loading="lazy"
+                            className="max-h-52 max-w-[13rem] rounded-md object-cover"
+                          />
+                          {mm.video && (
+                            <span className="absolute inset-0 flex items-center justify-center rounded-md bg-black/25 text-2xl text-white">
+                              ▶
+                            </span>
+                          )}
+                        </a>
+                      ))}
+                    </div>
+                  );
+                })()}
+                <span
+                  className={cn(
+                    "mt-0.5 block text-[10px]",
+                    m.tuKhach ? "text-muted-foreground" : "text-primary-foreground/70",
+                  )}
+                >
+                  {/* AI GỬI TIN — khách thì tên khách, shop thì tên nhân viên trả lời
+                      (hoặc "Shop" nếu trả ngoài CRM). Trước đây chỉ có giờ nên không
+                      biết ai nhắn. */}
+                  <b className="font-medium">
+                    {m.tuKhach ? (chon.khachTen ?? "Khách") : (m.nhanVien ?? "Shop")}
+                  </b>{" "}
+                  · {formatDateTime(m.guiLuc)}
+                </span>
+              </div>
+            ))}
+          </div>
+
+          {!vaiTro ? (
+            <p className="border-border text-muted-foreground border-t p-3 text-xs">
+              Bạn không thuộc job này nên chỉ xem, không trả lời được.
+            </p>
+          ) : chon.khachExternalId ? (
+            <ReplyBox conversationId={chon.id} />
+          ) : (
+            <p className="border-border text-muted-foreground border-t p-3 text-xs">
+              Không xác định được người nhận — hội thoại này không trả lời được.
+            </p>
+          )}
+        </div>
+
+        {/* Thông tin khách: nhãn, đánh giá, ghi chú, lên đơn */}
+        <CustomerPanel
+          key={chon.id}
+          className={cn(
+            "md:col-start-2 md:row-start-2 md:max-h-52 xl:col-start-3 xl:row-start-1 xl:max-h-none",
+            !daChon && "hidden md:block",
+          )}
+          conversationId={chon.id}
+          leadId={chon.leadId}
+          nhan={chon.nhan}
+          danhGia={chon.danhGia}
+          coQuyen={Boolean(vaiTro)}
+          notes={ghiChu.map((g) => ({
+            id: g.id,
+            noiDung: g.noiDung,
+            tacGia: g.tacGia,
+            luc: formatDateTime(g.createdAt),
+          }))}
+        />
+      </div>
+    </div>
+  );
+}

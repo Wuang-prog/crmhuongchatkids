@@ -24,6 +24,11 @@ import { SectionLabel } from "@/components/section-label";
 import { ProjectDot } from "@/components/project-badge";
 import { StatTile } from "@/components/stat-tile";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { NoProject } from "@/components/no-project";
+// KHÁCH SỈ nằm ngoài MỌI con số của QL (quy tắc ghi ở dashboard). Thiếu lọc thì báo
+// cáo này ra số KHÁC các báo cáo đã lọc cùng kỳ, và QL nhìn thấy doanh số khách sỉ
+// mà sếp giữ riêng. Hàm trả undefined với admin nên admin vẫn thấy đủ.
+import { hideWholesaleByLeadCond, hideWholesaleCond } from "@/lib/wholesale";
 
 export const metadata = { title: "Tổng quan job · HC CRM" };
 
@@ -61,7 +66,7 @@ export default async function OverviewPage() {
   requireRolePage(user, ["admin", "ql"]);
   const projects = await getProjectsForUser(user);
   if (projects.length === 0) {
-    return <p className="text-muted-foreground">Chưa có project nào.</p>;
+    return <NoProject coTheTao={user.role === "admin"} />;
   }
   const projectIds = projects.map((p) => p.id);
   const dayStart = vnDayStart();
@@ -80,7 +85,13 @@ export default async function OverviewPage() {
         imported: importedOnlyFilter(),
       })
       .from(leads)
-      .where(and(inArray(leads.projectId, projectIds), gte(leads.createdAt, dayStart)))
+      .where(
+        and(
+          inArray(leads.projectId, projectIds),
+          gte(leads.createdAt, dayStart),
+          hideWholesaleCond(user),
+        ),
+      )
       .groupBy(leads.projectId),
     db
       .select({
@@ -90,7 +101,11 @@ export default async function OverviewPage() {
       })
       .from(leads)
       .where(
-        and(inArray(leads.projectId, projectIds), gte(leads.createdAt, monthStart)),
+        and(
+          inArray(leads.projectId, projectIds),
+          gte(leads.createdAt, monthStart),
+          hideWholesaleCond(user),
+        ),
       )
       .groupBy(leads.projectId),
     db
@@ -107,6 +122,7 @@ export default async function OverviewPage() {
           inArray(leads.projectId, projectIds),
           isNotNull(leads.closedAt),
           gte(leads.closedAt, monthStart),
+          hideWholesaleCond(user),
         ),
       )
       .groupBy(leads.projectId),
@@ -119,7 +135,13 @@ export default async function OverviewPage() {
         n: landingOnlyFilter(),
       })
       .from(leads)
-      .where(and(inArray(leads.projectId, projectIds), gte(leads.createdAt, d30)))
+      .where(
+        and(
+          inArray(leads.projectId, projectIds),
+          gte(leads.createdAt, d30),
+          hideWholesaleCond(user),
+        ),
+      )
       .groupBy(leads.projectId, sql`2`),
     // Doanh thu ĐƠN TÁI MUA tháng này theo project (resale_orders.closed_at)
     db
@@ -132,6 +154,7 @@ export default async function OverviewPage() {
         and(
           inArray(resaleOrders.projectId, projectIds),
           gte(resaleOrders.closedAt, monthStart),
+          hideWholesaleByLeadCond(user, resaleOrders.leadId),
         ),
       )
       .groupBy(resaleOrders.projectId),

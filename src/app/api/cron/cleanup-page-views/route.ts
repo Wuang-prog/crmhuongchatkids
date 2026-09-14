@@ -5,6 +5,7 @@
 // đều dùng dữ liệu vài tuần gần nhất, nên giữ quá 90 ngày là trả tiền lưu trữ cho dữ liệu
 // không ai đọc. Bảo vệ bằng CRON_SECRET giống `/api/cron/import-nhanh-success`.
 import { timingSafeEqual } from "node:crypto";
+import { ghiNhipCron } from "@/lib/cron-heartbeat";
 import { NextRequest, NextResponse } from "next/server";
 import { lt } from "drizzle-orm";
 import { db } from "@/db";
@@ -40,6 +41,7 @@ export async function GET(req: NextRequest) {
     .where(lt(pageViews.createdAt, cutoff))
     .returning({ id: pageViews.id });
 
+  await ghiNhipCron("cleanup-page-views", true);
   return NextResponse.json({
     ok: true,
     ts: new Date().toISOString(),

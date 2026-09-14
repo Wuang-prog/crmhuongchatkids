@@ -11,6 +11,7 @@ import {
 import { hideWholesaleCond } from "@/lib/wholesale";
 import { PageHeader } from "@/components/page-header";
 import { RecallClient } from "./recall-client";
+import { NoProject } from "@/components/no-project";
 
 export const metadata = { title: "Thu hồi & chia lại · HC CRM" };
 
@@ -19,7 +20,7 @@ export default async function RecallPage() {
   requireRolePage(user, ["admin", "ql"]);
   const { project } = await getSelectedProject(user);
   if (!project) {
-    return <p className="text-muted-foreground">Chưa có project nào.</p>;
+    return <NoProject coTheTao={user.role === "admin"} />;
   }
 
   const telesales = await getProjectStaff(project.id);

@@ -8,6 +8,7 @@ import { getSelectedProject, requireRolePage } from "@/lib/scope";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
 import { AdsClient } from "./ads-client";
+import { NoProject } from "@/components/no-project";
 
 // Trang Quảng cáo — CHỈ ĐỌC (ROAS/CPA per campaign từ Meta insights).
 // ĐÃ GỠ (23/07/2026): agent tự tối ưu, panel CPL, nút tắt/scale tay và mọi đường GHI
@@ -20,7 +21,7 @@ export default async function AdsPage() {
   requireRolePage(user, ["admin", "ql"]);
   const { project } = await getSelectedProject(user);
   if (!project) {
-    return <p className="text-muted-foreground">Chưa có project nào.</p>;
+    return <NoProject coTheTao={user.role === "admin"} />;
   }
 
   const cfg = await db.query.projectAdConfigs.findFirst({

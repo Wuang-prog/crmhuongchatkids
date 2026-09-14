@@ -2,7 +2,7 @@
 
 import { Phone } from "lucide-react";
 import { AppNav, navItemCount, type NavBadges } from "@/components/app-nav";
-import { ProjectSwitcher } from "@/components/project-switcher";
+import { CommandPalette } from "@/components/command-palette";
 import { UserAvatar } from "@/components/user-avatar";
 import { ROLE_LABEL } from "@/lib/format";
 
@@ -35,7 +35,7 @@ export function SidebarContent({
           <p className="font-heading text-sm leading-none font-semibold tracking-tight">
             HC CRM
           </p>
-          <p className="text-muted-foreground/80 mt-0.5 text-[10px] font-semibold tracking-[0.04em] uppercase">
+          <p className="text-muted-foreground mt-0.5 text-[10px] font-semibold tracking-[0.04em] uppercase">
             {ROLE_LABEL[user.role] ?? user.role}
           </p>
         </div>
@@ -43,23 +43,34 @@ export function SidebarContent({
 
       {projects.length > 0 && (
         <div className="px-3 pb-2">
-          <ProjectSwitcher
+          {/* BẢNG LỆNH thay danh sách xổ: gõ tìm job hoặc nhảy thẳng màn hình.
+              Đo trên bản dựng thử 100 job, danh sách xổ dài 2.800px và không có ô tìm
+              — QL đa job đổi job hàng chục lần mỗi ngày thì không dùng nổi. */}
+          <CommandPalette
+            role={user.role}
             projects={projects}
             selectedProjectId={selectedProjectId}
-            className="w-full"
           />
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto px-2 py-1">
-        <AppNav role={user.role} badges={badges} onNavigate={onNavigate} />
+      {/* Mờ dần ở đáy = dấu hiệu "còn mục bên dưới". Thanh 19-20 mục tràn khỏi laptop
+          1366×768; trước đây cuộn được nhưng không có gì báo, nên người dùng tưởng hết. */}
+      <div className="relative min-h-0 flex-1">
+        <div className="h-full overflow-y-auto px-2 py-1">
+          <AppNav role={user.role} badges={badges} onNavigate={onNavigate} />
+        </div>
+        <div
+          className="from-sidebar pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-gradient-to-t to-transparent"
+          aria-hidden
+        />
       </div>
 
       <div className="border-sidebar-border flex items-center gap-2.5 border-t p-2.5">
         <UserAvatar name={user.displayName} className="size-8" />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">{user.displayName}</p>
-          <p className="text-muted-foreground/80 text-[10px] font-semibold tracking-[0.04em] uppercase">
+          <p className="text-muted-foreground text-[10px] font-semibold tracking-[0.04em] uppercase">
             {ROLE_LABEL[user.role] ?? user.role}
           </p>
         </div>

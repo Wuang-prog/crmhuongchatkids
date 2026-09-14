@@ -79,7 +79,7 @@ function BoardCard({
             </Link>
             {lead.returning && <ReturningBadge />}
           </div>
-          <PhoneChip phone={lead.phone} variant="chip" className="mt-1" />
+          <PhoneChip leadId={lead.id} phone={lead.phone} variant="chip" className="mt-1" />
         </div>
         {canRecallThis && (
           <button
@@ -151,7 +151,10 @@ function Column({
 }) {
   const { setNodeRef, isOver } = useDroppable({
     id: status,
-    disabled: status === "cho_chia",
+    // Cột "Lên đơn" KHÔNG nhận thả: trạng thái này do hệ thống tự đặt sau khi đẩy đơn
+    // sang Nhanh thành công. Trước đây cột vẫn sáng viền như cột hợp lệ, thả xuống thì thẻ
+    // nhảy sang rồi bật ngược lại kèm lỗi — người dùng tưởng phần mềm hỏng.
+    disabled: status === "cho_chia" || status === "len_don",
   });
   const meta = STATUS_META[status];
   const total = leads.reduce((s, l) => s + (l.value ?? 0), 0);

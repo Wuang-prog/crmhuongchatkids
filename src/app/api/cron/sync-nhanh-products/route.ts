@@ -7,6 +7,7 @@
 //
 // CHỈ ĐỌC từ Nhanh. Bảo vệ bằng CRON_SECRET giống các cron khác.
 import { timingSafeEqual } from "node:crypto";
+import { ghiNhipCron } from "@/lib/cron-heartbeat";
 import { NextRequest, NextResponse } from "next/server";
 import { jsonError } from "@/lib/api";
 import { dongBoSanPhamNhanh } from "@/lib/nhanh-product-sync";
@@ -27,5 +28,6 @@ export async function GET(req: NextRequest) {
   const kq = await dongBoSanPhamNhanh();
   // Lỗi phía Nhanh KHÔNG trả 500: cron nào cũng gọi bằng `curl -f`, 500 chỉ khiến log
   // đầy chữ "exit 22" mà không nói được lỗi gì. Trả 200 kèm ok:false + lý do nguyên văn.
+  await ghiNhipCron("sync-nhanh-products", true);
   return NextResponse.json({ ts: new Date().toISOString(), ...kq });
 }

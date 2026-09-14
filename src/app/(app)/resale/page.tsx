@@ -68,10 +68,12 @@ import { Pagination } from "@/components/pagination";
 import { shippingOrders } from "@/db/schema";
 import { NHANH_IMPORT_PROJECT_SLUG } from "@/lib/nhanh-import-success";
 import { docViecCham } from "@/lib/viec-cham-doc";
+import { tomTatDonTheoLead } from "@/lib/tom-tat-don-khach";
 import { CareTaskList } from "@/components/care-task-list";
 import { ResaleAssignClient } from "./resale-assign-client";
 import { ResaleReassignClient } from "./resale-reassign-client";
 import { ImportNhanhSuccessButton } from "./import-success-button";
+import { NoProject } from "@/components/no-project";
 
 export const metadata = { title: "Chăm sóc sau bán · HC CRM" };
 
@@ -93,8 +95,6 @@ type Filters = {
 
 /** Số lead "đã gán" mỗi trang — trước đây đổ 200 thẻ 1 lượt cùng 300 thẻ hàng chờ. */
 const ASSIGNED_PAGE_SIZE = RESALE_PAGE_SIZE;
-/** Trần dữ liệu nạp cho panel "Đảo số" (chỉ render khi QL chọn người nguồn). */
-const REASSIGN_POOL = 300;
 /** Trần thẻ "Hôm nay cần chăm" hiển thị cùng lúc. */
 const DUE_LIMIT = 30;
 
@@ -102,9 +102,12 @@ function ResaleRow({
   lead,
   highlight,
   lastNote,
+  don,
 }: {
   lead: Lead;
   highlight?: boolean;
+  /** Tóm tắt đơn đã mua — QL chia số cần biết khách này giá trị thế nào. */
+  don?: { soDon: number; ganNhat: string | null; sanPham: string[] };
   /**
    * GHI CHÚ TAY GẦN NHẤT (note/cham_soc) của khách.
    *
@@ -136,7 +139,7 @@ function ResaleRow({
       </div>
       {/* Mã import Sheet cũ tách khỏi tên — để đối chiếu, không chen vào tên khách. */}
       {code && (
-        <span className="text-muted-foreground/70 font-mono text-[10px]">{code}</span>
+        <span className="text-muted-foreground font-mono text-[10px]">{code}</span>
       )}
       <div className="mt-0.5">
         <PhoneChip phone={lead.phone} variant="plain" />
@@ -153,6 +156,20 @@ function ResaleRow({
           </span>
         )}
       </div>
+      {/* ĐƠN ĐÃ MUA — 26/08/2026, trước đây thẻ chỉ có tên + SĐT + một số tiền. */}
+      {don && don.soDon > 0 && (
+        <div className="border-border/60 mt-1.5 border-t pt-1.5">
+          <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 text-xs">
+            <span className="text-foreground font-medium">{don.soDon} đơn</span>
+            {don.ganNhat && <span>gần nhất {formatDate(don.ganNhat)}</span>}
+          </div>
+          {don.sanPham.length > 0 && (
+            <p className="text-muted-foreground mt-0.5 line-clamp-2 text-xs">
+              {don.sanPham.join(" · ")}
+            </p>
+          )}
+        </div>
+      )}
       {/* Ưu tiên ghi chú TAY gần nhất (người chăm vừa gọi vừa ghi); không có thì mới
           hiện ghi chú cố định của hồ sơ. */}
       {(lastNote || lead.resaleNote) && (
@@ -183,13 +200,25 @@ export default async function ResalePage({
 
   const { project } = await getSelectedProject(user);
   if (!project) {
-    return <p className="text-muted-foreground">Chưa có project nào.</p>;
+    return <NoProject coTheTao={user.role === "admin"} />;
   }
   const heading = project.name;
   const scopeConds = [
     eq(leads.projectId, project.id),
     inArray(leads.status, ["chot", "len_don"]),
     // Khách sỉ không vào hàng chờ chăm sóc — sếp tự giữ mối.
+    ...(hideWholesaleCond(user) ? [hideWholesaleCond(user)!] : []),
+  ];
+  /**
+   * ĐANG GIỮ = mọi khách đứng tên một CSKH, KHÔNG lọc trạng thái.
+   *
+   * Hàng chờ chia thì vẫn chỉ nhận lead đã chốt & đã giao (scopeConds ở trên) — đó
+   * là hàng sau bán thật. Nhưng con số "đang giữ" phải đếm ĐÚNG những gì người đó
+   * đang cầm, kể cả số QL giao tay hoặc chính họ tự nhập (trạng thái `moi`), nếu
+   * không thì ô đảo số hiện (0) trong khi danh sách bên trong vẫn ra khách.
+   */
+  const scopeGiu = [
+    eq(leads.projectId, project.id),
     ...(hideWholesaleCond(user) ? [hideWholesaleCond(user)!] : []),
   ];
 
@@ -313,7 +342,7 @@ export default async function ResalePage({
       db
         .select({ uid: leads.resaleUserId, n: count() })
         .from(leads)
-        .where(and(...scopeConds, isNotNull(leads.resaleUserId)))
+        .where(and(...scopeGiu, isNotNull(leads.resaleUserId)))
         .groupBy(leads.resaleUserId),
       // Lead đã chốt nhưng CHƯA GIAO — chưa đủ điều kiện vào hàng chờ chăm sóc.
       db
@@ -392,7 +421,7 @@ export default async function ResalePage({
   const assignedTotal = Number(assignedTotalR[0]?.n ?? 0);
   const lPage = paginate(assignedTotal, parsePage(f.lpage), ASSIGNED_PAGE_SIZE);
 
-  const [dueToday, list, reassignPool] = await Promise.all([
+  const [dueToday, list] = await Promise.all([
     db.query.leads.findMany({
       where: and(...scopeConds, resaleVisibleCond(), lte(leads.resaleNextAt, endToday)),
       orderBy: asc(leads.resaleNextAt),
@@ -404,21 +433,9 @@ export default async function ResalePage({
       limit: lPage.limit,
       offset: lPage.offset,
     }),
-    // Panel "Đảo số": chỉ cần id/tên/SĐT/tiền — không render ra DOM cho tới khi QL chọn
-    // người nguồn, nên nạp gọn 300 bản ghi là đủ dùng mà payload không phình.
-    db
-      .select({
-        id: leads.id,
-        name: leads.name,
-        phone: leads.phone,
-        realValue: leads.realValue,
-        value: leads.value,
-        resaleUserId: leads.resaleUserId,
-      })
-      .from(leads)
-      .where(and(...scopeConds, isNotNull(leads.resaleUserId)))
-      .orderBy(desc(leads.resaleAssignedAt))
-      .limit(REASSIGN_POOL),
+    // Panel "Đảo số" (mục 17) TỰ nạp khách của người nguồn theo yêu cầu qua
+    // /api/leads/by-resale khi QL chọn — không nạp sẵn ở đây nữa (mẫu 300-gần-nhất từng
+    // giấu mất khách của nhân viên gán lâu → panel báo "chưa giữ khách nào" dù đang giữ).
   ]);
 
   // LỊCH CHĂM SAU GIAO HÀNG (mốc 3/5/7/15/30 ngày) — do cron sinh-viec-cham sinh ra.
@@ -440,6 +457,11 @@ export default async function ResalePage({
       ...vcThieuNote.map((v) => v.leadId),
     ]),
   ]);
+  // Đơn đã mua của mọi khách đang hiện trên màn này.
+  const donTheoLead = await tomTatDonTheoLead([
+    ...new Set([...dueToday, ...listRest].map((l) => l.id)),
+  ]);
+
   const viecCham = vcThieuNote.map((v) => ({
     ...v,
     lastNote: ghiChu.get(v.leadId)?.lastNote ?? null,
@@ -682,7 +704,7 @@ export default async function ResalePage({
           </h2>
           <div className="hc-stagger grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(320px,1fr))]">
             {dueToday.map((l) => (
-              <ResaleRow key={l.id} lead={l} highlight lastNote={ghiChu.get(l.id)?.lastNote ?? null} />
+              <ResaleRow key={l.id} lead={l} highlight lastNote={ghiChu.get(l.id)?.lastNote ?? null} don={donTheoLead.get(l.id)} />
             ))}
           </div>
           {dueTotal > dueToday.length && (
@@ -697,15 +719,9 @@ export default async function ResalePage({
         <h2 className="mb-2 text-sm font-semibold">
           Đã gán resale ({assignedTotal.toLocaleString("vi-VN")})
         </h2>
-        {/* MỤC 17 — đảo số chăm sóc giữa 2 resale (QL/admin). */}
+        {/* MỤC 17 — đảo số chăm sóc giữa 2 resale (QL/admin). Panel tự nạp khách của người
+            nguồn theo yêu cầu qua /api/leads/by-resale (không phụ thuộc mẫu nạp sẵn). */}
         <ResaleReassignClient
-          leads={reassignPool.map((l) => ({
-            id: l.id,
-            name: splitImportCode(l.name).name,
-            phone: l.phone,
-            realValue: l.realValue ?? l.value,
-            resaleUserId: l.resaleUserId as number,
-          }))}
           resaleStaff={resaleStaff.map((s) => ({
             id: s.id,
             displayName: s.displayName,
@@ -743,7 +759,7 @@ export default async function ResalePage({
         </form>
         <div className="hc-stagger grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(320px,1fr))]">
           {listRest.map((l) => (
-            <ResaleRow key={l.id} lead={l} lastNote={ghiChu.get(l.id)?.lastNote ?? null} />
+            <ResaleRow key={l.id} lead={l} lastNote={ghiChu.get(l.id)?.lastNote ?? null} don={donTheoLead.get(l.id)} />
           ))}
           {listRest.length === 0 && (
             <EmptyState

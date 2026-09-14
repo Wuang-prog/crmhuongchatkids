@@ -7,12 +7,18 @@ import { leads } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getMemberProjectIds } from "@/lib/api";
 import { canViewLead, getProjectStaff } from "@/lib/scope";
-import { formatDateTime, formatMoney } from "@/lib/format";
+import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
 import { stripPhoneFromAddress } from "@/lib/resale-queue";
 import { STATUS_META, StatusBadge } from "@/lib/status-meta";
-import { ShippingBadge } from "@/lib/shipping-meta";
+import { ShippingBadge, SHIPPING_META } from "@/lib/shipping-meta";
+import { dongThoiGianDon } from "@/lib/dong-thoi-gian-don";
 import { getNhanhCarriers, isNhanhMock } from "@/lib/nhanh";
-import { getNhanhProductPicks, getNhanhLocationTree } from "@/lib/nhanh-catalog";
+import {
+  dongSanPhamCuaDon,
+  tongTienDong,
+  type DongSanPhamDon,
+} from "@/lib/dong-san-pham-don";
+import { getNhanhProductPicks } from "@/lib/nhanh-catalog";
 import { nhanhSettings } from "@/db/schema";
 import { ReturningBadge } from "@/app/(app)/queue/queue-client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -175,13 +181,15 @@ export default async function LeadDetailPage({
     shipOrders.length > 0 || (canShip && (!isNhanhMock() || isManager));
   // Danh mục + nguồn đơn cho form lên đơn (chỉ khi có nút lên đơn).
   // Danh mục SP + cây địa giới (đọc DB, đã sync) — chọn mã thật + tồn kho + ID địa chỉ v3.
-  const [shipCarriers, shipProducts, shipLocations] = hasShipping
-    ? await Promise.all([
-        getNhanhCarriers(),
-        getNhanhProductPicks(),
-        getNhanhLocationTree(),
-      ])
-    : [[], [], []];
+  const [shipCarriers, shipProducts] = hasShipping
+    ? await Promise.all([getNhanhCarriers(), getNhanhProductPicks()])
+    : [[], []];
+  // CÂY ĐỊA GIỚI KHÔNG CÒN NHÚNG VÀO TRANG NỮA (03/09/2026).
+  // Đo thật trước khi sửa: trang này nặng 707 KB, tải 1.204 ms, `wardId` xuất hiện đúng
+  // 10.554 lần — trong khi /my chỉ 79 KB / 110 ms. CSKH mở trang khách hàng trăm lượt mỗi
+  // ngày bằng 4G, mà cây địa giới chỉ dùng khi MỞ hộp thoại lên đơn.
+  // Nay hộp thoại tự gọi /api/nhanh/locations lúc mở (có cache cấp module + Cache-Control
+  // 1 giờ), nên mở khách thứ hai trở đi là tức thì.
   const nSet = hasShipping
     ? await db.query.nhanhSettings.findFirst({
         where: eq(nhanhSettings.projectId, lead.projectId),
@@ -250,9 +258,10 @@ export default async function LeadDetailPage({
         carriers={shipCarriers}
         defaultSource={shipDefaultSource}
         products={shipProducts}
-        locations={shipLocations}
         goiY={shipGoiY}
-        moSan={Boolean(donTaiMuaVuaGhi)}
+        moSan={Boolean(donTaiMuaVuaGhi) || lenDon === "tm"}
+        /* ?lenDon=tm = bấm "Ghi đơn" ở khối tái mua → lên đơn NÀY là đơn tái mua. */
+        taiMua={lenDon === "tm" || Boolean(donTaiMuaVuaGhi)}
         dongTaiMua={dongTuTaiMua}
       />
       {shipOrders.length > 0 && (
@@ -265,10 +274,87 @@ export default async function LeadDetailPage({
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                 <ShippingBadge status={o.status} mock={o.isMock} />
                 <span className="font-mono text-xs">{o.nhanhOrderId ?? "—"}</span>
+                {/* NGÀY ĐƠN — thiếu thì khách 87 đơn thành một khối không đọc nổi,
+                    không biết cái nào mới cái nào cũ. */}
+                <span className="text-muted-foreground text-xs tabular-nums">
+                  {formatDate(o.createdAt)}
+                </span>
                 <span className="text-muted-foreground ml-auto text-xs tabular-nums">
+                  {o.discountPercent ? `CK ${o.discountPercent}% · ` : ""}
                   COD {formatMoney(o.codAmount)}
                 </span>
               </div>
+              {/* CHI TIẾT SẢN PHẨM (23/08/2026).
+                  CSKH nhận khách từ sale nhưng trước đây chỉ thấy một dòng chữ tóm tắt
+                  và tổng tiền — gọi chăm mà không biết khách đang dùng thứ gì thì
+                  không tư vấn nổi. Dữ liệu vốn đã có sẵn trong đơn (7.010/7.026 đơn),
+                  chỉ là chưa hiện ra. Xem lib/dong-san-pham-don.ts. */}
+              {(() => {
+                const dong = dongSanPhamCuaDon(o);
+                if (dong.length === 0) return null;
+                const tong = tongTienDong(dong);
+                return (
+                  <div className="border-border/60 mt-1.5 space-y-0.5 border-t pt-1.5">
+                    {dong.map((d: DongSanPhamDon, i: number) => (
+                      <div
+                        key={`${d.ma ?? d.ten}-${i}`}
+                        className="flex flex-wrap items-baseline gap-x-2 text-xs"
+                      >
+                        <span className="min-w-0 flex-1 truncate">{d.ten}</span>
+                        {d.ma && (
+                          <span className="text-muted-foreground font-mono text-[10px]">
+                            {d.ma}
+                          </span>
+                        )}
+                        <span className="text-muted-foreground tabular-nums">
+                          {d.soLuong} × {formatMoney(d.donGia)}
+                        </span>
+                        <span className="w-[92px] text-right font-medium tabular-nums">
+                          {formatMoney(d.thanhTien)}
+                        </span>
+                      </div>
+                    ))}
+                    {/* Lệch với COD là dấu hiệu có phí ship hoặc cọc — nói ra để kế
+                        toán và CSKH không phải tự đoán. */}
+                    {tong !== o.codAmount && (
+                      <p className="text-muted-foreground pt-0.5 text-[11px]">
+                        Tiền hàng {formatMoney(tong)} · chênh COD{" "}
+                        {formatMoney((o.codAmount ?? 0) - tong)} (phí ship / cọc)
+                      </p>
+                    )}
+                  </div>
+                );
+              })()}
+              {/* DÒNG THỜI GIAN TRẠNG THÁI (mục 14): tạo → xác nhận → đang giao → giao
+                  xong, dựng từ nhật ký nên không cần cột mốc riêng. Chỉ hiện khi đã có
+                  ít nhất 1 lần đổi trạng thái (nếu không thì badge trên đủ rồi). */}
+              {(() => {
+                const moc = dongThoiGianDon(o.nhanhOrderId, o.createdAt, lead.activities);
+                if (moc.length <= 1) return null;
+                return (
+                  <ol className="border-border/60 mt-1.5 space-y-1 border-t pt-1.5">
+                    {moc.map((m, i) => {
+                      const meta = SHIPPING_META[m.status];
+                      const cuoi = i === moc.length - 1;
+                      return (
+                        <li key={i} className="flex items-center gap-2 text-xs">
+                          <meta.Icon
+                            className="size-3 shrink-0"
+                            style={{ color: `var(${meta.cssVar})` }}
+                            aria-hidden
+                          />
+                          <span className={cuoi ? "font-medium" : "text-muted-foreground"}>
+                            {meta.label}
+                          </span>
+                          <span className="text-muted-foreground/70 ml-auto tabular-nums">
+                            {formatDateTime(m.luc)}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                );
+              })()}
             </div>
           ))}
         </div>

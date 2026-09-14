@@ -19,11 +19,15 @@ const securityHeaders = [
     key: "Content-Security-Policy-Report-Only",
     value: [
       "default-src 'self'",
-      "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+      // connect.facebook.net: SDK dang nhap Facebook (nut noi page o /settings/channels)
+      "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://connect.facebook.net",
       "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: blob:",
+      // fbcdn/pancake: ảnh đính kèm khách gửi trong hộp thư Facebook.
+      "img-src 'self' data: blob: https://*.fbcdn.net https://*.pancake.vn",
       "font-src 'self' data:",
-      "connect-src 'self' https://graph.facebook.com",
+      "connect-src 'self' https://graph.facebook.com https://connect.facebook.net",
+      // Cua so bat len cua Facebook nam trong frame cua chinh no
+      "frame-src https://www.facebook.com https://staticxx.facebook.com",
       "frame-ancestors 'none'",
       "base-uri 'self'",
       "form-action 'self'",

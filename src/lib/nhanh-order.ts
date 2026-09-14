@@ -48,17 +48,35 @@ export type NhanhOrderInput = {
   productList: {
     name: string;
     quantity: number;
+    /** NGUYÊN GIÁ 1 đơn vị (chưa trừ chiết khấu) — Nhanh hiện đúng giá gốc trên đơn. */
     price: number | null;
+    /**
+     * Tiền chiết khấu của CẢ DÒNG (đồng). Nhanh tính totalAmount = price×SL − discount.
+     * ⚠️ Đọc RA từ Nhanh, `discount` lại là tiền giảm MỖI ĐƠN VỊ (= trường này ÷ SL) —
+     * kiểm chứng bằng đơn test 839863642. Đừng lấy số đọc ra gửi thẳng lại.
+     */
+    discount?: number | null;
     nhanhProductId?: number | null;
     /** KL 1 đơn vị (gram) từ danh mục Nhanh — hãng VC tính phí ship theo cân nặng. */
     weight?: number | null;
   }[];
 };
 
+// NHÃN KHÁCH → tagIds thật của Nhanh (business 209643, đã kiểm chứng 27/08/2026 bằng
+// order/tags + order/edit: gán tagIds=[4] → đọc lại tags=[{id:4,"Khách nội"}]).
+// Đội vận hành báo "Thiếu nhãn khách" vì trước đây nhãn chỉ nhét vào privateDescription
+// ("[Khách nội]"), KHÔNG vào field Nhãn thật. Giờ set đúng info.tagIds.
+const NHAN_KHACH_NOI_ID = 4; // "Khách nội" — nội thành Hà Nội (tự vận chuyển)
+const NHAN_KHACH_TINH_ID = 5; // "Khách tỉnh" — tỉnh khác/ngoài thành (J&T)
+function tagIdsTheoNhan(tag: string | null | undefined): number[] {
+  if (tag === "Khách nội") return [NHAN_KHACH_NOI_ID];
+  if (tag === "Khách tỉnh") return [NHAN_KHACH_TINH_ID];
+  return [];
+}
+
 /**
- * Ghi chú nội bộ gửi Nhanh = "[Nhãn] ghi chú". Nhãn đi kèm ĐÂY thay vì field tag riêng:
- * order/add không có field nhãn chính thức, đoán bừa field lạ có thể khiến Nhanh từ
- * chối CẢ ĐƠN (tiền thật). Cách này hiện ngay trên đơn cho kho/VC đọc, không rủi ro.
+ * Ghi chú nội bộ gửi Nhanh = "[Nhãn] ghi chú". VẪN giữ để kho đọc nhanh; field Nhãn
+ * thật (tagIds) đã set riêng ở info nên đội vận hành thấy đúng nhãn.
  */
 function privateNote(input: {
   internalNote?: string | null;
@@ -122,6 +140,10 @@ export function buildNhanhV3Payload(
         : {}),
       description: input.customerNote ?? "",
       privateDescription: privateNote(input),
+      // NHÃN KHÁCH thật (Khách nội / Khách tỉnh) — sửa lỗi "Thiếu nhãn khách".
+      ...(tagIdsTheoNhan(input.customerTag).length
+        ? { tagIds: tagIdsTheoNhan(input.customerTag) }
+        : {}),
     },
     // MÃ ĐƠN CỦA CRM nằm ở channel.appOrderId (theo apidocs.nhanh.vn/v3/order/add).
     // Nhanh CHẶN TRÙNG theo appId + appOrderId → đây chính là lưới chống đơn đôi khi
@@ -142,38 +164,48 @@ export function buildNhanhV3Payload(
       // Bộ mã địa giới: "v1" = bộ 3 cấp cũ (Tỉnh/Huyện/Xã) đang dùng.
       locationVersion: "v1",
     },
-    ...(input.carrierId
+    // ════ HÃNG VẬN CHUYỂN ════
+    //
+    // 26/08/2026 — KHÔNG GỬI KHỐI `carrier` KHI ĐI HÃNG NGOÀI.
+    //
+    // Vì sao đổi: Nhanh từ chối MỌI đơn đi hãng ngoài với
+    //   ERR_INVALID_FORM_FIELDS: "carrier.accountId không hợp lệ",
+    //                            "carrier.serviceCode không hợp lệ"
+    // Hai trường đó KHÔNG lấy được từ đâu: /shipping/carrier chỉ trả
+    // {id, name, logo, status, shortName, services[{id,name,description}]} — đã gọi
+    // thật để kiểm, không có accountId, không có serviceCode. Và trong 7.018 đơn của
+    // hệ thống, `serviceCode` xuất hiện 0 lần.
+    //
+    // Cách shop THẬT SỰ làm: 885/888 đơn đi JT Express đều có sendCarrierType = 2,
+    // tức đơn được tạo trước rồi KHO mới đẩy sang hãng bằng tài khoản riêng của shop.
+    // Nên CRM chỉ cần tạo đơn kèm phí ship + khối lượng; việc gán hãng để kho làm
+    // trong Nhanh, đúng quy trình đang chạy.
+    //
+    // "Tự vận chuyển" (id 12) giữ nguyên đường cũ — đó là hãng DUY NHẤT từng lên đơn
+    // thành công qua CRM (12/08), không đụng vào.
+    ...(input.carrierId === 12
       ? {
           carrier: {
-            /**
-             * 11/08/2026 — `sendCarrierType` PHẢI khớp cách shop thật sự gửi hàng.
-             *
-             * 1 = đi qua KẾT NỐI CỦA NHANH (Nhanh tự tra bảng giá của mình)
-             * 2 = shop dùng TÀI KHOẢN VẬN CHUYỂN RIÊNG (Nhanh không định giá)
-             *
-             * Code cũ luôn gửi 1. Với "Tự vận chuyển" thì đúng nên không ai phát hiện,
-             * nhưng lần đầu sale chọn JT Express thì Nhanh trả "Không có bảng giá phù
-             * hợp" — vì shop không mua cước qua Nhanh.
-             * Bằng chứng: 501 đơn JT THẬT của shop đều có sendCarrierType = 2 và
-             * service.id = 0; 2 đơn "Tự vận chuyển" có sendCarrierType = 1.
-             */
-            sendCarrierType:
-              input.sendCarrierType ?? (input.carrierId === 12 ? 1 : 2),
+            sendCarrierType: input.sendCarrierType ?? 1,
             id: input.carrierId,
-            // Chỉ gửi mã dịch vụ khi đi qua kết nối của Nhanh. Dùng tài khoản riêng thì
-            // dịch vụ do shop chọn bên hãng, gửi kèm là thừa (đơn thật đều để 0).
-            ...(input.carrierServiceId &&
-            (input.sendCarrierType ?? (input.carrierId === 12 ? 1 : 2)) === 1
+            ...(input.carrierServiceId
               ? { serviceId: input.carrierServiceId }
               : {}),
             customerShipFee: num(input.shipFee),
-            // KHỐI LƯỢNG nằm trong carrier.orderPackage (v3), không phải field weight
             ...(totalWeight(input) > 0
               ? { orderPackage: { weight: totalWeight(input) } }
               : {}),
           },
         }
-      : {}),
+      : {
+          // Hãng ngoài: chỉ mang phí ship + khối lượng, kho tự chọn hãng.
+          ...(num(input.shipFee) > 0
+            ? { customerShipFee: num(input.shipFee) }
+            : {}),
+          ...(totalWeight(input) > 0
+            ? { orderPackage: { weight: totalWeight(input) } }
+            : {}),
+        }),
     payment: {
       depositAmount: num(input.moneyDeposit),
       transferAmount: num(input.moneyTransfer),
@@ -184,6 +216,8 @@ export function buildNhanhV3Payload(
       name: p.name,
       quantity: p.quantity,
       price: p.price ?? 0,
+      // Chiết khấu cả dòng — chỉ gửi khi có, để đơn không CK giữ payload y như cũ.
+      ...(num(p.discount) > 0 ? { discount: num(p.discount) } : {}),
     })),
   };
 }

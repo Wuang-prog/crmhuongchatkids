@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { useNow } from "@/hooks/use-now";
 import { CircleCheck, LoaderCircle, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -41,21 +42,28 @@ export function CapiStatus({
     closedAt != null &&
     Number.isFinite(Date.parse(closedAt)) &&
     tries < MAX_AUTO_REFRESH;
+  // 03/09/2026 — PHẢI TÍNH CẢ CỬA SỔ THỜI GIAN Ở ĐÂY, không chỉ trong effect.
+  // Trước đây `waiting` (dùng cho JSX) thiếu phép so thời gian, nên lead chốt từ HÔM QUA
+  // mà Purchase CAPI hỏng sẽ: hiện mãi "đang gửi…" kèm vòng xoay, trong khi effect thoát
+  // ngay nên `tries` mãi = 0 → điều kiện không bao giờ đổi → nhánh else chứa nút "Gửi lại
+  // CAPI" (chỉ admin thấy) KHÔNG BAO GIỜ render. Đơn chốt thật không bao giờ về được Meta,
+  // mà tối ưu quảng cáo lại chạy trên số liệu thiếu đó.
+  // Dùng `useNow()` (đồng hồ chung, nhích 30 giây) thay vì Date.now() trong thân render:
+  // giữ render THUẦN và không lệch hydration giữa server với máy.
+  const bayGio = useNow();
+  const conTrongCuaSo =
+    closedAt != null && bayGio - Date.parse(closedAt) < PENDING_WINDOW_MS;
   // Dùng cho JSX (thuần từ prop + state, không có hàm bất tịnh).
-  const waiting = !sent && withinWindow;
+  const waiting = !sent && withinWindow && conTrongCuaSo;
 
   useEffect(() => {
-    const waiting =
-      !sent &&
-      withinWindow &&
-      Date.now() - Date.parse(closedAt!) < PENDING_WINDOW_MS;
-    if (!waiting) return;
+    if (!(!sent && withinWindow && conTrongCuaSo)) return;
     const t = setTimeout(() => {
       setTries((n) => n + 1);
       router.refresh();
     }, 2500);
     return () => clearTimeout(t);
-  }, [sent, withinWindow, closedAt, tries, router]);
+  }, [sent, withinWindow, conTrongCuaSo, closedAt, tries, router]);
 
   function resend() {
     startTransition(async () => {

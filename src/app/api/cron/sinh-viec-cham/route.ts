@@ -6,6 +6,7 @@
 //
 // Chỉ ĐỌC lead + GHI bảng care_tasks. Không gán người, không nhắn Zalo, không đụng đơn.
 import { timingSafeEqual } from "node:crypto";
+import { ghiNhipCron } from "@/lib/cron-heartbeat";
 import { NextRequest, NextResponse } from "next/server";
 import { jsonError } from "@/lib/api";
 import { demViecCho, sinhViecCham } from "@/lib/viec-cham-sinh";
@@ -26,6 +27,7 @@ export async function GET(req: NextRequest) {
   const kq = await sinhViecCham();
   const con = await demViecCho();
 
+  await ghiNhipCron("sinh-viec-cham", true);
   return NextResponse.json({
     ts: new Date().toISOString(),
     ...kq,

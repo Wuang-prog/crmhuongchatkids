@@ -217,7 +217,7 @@ export function QueueClient({
                   {l.status && <StatusBadge status={l.status} />}
                   {l.returning && <ReturningBadge />}
                 </div>
-                <PhoneChip phone={l.phone} className="mt-0.5" />
+                <PhoneChip leadId={l.id} phone={l.phone} className="mt-0.5" />
                 <LeadQualityBadges
                   invalidPhone={l.invalidPhone}
                   dupOf={l.dupOf}

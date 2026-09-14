@@ -72,17 +72,32 @@ export function isNhanhV3Configured(): boolean {
  */
 const HAN_CHO_MS = 25_000;
 
-/** POST v3: query appId+businessId + header Authorization(token v3) + body JSON. */
-export async function postV3(path: string, body: unknown): Promise<unknown> {
-  const q = new URLSearchParams({
-    appId: process.env.NHANH_APP_ID!,
-    businessId: process.env.NHANH_BUSINESS_ID!,
-  });
+/**
+ * Thông tin tài khoản Nhanh dùng cho MỘT lần gọi.
+ * Xem lib/nhanh-cred.ts — chủ đã chốt mỗi job một tài khoản.
+ */
+export type NhanhCred = { appId: string; businessId: string; token: string };
+
+/**
+ * POST v3: query appId+businessId + header Authorization(token v3) + body JSON.
+ *
+ * `cred` để trống = dùng biến môi trường như trước. Giữ nhánh này để job đang chạy
+ * không phải đổi gì trong lúc các job mới được cắm tài khoản riêng.
+ */
+export async function postV3(
+  path: string,
+  body: unknown,
+  cred?: NhanhCred,
+): Promise<unknown> {
+  const appId = cred?.appId ?? process.env.NHANH_APP_ID!;
+  const businessId = cred?.businessId ?? process.env.NHANH_BUSINESS_ID!;
+  const token = cred?.token ?? process.env.NHANH_ACCESS_TOKEN_V3!;
+  const q = new URLSearchParams({ appId, businessId });
   const res = await fetch(`${NHANH_V3_BASE}${path}?${q.toString()}`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      Authorization: process.env.NHANH_ACCESS_TOKEN_V3!,
+      Authorization: token,
     },
     body: JSON.stringify(body ?? {}),
     cache: "no-store",
@@ -91,6 +106,39 @@ export async function postV3(path: string, body: unknown): Promise<unknown> {
     signal: AbortSignal.timeout(HAN_CHO_MS),
   });
   return res.json().catch(() => null);
+}
+
+/**
+ * ĐẶT PHÍ SHIP BÁO KHÁCH cho đơn vừa tạo.
+ *
+ * 26/08/2026 — BẮT BUỘC, vì đây là TIỀN. Khi không gửi khối `carrier` (đường duy nhất
+ * đi được với hãng ngoài — xem nhanh-order.ts), Nhanh **bỏ qua im lặng** trường
+ * `customerShipFee` ở ngoài khối đó: đơn 835270543 của khách Vũ Mộng Huyền CRM ghi COD
+ * 1.016.000 mà Nhanh chỉ thu 986.000 — hụt đúng 30.000 phí ship, không báo lỗi gì.
+ *
+ * `/order/edit` nhận id ở `info.id` (KHÔNG phải `id` hay `orderId` — đã dò cả bốn kiểu,
+ * chỉ `info.id` trả code 1) và set được `carrier.customerShipFee` trên đơn đã tạo.
+ * Đã kiểm trên đơn thật: 0 → 30000.
+ */
+export async function datPhiShipBaoKhach(
+  nhanhOrderId: string,
+  phiShip: number,
+  cred?: NhanhCred,
+): Promise<{ ok: boolean; loi?: string }> {
+  if (!(phiShip > 0)) return { ok: true };
+  const id = Number(nhanhOrderId);
+  if (!Number.isFinite(id) || id <= 0) return { ok: false, loi: "ma_don_khong_hop_le" };
+  try {
+    const j = (await postV3(
+      "/order/edit",
+      { info: { id }, carrier: { customerShipFee: phiShip } },
+      cred,
+    )) as { code?: number; messages?: unknown } | null;
+    if (j?.code === 1) return { ok: true };
+    return { ok: false, loi: JSON.stringify(j?.messages ?? j).slice(0, 200) };
+  } catch (e) {
+    return { ok: false, loi: e instanceof Error ? e.message : "loi_mang" };
+  }
 }
 
 /** Danh sách hãng VC v3 (kèm services[].id — serviceId cần cho order/add v3 sau này). */
@@ -365,11 +413,27 @@ function parseV3OrderAdd(
  */
 export async function createShipOrder(
   input: NhanhOrderInput,
+  /**
+   * Tài khoản Nhanh của ĐÚNG job đang lên đơn (lib/nhanh-cred.ts).
+   *
+   * 26/08/2026 — BẮT BUỘC từ khi tách tài khoản theo job. Không truyền thì hàm rơi
+   * về token dùng chung trong biến môi trường, nghĩa là đơn của job B bay lên gian
+   * hàng của job A. Đây là kiểu hỏng im lặng: đơn tạo thành công, chỉ sai gian hàng,
+   * và chỉ lộ ra khi kho bên kia thấy đơn lạ.
+   *
+   * BẮT BUỘC (không dấu `?`) — 26/08/2026 tôi thêm tham số này rồi QUÊN truyền ở chỗ
+   * gọi duy nhất, test lại chép logic ra ngoài nên vẫn xanh. Để bắt buộc thì trình
+   * biên dịch chặn được mãi mãi, không dựa vào trí nhớ.
+   */
+  cred: NhanhCred,
 ): Promise<ShipOrderResult> {
   const rawRequest = buildNhanhV3Payload(input);
 
   // ----- MOCK -----
-  if (isNhanhMock()) {
+  // Chỉ giả lập khi ĐANG dùng tài khoản chung từ biến môi trường VÀ biến đó chưa cấu
+  // hình. Job đã cắm token riêng thì luôn chạy thật — nếu không, người bán thấy
+  // "thành công" mà kho không hề có đơn.
+  if (cred.token === process.env.NHANH_ACCESS_TOKEN_V3 && isNhanhMock()) {
     const mockId = `MOCK-${input.appOrderId}-${(input.customerMobile || "0").slice(-4)}`;
     return {
       ok: true,
@@ -383,10 +447,11 @@ export async function createShipOrder(
   }
 
   // ----- v3 (ĐƯỜNG CHÍNH) -----
-  if (isNhanhV3Configured()) {
+  // cred luôn có (tham số bắt buộc) nên đây là đường duy nhất còn lại.
+  {
     const v3Request = buildNhanhV3Payload(input);
     try {
-      const j3 = await postV3("/order/add", v3Request);
+      const j3 = await postV3("/order/add", v3Request, cred);
       const parsed = parseV3OrderAdd(j3);
       if (parsed.ok) {
         return {

@@ -12,6 +12,7 @@ import { PageHeader } from "@/components/page-header";
 import { cn } from "@/lib/utils";
 import { ReconcileTable, type ReconcileOrder } from "./reconcile-table";
 import { SyncNhanhButton } from "./sync-button";
+import { NoProject } from "@/components/no-project";
 
 export const metadata = { title: "Đối soát COD · HC CRM" };
 
@@ -26,7 +27,7 @@ export default async function ReconcilePage({
   requireRolePage(user, ["admin", "ql"]);
   const { project } = await getSelectedProject(user);
   if (!project) {
-    return <p className="text-muted-foreground">Chưa có project nào.</p>;
+    return <NoProject coTheTao={user.role === "admin"} />;
   }
 
   const sp = await searchParams;

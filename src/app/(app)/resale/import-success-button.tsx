@@ -174,7 +174,7 @@ export function ImportNhanhSuccessButton({
         <p className="text-muted-foreground text-xs tabular-nums">{tienDo}</p>
       )}
       {lastSyncAt && (
-        <p className="text-muted-foreground/60 text-[11px]">
+        <p className="text-muted-foreground text-[11px]">
           Tự động đồng bộ mỗi ngày (2:00 sáng). Lần gần nhất:{" "}
           <span title={formatDateTime(new Date(lastSyncAt))}>
             {timeAgo(lastSyncAt)}

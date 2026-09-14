@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRightLeft, ChevronRight, LoaderCircle } from "lucide-react";
 import { toast } from "sonner";
@@ -10,50 +10,73 @@ import { PhoneChip } from "@/components/phone-chip";
 import { formatMoney } from "@/lib/format";
 import { MAX_ASSIGN_BATCH } from "@/lib/resale-queue";
 
-type AssignedLead = {
+type ReassignLead = {
   id: number;
   name: string;
   phone: string;
   realValue: number | null;
-  resaleUserId: number;
 };
 
 /**
  * MỤC 17 — ĐẢO SỐ CHĂM SÓC giữa 2 tài khoản resale.
- * Chọn resale NGUỒN → tick khách (hoặc chọn tất cả) → chuyển sang resale ĐÍCH.
- * Dùng lại API /api/leads/assign-resale (nó set resale_user_id, ghi activity giao_resale).
- * Gói trong <details> để không chiếm chỗ khi không dùng.
+ * Chọn resale NGUỒN → nạp khách người đó đang giữ (API /api/leads/by-resale, THEO YÊU CẦU,
+ * không phụ thuộc mẫu nạp sẵn) → tick khách → chuyển sang resale ĐÍCH.
+ * Dùng lại API /api/leads/assign-resale (set resale_user_id, ghi activity giao_resale).
  */
 export function ResaleReassignClient({
-  leads,
   resaleStaff,
 }: {
-  leads: AssignedLead[];
-  /** `holding` = số khách THẬT người đó đang giữ (đếm ở DB) — `leads` chỉ là mẫu đã cắt trần. */
+  /** `holding` = số khách THẬT người đó đang giữ (đếm ở DB). */
   resaleStaff: { id: number; displayName: string; holding?: number }[];
 }) {
   const router = useRouter();
   const [fromId, setFromId] = useState("");
   const [toId, setToId] = useState("");
+  const [ofFrom, setOfFrom] = useState<ReassignLead[]>([]);
+  const [loadingFrom, setLoadingFrom] = useState(false);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [pending, startTransition] = useTransition();
+  // Mỗi lần tải mang một số thứ tự; phản hồi về mà số đã cũ (QL bấm đổi người liên tục) thì
+  // bỏ qua, tránh danh sách người trước ghi đè người sau (race).
+  const reqIdRef = useRef(0);
 
-  if (resaleStaff.length < 2 || leads.length === 0) return null;
+  async function loadFrom(id: string) {
+    setSelected(new Set());
+    if (!id) {
+      setOfFrom([]);
+      setLoadingFrom(false);
+      return;
+    }
+    const myReq = ++reqIdRef.current;
+    setLoadingFrom(true);
+    try {
+      const r = await fetch(`/api/leads/by-resale?userId=${id}`);
+      if (myReq !== reqIdRef.current) return; // đã có lần tải mới hơn
+      if (!r.ok) throw new Error(String(r.status));
+      const d = await r.json();
+      if (myReq !== reqIdRef.current) return;
+      setOfFrom(Array.isArray(d.leads) ? d.leads : []);
+    } catch {
+      if (myReq === reqIdRef.current) {
+        setOfFrom([]);
+        toast.error("Không tải được danh sách khách của người này.");
+      }
+    } finally {
+      if (myReq === reqIdRef.current) setLoadingFrom(false);
+    }
+  }
 
-  const ofFrom = fromId
-    ? leads.filter((l) => String(l.resaleUserId) === fromId)
-    : [];
-  // "Chọn tất cả" phải nằm trong trần 1 lệnh chia — chọn 300 rồi bấm là API trả 400
-  // "too_many_leads" và QL không hiểu vì sao.
+  if (resaleStaff.length < 2) return null;
+  const totalHolding = resaleStaff.reduce((s, st) => s + (st.holding ?? 0), 0);
+  if (totalHolding === 0) return null;
+
+  // "Chọn tất cả" phải nằm trong trần 1 lệnh chia (API by-resale đã cap 200, giữ slice
+  // phòng hờ) — chọn quá trần rồi bấm là assign-resale trả 400 "too_many_leads".
   const pickable = ofFrom.slice(0, MAX_ASSIGN_BATCH);
   const allPicked = pickable.length > 0 && pickable.every((l) => selected.has(l.id));
   const toStaff = resaleStaff.find((s) => String(s.id) === toId);
-
-  // Đếm số mỗi người đang giữ — để QL biết cân tải trước khi đảo. Ưu tiên số THẬT từ DB;
-  // đếm trong `leads` chỉ đúng khi tệp chưa chạm trần nạp.
   const countOf = (staffId: number) =>
-    resaleStaff.find((s) => s.id === staffId)?.holding ??
-    leads.filter((l) => l.resaleUserId === staffId).length;
+    resaleStaff.find((s) => s.id === staffId)?.holding ?? 0;
 
   function move() {
     if (!toStaff || selected.size === 0) return;
@@ -72,6 +95,9 @@ export function ResaleReassignClient({
           `Đã chuyển ${data.assigned} khách sang ${toStaff.displayName}`,
         );
         setSelected(new Set());
+        // Nạp lại danh sách nguồn (khách đã đảo biến mất; khách bị bỏ qua do race vẫn còn)
+        // + refresh trang cho số holding trên 2 ô chọn cập nhật.
+        void loadFrom(fromId);
         router.refresh();
       } else {
         toast.error(`Chuyển thất bại (${data?.error ?? res.status})`);
@@ -98,7 +124,7 @@ export function ResaleReassignClient({
               value={fromId}
               onChange={(e) => {
                 setFromId(e.target.value);
-                setSelected(new Set());
+                void loadFrom(e.target.value);
               }}
               className="border-input bg-background h-9 min-w-40 rounded-md border px-2 text-sm pointer-coarse:min-h-11"
             >
@@ -141,7 +167,14 @@ export function ResaleReassignClient({
           </Button>
         </div>
 
-        {fromId && ofFrom.length === 0 && (
+        {fromId && loadingFrom && (
+          <p className="text-muted-foreground flex items-center gap-1.5 text-sm">
+            <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
+            Đang tải danh sách khách…
+          </p>
+        )}
+
+        {fromId && !loadingFrom && ofFrom.length === 0 && (
           <p className="text-muted-foreground text-sm">
             Nhân viên này chưa giữ khách nào.
           </p>

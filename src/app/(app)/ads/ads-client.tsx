@@ -343,9 +343,18 @@ export function AdsClient({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Số thứ tự lần tải — chỉ phản hồi của lần MỚI NHẤT được phép ghi vào màn hình. */
+  const soLanTai = useRef(0);
 
   const load = useCallback(
     async (p: string, ids: string[], b: string) => {
+      // BỎ QUA PHẢN HỒI CŨ. /api/ads gọi sang Meta nên hay mất vài giây; đổi kỳ liên tục
+      // là chuyện thường khi soi số. Chuỗi thật đã dính: chọn "30 ngày qua" (chậm) → 1
+      // giây sau chọn "Hôm nay" (nhanh, về trước) → phản hồi 30 ngày về sau và GHI ĐÈ →
+      // bộ chọn ghi "Hôm nay" mà số là 30 ngày. Chủ cắt/scale camp theo con số đó là
+      // quyết sai tiền thật. Đánh số thứ tự mỗi lần gọi, chỉ lần MỚI NHẤT được ghi.
+      const soLan = ++soLanTai.current;
+      const conMoiNhat = () => soLan === soLanTai.current;
       setLoading(true);
       setError(null);
       try {
@@ -357,13 +366,15 @@ export function AdsClient({
         if (ids.length) qs.set("terms", ids.join(","));
         const res = await fetch(`/api/ads?${qs}`);
         const json: ApiResp = await res.json();
+        if (!conMoiNhat()) return;
         if (!res.ok || !json.ok) throw new Error(json.error || "Không tải được dữ liệu ads");
         setData(json);
       } catch (e) {
+        if (!conMoiNhat()) return;
         setError(e instanceof Error ? e.message : "Lỗi không xác định");
         setData(null);
       } finally {
-        setLoading(false);
+        if (conMoiNhat()) setLoading(false);
       }
     },
     [projectId],
@@ -496,7 +507,7 @@ export function AdsClient({
               </SelectContent>
             </Select>
             <Select value={preset} onValueChange={setPreset}>
-              <SelectTrigger size="sm" className="w-40">
+              <SelectTrigger size="sm" className="w-40" aria-label="Khoảng thời gian">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -604,6 +615,7 @@ export function AdsClient({
           }}
         >
           <Input
+            aria-label="Từ khoá tên campaign hoặc campaign_id"
             value={chipInput}
             onChange={(e) => setChipInput(e.target.value)}
             placeholder="Từ khóa tên campaign (vd CANXI) hoặc campaign_id — Enter/phẩy để thêm"

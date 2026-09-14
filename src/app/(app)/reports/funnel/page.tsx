@@ -35,6 +35,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { NoProject } from "@/components/no-project";
 
 export const metadata = { title: "Phễu chuyển đổi landing · HC CRM" };
 
@@ -120,7 +121,7 @@ export default async function FunnelReportPage({
   requireRolePage(user, ["admin", "ql"]);
   const { projects: visibleProjects, project } = await getSelectedProject(user);
   if (!project) {
-    return <p className="text-muted-foreground">Chưa có project nào.</p>;
+    return <NoProject coTheTao={user.role === "admin"} />;
   }
 
   const sp = await searchParams;

@@ -59,7 +59,7 @@ export function LeadActivityMeta({
             {m.label} · {timeAgo(it.lastAt)}
           </span>
         ) : (
-          <span className="text-muted-foreground/70 bg-muted inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium">
+          <span className="text-muted-foreground bg-muted inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium">
             <CircleDashed className="size-3" aria-hidden />
             Chưa xử lý
           </span>

@@ -7,6 +7,7 @@
 //
 // CHỈ ĐỌC từ Nhanh. Bảo vệ bằng CRON_SECRET giống các cron khác.
 import { timingSafeEqual } from "node:crypto";
+import { ghiNhipCron } from "@/lib/cron-heartbeat";
 import { NextRequest, NextResponse } from "next/server";
 import { jsonError } from "@/lib/api";
 import { dongBoTrangThaiDon, donKetLau } from "@/lib/nhanh-order-status";
@@ -30,6 +31,7 @@ export async function GET(req: NextRequest) {
   // cron nhìn thấy ngay, thay vì phải tự đi dò. Không tự động làm gì với chúng.
   const ket = await donKetLau({ role: "admin" }, 24);
 
+  await ghiNhipCron("sync-order-status", true);
   return NextResponse.json({
     ts: new Date().toISOString(),
     ...kq,

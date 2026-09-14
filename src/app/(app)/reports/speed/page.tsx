@@ -31,6 +31,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { NoProject } from "@/components/no-project";
 
 export const metadata = { title: "Tốc độ gọi lead · HC CRM" };
 
@@ -72,7 +73,7 @@ export default async function SpeedReportPage({
   requireRolePage(user, ["admin", "ql"]);
   const projects = await getProjectsForUser(user);
   if (projects.length === 0) {
-    return <p className="text-muted-foreground">Chưa có project nào.</p>;
+    return <NoProject coTheTao={user.role === "admin"} />;
   }
 
   const sp = await searchParams;

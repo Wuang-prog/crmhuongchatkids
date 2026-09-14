@@ -14,7 +14,7 @@ export function SectionLabel({
   return (
     <p
       className={cn(
-        "text-muted-foreground/70 text-[11px] font-semibold tracking-[0.04em] uppercase",
+        "text-muted-foreground text-[11px] font-semibold tracking-[0.04em] uppercase",
         className,
       )}
     >

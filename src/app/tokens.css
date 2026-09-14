@@ -15,23 +15,33 @@
 :root {
   color-scheme: light;
 
-  --background: oklch(0.985 0.004 250);
-  --foreground: oklch(0.24 0.02 258);
+  /* ── BA LỚP CHIỀU SÂU (03/09/2026) ────────────────────────────────────────────
+   * Trước đây nền 0.985 và thẻ 1.0 chỉ cách nhau ~1,5% độ sáng → thẻ gần như chìm vào
+   * nền, cả màn hình đọc ra một mảng phẳng. Nay tách rõ 3 lớp để khối NỔI lên:
+   *     thanh bên (sâu nhất) < nền trang < thẻ/hộp thoại (trắng)
+   * Chỉ đổi độ sáng của các lớp NỀN, giữ nguyên màu thương hiệu cobalt và toàn bộ màu
+   * trạng thái — không màn nào đổi bố cục, chỉ có chiều sâu. */
+  --background: oklch(0.971 0.006 250);
+  --foreground: oklch(0.235 0.021 258);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.24 0.02 258);
+  --card-foreground: oklch(0.235 0.021 258);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.24 0.02 258);
+  --popover-foreground: oklch(0.235 0.021 258);
   --primary: oklch(0.55 0.21 256);
   --primary-foreground: oklch(0.99 0.003 250);
-  --secondary: oklch(0.96 0.006 250);
+  --secondary: oklch(0.95 0.007 250);
   --secondary-foreground: oklch(0.3 0.02 258);
-  --muted: oklch(0.955 0.006 250);
-  --muted-foreground: oklch(0.48 0.02 257);
-  --accent: oklch(0.945 0.01 252);
-  --accent-foreground: oklch(0.24 0.02 258);
+  /* `muted`/`accent` PHẢI sẫm hơn nền, nếu không mảng nền phụ sẽ sáng hơn trang và
+   * lộn ngược chiều sâu (ô tìm kiếm, hàng bảng kẻ sọc, nền badge…). */
+  --muted: oklch(0.941 0.008 250);
+  --muted-foreground: oklch(0.475 0.021 257);
+  --accent: oklch(0.932 0.011 252);
+  --accent-foreground: oklch(0.235 0.021 258);
   --destructive: oklch(0.55 0.22 27);
-  --border: oklch(0.9 0.008 250);
-  --input: oklch(0.9 0.008 250);
+  /* Viền mảnh hơn: đã có chiều sâu bằng bóng + lớp nền thì viền đậm chỉ làm giao diện
+   * trông "kẻ ô". Ô nhập vẫn đậm hơn đường kẻ chia để người dùng thấy rõ chỗ gõ được. */
+  --border: oklch(0.916 0.007 250);
+  --input: oklch(0.897 0.009 250);
   --ring: oklch(0.55 0.21 256);
 
   /* Bảng màu chart đã qua validator dataviz (CVD-safe, thứ tự CỐ ĐỊNH cobalt→cam→teal→tím→lục) */
@@ -40,22 +50,30 @@
   --chart-3: oklch(0.56 0.11 196);
   --chart-4: oklch(0.58 0.19 300);
   --chart-5: oklch(0.5 0.14 150);
-  --radius: 0.625rem;
+  /* 10px → 12px: góc mềm hơn một nhịp, đồng bộ cả nút/thẻ/ô nhập/hộp thoại vì mọi
+   * `rounded-*` của shadcn đều tính từ biến này. Không đổi kích thước, chỉ đổi góc. */
+  --radius: 0.75rem;
 
-  /* Tactile depth — nền SÁNG thì khối nổi đến từ bóng xám mềm + viền sáng đỉnh mảnh.
-   * Map ra utility shadow-tactile / shadow-tactile-lifted ở globals.css. */
-  --tactile: 0 1px 2px oklch(0.24 0.02 258 / 0.06),
-    0 4px 12px -4px oklch(0.24 0.02 258 / 0.1), inset 0 1px 0 oklch(1 0 0 / 0.8);
-  --tactile-lifted: 0 1px 2px oklch(0.24 0.02 258 / 0.06),
-    0 12px 28px -10px oklch(0.24 0.02 258 / 0.18), inset 0 1px 0 oklch(1 0 0 / 0.9);
+  /* ĐỔ BÓNG NHIỀU LỚP — thứ tạo cảm giác "đắt tiền" rõ nhất trên nền sáng.
+   * Công thức: bóng TIẾP XÚC rất sát (1px, đậm nhẹ) + bóng MÔI TRƯỜNG rộng và mờ
+   * (khuếch tán) + viền sáng đỉnh mảnh. Bóng cũ chỉ có 2 lớp và hơi đục; bản này tách
+   * làm 3 tầng với alpha thấp hơn nên khối nổi mà không bị "bẩn" viền. */
+  --tactile: 0 0 0 0.5px oklch(0.24 0.02 258 / 0.04),
+    0 1px 2px -0.5px oklch(0.24 0.02 258 / 0.07),
+    0 6px 16px -6px oklch(0.24 0.02 258 / 0.1), inset 0 1px 0 oklch(1 0 0 / 0.9);
+  --tactile-lifted: 0 0 0 0.5px oklch(0.24 0.02 258 / 0.05),
+    0 2px 4px -1px oklch(0.24 0.02 258 / 0.08),
+    0 16px 32px -12px oklch(0.24 0.02 258 / 0.16), inset 0 1px 0 oklch(1 0 0 / 0.95);
 
-  --sidebar: oklch(0.975 0.005 250);
-  --sidebar-foreground: oklch(0.24 0.02 258);
+  /* Thanh bên = LỚP SÂU NHẤT (sẫm hơn nền trang một nhịp). Trước đây nó sáng hơn cả
+   * nền nên trôi lẫn vào trang; giờ nó lùi ra sau, vùng nội dung tự nổi lên phía trước. */
+  --sidebar: oklch(0.955 0.008 252);
+  --sidebar-foreground: oklch(0.235 0.021 258);
   --sidebar-primary: oklch(0.55 0.21 256);
   --sidebar-primary-foreground: oklch(0.99 0.003 250);
-  --sidebar-accent: oklch(0.945 0.01 252);
-  --sidebar-accent-foreground: oklch(0.24 0.02 258);
-  --sidebar-border: oklch(0.9 0.008 250);
+  --sidebar-accent: oklch(0.915 0.013 252);
+  --sidebar-accent-foreground: oklch(0.235 0.021 258);
+  --sidebar-border: oklch(0.903 0.008 250);
   --sidebar-ring: oklch(0.55 0.21 256);
   --graphite: oklch(0.22 0.016 260);
 
