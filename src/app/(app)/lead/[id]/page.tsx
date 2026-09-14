@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { and, desc, eq, isNotNull, ne } from "drizzle-orm";
+import { and, desc, eq, isNotNull, ne, sql } from "drizzle-orm";
 import { MapPin, Package, TriangleAlert, Truck } from "lucide-react";
 import { db } from "@/db";
-import { leads } from "@/db/schema";
+import { leads, leadActivities } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getMemberProjectIds } from "@/lib/api";
 import { canViewLead, getProjectStaff } from "@/lib/scope";
@@ -62,10 +62,7 @@ export default async function LeadDetailPage({
       project: true,
       assignee: { columns: { id: true, displayName: true } },
       resaleUser: { columns: { id: true, displayName: true } },
-      activities: {
-        orderBy: (a, { desc: d }) => d(a.createdAt),
-        with: { user: { columns: { displayName: true } } },
-      },
+      // `activities` KHÔNG tải ở đây nữa — xem hai truy vấn tách bên dưới.
       shippingOrders: {
         orderBy: (s, { desc: d }) => d(s.createdAt),
         with: { creator: { columns: { displayName: true } } },
@@ -77,6 +74,36 @@ export default async function LeadDetailPage({
     },
   });
   if (!lead) notFound();
+
+
+  /**
+   * NHẬT KÝ: HAI TRUY VẤN TÁCH (14/09/2026 — mục còn treo từ rà soát 03/09).
+   *
+   * Trước đây `lead.activities` tải TOÀN BỘ nhật ký không giới hạn. Khách quen vài trăm
+   * dòng, sau này thêm nhật ký chat, là mở một khách nặng cả trang. Nhưng không thể chỉ
+   * thêm `limit`: dòng thời gian đơn (`dongThoiGianDon`) đọc các dòng "Nhanh cập nhật
+   * đơn …" — cắt bớt là mất mốc trạng thái của đơn cũ. Nên:
+   *   • `nhatKy`  — 60 dòng mới nhất để hiện.
+   *   • `mocDon`  — RIÊNG các dòng hệ thống về trạng thái đơn, không giới hạn (ít).
+   */
+  const SO_NHAT_KY_HIEN = 60;
+  const [nhatKy, mocDon] = await Promise.all([
+    db.query.leadActivities.findMany({
+      where: eq(leadActivities.leadId, lead.id),
+      orderBy: (a, { desc: d }) => d(a.createdAt),
+      limit: SO_NHAT_KY_HIEN,
+      with: { user: { columns: { displayName: true } } },
+    }),
+    db
+      .select({ content: leadActivities.content, createdAt: leadActivities.createdAt })
+      .from(leadActivities)
+      .where(
+        and(
+          eq(leadActivities.leadId, lead.id),
+          sql`${leadActivities.content} like 'Nhanh cập nhật đơn %'`,
+        ),
+      ),
+  ]);
 
   const memberIds = user.role === "admin" ? [] : await getMemberProjectIds(user.id);
   if (!canViewLead(user, lead, memberIds)) redirect("/");
@@ -330,7 +357,7 @@ export default async function LeadDetailPage({
                   xong, dựng từ nhật ký nên không cần cột mốc riêng. Chỉ hiện khi đã có
                   ít nhất 1 lần đổi trạng thái (nếu không thì badge trên đủ rồi). */}
               {(() => {
-                const moc = dongThoiGianDon(o.nhanhOrderId, o.createdAt, lead.activities);
+                const moc = dongThoiGianDon(o.nhanhOrderId, o.createdAt, mocDon);
                 if (moc.length <= 1) return null;
                 return (
                   <ol className="border-border/60 mt-1.5 space-y-1 border-t pt-1.5">
@@ -533,7 +560,7 @@ export default async function LeadDetailPage({
         )}
 
         <Timeline
-          items={lead.activities.map((a) => ({
+          items={nhatKy.map((a) => ({
             id: a.id,
             type: a.type,
             content: a.content,

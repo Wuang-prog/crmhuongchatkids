@@ -167,11 +167,30 @@ export default async function ChannelsPage({
               <span className="text-muted-foreground font-mono text-xs">
                 {c.externalId}
               </span>
-              <span className="text-muted-foreground ml-auto text-xs">
-                {c.syncedAt
-                  ? `Kéo lần cuối ${formatDateTime(c.syncedAt)}`
-                  : "Chưa kéo hội thoại lần nào"}
-              </span>
+              {/* CẢNH BÁO NGỪNG KÉO (14/09/2026). Cron chạy mỗi phút; page quá 15 phút
+                  chưa kéo được là có chuyện (token hỏng, bị gỡ quyền, cron kẹt) — và
+                  không có lỗi nào khác nổi lên. Với Pancake, quá 7 ngày là tin mất hẳn. */}
+              {(() => {
+                const phut = c.syncedAt
+                  ? Math.round((Date.now() - c.syncedAt.getTime()) / 60_000)
+                  : null;
+                const tre = phut == null || phut > 15;
+                return (
+                  <span
+                    className={
+                      "ml-auto text-xs " +
+                      (tre ? "text-destructive font-medium" : "text-muted-foreground")
+                    }
+                    title={tre ? "Quá 15 phút chưa kéo được — kiểm khoá page / kết nối" : undefined}
+                  >
+                    {c.syncedAt
+                      ? tre
+                        ? `⚠ ${phut} phút chưa kéo được (lần cuối ${formatDateTime(c.syncedAt)})`
+                        : `Kéo lần cuối ${formatDateTime(c.syncedAt)}`
+                      : "⚠ Chưa kéo hội thoại lần nào"}
+                  </span>
+                );
+              })()}
               {noiDuoc && <FbPageRemove id={c.id} ten={c.ten} />}
             </div>
           ))}
@@ -186,6 +205,30 @@ export default async function ChannelsPage({
             <div>
               <p className="mb-1.5 text-sm font-medium">Nối qua Pancake</p>
               <PancakeConnect projectId={project.id} />
+              {/* WEBHOOK — tin về tức thì thay vì chờ cron mỗi phút. Ba bước bên Pancake
+                  đều cần quản trị Pancake làm (mở tính năng qua support, 1 slot/page,
+                  dán URL vào Settings → Tools). Hiện sẵn URL để khỏi phải hỏi. */}
+              {process.env.PANCAKE_WEBHOOK_TOKEN ? (
+                <details className="text-muted-foreground mt-2 text-xs">
+                  <summary className="cursor-pointer">
+                    Muốn tin về tức thì (không chờ 1 phút)? Bật webhook Pancake
+                  </summary>
+                  <ol className="mt-1.5 space-y-1 pl-4 [list-style:decimal]">
+                    <li>Liên hệ hỗ trợ Pancake mở tính năng Webhook cho page (tốn 1 connection slot/page).</li>
+                    <li>
+                      Vào page → <b>Settings → Tools → Webhook</b>, dán đúng chuỗi này:
+                      <span className="bg-muted mt-1 block rounded px-2 py-1 font-mono break-all select-all">
+                        {`${(process.env.APP_URL || "https://crm.huongchatkids.com").replace(/\/$/, "")}/api/webhook/pancake/${process.env.PANCAKE_WEBHOOK_TOKEN}`}
+                      </span>
+                    </li>
+                    <li>Bật sự kiện <b>messaging</b> và <b>conversation</b>.</li>
+                  </ol>
+                  <p className="mt-1.5">
+                    CRM chỉ coi webhook là tín hiệu, nội dung luôn kéo lại từ API bằng khoá
+                    page — nên cron mỗi phút vẫn chạy song song làm lưới đỡ.
+                  </p>
+                </details>
+              ) : null}
             </div>
 
             <details className="text-muted-foreground text-xs">
