@@ -733,7 +733,19 @@ export type PageView = typeof pageViews.$inferSelect;
 // khách hàng nằm trên hạ tầng của họ.
 // ════════════════════════════════════════════════════════════════════════════
 
-export const kenhChat = pgEnum("kenh_chat", ["facebook", "instagram", "zalo_oa"]);
+/**
+ * `khac` (14/09/2026): Pancake gom cả TikTok, WhatsApp, Telegram, Shopee… — những nền
+ * tảng CRM chưa có tên riêng. Không có giá trị này thì page loại đó không nối được.
+ */
+export const kenhChat = pgEnum("kenh_chat", [
+  "facebook",
+  "instagram",
+  "zalo_oa",
+  "khac",
+]);
+
+/** Đường CRM nói chuyện với nền tảng: gọi API nền tảng trực tiếp, hay qua Pancake. */
+export const nhaCungCapKenh = pgEnum("nha_cung_cap_kenh", ["truc_tiep", "pancake"]);
 
 /** Tài khoản kênh (page) đã nối vào MỘT job. */
 
@@ -782,6 +794,18 @@ export const channelAccounts = pgTable(
       .notNull()
       .references(() => projects.id),
     kenh: kenhChat("kenh").notNull(),
+    /**
+     * NỐI QUA PANCAKE HAY GỌI THẲNG (14/09/2026 — sếp quyết: tạm không dùng API
+     * Facebook nữa, cho user tự nối Pancake vào job).
+     *
+     * Cùng một page Facebook có thể nối bằng hai đường; đường nào thì lớp kéo tin /
+     * trả lời phải gọi API khác hẳn. `external_id` vẫn là id gốc của page trên nền tảng
+     * (Pancake dùng đúng id đó), nên đổi đường nối KHÔNG đổi khoá — hội thoại, nhãn,
+     * ghi chú, người phụ trách đã có giữ nguyên.
+     */
+    nhaCungCap: nhaCungCapKenh("nha_cung_cap").notNull().default("truc_tiep"),
+    /** Tên nền tảng Pancake báo về (`facebook`, `instagram`, `tiktok`, `zalo`…) — để hiện huy hiệu. */
+    nenTang: text("nen_tang"),
     /** ID page/OA phía nền tảng. */
     externalId: text("external_id").notNull(),
     ten: text("ten").notNull(),
@@ -871,6 +895,20 @@ export const conversations = pgTable(
      * là shop (đã xong). `null` = chưa kéo được tin nào nên chưa biết.
      */
     tinCuoiTuKhach: boolean("tin_cuoi_tu_khach"),
+    /**
+     * ĐỒNG BỘ TIN ĐẦY ĐỦ — CRM là nơi lưu lâu dài (14/09/2026).
+     *
+     * Pancake chỉ giữ tin nhắn 7 NGÀY. Cách "nạp tin khi mở ra xem" đủ cho Facebook
+     * (Graph API giữ mãi) nhưng với Pancake thì hội thoại không ai mở trong 7 ngày là
+     * mất vĩnh viễn — cả ở Pancake lẫn CRM. Nên cron phải CHỦ ĐỘNG kéo đủ tin của mọi
+     * hội thoại có hoạt động mới, trước khi Pancake xoá.
+     *
+     * `tin_dong_bo_luc` = mốc tin_cuoi_at mà CRM đã kéo đủ tin tới đó. Hội thoại có
+     * `tin_cuoi_at > tin_dong_bo_luc` (hoặc chưa có mốc) là còn thiếu → cron ưu tiên.
+     * `so_tin_nen_tang` = message_count nền tảng báo, để biết còn thiếu bao nhiêu.
+     */
+    tinDongBoLuc: timestamp("tin_dong_bo_luc", { withTimezone: true }),
+    soTinNenTang: integer("so_tin_nen_tang"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

@@ -1,0 +1,150 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { and, eq } from "drizzle-orm";
+import { db } from "@/db";
+import { channelAccounts } from "@/db/schema";
+import { requireUser } from "@/lib/auth";
+import { encryptSecret } from "@/lib/crypto";
+import { getProjectRole } from "@/lib/scope";
+import {
+  kenhTuNenTang,
+  layPagesCuaNguoi,
+  sinhPageToken,
+  type PagePancake,
+} from "@/lib/pancake";
+
+/**
+ * USER TỰ NỐI PANCAKE VÀO JOB — hai bước, không lưu token cá nhân.
+ *
+ * Sếp quyết 14/09/2026: tạm không dùng API Facebook (app ở chế độ Phát triển, sale không
+ * tự nối được). Pancake thì ai cũng có tài khoản, nên:
+ *   1. Dán access_token cá nhân (Pancake → Account → Personal Settings) → CRM liệt kê page
+ *      người đó có quyền. Token này CHỈ dùng trong lượt gọi, KHÔNG ghi xuống CSDL.
+ *   2. Tick page muốn nối → CRM sinh page_access_token (không hết hạn) cho từng page và
+ *      lưu MÃ HOÁ — cùng cách giữ token page Facebook.
+ *
+ * Page đã nối bằng API Facebook trước đó (cùng id) → CHUYỂN sang Pancake, giữ nguyên bản
+ * ghi và toàn bộ hội thoại, nhãn, ghi chú, người phụ trách bám theo nó.
+ */
+
+export type BuocLietKe =
+  | { ok: true; pages: (PagePancake & { daNoi: "job_nay" | "job_khac" | null })[] }
+  | { ok: false; error: string };
+
+export async function lietKePagePancake(input: {
+  projectId: number;
+  accessToken: string;
+}): Promise<BuocLietKe> {
+  const user = await requireUser();
+  const vaiTro = await getProjectRole(user, input.projectId);
+  if (!vaiTro) return { ok: false, error: "Bạn không thuộc job này." };
+
+  const token = input.accessToken.trim();
+  if (token.length < 10) return { ok: false, error: "Dán access token Pancake vào ô." };
+
+  const r = await layPagesCuaNguoi(token);
+  if ("loi" in r) {
+    return {
+      ok: false,
+      error:
+        r.loi === "Invalid access_token"
+          ? "Token không đúng hoặc đã hết hạn (Pancake giới hạn 90 ngày). Lấy lại ở Account → Personal Settings."
+          : `Pancake báo: ${r.loi}`,
+    };
+  }
+  if (r.ds.length === 0) {
+    return { ok: false, error: "Tài khoản Pancake này không quản lý page nào." };
+  }
+
+  // Page nào đã nối rồi (bằng bất kỳ đường nào) — để hiện đúng trạng thái, tránh nối đè
+  // sang job khác.
+  const daNoi = await db.query.channelAccounts.findMany({
+    columns: { externalId: true, projectId: true },
+  });
+  const theoId = new Map(daNoi.map((c) => [c.externalId, c.projectId]));
+
+  return {
+    ok: true,
+    pages: r.ds.map((p) => {
+      const pid = theoId.get(p.id);
+      return {
+        ...p,
+        daNoi: pid == null ? null : pid === input.projectId ? "job_nay" : "job_khac",
+      };
+    }),
+  };
+}
+
+export type BuocNoi =
+  | { ok: true; them: number; chuyen: number; boQua: { ten: string; loi: string }[] }
+  | { ok: false; error: string };
+
+export async function noiPagePancake(input: {
+  projectId: number;
+  accessToken: string;
+  pages: { id: string; ten: string; nenTang: string }[];
+}): Promise<BuocNoi> {
+  const user = await requireUser();
+  const vaiTro = await getProjectRole(user, input.projectId);
+  if (!vaiTro) return { ok: false, error: "Bạn không thuộc job này." };
+  const token = input.accessToken.trim();
+  if (token.length < 10) return { ok: false, error: "Thiếu access token." };
+  if (input.pages.length === 0) return { ok: false, error: "Chưa chọn page nào." };
+  if (input.pages.length > 20) {
+    return { ok: false, error: "Mỗi lần nối tối đa 20 page." };
+  }
+
+  let them = 0;
+  let chuyen = 0;
+  const boQua: { ten: string; loi: string }[] = [];
+
+  for (const p of input.pages) {
+    const kenh = kenhTuNenTang(p.nenTang);
+
+    // Một page chỉ thuộc MỘT job.
+    const cu = await db.query.channelAccounts.findFirst({
+      where: and(
+        eq(channelAccounts.kenh, kenh),
+        eq(channelAccounts.externalId, p.id),
+      ),
+    });
+    if (cu && cu.projectId !== input.projectId) {
+      boQua.push({ ten: p.ten, loi: "đã thuộc job khác" });
+      continue;
+    }
+
+    const t = await sinhPageToken(token, p.id);
+    if ("loi" in t) {
+      boQua.push({ ten: p.ten, loi: t.loi });
+      continue;
+    }
+
+    const giaTri = {
+      ten: p.ten,
+      nhaCungCap: "pancake" as const,
+      nenTang: p.nenTang,
+      tokenCipher: encryptSecret(t.token),
+      // Token Pancake không hết hạn → không cần refresh; xoá dấu vết Zalo/FB cũ nếu có.
+      refreshCipher: null,
+      tokenHetHan: null,
+      connectedBy: user.id,
+      active: true,
+    };
+    if (cu) {
+      await db.update(channelAccounts).set(giaTri).where(eq(channelAccounts.id, cu.id));
+      chuyen++;
+    } else {
+      await db.insert(channelAccounts).values({
+        projectId: input.projectId,
+        kenh,
+        externalId: p.id,
+        ...giaTri,
+      });
+      them++;
+    }
+  }
+
+  revalidatePath("/settings/channels");
+  return { ok: true, them, chuyen, boQua };
+}

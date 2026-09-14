@@ -21,6 +21,7 @@ import { PageHeader } from "@/components/page-header";
 import { FbConnectButton } from "./fb-connect-button";
 import { FbTokenPaste } from "./fb-token-paste";
 import { FbPageRemove } from "./fb-page-actions";
+import { PancakeConnect } from "./pancake-connect";
 import { Button } from "@/components/ui/button";
 import { SectionLabel } from "@/components/section-label";
 import { NoProject } from "@/components/no-project";
@@ -89,9 +90,10 @@ export default async function ChannelsPage({
       )}
 
       <section className="space-y-2">
-        <SectionLabel>Facebook Page</SectionLabel>
+        <SectionLabel>Page đã nối vào job</SectionLabel>
 
-        {!fbDaCauHinh() && (
+        {/* Cảnh báo cấu hình Facebook chỉ còn liên quan tới CÁCH CŨ — chuyển xuống dưới. */}
+        {false && !fbDaCauHinh() && (
           <div className="border-accent-warm/40 bg-accent-warm/10 rounded-md border px-3 py-2.5 text-sm">
             <p className="text-accent-warm flex items-center gap-1.5 font-medium">
               <TriangleAlert className="size-4" aria-hidden />
@@ -148,6 +150,20 @@ export default async function ChannelsPage({
             >
               <MessageSquare className="text-primary size-4 shrink-0" aria-hidden />
               <span className="font-medium">{c.ten}</span>
+              {/* ĐƯỜNG NỐI — Pancake hay gọi thẳng API. Sếp quyết 14/09/2026 chuyển sang
+                  Pancake; page nào còn đi đường cũ phải nhìn ra ngay để chuyển. */}
+              <span
+                className={
+                  "rounded px-1.5 py-px text-[10px] font-semibold " +
+                  (c.nhaCungCap === "pancake"
+                    ? "bg-primary/10 text-primary"
+                    : "bg-accent-warm/15 text-accent-warm")
+                }
+              >
+                {c.nhaCungCap === "pancake"
+                  ? `Pancake · ${c.nenTang ?? c.kenh}`
+                  : `API ${c.kenh === "zalo_oa" ? "Zalo" : "Facebook"} trực tiếp`}
+              </span>
               <span className="text-muted-foreground font-mono text-xs">
                 {c.externalId}
               </span>
@@ -162,7 +178,26 @@ export default async function ChannelsPage({
         </div>
 
         {noiDuoc ? (
-          <div className="space-y-2">
+          <div className="space-y-3">
+            {/* PANCAKE — CÁCH NỐI CHÍNH (sếp quyết 14/09/2026).
+                App Facebook của công ty đang ở chế độ Phát triển: sale không tự nối được
+                page nếu không được thêm làm tester từng người. Pancake thì ai cũng có tài
+                khoản, gom sẵn Facebook/Instagram/Zalo/TikTok — dán token là nối. */}
+            <div>
+              <p className="mb-1.5 text-sm font-medium">Nối qua Pancake</p>
+              <PancakeConnect projectId={project.id} />
+            </div>
+
+            <details className="text-muted-foreground text-xs">
+              <summary className="cursor-pointer">
+                Cách cũ: nối thẳng bằng API Facebook (tạm không dùng)
+              </summary>
+              <div className="mt-2 space-y-2">
+            {!fbDaCauHinh() && (
+              <p className="text-accent-warm">
+                Ứng dụng Facebook chưa cấu hình đủ (FB_APP_ID / FB_APP_SECRET).
+              </p>
+            )}
             {/* Liên kết thường, không chạy mã trình duyệt — trình chặn quảng cáo chặn
                 được SDK Facebook nhưng không chặn được cái này. */}
             <FbConnectButton projectId={project.id} />
@@ -184,6 +219,8 @@ export default async function ChannelsPage({
               </span>
             </details>
             <FbTokenPaste projectId={project.id} />
+              </div>
+            </details>
           </div>
         ) : (
           <p className="text-muted-foreground text-sm">
@@ -192,10 +229,11 @@ export default async function ChannelsPage({
         )}
 
         <p className="text-muted-foreground text-xs">
-          Bạn đăng nhập bằng <b>tài khoản Facebook của chính bạn</b> và chỉ chọn được
-          page bạn có quyền. Hệ thống lưu token của <b>page</b>, không lưu mật khẩu và
-          không lưu token cá nhân. Một page chỉ thuộc một job — để hai đội không cùng
-          trả lời một khách.
+          Bạn dùng <b>tài khoản Pancake của chính bạn</b> và chỉ chọn được page bạn có
+          quyền. Hệ thống lưu khoá riêng của <b>page</b> (không hết hạn), không lưu token
+          cá nhân. Một page chỉ thuộc một job — để hai đội không cùng trả lời một khách.
+          Pancake chỉ giữ tin nhắn <b>7 ngày</b>; CRM tự kéo đủ nội dung về trước hạn đó
+          và giữ lâu dài.
         </p>
       </section>
 

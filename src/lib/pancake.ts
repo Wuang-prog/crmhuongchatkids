@@ -1,0 +1,280 @@
+import "server-only";
+
+// ════════════════════════════════════════════════════════════════════════════
+// PANCAKE — nối page qua Pancake thay vì gọi API Facebook/Zalo trực tiếp.
+//
+// Sếp quyết 14/09/2026: tạm KHÔNG dùng API Facebook nữa (app đang ở chế độ Phát triển,
+// sale không tự nối được page nếu không được thêm làm tester). Pancake đã gom sẵn
+// Facebook / Instagram / Zalo / TikTok…, và mọi người trong công ty đều có tài khoản
+// Pancake — nên cho user tự dán token, tự chọn page, nối vào job.
+//
+// Viết theo spec OpenAPI chính thức tải ngày 14/09/2026:
+//   https://developer.pancake.biz/openapi/openapi.yaml
+//
+// HAI LOẠI TOKEN — nhầm là hỏng:
+//   • `access_token` (cá nhân): Pancake → Account → Personal Settings. Hạn 90 ngày hoặc tới
+//     khi user đăng xuất. CHỈ dùng để liệt kê page và sinh page_access_token. KHÔNG LƯU.
+//   • `page_access_token`: KHÔNG hết hạn (trừ khi bị xoá/tạo lại). Đây là thứ CRM lưu.
+//
+// Hai máy chủ khác nhau tuỳ endpoint — spec ghi rõ, không phải lỗi gõ:
+//   • pages.fm/api/v1            → list pages, generate page token (dùng access_token)
+//   • pages.fm/api/public_api/v1 → tin nhắn (GET/POST)
+//   • pages.fm/api/public_api/v2 → danh sách hội thoại
+// ════════════════════════════════════════════════════════════════════════════
+
+const USER_API = "https://pages.fm/api/v1";
+const PUBLIC_V1 = "https://pages.fm/api/public_api/v1";
+const PUBLIC_V2 = "https://pages.fm/api/public_api/v2";
+const HAN_CHO_MS = 30_000;
+
+async function goi(
+  url: string,
+  init?: RequestInit,
+): Promise<Record<string, unknown>> {
+  const res = await fetch(url, {
+    ...init,
+    cache: "no-store",
+    signal: AbortSignal.timeout(HAN_CHO_MS),
+  });
+  // Pancake trả HTML khi đường dẫn sai — .json() nổ. Bọc lại để trả lỗi đọc được.
+  const text = await res.text();
+  try {
+    return JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    return { success: false, message: `khong_phai_json (HTTP ${res.status})` };
+  }
+}
+
+/** Pancake báo lỗi bằng `success:false` + `message`, không phải mã HTTP. */
+function loiCua(j: Record<string, unknown>): string | null {
+  if (j.success === false) {
+    return String(j.message ?? j.error ?? `pancake_loi_${j.error_code ?? "?"}`);
+  }
+  return null;
+}
+
+export type PagePancake = {
+  id: string;
+  ten: string;
+  /** `facebook`, `instagram`, `zalo`, `tiktok`, `whatsapp`… theo Pancake. */
+  nenTang: string;
+  avatar: string | null;
+};
+
+/** Danh sách page mà TÀI KHOẢN này có quyền — dùng access_token cá nhân. */
+export async function layPagesCuaNguoi(
+  accessToken: string,
+): Promise<{ ds: PagePancake[] } | { loi: string }> {
+  const q = new URLSearchParams({ access_token: accessToken });
+  const j = await goi(`${USER_API}/pages?${q}`);
+  const loi = loiCua(j);
+  if (loi) return { loi };
+  // Spec: `{ pages: Page[] }`. Có bản trả `categorized` lồng — lấy cả hai cho chắc.
+  const raw =
+    (j.pages as Record<string, unknown>[] | undefined) ??
+    (((j.categorized as Record<string, unknown> | undefined)?.activated as
+      | Record<string, unknown>[]
+      | undefined) ??
+      []);
+  return {
+    ds: raw
+      .filter((p) => p.id)
+      .map((p) => ({
+        id: String(p.id),
+        ten: String(p.name ?? "Page"),
+        nenTang: String(p.platform ?? "facebook").toLowerCase(),
+        avatar: p.avatar_url ? String(p.avatar_url) : null,
+      })),
+  };
+}
+
+/**
+ * Sinh (hoặc làm mới) page_access_token cho một page — cần access_token của ADMIN page.
+ *
+ * ⚠️ Spec chỉ ghi "Token generated successfully", KHÔNG khai tên field trả về. Đọc mềm
+ * ba tên hay gặp; không thấy cái nào thì trả lỗi kèm khoá thật để sửa nhanh, không đoán.
+ */
+export async function sinhPageToken(
+  accessToken: string,
+  pageId: string,
+): Promise<{ token: string } | { loi: string }> {
+  const q = new URLSearchParams({ access_token: accessToken, page_id: pageId });
+  const j = await goi(
+    `${USER_API}/pages/${encodeURIComponent(pageId)}/generate_page_access_token?${q}`,
+    { method: "POST" },
+  );
+  const loi = loiCua(j);
+  if (loi) return { loi };
+  const ung =
+    (j.page_access_token as string | undefined) ??
+    ((j.data as Record<string, unknown> | undefined)?.page_access_token as
+      | string
+      | undefined) ??
+    (j.access_token as string | undefined);
+  if (!ung) {
+    return { loi: `khong_thay_token_trong_phan_hoi (khoa: ${Object.keys(j).join(",")})` };
+  }
+  return { token: String(ung) };
+}
+
+export type HoiThoaiPancake = {
+  /** Với inbox, Pancake dùng luôn PSID của khách làm id hội thoại. */
+  id: string;
+  loai: "INBOX" | "COMMENT" | "LIVESTREAM" | string;
+  khachId: string | null;
+  khachTen: string | null;
+  tinCuoi: string | null;
+  tinCuoiAt: Date | null;
+  /** Người nói câu cuối là khách (true) hay page/nhân viên (false); null = không rõ. */
+  tinCuoiTuKhach: boolean | null;
+  chuaDoc: boolean;
+  soTin: number;
+  /** Nhãn bên Pancake — để sau này đồng bộ sang `conversations.nhan`. */
+  nhan: string[];
+};
+
+/**
+ * 60 hội thoại mới nhất của page; truyền `lastConversationId` để lấy 60 cái cũ hơn.
+ *
+ * `last_sent_by` cho biết ai nói câu cuối — CHÍNH là thứ cột `tin_cuoi_tu_khach` cần.
+ * Tin do page gửi có `admin_id`/`admin_name`/`uid` hoặc `id === page_id`.
+ */
+export async function layHoiThoai(
+  pageToken: string,
+  pageId: string,
+  tuy: { lastConversationId?: string; chiInbox?: boolean; since?: number } = {},
+): Promise<{ ds: HoiThoaiPancake[] } | { loi: string }> {
+  const q = new URLSearchParams({
+    page_access_token: pageToken,
+    order_by: "updated_at",
+  });
+  if (tuy.lastConversationId) q.set("last_conversation_id", tuy.lastConversationId);
+  if (tuy.since) q.set("since", String(tuy.since));
+  // Chỉ hộp thư riêng — bình luận công khai là chuyện khác, không trộn vào đây.
+  if (tuy.chiInbox !== false) q.append("type[]", "INBOX");
+
+  const j = await goi(
+    `${PUBLIC_V2}/pages/${encodeURIComponent(pageId)}/conversations?${q}`,
+  );
+  const loi = loiCua(j);
+  if (loi) return { loi };
+  const raw = (j.conversations as Record<string, unknown>[] | undefined) ?? [];
+  return {
+    ds: raw.map((c) => {
+      const from = (c.from ?? {}) as Record<string, unknown>;
+      const cuoi = (c.last_sent_by ?? null) as Record<string, unknown> | null;
+      let tuKhach: boolean | null = null;
+      if (cuoi) {
+        const laPage =
+          String(cuoi.id ?? "") === pageId ||
+          Boolean(cuoi.admin_id) ||
+          Boolean(cuoi.uid) ||
+          cuoi.is_automated === true;
+        tuKhach = !laPage;
+      }
+      const tags = ((c.tags as Record<string, unknown>[] | undefined) ?? [])
+        .filter((t) => t && t.text && !t.is_deactive)
+        .map((t) => String(t.text));
+      return {
+        id: String(c.id ?? ""),
+        loai: String(c.type ?? "INBOX"),
+        khachId: from.id ? String(from.id) : null,
+        khachTen: from.name ? String(from.name) : null,
+        tinCuoi: c.snippet ? String(c.snippet).slice(0, 500) : null,
+        tinCuoiAt: c.updated_at ? new Date(String(c.updated_at)) : null,
+        tinCuoiTuKhach: tuKhach,
+        chuaDoc: c.seen === false,
+        soTin: Number(c.message_count ?? 0),
+        nhan: tags,
+      };
+    }),
+  };
+}
+
+export type TinPancake = {
+  id: string;
+  tuKhach: boolean;
+  noiDung: string | null;
+  guiLuc: Date;
+  dinhKem: unknown;
+};
+
+/** Bỏ vỏ HTML Pancake bọc quanh tin (`<div>…</div>`, `<br>`) để lưu chữ sạch. */
+function boHtml(s: string): string {
+  return s
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .trim();
+}
+
+/** 30 tin gần nhất của một hội thoại (mới → cũ); `currentCount` để lật về trước. */
+export async function layTin(
+  pageToken: string,
+  pageId: string,
+  conversationId: string,
+  currentCount?: number,
+): Promise<{ ds: TinPancake[]; khachId: string | null; khachTen: string | null } | { loi: string }> {
+  const q = new URLSearchParams({ page_access_token: pageToken });
+  if (currentCount) q.set("current_count", String(currentCount));
+  const j = await goi(
+    `${PUBLIC_V1}/pages/${encodeURIComponent(pageId)}/conversations/${encodeURIComponent(conversationId)}/messages?${q}`,
+  );
+  const loi = loiCua(j);
+  if (loi) return { loi };
+  const from = (j.conv_from ?? {}) as Record<string, unknown>;
+  const raw = (j.messages as Record<string, unknown>[] | undefined) ?? [];
+  return {
+    khachId: from.id ? String(from.id) : null,
+    khachTen: from.name ? String(from.name) : null,
+    ds: raw
+      .filter((m) => m.id)
+      .map((m) => {
+        const nguoi = (m.from ?? {}) as Record<string, unknown>;
+        const goc = (m.original_message as string | undefined) ?? (m.message as string | undefined);
+        return {
+          id: String(m.id),
+          tuKhach: String(nguoi.id ?? "") !== pageId,
+          noiDung: goc ? boHtml(String(goc)) || null : null,
+          guiLuc: new Date(String(m.inserted_at ?? Date.now())),
+          dinhKem: m.attachments ?? null,
+        };
+      }),
+  };
+}
+
+/** Gửi tin nhắn văn bản vào hộp thư. */
+export async function guiTin(
+  pageToken: string,
+  pageId: string,
+  conversationId: string,
+  vanBan: string,
+): Promise<{ ok: true; messageId: string } | { ok: false; loi: string }> {
+  const q = new URLSearchParams({ page_access_token: pageToken });
+  const j = await goi(
+    `${PUBLIC_V1}/pages/${encodeURIComponent(pageId)}/conversations/${encodeURIComponent(conversationId)}/messages?${q}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      // `message` và `content_ids` LOẠI TRỪ nhau — gửi cả hai là 500. Chỉ gửi chữ.
+      body: JSON.stringify({ action: "reply_inbox", message: vanBan }),
+    },
+  );
+  const loi = loiCua(j);
+  if (loi) return { ok: false, loi };
+  return { ok: true, messageId: String(j.id ?? "") };
+}
+
+/** Nền tảng Pancake báo → kênh trong CRM. Không khớp tên nào thì `khac`. */
+export function kenhTuNenTang(
+  nenTang: string,
+): "facebook" | "instagram" | "zalo_oa" | "khac" {
+  const s = nenTang.toLowerCase();
+  if (s.includes("instagram")) return "instagram";
+  if (s.includes("zalo")) return "zalo_oa";
+  if (s.includes("facebook") || s === "fb") return "facebook";
+  return "khac";
+}

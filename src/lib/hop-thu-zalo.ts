@@ -213,6 +213,7 @@ export async function keoZaloTatCa(soHoiThoai = 30): Promise<KetQuaZalo[]> {
     where: and(
       eq(channelAccounts.active, true),
       eq(channelAccounts.kenh, "zalo_oa"),
+      eq(channelAccounts.nhaCungCap, "truc_tiep"),
     ),
   });
   const ra: KetQuaZalo[] = [];

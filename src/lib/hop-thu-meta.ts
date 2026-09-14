@@ -277,6 +277,8 @@ export async function keoTatCa(
     where: and(
       eq(channelAccounts.active, true),
       ne(channelAccounts.kenh, "zalo_oa"),
+      // Page nối qua Pancake có vòng kéo riêng (lib/hop-thu-pancake).
+      eq(channelAccounts.nhaCungCap, "truc_tiep"),
     ),
     // `nulls first` — page mới nối chưa kéo lần nào phải được ưu tiên trước hết.
     orderBy: (t, { sql: s }) => s`${t.syncedAt} asc nulls first`,
@@ -328,6 +330,11 @@ export async function guiTinTraLoi(
   // MỘT Ô TRẢ LỜI CHO MỌI KÊNH (08/09/2026). Màn hộp thư không cần biết hội thoại
   // này là Facebook hay Zalo — rẽ nhánh gọn ở đây, vì cách xác thực và cửa sổ cho
   // phép nhắn của hai bên khác hẳn nhau (Zalo: token 1 giờ, cửa sổ 7 ngày).
+  // Đường nối quyết định API — Pancake xử lý MỌI nền tảng nó gom, kể cả Facebook.
+  if (tk?.nhaCungCap === "pancake") {
+    const { traLoiPancake } = await import("@/lib/hop-thu-pancake");
+    return traLoiPancake(conversationId, vanBan, userId);
+  }
   if (tk?.kenh === "zalo_oa") {
     const { traLoiZalo } = await import("@/lib/hop-thu-zalo");
     return traLoiZalo(conversationId, vanBan, userId);
@@ -625,7 +632,12 @@ export async function keoLichSuTatCa(
   soNgay = 180,
 ): Promise<KetQuaLichSu[]> {
   const ds = await db.query.channelAccounts.findMany({
-    where: eq(channelAccounts.active, true),
+    // Lịch sử theo Graph API chỉ cho page gọi Facebook trực tiếp.
+    where: and(
+      eq(channelAccounts.active, true),
+      eq(channelAccounts.kenh, "facebook"),
+      eq(channelAccounts.nhaCungCap, "truc_tiep"),
+    ),
   });
   // Song song có trần, cùng lý do như keoTatCa: 100 job chạy tuần tự là quá giờ cron.
   // Lấy 4 thôi — mỗi lượt lịch sử đã nặng hơn nhiều so với kéo phần ngọn.
@@ -661,8 +673,12 @@ export async function keoTinCuaHoiThoai(
   // Hội thoại Zalo dùng API khác hẳn — nhường cho lớp riêng của nó.
   const kenhCua = await db.query.channelAccounts.findFirst({
     where: eq(channelAccounts.id, ht.channelAccountId),
-    columns: { kenh: true },
+    columns: { kenh: true, nhaCungCap: true },
   });
+  if (kenhCua?.nhaCungCap === "pancake") {
+    const { keoTinPancakeCuaHoiThoai } = await import("@/lib/hop-thu-pancake");
+    return keoTinPancakeCuaHoiThoai(conversationId);
+  }
   if (kenhCua?.kenh === "zalo_oa") {
     const { keoTinZaloCuaHoiThoai } = await import("@/lib/hop-thu-zalo");
     return keoTinZaloCuaHoiThoai(conversationId, soTin);
