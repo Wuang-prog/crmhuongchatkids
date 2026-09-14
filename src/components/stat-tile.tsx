@@ -43,7 +43,7 @@ export function StatTile({
   return (
     <div
       className={cn(
-        "hc-lift group/tile relative flex flex-col gap-1.5 overflow-hidden rounded-xl px-4 py-3 shadow-tactile",
+        "hc-lift group/tile relative flex flex-col gap-1 overflow-hidden rounded-lg px-3 py-2.5 shadow-tactile",
         accent && "hc-sheen",
       )}
       style={{
@@ -58,10 +58,10 @@ export function StatTile({
         className="pointer-events-none absolute -top-10 -right-8 size-28 rounded-full opacity-[0.18] blur-2xl transition-opacity duration-300 group-hover/tile:opacity-30"
         style={{ background: cv }}
       />
-      <div className="relative flex items-center gap-2">
+      <div className="relative flex items-center gap-1.5">
         {Icon && (
           <span
-            className="flex size-8 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset"
+            className="flex size-7 shrink-0 items-center justify-center rounded-md ring-1 ring-inset"
             style={{
               backgroundColor: `color-mix(in oklab, ${cv} 16%, transparent)`,
               color: cv,
@@ -69,7 +69,7 @@ export function StatTile({
               "--tw-ring-color": `color-mix(in oklab, ${cv} 30%, transparent)`,
             }}
           >
-            <Icon className="size-4" aria-hidden />
+            <Icon className="size-3.5" aria-hidden />
           </span>
         )}
         {/* Nhãn XUỐNG DÒNG chứ không cắt cụt: ở lưới 2 cột trên điện thoại, `truncate`
@@ -87,7 +87,7 @@ export function StatTile({
           dòng thay vì mất chữ số. Số tiền lớn nên truyền `countFormat="moneyCompact"`
           để dòng chính gọn ("6,96 tỷ") và để số đầy đủ ở `sub`. */}
       <p
-        className="font-heading relative text-2xl leading-tight font-bold tracking-[-0.01em] tabular-nums [overflow-wrap:anywhere] sm:text-[1.75rem]"
+        className="font-heading relative text-xl leading-tight font-bold tabular-nums [overflow-wrap:anywhere] sm:text-2xl"
         style={{ color: cv }}
       >
         {count !== undefined ? (
@@ -97,7 +97,7 @@ export function StatTile({
         )}
       </p>
       {sub && (
-        <p className="text-muted-foreground relative text-xs tabular-nums [overflow-wrap:anywhere]">
+        <p className="text-muted-foreground relative line-clamp-1 text-[11px] tabular-nums [overflow-wrap:anywhere]">
           {sub}
         </p>
       )}

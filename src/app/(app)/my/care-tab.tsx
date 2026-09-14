@@ -55,7 +55,7 @@ function CareRow({
       // ?from=my-care → trang chi tiết hiện thanh "← Trước · Tiếp →" để chăm xong
       // nhảy nhanh sang khách kế, không phải quay lại danh sách.
       href={`/lead/${lead.id}?from=my-care`}
-      className="bg-card border-border hover:border-primary/40 focus-visible:ring-ring/40 hc-lift block h-full min-w-0 flex-1 rounded-lg border p-3 shadow-xs transition-colors focus-visible:ring-2 focus-visible:outline-none pointer-coarse:min-h-11"
+      className="bg-card border-border hover:border-primary/40 focus-visible:ring-ring/40 hc-lift block h-full min-w-0 flex-1 rounded-lg border p-2.5 shadow-xs transition-colors focus-visible:ring-2 focus-visible:outline-none pointer-coarse:min-h-11"
       style={{
         borderLeftColor: `var(${STATUS_META[lead.status].cssVar})`,
         borderLeftWidth: 3,
@@ -125,13 +125,13 @@ function CareRow({
         leadId={lead.id}
         phone={lead.phone}
         size="icon"
-        className="size-12 shrink-0 self-start rounded-full"
+        className="size-10 shrink-0 self-start rounded-full pointer-coarse:size-12"
       />
     </div>
   );
 }
 
-const GRID = "hc-stagger grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(320px,1fr))]";
+const GRID = "hc-stagger grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(300px,1fr))]";
 
 /**
  * Tab CHĂM SÓC — server-driven để KHÔNG mất khách khi 1 resale giữ hàng nghìn số:
@@ -198,10 +198,10 @@ export function CareTab({
   const tongDs = thangNhanSo.reduce((t, m) => t + m.ds, 0);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {thangNhanSo.length > 0 && !searching && (
         <section className="space-y-2">
-          <h2 className="text-muted-foreground mb-1 text-sm font-semibold">
+          <h2 className="text-muted-foreground mb-1 text-xs font-semibold uppercase tracking-[0.03em]">
             Số được chia theo tháng
           </h2>
           <div className="border-border overflow-x-auto rounded-lg border">
@@ -233,11 +233,6 @@ export function CareTab({
               </tbody>
             </table>
           </div>
-          <p className="text-muted-foreground text-[11px]">
-            <b>Tháng nhận</b> = tháng bạn được chia số, không phải tháng khách nhận
-            hàng. <b>DS nhận</b> = tổng giá trị đơn gốc của những khách đó — đây là quy
-            mô tệp được giao, không phải doanh thu bạn làm ra.
-          </p>
         </section>
       )}
 
@@ -247,10 +242,6 @@ export function CareTab({
             <PhoneCall className="size-4" aria-hidden />
             Lịch chăm sau giao hàng ({viecCham.length})
           </h2>
-          <p className="text-muted-foreground mb-2 text-xs">
-            Tự nổi lên ở mốc 3 · 5 · 7 · 15 · 30 ngày kể từ ngày giao thành công. Gọi
-            xong bấm <b>Đã gọi</b> để mốc sau còn hiện đúng.
-          </p>
           <CareTaskList rows={viecCham} />
         </section>
       )}
@@ -272,7 +263,7 @@ export function CareTab({
       <section>
         {/* Tìm SĐT/tên + lọc theo NGÀY GIAO SỐ (đợt được chia) — server-side, resale giữ
             hàng nghìn số vẫn tra được. tab=care ẩn để reload vẫn ở đúng tab. */}
-        <form method="GET" className="mb-3 flex flex-wrap items-end gap-2">
+        <form method="GET" className="mb-2.5 flex flex-wrap items-end gap-2">
           <input type="hidden" name="tab" value="care" />
           <Input
             name="cq"

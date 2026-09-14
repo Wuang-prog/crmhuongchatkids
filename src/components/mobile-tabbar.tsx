@@ -29,23 +29,23 @@ type Tab = {
  */
 const TABS_BY_ROLE: Record<string, Tab[]> = {
   admin: [
-    { href: "/my", label: "Việc của tôi", Icon: PhoneCall, badge: "needCall" },
+    { href: "/my", label: "Việc", Icon: PhoneCall, badge: "needCall" },
     { href: "/queue", label: "Hàng chờ", Icon: Inbox, badge: "queue" },
-    { href: "/leads", label: "Danh sách", Icon: TableProperties },
+    { href: "/leads", label: "Lead", Icon: TableProperties },
     { href: "/search", label: "Tìm", Icon: Search },
   ],
   ql: [
-    { href: "/my", label: "Việc của tôi", Icon: PhoneCall, badge: "needCall" },
+    { href: "/my", label: "Việc", Icon: PhoneCall, badge: "needCall" },
     { href: "/queue", label: "Hàng chờ", Icon: Inbox, badge: "queue" },
-    { href: "/leads", label: "Danh sách", Icon: TableProperties },
+    { href: "/leads", label: "Lead", Icon: TableProperties },
     { href: "/search", label: "Tìm", Icon: Search },
   ],
   sale: [
-    { href: "/my", label: "Việc của tôi", Icon: PhoneCall, badge: "needCall" },
+    { href: "/my", label: "Việc", Icon: PhoneCall, badge: "needCall" },
     { href: "/search", label: "Tìm", Icon: Search },
   ],
   resale: [
-    { href: "/my", label: "Khách chăm sóc", Icon: HeartHandshake },
+    { href: "/my", label: "Chăm sóc", Icon: HeartHandshake },
     { href: "/search", label: "Tìm", Icon: Search },
   ],
 };
@@ -77,14 +77,14 @@ export function MobileTabbar({
             href={href}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "relative flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-medium transition-colors",
+              "relative flex min-h-12 flex-col items-center justify-center gap-0.5 px-1 text-[10px] font-medium transition-colors",
               active
                 ? "text-primary"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
             <span className="relative">
-              <Icon className="size-5" aria-hidden />
+              <Icon className="size-[18px]" aria-hidden />
               {n > 0 && (
                 <span className="bg-primary text-primary-foreground absolute -top-1.5 -right-2.5 inline-flex min-w-4 items-center justify-center rounded-full px-1 font-mono text-[9px] leading-4 font-semibold tabular-nums">
                   {n > 99 ? "99+" : n}

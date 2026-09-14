@@ -104,13 +104,13 @@ function LeadCard({
     <div
       // MỤC 19 — nhóm tiến độ tư vấn, để thẻ lọc ẩn/hiện bằng CSS.
       data-cat={cat}
-      className="bg-card border-border hover:border-primary/40 hc-lift flex h-full items-center gap-3 rounded-lg border p-3 shadow-xs transition-colors"
+      className="bg-card border-border hover:border-primary/40 hc-lift flex h-full items-center gap-2 rounded-lg border p-2.5 shadow-xs transition-colors"
       style={{
         borderLeftColor: `var(${STATUS_META[lead.status].cssVar})`,
         borderLeftWidth: 3,
       }}
     >
-      <div className="flex min-w-0 flex-1 flex-col gap-2">
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
       <Link
         href={from ? `/lead/${lead.id}?from=${from}` : `/lead/${lead.id}`}
         className="focus-visible:ring-ring/40 min-w-0 rounded-md focus-visible:ring-2 focus-visible:outline-none pointer-coarse:min-h-11"
@@ -135,7 +135,7 @@ function LeadCard({
           dupOf={dupOf}
           className="mt-0.5"
         />
-        <p className="text-muted-foreground mt-0.5 truncate text-sm">
+        <p className="text-muted-foreground mt-0.5 truncate text-xs">
           {lead.product ?? "—"} ·{" "}
           <span className="tabular-nums">{formatMoney(lead.value)}</span>
         </p>
@@ -176,7 +176,7 @@ function LeadCard({
           leadId={lead.id}
           phone={lead.phone}
           size="icon"
-          className="size-12 rounded-full"
+          className="size-10 rounded-full pointer-coarse:size-12"
         />
       </div>
     </div>
@@ -561,17 +561,17 @@ export default async function MyLeadsPage({
       {/* Thành tích HÔM NAY của mình — tự theo dõi tiến độ. Tự làm mới định kỳ nên lead
           hẹn tới giờ nổi lên (tab Cần gọi) và số liệu cập nhật mà không cần F5. */}
       <AutoRefresh seconds={120} />
-      <div className="mb-3 flex flex-wrap gap-2 lg:flex-none">
-        <div className="border-border bg-card flex items-center gap-2 rounded-lg border px-3 py-1.5">
+      <div className="mb-2.5 flex flex-wrap gap-1.5 lg:flex-none">
+        <div className="border-border bg-card flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5">
           <PhoneCall className="text-primary size-4" aria-hidden />
           <span className="text-muted-foreground text-xs">Hôm nay đã gọi</span>
           <span className="font-semibold tabular-nums">{callsToday}</span>
         </div>
-        <div className="border-border bg-card flex items-center gap-2 rounded-lg border px-3 py-1.5">
+        <div className="border-border bg-card flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5">
           <span className="text-status-chot text-xs font-medium">Chốt</span>
           <span className="font-semibold tabular-nums">{closedToday}</span>
         </div>
-        <div className="border-border bg-card flex items-center gap-2 rounded-lg border px-3 py-1.5">
+        <div className="border-border bg-card flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5">
           <span className="text-muted-foreground text-xs">Doanh số</span>
           <span className="text-status-chot font-semibold tabular-nums">
             {formatMoney(revToday)}
@@ -598,7 +598,7 @@ export default async function MyLeadsPage({
         </TabsList>
         <TabsContent
           value="need"
-          className="hc-stagger mt-3 grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(320px,1fr))] lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1 lg:content-start"
+          className="hc-stagger mt-2 grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(300px,1fr))] lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1 lg:content-start"
         >
           {needCall.length === 0 && (
             <EmptyState
@@ -624,7 +624,7 @@ export default async function MyLeadsPage({
         </TabsContent>
         <TabsContent
           value="all"
-          className="mt-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1"
+          className="mt-2 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1"
         >
           {myLeads.length === 0 ? (
             <EmptyState
@@ -649,7 +649,7 @@ export default async function MyLeadsPage({
             </LeadFilter>
           )}
         </TabsContent>
-        <TabsContent value="care" className="mt-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
+        <TabsContent value="care" className="mt-2 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
           <CareTab
             viecCham={viecCham}
             due={careDue}

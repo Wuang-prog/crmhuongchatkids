@@ -17,29 +17,27 @@ export type TeamRow = {
   boQuen: number; // lead đã chia >24h mà người này chưa chạm lần nào
 };
 
-function Metric({
-  label,
+function Cell({
   n,
   cls,
   bold,
+  muted,
 }: {
-  label: string;
   n: number;
   cls?: string;
   bold?: boolean;
+  muted?: boolean;
 }) {
   return (
-    <span className="inline-flex items-center gap-1">
-      <span className="text-muted-foreground text-[11px]">{label}</span>
-      <span
-        className={cn(
-          "tabular-nums",
-          bold ? "font-semibold" : "font-medium",
-          cls,
-        )}
-      >
-        {n}
-      </span>
+    <span
+      className={cn(
+        "block text-right text-sm tabular-nums",
+        bold ? "font-semibold" : "font-medium",
+        muted && n === 0 && "text-muted-foreground/45",
+        cls,
+      )}
+    >
+      {n}
     </span>
   );
 }
@@ -55,8 +53,8 @@ export function TeamPanel({
   const totalData = rows.reduce((s, r) => s + r.tong, 0);
 
   return (
-    <Card>
-      <CardHeader className="flex-row items-center justify-between space-y-0">
+    <Card className="overflow-hidden">
+      <CardHeader className="flex-row items-start justify-between gap-3 space-y-0 pb-2">
         <CardTitle className="font-heading flex items-center gap-1.5 text-sm">
           <PhoneCall className="text-primary size-4" aria-hidden />
           Đội ngũ · {projectName}
@@ -65,59 +63,87 @@ export function TeamPanel({
           {totalStaff} người · {totalData} lead đang giữ
         </span>
       </CardHeader>
-      <CardContent className="space-y-1.5">
+      <CardContent className="p-0">
         {rows.length === 0 && (
           <p className="text-muted-foreground py-3 text-center text-sm">
             Chưa có nhân viên nào trong job này.
           </p>
         )}
-        {rows.map((r) => (
-          <div
-            key={r.id}
-            className="border-border/60 hover:bg-muted/40 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 rounded-lg border px-2.5 py-2 transition-colors"
-          >
-            <span className="flex min-w-0 items-center gap-2">
-              <UserAvatar name={r.name} className="size-7 shrink-0" />
-              <span className="min-w-0">
-                <span className="block truncate text-sm font-medium">
-                  {r.name}
-                </span>
-                <span className="text-muted-foreground text-[10px] font-semibold tracking-[0.04em] uppercase">
-                  {ROLE_LABEL[r.role] ?? r.role}
-                </span>
-              </span>
-            </span>
-            {/* KHÔNG `shrink-0`: Card bọc ngoài có `overflow-hidden` (cần cho bo góc),
-                nên hàng số liệu cứng đầu là bị CẮT — trên điện thoại nuốt mất cột "Nay
-                chốt". Cho phép co + xuống dòng thì mọi cột luôn đọc được. */}
-            <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-              {/* Đang giữ */}
-              <Metric label="Gọi" n={r.dangGoi} cls="text-primary" />
-              <Metric label="Hẹn" n={r.henLai} cls="text-status-hen-lai" />
-              <Metric label="Chăm" n={r.dangCham} cls="text-status-len-don" />
-              <Metric label="Tổng" n={r.tong} bold />
-              {/* Năng suất HÔM NAY — tách bằng vạch để không lẫn với data đang giữ */}
-              <span className="border-border/70 flex flex-wrap items-center gap-x-3 gap-y-1 border-l pl-3">
-                <Metric label="Nay gọi" n={r.goiHomNay} cls="text-primary" />
-                <Metric label="Nay chốt" n={r.chotHomNay} cls="text-status-chot" />
-                {/* Lead ôm >24h chưa chạm — chỉ hiện khi CÓ, và hiện ĐỎ: đây là tiền
-                    quảng cáo đang nằm chết trong tay người này. */}
-                {r.boQuen > 0 && (
-                  <span
-                    className="bg-status-bo/12 text-status-bo inline-flex items-center gap-1 rounded-md px-1.5 py-0.5"
-                    title={`${r.boQuen} lead đã chia >24h mà chưa gọi/ghi chú lần nào`}
+        {rows.length > 0 && (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[520px] text-sm">
+              <thead className="bg-muted/40 text-muted-foreground">
+                <tr className="[&>th]:px-3 [&>th]:py-2 [&>th]:text-right [&>th]:text-[11px] [&>th]:font-semibold">
+                  <th className="text-left">Nhân sự</th>
+                  <th>Gọi</th>
+                  <th>Hẹn</th>
+                  <th>Chăm</th>
+                  <th>Tổng</th>
+                  <th>Hôm nay</th>
+                  <th>Quên</th>
+                </tr>
+              </thead>
+              <tbody className="divide-border/70 divide-y">
+                {rows.map((r) => (
+                  <tr
+                    key={r.id}
+                    className="hover:bg-muted/35 transition-colors"
                   >
-                    <TriangleAlert className="size-3" aria-hidden />
-                    <span className="text-[11px]">Bỏ quên</span>
-                    <span className="text-xs font-semibold tabular-nums">
-                      {r.boQuen}
-                    </span>
-                  </span>
-                )}
-              </span>
-            </span>
+                    <td className="max-w-0 px-3 py-2">
+                      <span className="flex min-w-0 items-center gap-2">
+                        <UserAvatar name={r.name} className="size-7 shrink-0" />
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-medium">
+                            {r.name}
+                          </span>
+                          <span className="text-muted-foreground text-[10px] font-semibold tracking-[0.04em] uppercase">
+                            {ROLE_LABEL[r.role] ?? r.role}
+                          </span>
+                        </span>
+                      </span>
+                    </td>
+                    <td className="px-3 py-2">
+                      <Cell n={r.dangGoi} cls="text-primary" muted />
+                    </td>
+                    <td className="px-3 py-2">
+                      <Cell n={r.henLai} cls="text-status-hen-lai" muted />
+                    </td>
+                    <td className="px-3 py-2">
+                      <Cell n={r.dangCham} cls="text-status-len-don" muted />
+                    </td>
+                    <td className="px-3 py-2">
+                      <Cell n={r.tong} bold muted />
+                    </td>
+                    <td className="px-3 py-2 text-right">
+                      <span className="text-primary tabular-nums">
+                        {r.goiHomNay}
+                      </span>
+                      <span className="text-muted-foreground mx-1">/</span>
+                      <span className="text-status-chot tabular-nums">
+                        {r.chotHomNay}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2 text-right">
+                      {r.boQuen > 0 ? (
+                        <span
+                          className="bg-status-bo/12 text-status-bo inline-flex items-center gap-1 rounded-md px-1.5 py-0.5"
+                          title={`${r.boQuen} lead đã chia >24h mà chưa gọi/ghi chú lần nào`}
+                        >
+                          <TriangleAlert className="size-3" aria-hidden />
+                          <span className="text-xs font-semibold tabular-nums">
+                            {r.boQuen}
+                          </span>
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground/40">0</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-        ))}
+        )}
       </CardContent>
     </Card>
   );

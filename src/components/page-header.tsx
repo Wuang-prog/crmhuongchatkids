@@ -22,30 +22,32 @@ export function PageHeader({
   return (
     <div
       className={cn(
-        "flex flex-wrap items-end justify-between gap-x-3 gap-y-2",
+        "flex flex-wrap items-center justify-between gap-x-3 gap-y-2",
         className,
       )}
     >
-      <div className="flex min-w-0 items-center gap-3">
+      <div className="flex min-w-0 items-center gap-2.5">
         {Icon && (
           <span
-            className="bg-primary/12 text-primary ring-primary/20 flex size-9 shrink-0 items-center justify-center rounded-xl ring-1 ring-inset"
+            className="bg-primary/10 text-primary ring-primary/20 flex size-8 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset"
             aria-hidden
           >
-            <Icon className="size-[18px]" />
+            <Icon className="size-4" />
           </span>
         )}
         <div className="min-w-0">
-          <h1 className="font-heading truncate text-xl font-semibold tracking-tight">
+          <h1 className="font-heading truncate text-lg font-semibold tracking-tight">
             {title}
           </h1>
           {description && (
-            <p className="text-muted-foreground mt-0.5 text-sm">{description}</p>
+            <p className="text-muted-foreground mt-0.5 line-clamp-1 text-xs">
+              {description}
+            </p>
           )}
         </div>
       </div>
       {actions && (
-        <div className="flex flex-wrap items-center gap-2">{actions}</div>
+        <div className="flex flex-wrap items-center gap-1.5">{actions}</div>
       )}
     </div>
   );

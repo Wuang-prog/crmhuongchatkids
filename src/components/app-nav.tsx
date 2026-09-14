@@ -47,30 +47,30 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
     {
       title: "Vận hành",
       items: [
-        { href: "/queue", label: "Hàng chờ chưa chia", Icon: Inbox },
+        { href: "/queue", label: "Hàng chờ", Icon: Inbox },
         { href: "/board", label: "Kanban", Icon: SquareKanban },
-        { href: "/leads", label: "Danh sách lead", Icon: TableProperties },
+        { href: "/leads", label: "Lead", Icon: TableProperties },
         { href: "/sales", label: "Bán hàng", Icon: ShoppingCart },
-        { href: "/recall", label: "Thu hồi & chia lại", Icon: Undo2 },
-        { href: "/resale", label: "Chăm sóc sau bán", Icon: HeartHandshake },
+        { href: "/recall", label: "Thu hồi", Icon: Undo2 },
+        { href: "/resale", label: "Chăm sóc", Icon: HeartHandshake },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
         { href: "/settings/channels", label: "Kênh chat", Icon: Link2 },
-        { href: "/reconcile", label: "Đối soát COD", Icon: HandCoins },
+        { href: "/reconcile", label: "COD", Icon: HandCoins },
       ],
     },
     {
       title: "Báo cáo",
       items: [
-        { href: "/reports/monthly", label: "Báo cáo tháng", Icon: ChartColumn },
-        { href: "/reports/funnel", label: "Phễu landing", Icon: Filter },
-        { href: "/reports/speed", label: "Tốc độ gọi lead", Icon: Timer },
+        { href: "/reports/monthly", label: "Tháng", Icon: ChartColumn },
+        { href: "/reports/funnel", label: "Phễu", Icon: Filter },
+        { href: "/reports/speed", label: "Tốc độ gọi", Icon: Timer },
         { href: "/reports/calls", label: "Cuộc gọi", Icon: PhoneCall },
-        { href: "/reports/overview", label: "Tổng quan job", Icon: LayoutGrid },
-        { href: "/reports/resale", label: "Thưởng resale", Icon: Repeat2 },
-        { href: "/reports/leaderboard", label: "Bảng xếp hạng", Icon: Trophy },
-        { href: "/reports/nhan-su", label: "Doanh số nhân sự", Icon: BadgeDollarSign },
-        { href: "/reports/data-thang", label: "Data theo tháng", Icon: CalendarClock },
-        { href: "/reports/product", label: "Báo cáo sản phẩm", Icon: Package },
+        { href: "/reports/overview", label: "Tổng quan", Icon: LayoutGrid },
+        { href: "/reports/resale", label: "Resale", Icon: Repeat2 },
+        { href: "/reports/leaderboard", label: "Xếp hạng", Icon: Trophy },
+        { href: "/reports/nhan-su", label: "Nhân sự", Icon: BadgeDollarSign },
+        { href: "/reports/data-thang", label: "Data tháng", Icon: CalendarClock },
+        { href: "/reports/product", label: "Sản phẩm", Icon: Package },
         { href: "/ads", label: "Quảng cáo", Icon: Megaphone },
       ],
     },
@@ -81,7 +81,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         // Khách sỉ CHỈ có trong menu admin — ql/sale/resale không được biết mục này tồn
         // tại (trang vẫn tự chặn bằng requireAdmin, đây chỉ là lớp ngoài).
         { href: "/wholesale", label: "Khách sỉ", Icon: Lock },
-        { href: "/projects", label: "Project & webhook", Icon: Webhook },
+        { href: "/projects", label: "Project", Icon: Webhook },
         { href: "/import", label: "Import CSV", Icon: FileUp },
       ],
     },
@@ -93,35 +93,35 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
     {
       // QL vừa quản vừa gọi → việc gọi của mình đặt TRÊN nhóm điều phối
       title: "Việc của tôi",
-      items: [{ href: "/my", label: "Lead của tôi", Icon: PhoneCall }],
+      items: [{ href: "/my", label: "Việc", Icon: PhoneCall }],
     },
     {
       title: "Điều phối",
       items: [
-        { href: "/queue", label: "Hàng chờ chưa chia", Icon: Inbox },
+        { href: "/queue", label: "Hàng chờ", Icon: Inbox },
         { href: "/board", label: "Kanban", Icon: SquareKanban },
-        { href: "/leads", label: "Danh sách lead", Icon: TableProperties },
+        { href: "/leads", label: "Lead", Icon: TableProperties },
         { href: "/sales", label: "Bán hàng", Icon: ShoppingCart },
-        { href: "/recall", label: "Thu hồi & chia lại", Icon: Undo2 },
-        { href: "/resale", label: "Chăm sóc sau bán", Icon: HeartHandshake },
+        { href: "/recall", label: "Thu hồi", Icon: Undo2 },
+        { href: "/resale", label: "Chăm sóc", Icon: HeartHandshake },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
         { href: "/settings/channels", label: "Kênh chat", Icon: Link2 },
-        { href: "/reconcile", label: "Đối soát COD", Icon: HandCoins },
+        { href: "/reconcile", label: "COD", Icon: HandCoins },
       ],
     },
     {
       title: "Báo cáo",
       items: [
-        { href: "/reports/monthly", label: "Báo cáo tháng", Icon: ChartColumn },
-        { href: "/reports/funnel", label: "Phễu landing", Icon: Filter },
-        { href: "/reports/speed", label: "Tốc độ gọi lead", Icon: Timer },
+        { href: "/reports/monthly", label: "Tháng", Icon: ChartColumn },
+        { href: "/reports/funnel", label: "Phễu", Icon: Filter },
+        { href: "/reports/speed", label: "Tốc độ gọi", Icon: Timer },
         { href: "/reports/calls", label: "Cuộc gọi", Icon: PhoneCall },
-        { href: "/reports/overview", label: "Tổng quan job", Icon: LayoutGrid },
-        { href: "/reports/resale", label: "Thưởng resale", Icon: Repeat2 },
-        { href: "/reports/leaderboard", label: "Bảng xếp hạng", Icon: Trophy },
-        { href: "/reports/nhan-su", label: "Doanh số nhân sự", Icon: BadgeDollarSign },
-        { href: "/reports/data-thang", label: "Data theo tháng", Icon: CalendarClock },
-        { href: "/reports/product", label: "Báo cáo sản phẩm", Icon: Package },
+        { href: "/reports/overview", label: "Tổng quan", Icon: LayoutGrid },
+        { href: "/reports/resale", label: "Resale", Icon: Repeat2 },
+        { href: "/reports/leaderboard", label: "Xếp hạng", Icon: Trophy },
+        { href: "/reports/nhan-su", label: "Nhân sự", Icon: BadgeDollarSign },
+        { href: "/reports/data-thang", label: "Data tháng", Icon: CalendarClock },
+        { href: "/reports/product", label: "Sản phẩm", Icon: Package },
         { href: "/ads", label: "Quảng cáo", Icon: Megaphone },
       ],
     },
@@ -129,14 +129,14 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
       title: "Quản trị",
       items: [
         { href: "/users", label: "Người dùng", Icon: UsersRound },
-        { href: "/projects", label: "Project & webhook", Icon: Webhook },
+        { href: "/projects", label: "Project", Icon: Webhook },
       ],
     },
   ],
   sale: [
     {
       items: [
-        { href: "/my", label: "Lead của tôi", Icon: PhoneCall },
+        { href: "/my", label: "Việc", Icon: PhoneCall },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
       ],
     },
@@ -144,7 +144,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
   resale: [
     {
       items: [
-        { href: "/my", label: "Khách chăm sóc", Icon: HeartHandshake },
+        { href: "/my", label: "Chăm sóc", Icon: HeartHandshake },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
       ],
     },
@@ -195,11 +195,11 @@ export function AppNav({
   };
 
   return (
-    <nav className="flex flex-col gap-1.5">
+    <nav className="flex flex-col gap-1">
       {groups.map((group, gi) => (
         <div key={group.title ?? gi} className="flex flex-col gap-0.5">
           {group.title && (
-            <p className="text-muted-foreground px-2.5 pt-1 pb-0.5 text-[10px] font-semibold tracking-[0.05em] uppercase">
+            <p className="text-muted-foreground px-2 pt-1.5 pb-0.5 text-[10px] font-semibold tracking-[0.05em] uppercase">
               {group.title}
             </p>
           )}
@@ -214,7 +214,7 @@ export function AppNav({
                 href={href}
                 onClick={onNavigate}
                 className={cn(
-                  "relative flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm transition-colors pointer-coarse:min-h-11",
+                  "relative flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors pointer-coarse:min-h-11",
                   active
                     ? "bg-primary/10 text-primary font-semibold before:absolute before:top-1/2 before:left-0 before:h-5 before:w-1 before:-translate-y-1/2 before:rounded-r-full before:bg-primary"
                     : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground",

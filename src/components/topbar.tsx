@@ -32,14 +32,14 @@ export function Topbar({
   const hasRail = navItemCount(user.role) > 1;
 
   return (
-    <header className="bg-background/70 border-border sticky top-0 z-20 flex h-14 items-center gap-2 border-b px-3 backdrop-blur-xl md:px-6">
+    <header className="bg-background/75 border-border sticky top-0 z-20 flex h-12 items-center gap-2 border-b px-2.5 backdrop-blur-xl md:px-4">
       {hasRail && (
         <Sheet open={open} onOpenChange={setOpen}>
           <SheetTrigger asChild>
             <Button
               variant="ghost"
               size="icon"
-              className="size-9 pointer-coarse:size-11 md:hidden"
+              className="size-8 pointer-coarse:size-11 md:hidden"
               aria-label="Mở menu"
             >
               <Menu />
@@ -61,7 +61,7 @@ export function Topbar({
       {!hasRail && (
         <Link href="/" className="flex shrink-0 items-center gap-2" aria-label="HC CRM">
           <span className="bg-primary text-primary-foreground flex size-8 items-center justify-center rounded-xl shadow-[inset_0_1px_0_oklch(1_0_0/0.28),0_2px_8px_-1px_color-mix(in_oklab,var(--primary)_50%,transparent)] ring-1 ring-inset ring-white/10">
-            <Phone className="size-4" aria-hidden />
+            <Phone className="size-3.5" aria-hidden />
           </span>
           <span className="font-heading hidden font-semibold tracking-tight sm:inline">
             HC CRM
@@ -92,7 +92,7 @@ export function Topbar({
           name="q"
           aria-label="Tìm khách theo số điện thoại hoặc tên"
           placeholder="Tìm SĐT hoặc tên khách…"
-          className="bg-muted/40 h-9 rounded-full border-transparent pl-8 transition-colors focus-visible:bg-transparent"
+          className="bg-muted/45 h-8 rounded-lg border-transparent pl-8 text-sm transition-colors focus-visible:bg-transparent pointer-coarse:h-11"
           autoComplete="off"
         />
       </form>

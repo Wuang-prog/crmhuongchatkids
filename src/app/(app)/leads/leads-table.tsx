@@ -200,7 +200,7 @@ export function LeadsTable({
             )}
             <Link
               href={leadHref(l.id)}
-              className="bg-card border-border hc-glow hc-press focus-visible:ring-ring/40 block min-w-0 flex-1 rounded-lg border p-3 shadow-xs focus-visible:ring-2 focus-visible:outline-none"
+              className="bg-card border-border hc-glow hc-press focus-visible:ring-ring/40 block min-w-0 flex-1 rounded-lg border p-2.5 shadow-xs focus-visible:ring-2 focus-visible:outline-none"
               style={{
                 borderLeftColor: `var(${STATUS_META[l.status].cssVar})`,
                 borderLeftWidth: 3,
@@ -243,14 +243,18 @@ export function LeadsTable({
               />
             </Link>
             {/* Nằm NGOÀI <Link> — xem chú thích cùng ngày ở my/page.tsx. */}
-            <LeadActivityMeta interaction={l.interaction} leadId={l.id} />
+            <LeadActivityMeta
+              interaction={l.interaction}
+              leadId={l.id}
+              className="hidden"
+            />
             {/* Gọi NGAY từ danh sách — trước đây phải mở thêm trang chi tiết mới có
                 nút gọi (+2 chạm cho mỗi cuộc, sale gọi 50-100 số/ngày). */}
             <CallButton
               leadId={l.id}
               phone={l.phone}
               size="icon"
-              className="size-12 shrink-0 self-start rounded-full"
+              className="size-10 shrink-0 self-start rounded-full pointer-coarse:size-12"
             />
           </li>
         ))}
@@ -382,7 +386,7 @@ export function LeadsTable({
         // bottom-20 trên mobile: nhường chỗ cho thanh tab dưới (chồng lên thì bấm
         // "Thu hồi/Xóa" là trúng tab điều hướng).
         <div className="fixed inset-x-0 bottom-20 z-40 flex justify-center px-4 md:bottom-4">
-          <div className="bg-card border-border flex flex-wrap items-center justify-center gap-2 rounded-2xl border px-4 py-2 shadow-lg">
+          <div className="bg-card border-border flex flex-wrap items-center justify-center gap-1.5 rounded-lg border px-3 py-2 shadow-lg">
             <span className="text-sm font-medium">Đã chọn {selected.size}</span>
             <Button
               variant="ghost"

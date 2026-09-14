@@ -27,9 +27,9 @@ export function SidebarContent({
 }) {
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center gap-2.5 px-3 pt-3 pb-2">
-        <div className="bg-primary text-primary-foreground flex size-8 items-center justify-center rounded-xl shadow-[inset_0_1px_0_oklch(1_0_0/0.28),0_2px_8px_-1px_color-mix(in_oklab,var(--primary)_50%,transparent)] ring-1 ring-inset ring-white/10">
-          <Phone className="size-4" aria-hidden />
+      <div className="flex items-center gap-2 px-2.5 pt-2.5 pb-2">
+        <div className="bg-primary text-primary-foreground flex size-7 items-center justify-center rounded-lg shadow-[inset_0_1px_0_oklch(1_0_0/0.28),0_2px_8px_-1px_color-mix(in_oklab,var(--primary)_45%,transparent)] ring-1 ring-inset ring-white/10">
+          <Phone className="size-3.5" aria-hidden />
         </div>
         <div>
           <p className="font-heading text-sm leading-none font-semibold tracking-tight">
@@ -42,7 +42,7 @@ export function SidebarContent({
       </div>
 
       {projects.length > 0 && (
-        <div className="px-3 pb-2">
+        <div className="px-2.5 pb-2">
           {/* BẢNG LỆNH thay danh sách xổ: gõ tìm job hoặc nhảy thẳng màn hình.
               Đo trên bản dựng thử 100 job, danh sách xổ dài 2.800px và không có ô tìm
               — QL đa job đổi job hàng chục lần mỗi ngày thì không dùng nổi. */}
@@ -57,7 +57,7 @@ export function SidebarContent({
       {/* Mờ dần ở đáy = dấu hiệu "còn mục bên dưới". Thanh 19-20 mục tràn khỏi laptop
           1366×768; trước đây cuộn được nhưng không có gì báo, nên người dùng tưởng hết. */}
       <div className="relative min-h-0 flex-1">
-        <div className="h-full overflow-y-auto px-2 py-1">
+        <div className="h-full overflow-y-auto px-1.5 py-1">
           <AppNav role={user.role} badges={badges} onNavigate={onNavigate} />
         </div>
         <div
@@ -66,7 +66,7 @@ export function SidebarContent({
         />
       </div>
 
-      <div className="border-sidebar-border flex items-center gap-2.5 border-t p-2.5">
+      <div className="border-sidebar-border flex items-center gap-2 border-t p-2">
         <UserAvatar name={user.displayName} className="size-8" />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">{user.displayName}</p>
@@ -89,7 +89,7 @@ export function AppSidebar(props: {
   if (navItemCount(props.user.role) <= 1) return null;
 
   return (
-    <aside className="bg-sidebar border-sidebar-border sticky top-0 hidden h-dvh w-60 shrink-0 border-r md:block">
+    <aside className="bg-sidebar border-sidebar-border sticky top-0 hidden h-dvh w-52 shrink-0 border-r md:block">
       <SidebarContent {...props} />
     </aside>
   );

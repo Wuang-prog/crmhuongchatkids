@@ -98,6 +98,84 @@ function ActionCard({
   );
 }
 
+function RiskCard({
+  href,
+  icon: Icon,
+  title,
+  value,
+  meta,
+  tone,
+  children,
+}: {
+  href?: string;
+  icon: LucideIcon;
+  title: string;
+  value: React.ReactNode;
+  meta: string;
+  tone: "red" | "amber";
+  children?: React.ReactNode;
+}) {
+  const cls =
+    tone === "red"
+      ? {
+          border: "border-status-bo/35",
+          bg: "bg-status-bo/8 hover:bg-status-bo/12",
+          icon: "bg-status-bo/12 text-status-bo",
+          text: "text-status-bo",
+        }
+      : {
+          border: "border-accent-warm/35",
+          bg: "bg-accent-warm/8 hover:bg-accent-warm/12",
+          icon: "bg-accent-warm/12 text-accent-warm",
+          text: "text-accent-warm",
+        };
+  const content = (
+    <>
+      <span
+        className={cn(
+          "flex size-9 shrink-0 items-center justify-center rounded-lg",
+          cls.icon,
+        )}
+      >
+        <Icon className="size-4.5" aria-hidden />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className={cn("block text-sm font-semibold", cls.text)}>
+          {title}
+        </span>
+        <span className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <span className="text-2xl leading-none font-semibold tabular-nums">
+            {value}
+          </span>
+          <span className="text-muted-foreground text-xs">{meta}</span>
+        </span>
+        {children}
+      </span>
+      {href && (
+        <ArrowRight
+          className={cn(
+            "mt-1 size-4 shrink-0 transition-transform group-hover:translate-x-0.5",
+            cls.text,
+          )}
+          aria-hidden
+        />
+      )}
+    </>
+  );
+  const className = cn(
+    "group flex min-w-0 items-start gap-3 rounded-xl border p-3 transition-colors",
+    cls.border,
+    cls.bg,
+  );
+
+  if (!href) return <div className={className}>{content}</div>;
+  return (
+    <Link href={href} className={className}>
+      {content}
+    </Link>
+  );
+}
+
 export default async function DashboardPage() {
   const user = await requireUser();
   requireRolePage(user, ["admin", "ql"]);
@@ -481,91 +559,54 @@ export default async function DashboardPage() {
         />
       </div>
 
-      {/* CẢNH BÁO TIỀN CHẾT — lead đã tốn tiền quảng cáo, đã chia cho sale, mà quá 24h
-          chưa ai chạm. Chỉ hiện khi CÓ (0 thì im lặng, không làm loãng màn hình). Bấm
-          vào mở đúng danh sách bằng CHÍNH bộ lọc đã đếm ra con số này. */}
-      {boQuen > 0 && (
-        <Link
-          href="/leads?quick=bo_quen"
-          className="border-status-bo/40 bg-status-bo/10 hover:bg-status-bo/15 focus-visible:ring-ring/50 group order-2 flex items-center gap-3 rounded-xl border p-3 transition-colors focus-visible:ring-2 focus-visible:outline-none lg:order-none"
-        >
-          <span className="bg-status-bo/15 text-status-bo flex size-10 shrink-0 items-center justify-center rounded-xl">
-            <TriangleAlert className="size-5" aria-hidden />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-status-bo text-sm font-semibold">
-              Lead đã chia nhưng chưa ai gọi &gt;{FORGOTTEN_HOURS}h (
-              <span className="tabular-nums">{boQuen}</span>)
-            </p>
-            <p className="text-muted-foreground mt-0.5 text-xs">
-              Tiền quảng cáo đã tiêu, khách vẫn đang chờ — bấm để xem danh sách và giục
-              sale.
-            </p>
-          </div>
-          <ArrowRight
-            className="text-status-bo/70 size-4 shrink-0 transition-transform group-hover:translate-x-0.5"
-            aria-hidden
-          />
-        </Link>
-      )}
+      {(boQuen > 0 || dungYen > 0 || donKetProj.length > 0) && (
+        <div className="order-2 grid gap-3 lg:order-none lg:grid-cols-3">
+          {/* CẢNH BÁO TIỀN CHẾT — lead đã tốn tiền quảng cáo, đã chia cho sale, mà quá
+              24h chưa ai chạm. Mỗi ô chỉ giữ 1 việc để QL quét nhanh buổi sáng. */}
+          {boQuen > 0 && (
+            <RiskCard
+              href="/leads?quick=bo_quen"
+              icon={TriangleAlert}
+              title="Chưa ai gọi"
+              value={boQuen}
+              meta={`>${FORGOTTEN_HOURS}h sau khi chia`}
+              tone="red"
+            />
+          )}
 
-      {dungYen > 0 && (
-        <Link
-          href="/leads?quick=dung_yen"
-          className="border-accent-warm/40 bg-accent-warm/10 hover:bg-accent-warm/15 focus-visible:ring-ring/50 group order-2 flex items-center gap-3 rounded-xl border p-3 transition-colors focus-visible:ring-2 focus-visible:outline-none lg:order-none"
-        >
-          <span className="bg-accent-warm/15 text-accent-warm flex size-10 shrink-0 items-center justify-center rounded-xl">
-            <CalendarClock className="size-5" aria-hidden />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-accent-warm text-sm font-semibold">
-              Lead đứng yên &gt;3 ngày (<span className="tabular-nums">{dungYen}</span>) —{" "}
-              {formatMoney(dungYenTien)} nằm im
-            </p>
-            {/* Một dòng. Bản đầu viết 3 dòng giải thích tỉ lệ chốt theo tốc độ gọi —
-                đọc lần đầu thì hay, nhưng QL mở màn này mỗi sáng và 3 thẻ cảnh báo dài
-                dòng đẩy khối "Cần xử lý hôm nay" xuống dưới màn hình điện thoại. */}
-            <p className="text-muted-foreground mt-0.5 text-xs">
-              Không chốt, không bỏ, không hẹn lại — gọi lại vẫn rẻ hơn mua lead mới.
-            </p>
-          </div>
-          <ArrowRight
-            className="text-accent-warm/70 size-4 shrink-0 transition-transform group-hover:translate-x-0.5"
-            aria-hidden
-          />
-        </Link>
-      )}
+          {dungYen > 0 && (
+            <RiskCard
+              href="/leads?quick=dung_yen"
+              icon={CalendarClock}
+              title="Đứng yên"
+              value={dungYen}
+              meta={`${formatMoney(dungYenTien)} nằm im`}
+              tone="amber"
+            />
+          )}
 
-      {donKetProj.length > 0 && (
-        <div className="border-status-bo/40 bg-status-bo/10 order-2 flex items-start gap-3 rounded-xl border p-3 lg:order-none">
-          <span className="bg-status-bo/15 text-status-bo flex size-10 shrink-0 items-center justify-center rounded-xl">
-            <Truck className="size-5" aria-hidden />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-status-bo text-sm font-semibold">
-              Đơn đã đẩy sang Nhanh nhưng kho chưa xác nhận &gt;24h (
-              <span className="tabular-nums">{donKetProj.length}</span>)
-            </p>
-            <p className="text-muted-foreground mt-0.5 text-xs">
-              Khách đã đặt, hàng chưa đi. Báo kho xác nhận đơn trên Nhanh.
-            </p>
-            {/* Chỉ liệt kê 3 đơn: thẻ này nằm trên khối việc-cần-làm, liệt kê dài là
-                đẩy việc thật xuống dưới màn. Số tổng đã có ở tiêu đề. */}
-            <ul className="text-muted-foreground mt-1.5 space-y-0.5 text-xs">
-              {donKetProj.slice(0, 3).map((d) => (
-                <li key={d.id} className="truncate">
-                  <Link href={`/lead/${d.leadId}`} className="hover:text-foreground underline">
-                    {d.customerName}
-                  </Link>
-                  {" · đơn "}
-                  <span className="tabular-nums">{d.nhanhOrderId}</span>
-                  {" · "}
-                  {d.soNgay} ngày
-                </li>
-              ))}
-              {donKetProj.length > 3 && <li>… và {donKetProj.length - 3} đơn nữa</li>}
-            </ul>
-          </div>
+          {donKetProj.length > 0 && (
+            <RiskCard
+              icon={Truck}
+              title="Kho chưa xác nhận"
+              value={donKetProj.length}
+              meta="đơn Nhanh >24h"
+              tone="red"
+            >
+              <ul className="text-muted-foreground mt-2 space-y-0.5 text-xs">
+                {donKetProj.slice(0, 2).map((d) => (
+                  <li key={d.id} className="truncate">
+                    <Link href={`/lead/${d.leadId}`} className="hover:text-foreground underline">
+                      {d.customerName}
+                    </Link>
+                    {" · "}
+                    <span className="tabular-nums">{d.soNgay} ngày</span>
+                  </li>
+                ))}
+                {donKetProj.length > 2 && <li>+{donKetProj.length - 2} đơn nữa</li>}
+              </ul>
+            </RiskCard>
+          )}
         </div>
       )}
 

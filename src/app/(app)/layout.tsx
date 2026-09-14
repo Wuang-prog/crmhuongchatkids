@@ -89,7 +89,7 @@ export default async function AppLayout({
           selectedProjectId={selectedProjectId}
           badges={badges}
         />
-        <main className="flex-1 overflow-y-auto p-3 pb-24 md:p-6 md:pb-6">
+        <main className="flex-1 overflow-y-auto p-2.5 pb-24 md:p-4 md:pb-4 xl:p-5">
           <PageTransition>{children}</PageTransition>
         </main>
       </div>

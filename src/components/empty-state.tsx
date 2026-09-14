@@ -21,22 +21,22 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "border-border/70 flex flex-col items-center justify-center rounded-xl border border-dashed px-6 py-12 text-center",
+        "border-border/70 flex flex-col items-center justify-center rounded-lg border border-dashed px-4 py-8 text-center",
         className,
       )}
     >
       {Icon && (
-        <span className="from-muted to-muted/40 text-muted-foreground mb-3 flex size-12 items-center justify-center rounded-full bg-gradient-to-b ring-border/70 ring-1 ring-inset">
-          <Icon className="size-5" aria-hidden />
+        <span className="from-muted to-muted/40 text-muted-foreground mb-2 flex size-10 items-center justify-center rounded-lg bg-gradient-to-b ring-border/70 ring-1 ring-inset">
+          <Icon className="size-4" aria-hidden />
         </span>
       )}
       <p className="font-medium">{title}</p>
       {description && (
-        <p className="text-muted-foreground mt-1 max-w-sm text-sm text-balance">
+        <p className="text-muted-foreground mt-1 max-w-sm text-xs text-balance">
           {description}
         </p>
       )}
-      {action && <div className="mt-4">{action}</div>}
+      {action && <div className="mt-3">{action}</div>}
     </div>
   );
 }
