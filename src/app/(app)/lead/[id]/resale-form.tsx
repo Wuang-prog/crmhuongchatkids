@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { HeartHandshake, LoaderCircle } from "lucide-react";
 import { toast } from "sonner";
+import { loiTiengViet } from "@/lib/loi-api";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -81,7 +82,7 @@ export function ResaleForm({
         router.refresh();
       } else {
         const data = await res.json().catch(() => null);
-        toast.error(`Lưu thất bại (${data?.error ?? res.status})`);
+        toast.error(loiTiengViet(data?.error, res.status, "Chưa lưu được"));
       }
     });
   }

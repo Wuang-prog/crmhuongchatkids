@@ -10,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { loiTiengViet } from "@/lib/loi-api";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -87,7 +88,7 @@ export function QuickLeadActions({
         } else {
           const d = await res.json().catch(() => null);
           // Ưu tiên câu tiếng Việt từ API (vd "Chọn 'Hẹn lại' thì phải có giờ hẹn…").
-          toast.error(d?.message ?? `Không lưu được (${d?.error ?? res.status})`);
+          toast.error(d?.message ?? loiTiengViet(d?.error, res.status, "Chưa lưu được"));
         }
       } catch {
         toast.error("Lỗi mạng — thử lại.");

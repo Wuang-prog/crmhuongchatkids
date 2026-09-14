@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Inbox, LoaderCircle, UserRoundCheck, UserRoundPlus } from "lucide-react";
 import { toast } from "sonner";
+import { loiTiengViet } from "@/lib/loi-api";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -96,7 +97,7 @@ export function QueueClient({
         router.refresh();
       } else {
         const data = await res.json().catch(() => null);
-        toast.error(`Thao tác thất bại (${data?.error ?? res.status})`);
+        toast.error(loiTiengViet(data?.error, res.status));
       }
     });
   }

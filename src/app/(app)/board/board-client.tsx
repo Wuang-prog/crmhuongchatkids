@@ -17,6 +17,7 @@ import {
 } from "@dnd-kit/core";
 import { GripVertical, Undo2 } from "lucide-react";
 import { toast } from "sonner";
+import { loiTiengViet } from "@/lib/loi-api";
 import { ReturningBadge } from "@/app/(app)/queue/queue-client";
 import {
   LEAD_STATUSES,
@@ -233,7 +234,7 @@ export function BoardClient({
         router.refresh();
       } else {
         const d = await res.json().catch(() => null);
-        toast.error(`Thu hồi thất bại (${d?.error ?? res.status})`);
+        toast.error(loiTiengViet(d?.error, res.status, "Chưa thu hồi được"));
       }
     });
   }
@@ -296,7 +297,7 @@ export function BoardClient({
       } else {
         const data = await res.json().catch(() => null);
         toast.error(
-          data?.message ?? `Đổi trạng thái thất bại (${data?.error ?? res.status})`,
+          data?.message ?? loiTiengViet(data?.error, res.status, "Chưa đổi được trạng thái"),
         );
         // PATCH lỗi → trả thẻ về cột cũ
         setBoardLeads((cur) =>

@@ -1,4 +1,5 @@
 import "server-only";
+import { dichNoiDungNhatKy } from "@/lib/nhat-ky-doc";
 import { and, count, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import { db } from "@/db";
 import { leadActivities } from "@/db/schema";
@@ -61,6 +62,7 @@ export async function getLeadInteractions(
     db
       .selectDistinctOn([leadActivities.leadId], {
         leadId: leadActivities.leadId,
+        type: leadActivities.type,
         content: leadActivities.content,
       })
       .from(leadActivities)
@@ -98,7 +100,7 @@ export async function getLeadInteractions(
   }
   for (const n of notes) {
     const e = map.get(n.leadId) ?? { ...EMPTY };
-    map.set(n.leadId, { ...e, lastNote: n.content });
+    map.set(n.leadId, { ...e, lastNote: dichNoiDungNhatKy(n.type, n.content) });
   }
   for (const c of calls) {
     const e = map.get(c.leadId) ?? { ...EMPTY };

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { CalendarClock, Check, PhoneCall, X } from "lucide-react";
 import { toast } from "sonner";
+import { loiTiengViet } from "@/lib/loi-api";
 import { Button } from "@/components/ui/button";
 import { PhoneChip } from "@/components/phone-chip";
 import { formatDate, formatMoney } from "@/lib/format";
@@ -69,7 +70,7 @@ export function CareTaskList({ rows }: { rows: ViecChamRow[] }) {
         toast.error(
           d?.error === "not_your_lead"
             ? "Khách này đang do người khác chăm."
-            : `Không lưu được (${d?.error ?? res.status})`,
+            : loiTiengViet(d?.error, res.status, "Chưa lưu được"),
         );
       }
     });

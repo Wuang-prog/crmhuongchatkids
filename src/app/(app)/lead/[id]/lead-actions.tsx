@@ -4,6 +4,7 @@ import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { LoaderCircle, Phone, TriangleAlert, UserRoundPlus } from "lucide-react";
 import { toast } from "sonner";
+import { loiTiengViet } from "@/lib/loi-api";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -127,6 +128,11 @@ export function LeadActions({
   // MIN_MONEY_VND (gõ thiếu số 0 → bắn giá rác lên Meta, không rút lại được).
   const valueNum = value.trim() === "" ? NaN : Number(value);
   const valueOk = !showValue || valueNum >= MIN_MONEY_VND;
+  // Chỉ TÔ ĐỎ sau khi sale đã đụng vào ô (gõ hoặc rời ô). Lead chưa có giá mà mở
+  // "Chốt" là thấy đỏ ngay dù chưa làm gì — cảm giác bị mắng vô cớ (soi 14/09/2026).
+  // Nút Lưu vẫn khoá theo valueOk, đây chỉ là lúc nào nói cho họ biết.
+  const [daChamGia, setDaChamGia] = useState(false);
+  const hienLoiGia = !valueOk && (daChamGia || value.trim() !== "");
   /**
    * MỐC HẸN LÀ BẮT BUỘC khi chọn "Hẹn lại". Trước đây bỏ trống vẫn lưu được → lead
    * `hen_lai` không mốc rơi khỏi MỌI hàng gọi (13 khách thật đã nằm im như vậy). Chặn
@@ -192,7 +198,7 @@ export function LeadActions({
         const data = await res.json().catch(() => null);
         // API trả `message` tiếng Việt cho lỗi nghiệp vụ (thiếu giờ hẹn, giá trị đơn
         // quá nhỏ…) — hiện nguyên câu đó, mã lỗi trần không giúp sale sửa được gì.
-        toast.error(data?.message ?? `Lưu thất bại (${data?.error ?? res.status})`);
+        toast.error(data?.message ?? loiTiengViet(data?.error, res.status, "Chưa lưu được"));
       }
     });
   }
@@ -238,7 +244,7 @@ export function LeadActions({
           setSavedStatus(truoc);
           setTargetStatus(truoc);
           toast.error(
-            data?.message ?? `Lưu thất bại (${data?.error ?? res.status})`,
+            data?.message ?? loiTiengViet(data?.error, res.status, "Chưa lưu được"),
           );
         }
       } catch {
@@ -261,7 +267,7 @@ export function LeadActions({
         router.refresh();
       } else {
         const data = await res.json().catch(() => null);
-        toast.error(`Gán thất bại (${data?.error ?? res.status})`);
+        toast.error(loiTiengViet(data?.error, res.status, "Chưa gán được"));
       }
     });
   }
@@ -363,10 +369,11 @@ export function LeadActions({
               bật khi đẩy đơn sang Nhanh thành công), nhưng lời giải thích lại nằm ở
               tooltip — trên điện thoại không rê chuột được nên người bán chỉ thấy một
               nút mờ và tưởng phần mềm hỏng. */}
-          {status !== "len_don" && (
+          {/* 14/09/2026 — chỉ nói khi lead ĐÃ CHỐT (lúc sale mới nghĩ tới ô này); lead
+              đang gọi mà đọc ba dòng về "Lên đơn" là nhiễu. Câu ngắn, không "mờ là đúng". */}
+          {status === "chot" && (
             <p className="text-muted-foreground mt-1.5 text-xs">
-              Ô <b>“Lên đơn”</b> mờ là đúng — nó tự bật sau khi đẩy đơn sang Nhanh.vn
-              thành công, không bấm tay được.
+              “Lên đơn” sẽ tự sáng khi đơn được đẩy sang Nhanh.vn.
             </p>
           )}
           {/* CẢNH BÁO CHƯA LƯU — ô đang chọn không thuộc nhóm tự lưu thì phải bấm nút
@@ -474,13 +481,15 @@ export function LeadActions({
               placeholder="vd 550000"
               value={value}
               onChange={(e) => setValue(e.target.value)}
-              aria-invalid={!valueOk}
-              className={cn(!valueOk && "border-destructive")}
+              onBlur={() => setDaChamGia(true)}
+              aria-invalid={hienLoiGia}
+              className={cn(hienLoiGia && "border-destructive")}
             />
-            {!valueOk && (
+            {hienLoiGia && (
               <p className="text-destructive text-xs">
-                Giá trị đơn tối thiểu {formatMoney(MIN_MONEY_VND)} — kiểm tra lại (thiếu
-                số 0?). Số quá nhỏ sẽ bắn giá rác lên Meta, không rút lại được.
+                {value.trim() === ""
+                  ? "Nhập số tiền khách chốt thì mới lưu được."
+                  : `Số này dưới ${formatMoney(MIN_MONEY_VND)} — thiếu số 0? Doanh thu ghi sai sẽ không sửa lại được.`}
               </p>
             )}
           </div>

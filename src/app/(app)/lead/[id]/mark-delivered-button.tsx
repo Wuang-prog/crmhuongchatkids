@@ -4,6 +4,7 @@ import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, LoaderCircle, Truck } from "lucide-react";
 import { toast } from "sonner";
+import { loiTiengViet } from "@/lib/loi-api";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/format";
 
@@ -33,7 +34,7 @@ export function MarkDeliveredButton({
         router.refresh();
       } else {
         const d = await res.json().catch(() => null);
-        toast.error(`Thất bại (${d?.error ?? res.status})`);
+        toast.error(loiTiengViet(d?.error, res.status, "Chưa đánh dấu được"));
       }
     });
   }

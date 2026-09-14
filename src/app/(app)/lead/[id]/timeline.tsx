@@ -14,6 +14,9 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatDateTime } from "@/lib/format";
 import { identityTintStyle } from "@/lib/identity-colors";
+// Dịch nội dung máy ghi ("moi → chot", "note: …", ISO UTC) sang câu người đọc — dùng
+// chung với card danh sách, xem src/lib/nhat-ky-doc.ts.
+import { dichNoiDungNhatKy } from "@/lib/nhat-ky-doc";
 
 const TYPE_META: Record<string, { label: string; Icon: LucideIcon }> = {
   tao: { label: "Tạo", Icon: Plus },
@@ -54,6 +57,7 @@ export function Timeline({
           {items.map((a, i) => {
             const meta = TYPE_META[a.type] ?? TYPE_META.note;
             const isSystem = a.userName === "Hệ thống";
+            const noiDung = dichNoiDungNhatKy(a.type, a.content);
             return (
               <li key={a.id} className="relative flex gap-3 pb-3">
                 {i < items.length - 1 && (
@@ -78,9 +82,9 @@ export function Timeline({
                       · {meta.label}
                     </span>
                   </p>
-                  {a.content && (
+                  {noiDung && (
                     <p className="text-muted-foreground mt-0.5 text-sm break-words">
-                      {a.content}
+                      {noiDung}
                     </p>
                   )}
                   <p className="text-muted-foreground/70 mt-0.5 text-xs">

@@ -226,9 +226,13 @@ export default async function LeadDetailPage({
     : null;
   // Nguồn đơn CRM cố định "TLsale" (config sửa được); sale chỉnh lại khi lên đơn.
   const shipDefaultSource = nSet?.sourceDefault?.trim() || "TLsale";
-  // CAPI: chỉ hiện cho đơn chốt KHÔNG phải import cũ (import đã bắn từ hệ kia)
+  // CAPI: chỉ hiện cho đơn chốt KHÔNG phải import cũ (import đã bắn từ hệ kia).
+  // 14/09/2026 — CHỈ QL/ADMIN. Sale/CSKH đọc "Purchase CAPI chưa gửi" không hiểu và
+  // cũng không làm gì được với nó (nút gửi lại vốn chỉ admin). Với họ là chữ lạ gây lo.
   const showCapi =
-    (lead.status === "chot" || lead.status === "len_don") && meta.imported !== true;
+    isManager &&
+    (lead.status === "chot" || lead.status === "len_don") &&
+    meta.imported !== true;
   const shipCod = lead.realValue ?? lead.value ?? null;
   const shipProductLabel = `${lead.product ?? "Sản phẩm"}${lead.qty ? ` × ${lead.qty}` : ""}`;
   // GỢI Ý MÃ SP: tên trên Nhanh khác hẳn tên trên landing ("Váng sữa canxi KJM" ↔
@@ -485,9 +489,17 @@ export default async function LeadDetailPage({
           <p className="flex items-start gap-1.5 text-sm">
             <Package className="text-muted-foreground mt-0.5 size-3.5 shrink-0" aria-hidden />
             <span>
-              {lead.product ?? "—"}
-              {lead.qty ? ` × ${lead.qty}` : ""} ·{" "}
-              <span className="font-semibold">{formatMoney(lead.value)}</span>
+              {/* Khách lên tay/CSKH thêm thường chưa có SP lẫn giá → trước hiện
+                  "— · —" (hai gạch, một chấm) như lỗi. Nói thẳng "chưa có sản phẩm". */}
+              {lead.product
+                ? `${lead.product}${lead.qty ? ` × ${lead.qty}` : ""}`
+                : "Chưa ghi sản phẩm"}
+              {lead.value != null && (
+                <>
+                  {" "}
+                  · <span className="font-semibold">{formatMoney(lead.value)}</span>
+                </>
+              )}
               {lead.realValue !== null && (
                 <>
                   {" "}
@@ -508,15 +520,17 @@ export default async function LeadDetailPage({
                 />
               </div>
             )}
-          {lead.capiValueChanged && (
+          {isManager && lead.capiValueChanged && (
             <p className="text-accent-warm bg-accent-warm/10 flex items-start gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium">
               <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-              Giá trị đã đổi SAU khi gửi Meta — Meta giữ giá cũ, đối chiếu số Meta
-              với báo cáo CRM khi cần.
+              Giá trị đơn đã sửa sau khi báo lên Facebook Ads — bên Ads vẫn giữ số cũ,
+              báo cáo CRM mới là số đúng.
             </p>
           )}
-          {adInfo && (
-            <p className="text-muted-foreground font-mono text-xs">{adInfo}</p>
+          {isManager && adInfo && (
+            <p className="text-muted-foreground text-xs">
+              <span className="font-medium">Quảng cáo:</span> {adInfo}
+            </p>
           )}
           {lead.note && (
             <p className="bg-muted rounded-md px-2.5 py-1.5 text-sm">
@@ -604,8 +618,6 @@ export default async function LeadDetailPage({
                 className="w-full pointer-coarse:min-h-12"
               />
             )}
-            {!canWork && shipCta}
-
             {/* THẺ KHÁCH — cùng bộ nhãn với hộp thư (14/09/2026). Ai trong job cũng
                 dán được; khối này nằm dưới xử lý, trên chăm sóc, để cả sale lẫn CSKH
                 đều với tới. */}
@@ -614,6 +626,14 @@ export default async function LeadDetailPage({
               nhan={lead.nhan ?? []}
               coQuyen={Boolean(canWork || canCare || isManager)}
             />
+
+            {/* CSKH: việc chính là GHI CHĂM SÓC và ĐƠN TÁI MUA — hai khối đó lên trước.
+                "Lên đơn" là bước cuối (khách mua lại rồi mới giao) nên nằm dưới cùng;
+                bấm "Ghi đơn" ở khối tái mua thì dialog tự mở, không phải tìm.
+                (14/09/2026 — soi bằng tài khoản CSKH: trước đây nút Lên đơn to đứng
+                trên cả Chăm sóc, mở khách ra là thấy "Đã chốt — lên đơn giao" trong khi
+                họ chỉ muốn ghi một dòng chăm sóc.) */}
+            {!canWork && !canCare && shipCta}
 
             {canCare && (
               <ResaleForm
@@ -635,6 +655,8 @@ export default async function LeadDetailPage({
                 defaultProduct={lead.product}
               />
             )}
+
+            {!canWork && canCare && shipCta}
           </div>
         )}
 

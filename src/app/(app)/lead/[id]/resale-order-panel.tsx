@@ -12,6 +12,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { loiTiengViet } from "@/lib/loi-api";
 import { formatDate, formatMoney, vnDateString } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import {
@@ -50,24 +51,7 @@ export type ResaleOrderRow = {
  * (closedAt_out_of_range)". Không ai đoán được đó là lỗi gì nên phải nhắn hỏi, mất
  * cả buổi. Mã lỗi là để lập trình đọc, không phải để người bán hàng đọc.
  */
-function loiTiengViet(ma: unknown, status: number): string {
-  const bang: Record<string, string> = {
-    closedAt_out_of_range:
-      "Ngày chốt phải trong vòng 60 ngày gần đây và không được ở tương lai.",
-    invalid_closedAt: "Ngày chốt không hợp lệ — chọn lại ngày.",
-    invalid_value: "Nhập giá trị đơn lớn hơn 0.",
-    lead_not_closed: "Khách này chưa ở trạng thái đã chốt nên chưa ghi được đơn tái mua.",
-    lead_not_assigned_resale: "Khách này chưa được giao cho ai chăm sau bán.",
-    not_your_lead: "Khách này do người khác chăm — nhờ quản lý chuyển cho bạn.",
-    not_member_of_project: "Bạn không thuộc job của khách này.",
-    lead_not_found: "Không tìm thấy khách này.",
-  };
-  const s = typeof ma === "string" ? ma : "";
-  if (bang[s]) return bang[s];
-  if (status === 401 || status === 403) return "Bạn không có quyền làm việc này.";
-  // Lỗi lạ: vẫn kèm mã để báo lại cho người sửa, nhưng có câu người đọc hiểu được.
-  return `Chưa ghi được đơn — thử lại giúp. (${s || status})`;
-}
+// Bảng dịch mã lỗi dùng chung: src/lib/loi-api.ts (14/09/2026 — gom từ bảng cục bộ ở đây).
 
 function todayInput(): string {
   // Ngày HÔM NAY theo giờ VN (KHÔNG dùng toISOString/UTC — lúc rạng sáng VN sẽ ra ngày
@@ -197,7 +181,7 @@ export function ResaleOrderPanel({
         }
       } else {
         const d = await res.json().catch(() => null);
-        toast.error(loiTiengViet(d?.error, res.status));
+        toast.error(loiTiengViet(d?.error, res.status, "Chưa ghi được đơn"));
       }
     });
   }
@@ -214,7 +198,7 @@ export function ResaleOrderPanel({
         router.refresh();
       } else {
         const d = await res.json().catch(() => null);
-        toast.error(`Xóa thất bại (${d?.error ?? res.status})`);
+        toast.error(loiTiengViet(d?.error, res.status, "Chưa xoá được"));
       }
     });
   }

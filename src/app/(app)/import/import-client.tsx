@@ -12,6 +12,7 @@ import {
   Upload,
 } from "lucide-react";
 import { toast } from "sonner";
+import { loiTiengViet } from "@/lib/loi-api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -106,7 +107,7 @@ export function ImportClient({ projects }: { projects: ProjectOpt[] }) {
     });
     const data = await res.json().catch(() => null);
     if (!res.ok || !data?.ok) {
-      toast.error(`Lỗi: ${data?.error ?? res.status}`);
+      toast.error(loiTiengViet(data?.error, res.status, "Chưa nhập được"));
       return null;
     }
     return data as Summary & { dryRun: boolean };

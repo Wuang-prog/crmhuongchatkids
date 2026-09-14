@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { LoaderCircle, UserRoundPlus } from "lucide-react";
 import { toast } from "sonner";
+import { loiTiengViet } from "@/lib/loi-api";
 
 /**
  * MỤC 14 — chia số NGAY tại kết quả tìm kiếm (không phải mở lead rồi mới chia).
@@ -40,7 +41,7 @@ export function AssignInline({
         toast.success(`Đã chia cho ${s.displayName}`);
         router.refresh();
       } else {
-        toast.error(`Chia thất bại (${data?.error ?? res.status})`);
+        toast.error(loiTiengViet(data?.error, res.status, "Chưa chia được"));
         setValue(assignedTo ? String(assignedTo) : "");
       }
     });

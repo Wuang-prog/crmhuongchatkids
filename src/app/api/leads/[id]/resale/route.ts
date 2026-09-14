@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { formatDate, formatDateTime } from "@/lib/format";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { leadActivities, leads } from "@/db/schema";
@@ -72,16 +73,15 @@ export async function PATCH(
     }
 
     const now = new Date();
+    // Nhật ký là để NGƯỜI đọc: trước ghi "note: …" + ISO UTC "2026-09-28T03:00:00.000Z",
+    // CSKH nhìn nhật ký khách thấy chữ lạ + giờ lệch 7 tiếng (soi tận mắt 14/09/2026).
+    // Bản cũ trong DB được dịch lúc hiện ở timeline.tsx (dichNoiDungNhatKy).
     const changes: string[] = [];
     if (deliveredAt !== undefined)
-      changes.push(
-        `ngày giao: ${deliveredAt ? deliveredAt.toISOString() : "xóa"}`,
-      );
+      changes.push(`Ngày giao: ${deliveredAt ? formatDate(deliveredAt) : "xoá"}`);
     if (resaleNextAt !== undefined)
-      changes.push(
-        `hẹn chăm sóc: ${resaleNextAt ? resaleNextAt.toISOString() : "xóa"}`,
-      );
-    if (resaleNote !== undefined) changes.push(`note: ${resaleNote}`);
+      changes.push(`Hẹn chăm sóc: ${resaleNextAt ? formatDateTime(resaleNextAt) : "xoá"}`);
+    if (resaleNote !== undefined) changes.push(resaleNote.trim() || "(xoá ghi chú)");
 
     await db.transaction(async (tx) => {
       await tx

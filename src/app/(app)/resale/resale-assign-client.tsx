@@ -9,6 +9,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { toast } from "sonner";
+import { loiTiengViet } from "@/lib/loi-api";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -123,7 +124,7 @@ export function ResaleAssignClient({
         setConfirming(false);
         router.refresh();
       } else {
-        toast.error(`Chia thất bại (${data?.message ?? data?.error ?? res.status})`);
+        toast.error(data?.message ?? loiTiengViet(data?.error, res.status, "Chưa chia được"));
       }
     });
   }

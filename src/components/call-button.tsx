@@ -37,7 +37,9 @@ export function CallButton({
         title={`Gọi ${phone}`}
       >
         <Phone />
-        {!size.startsWith("icon") && "Gọi"}
+        {/* Nút to (đứng một mình trên trang khách) thì in luôn SỐ: người dùng nhìn
+            nút biết gọi số nào, và đọc số cho đồng nghiệp không phải dò lên đầu trang. */}
+        {size === "lg" ? `Gọi ${phone}` : !size.startsWith("icon") && "Gọi"}
       </a>
     </Button>
   );

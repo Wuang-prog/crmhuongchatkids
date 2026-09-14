@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Star, ShoppingCart } from "lucide-react";
 import { toast } from "sonner";
+import { loiTiengViet } from "@/lib/loi-api";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -50,7 +51,7 @@ export function CustomerPanel({
     });
     if (!res.ok) {
       const d = await res.json().catch(() => null);
-      toast.error(`Thao tác thất bại (${d?.error ?? res.status})`);
+      toast.error(loiTiengViet(d?.error, res.status));
       return false;
     }
     return true;
@@ -93,7 +94,7 @@ export function CustomerPanel({
     const d = await res.json().catch(() => null);
     setBusy(false);
     if (!res.ok) {
-      toast.error(`Gán thất bại (${d?.error ?? res.status})`);
+      toast.error(loiTiengViet(d?.error, res.status, "Chưa gán được"));
       return;
     }
     toast.success("Đã gán vào lead.");

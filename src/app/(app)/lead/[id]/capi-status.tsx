@@ -68,7 +68,7 @@ export function CapiStatus({
   function resend() {
     startTransition(async () => {
       const res = await resendPurchaseCapi({ leadId });
-      if (res.ok) toast.success("Đã gửi Purchase CAPI");
+      if (res.ok) toast.success("Đã báo đơn chốt lên Facebook Ads");
       else toast.error(res.error);
       router.refresh();
     });
@@ -79,18 +79,18 @@ export function CapiStatus({
       {sent ? (
         <span className="text-status-chot flex items-center gap-1">
           <CircleCheck className="size-3.5" aria-hidden />
-          Purchase CAPI đã gửi
+          Đã báo đơn chốt lên Facebook Ads
           {eventId && <span className="font-mono">· {eventId}</span>}
           {at && <span>· {formatDateTime(at)}</span>}
         </span>
       ) : waiting ? (
         <span className="flex items-center gap-1.5">
           <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
-          Purchase CAPI đang gửi…
+          Đang báo đơn chốt lên Facebook Ads…
         </span>
       ) : (
         <>
-          <span>Purchase CAPI chưa gửi</span>
+          <span>Chưa báo được đơn chốt lên Facebook Ads</span>
           {isAdmin && (
             <Button
               type="button"
@@ -105,7 +105,7 @@ export function CapiStatus({
               ) : (
                 <Send className="size-3.5" />
               )}
-              Gửi lại CAPI
+              Gửi lại
             </Button>
           )}
         </>

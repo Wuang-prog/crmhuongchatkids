@@ -217,7 +217,7 @@ export async function PATCH(
           leadId: lead.id,
           userId: user.id,
           type: "note",
-          content: `CẢNH BÁO: đổi giá trị thật ${lead.realValue ?? 0} → ${realValue ?? 0}₫ SAU khi đã bắn Purchase CAPI. Meta giữ giá cũ (dedup) — số Meta không khớp báo cáo CRM.`,
+          content: `Giá trị đơn sửa từ ${lead.realValue ?? 0} → ${realValue ?? 0}₫ sau khi đã báo lên Facebook Ads — bên Ads vẫn giữ số cũ, báo cáo CRM là số đúng.`,
         });
       }
       if (typeof note === "string" && note.trim()) {

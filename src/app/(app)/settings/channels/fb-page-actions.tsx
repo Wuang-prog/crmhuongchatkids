@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
 import { toast } from "sonner";
+import { loiTiengViet } from "@/lib/loi-api";
 
 /** Nút GỠ một page khỏi job — dùng khi nối nhầm cả page dự án khác vào. */
 export function FbPageRemove({ id, ten }: { id: number; ten: string }) {
@@ -32,7 +33,7 @@ export function FbPageRemove({ id, ten }: { id: number; ten: string }) {
       });
       if (!res.ok) {
         const d = await res.json().catch(() => null);
-        toast.error(`Không gỡ được (${d?.error ?? res.status})`);
+        toast.error(loiTiengViet(d?.error, res.status, "Chưa gỡ được"));
         return;
       }
       toast.success(`Đã gỡ ${ten}`);

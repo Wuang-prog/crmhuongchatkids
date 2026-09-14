@@ -263,6 +263,15 @@ export function ShipOrderDialog({
   const [serviceId, setServiceId] = useState("");
   const [customerNote, setCustomerNote] = useState("");
   const [internalNote, setInternalNote] = useState("");
+  /**
+   * PHẦN ÍT DÙNG GẤP LẠI (14/09/2026 — soi tận mắt bằng tài khoản sale).
+   *
+   * Dialog cao 1.583px trên màn 768px: sale cuộn hơn hai màn mới tới nút đẩy, cho một
+   * đơn thường chỉ cần mã SP + số lượng + phường/xã. Cọc (chị QL đã chốt mặc định 0),
+   * chiết khấu dòng, chiết khấu đơn, phí ship, ghi chú nội bộ — đứng ngang hàng với
+   * thứ luôn dùng. Gấp chúng vào một nút; đơn có chiết khấu hay cọc thì bấm mở.
+   */
+  const [moTuyChon, setMoTuyChon] = useState(false);
   // NHIỀU dòng sản phẩm (khách mua combo). Có danh mục Nhanh → dùng editor nhiều dòng;
   // chưa sync danh mục → giữ ô "Tiền hàng" đơn như cũ. Mỗi dòng: mã SP + SL + đơn giá.
   const usePicker = products.length > 0;
@@ -512,17 +521,9 @@ export function ShipOrderDialog({
               sửa thành "Resale" cho khớp việc mình làm. Đo được 12/76 đơn đã gửi sang
               Nhanh mang nguồn Resale — mà chị QL theo dõi doanh số THEO NGUỒN TLsale,
               nên 12 đơn đó biến khỏi báo cáo của chị mà không ai hay. */}
-          <div className="space-y-1.5">
-            <Label>Nguồn đơn</Label>
-            <p className="border-input bg-muted/40 text-muted-foreground rounded-md border px-3 py-2 text-sm">
-              <b className="text-foreground">{defaultSource}</b> · cố định cho mọi đơn
-              lên từ CRM
-            </p>
-            <p className="text-muted-foreground text-xs">
-              Quản lý theo dõi doanh số theo đúng nguồn này. Cần đổi thì sửa ở cấu hình
-              job, không sửa từng đơn.
-            </p>
-          </div>
+          <p className="text-muted-foreground -mt-1 text-xs">
+            Nguồn đơn: <b className="text-foreground">{defaultSource}</b> (cố định)
+          </p>
           <div className="space-y-1.5">
             <Label htmlFor="ship-name">Tên người nhận</Label>
             <Input id="ship-name" value={name} onChange={(e) => setName(e.target.value)} />
@@ -762,7 +763,9 @@ export function ShipOrderDialog({
                       </div>
                     </div>
                     {/* CHIẾT KHẤU RIÊNG CỦA DÒNG (chị QL 03/09/2026). Để trống thì dòng
-                        ăn theo CK % của cả đơn ở dưới. Nhập TIỀN thì tiền thắng %. */}
+                        ăn theo CK % của cả đơn ở dưới. Nhập TIỀN thì tiền thắng %.
+                        Chỉ hiện khi mở "Thêm tuỳ chọn" — đơn thường không cần. */}
+                    {(moTuyChon || l.ckPct || l.ckTien) && (
                     <div className="grid grid-cols-2 gap-2">
                       <div>
                         <Label className="text-muted-foreground text-[11px]">
@@ -793,6 +796,7 @@ export function ShipOrderDialog({
                         />
                       </div>
                     </div>
+                    )}
                     {/* Hiện TIỀN GIẢM THẬT của dòng này (đã gồm cả phần CK tiền cả đơn
                         rải xuống) để sale soát ngay, không phải nhẩm. */}
                     {(ckTungDongXem[iDong] ?? 0) > 0 && (
@@ -848,6 +852,18 @@ export function ShipOrderDialog({
               Sản phẩm: <span className="text-foreground">{productLabel}</span>
             </div>
           )}
+          {/* NÚT MỞ PHẦN ÍT DÙNG — tự mở nếu đã có giá trị (đơn lên lại có cọc/CK). */}
+          <button
+            type="button"
+            onClick={() => setMoTuyChon((v) => !v)}
+            aria-expanded={moTuyChon}
+            className="text-primary flex w-full items-center gap-1.5 rounded-md border border-dashed px-3 py-2 text-left text-xs font-medium hover:bg-muted/40"
+          >
+            <span aria-hidden>{moTuyChon ? "▾" : "▸"}</span>
+            {moTuyChon
+              ? "Ẩn tuỳ chọn thêm"
+              : "Thêm tuỳ chọn: phí ship · chiết khấu · cọc · ghi chú nội bộ"}
+          </button>
           <div className="grid grid-cols-2 gap-2">
             {!usePicker && (
               <div className="space-y-1.5">
@@ -855,14 +871,17 @@ export function ShipOrderDialog({
                 <Input id="ship-goods" type="number" inputMode="numeric" min={0} step={1000} value={goods} onChange={(e) => setGoods(e.target.value)} />
               </div>
             )}
+            {(moTuyChon || shipFee) && (
             <div className="space-y-1.5">
               <Label htmlFor="ship-fee">Phí ship báo khách (₫)</Label>
               <Input id="ship-fee" type="number" inputMode="numeric" min={0} step={1000} value={shipFee} onChange={(e) => setShipFee(e.target.value)} />
             </div>
+            )}
           </div>
           {/* CHIẾT KHẤU CẢ ĐƠN — % và/hoặc TIỀN (chị QL 03/09/2026 xin thêm ô tiền).
               Áp cho những dòng KHÔNG có CK riêng; dòng nào đã nhập CK riêng thì giữ
               CK của dòng đó. Ô tiền cộng thêm lên trên phần %, rải xuống từng dòng. */}
+          {(moTuyChon || chietKhau || chietKhauTien) && (
           <div className="space-y-1.5">
             <Label htmlFor="ship-ck">Chiết khấu cả đơn</Label>
             <div className="grid grid-cols-2 gap-2">
@@ -903,7 +922,9 @@ export function ShipOrderDialog({
               còn lại. Trên Nhanh vẫn hiện NGUYÊN GIÁ + dòng chiết khấu.
             </p>
           </div>
-          <div className="grid grid-cols-2 gap-2">
+          )}
+          <div className={(moTuyChon || deposit) ? "grid grid-cols-2 gap-2" : "grid grid-cols-1 gap-2"}>
+            {(moTuyChon || deposit) && (
             <div className="space-y-1.5">
               <Label htmlFor="ship-deposit">Đã cọc/CK (₫)</Label>
               <Input id="ship-deposit" type="number" inputMode="numeric" min={0} step={1000} value={deposit} onChange={(e) => setDeposit(e.target.value)} />
@@ -914,6 +935,7 @@ export function ShipOrderDialog({
                 </p>
               )}
             </div>
+            )}
             <div className="space-y-1.5">
               <Label htmlFor="ship-carrier">
                 Hãng vận chuyển
@@ -982,10 +1004,12 @@ export function ShipOrderDialog({
             <Label htmlFor="ship-cnote">Ghi chú khách (in trên đơn)</Label>
             <Textarea id="ship-cnote" rows={2} value={customerNote} onChange={(e) => setCustomerNote(e.target.value)} placeholder="vd: giao giờ hành chính, gọi trước…" />
           </div>
+          {(moTuyChon || internalNote) && (
           <div className="space-y-1.5">
-            <Label htmlFor="ship-inote">Ghi chú nội bộ</Label>
-            <Textarea id="ship-inote" rows={2} value={internalNote} onChange={(e) => setInternalNote(e.target.value)} placeholder="Nội bộ CSKH…" />
+            <Label htmlFor="ship-inote">Ghi chú nội bộ (kho đọc, khách không thấy)</Label>
+            <Textarea id="ship-inote" rows={2} value={internalNote} onChange={(e) => setInternalNote(e.target.value)} placeholder="vd: quà tặng 1 gói rong biển" />
           </div>
+          )}
           {/* Nêu RÕ còn thiếu gì thay vì để nút mờ không rõ lý do.
               03/09/2026 — BỔ SUNG 2 lý do còn sót: nút cũng bị khoá khi thiếu SĐT hoặc
               tổng tiền hàng = 0 (lead chốt chưa có giá, hoặc đơn đổi/bảo hành để đơn giá
