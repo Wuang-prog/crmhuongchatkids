@@ -76,7 +76,6 @@ export default async function LeadDetailPage({
   });
   if (!lead) notFound();
 
-
   /**
    * NHẬT KÝ: HAI TRUY VẤN TÁCH (14/09/2026 — mục còn treo từ rà soát 03/09).
    *
@@ -96,7 +95,10 @@ export default async function LeadDetailPage({
       with: { user: { columns: { displayName: true } } },
     }),
     db
-      .select({ content: leadActivities.content, createdAt: leadActivities.createdAt })
+      .select({
+        content: leadActivities.content,
+        createdAt: leadActivities.createdAt,
+      })
       .from(leadActivities)
       .where(
         and(
@@ -106,12 +108,14 @@ export default async function LeadDetailPage({
       ),
   ]);
 
-  const memberIds = user.role === "admin" ? [] : await getMemberProjectIds(user.id);
+  const memberIds =
+    user.role === "admin" ? [] : await getMemberProjectIds(user.id);
   if (!canViewLead(user, lead, memberIds)) redirect("/");
 
   const isManager = user.role === "admin" || user.role === "ql";
   // sale: xử lý lead mình gọi (assigned_to); chăm lead mình chăm (resale_user_id)
-  const canWork = isManager || (user.role === "sale" && lead.assignedTo === user.id);
+  const canWork =
+    isManager || (user.role === "sale" && lead.assignedTo === user.id);
   const canCare =
     (lead.status === "chot" || lead.status === "len_don") &&
     (isManager ||
@@ -149,7 +153,10 @@ export default async function LeadDetailPage({
               .selectDistinct({ p: leads.product })
               .from(leads)
               .where(
-                and(eq(leads.projectId, lead.projectId), isNotNull(leads.product)),
+                and(
+                  eq(leads.projectId, lead.projectId),
+                  isNotNull(leads.product),
+                ),
               )
           )
             .map((r) => (r.p ?? "").trim())
@@ -279,12 +286,13 @@ export default async function LeadDetailPage({
           prop MỚI. Không có key: sale sửa "Giá trị thật khi chốt" rồi bấm Lên đơn ngay
           (không F5) thì dialog vẫn giữ số CŨ → COD đẩy sang Nhanh SAI TIỀN. */}
       <ShipOrderDialog
-        key={`${shipCod ?? 0}|${lead.name}|${lead.phone}|${lead.address ?? ""}`}
+        key={`${shipCod ?? 0}|${lead.qty ?? 0}|${lead.name}|${lead.phone}|${lead.address ?? ""}`}
         leadId={lead.id}
         defaultName={lead.name}
         defaultMobile={lead.phone}
         defaultAddress={lead.address ?? ""}
         defaultCod={shipCod}
+        defaultQty={lead.qty}
         productLabel={shipProductLabel}
         isMock={isNhanhMock()}
         reship={shipOrders.length > 0}
@@ -306,7 +314,9 @@ export default async function LeadDetailPage({
             >
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                 <ShippingBadge status={o.status} mock={o.isMock} />
-                <span className="font-mono text-xs">{o.nhanhOrderId ?? "—"}</span>
+                <span className="font-mono text-xs">
+                  {o.nhanhOrderId ?? "—"}
+                </span>
                 {/* NGÀY ĐƠN — thiếu thì khách 87 đơn thành một khối không đọc nổi,
                     không biết cái nào mới cái nào cũ. */}
                 <span className="text-muted-foreground text-xs tabular-nums">
@@ -352,7 +362,8 @@ export default async function LeadDetailPage({
                     {tong !== o.codAmount && (
                       <p className="text-muted-foreground pt-0.5 text-[11px]">
                         Tiền hàng {formatMoney(tong)} · chênh COD{" "}
-                        {formatMoney((o.codAmount ?? 0) - tong)} (phí ship / cọc)
+                        {formatMoney((o.codAmount ?? 0) - tong)} (phí ship /
+                        cọc)
                       </p>
                     )}
                   </div>
@@ -362,7 +373,11 @@ export default async function LeadDetailPage({
                   xong, dựng từ nhật ký nên không cần cột mốc riêng. Chỉ hiện khi đã có
                   ít nhất 1 lần đổi trạng thái (nếu không thì badge trên đủ rồi). */}
               {(() => {
-                const moc = dongThoiGianDon(o.nhanhOrderId, o.createdAt, mocDon);
+                const moc = dongThoiGianDon(
+                  o.nhanhOrderId,
+                  o.createdAt,
+                  mocDon,
+                );
                 if (moc.length <= 1) return null;
                 return (
                   <ol className="border-border/60 mt-1.5 space-y-1 border-t pt-1.5">
@@ -376,7 +391,11 @@ export default async function LeadDetailPage({
                             style={{ color: `var(${meta.cssVar})` }}
                             aria-hidden
                           />
-                          <span className={cuoi ? "font-medium" : "text-muted-foreground"}>
+                          <span
+                            className={
+                              cuoi ? "font-medium" : "text-muted-foreground"
+                            }
+                          >
                             {meta.label}
                           </span>
                           <span className="text-muted-foreground/70 ml-auto tabular-nums">
@@ -421,7 +440,9 @@ export default async function LeadDetailPage({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               {/* Sao ưu tiên — người xử lý được lead (sale lead mình / ql / admin) bật/tắt. */}
-              {canWork && <StarButton leadId={lead.id} starred={lead.starred} />}
+              {canWork && (
+                <StarButton leadId={lead.id} starred={lead.starred} />
+              )}
               <h1 className="font-heading text-xl font-semibold tracking-tight">
                 {lead.name}
               </h1>
@@ -469,124 +490,138 @@ export default async function LeadDetailPage({
             Mobile + lead ĐÃ CHỐT: đẩy cột này XUỐNG dưới panel để nút "Lên đơn" nổi ngay
             (sale không phải cuộn qua thông tin/nhật ký). Lead chưa chốt giữ thông tin trên
             cùng (ngữ cảnh để gọi). Desktop luôn về bố cục 2 cột. */}
-        <div className={`min-w-0 space-y-3 lg:max-h-[calc(100dvh-11rem)] lg:overflow-y-auto lg:pr-1${canShip ? " order-2 lg:order-none" : ""}`}>
-        <Card>
-          <CardContent className="space-y-2.5 pt-0">
-          <PhoneChip
-            phone={lead.phone}
-            variant="plain"
-            className="block text-lg font-semibold"
-          />
-          {lead.address && (
-            <p className="text-muted-foreground flex items-start gap-1.5 text-sm">
-              <MapPin className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-              {/* Data import cũ hay dán SĐT vào cuối địa chỉ ("… Nghệ An - 0971577268").
+        <div
+          className={`min-w-0 space-y-3 lg:max-h-[calc(100dvh-11rem)] lg:overflow-y-auto lg:pr-1${canShip ? " order-2 lg:order-none" : ""}`}
+        >
+          <Card>
+            <CardContent className="space-y-2.5 pt-0">
+              <PhoneChip
+                phone={lead.phone}
+                variant="plain"
+                className="block text-lg font-semibold"
+              />
+              {lead.address && (
+                <p className="text-muted-foreground flex items-start gap-1.5 text-sm">
+                  <MapPin className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                  {/* Data import cũ hay dán SĐT vào cuối địa chỉ ("… Nghệ An - 0971577268").
                   SĐT đã hiện ngay trên, lặp lại chỉ làm địa chỉ khó đọc. CHỈ bỏ cụm số
                   TRÙNG SĐT của lead — số nhà không bị đụng tới. */}
-              {stripPhoneFromAddress(lead.address, lead.phone) || lead.address}
-            </p>
-          )}
-          <p className="flex items-start gap-1.5 text-sm">
-            <Package className="text-muted-foreground mt-0.5 size-3.5 shrink-0" aria-hidden />
-            <span>
-              {/* Khách lên tay/CSKH thêm thường chưa có SP lẫn giá → trước hiện
-                  "— · —" (hai gạch, một chấm) như lỗi. Nói thẳng "chưa có sản phẩm". */}
-              {lead.product
-                ? `${lead.product}${lead.qty ? ` × ${lead.qty}` : ""}`
-                : "Chưa ghi sản phẩm"}
-              {lead.value != null && (
-                <>
-                  {" "}
-                  · <span className="font-semibold">{formatMoney(lead.value)}</span>
-                </>
+                  {stripPhoneFromAddress(lead.address, lead.phone) ||
+                    lead.address}
+                </p>
               )}
-              {lead.realValue !== null && (
-                <>
-                  {" "}
-                  · thực chốt{" "}
-                  <span className="text-status-chot font-semibold">
-                    {formatMoney(lead.realValue)}
-                  </span>
-                </>
-              )}
-            </span>
-          </p>
-          {(user.role === "admin" || user.role === "ql") &&
-            (lead.status === "chot" || lead.status === "len_don") && (
-              <div className="pt-0.5">
-                <MarkDeliveredButton
-                  leadId={lead.id}
-                  deliveredAt={lead.deliveredAt?.toISOString() ?? null}
+              <p className="flex items-start gap-1.5 text-sm">
+                <Package
+                  className="text-muted-foreground mt-0.5 size-3.5 shrink-0"
+                  aria-hidden
                 />
-              </div>
-            )}
-          {isManager && lead.capiValueChanged && (
-            <p className="text-accent-warm bg-accent-warm/10 flex items-start gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium">
-              <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-              Giá trị đơn đã sửa sau khi báo lên Facebook Ads — bên Ads vẫn giữ số cũ,
-              báo cáo CRM mới là số đúng.
-            </p>
-          )}
-          {isManager && adInfo && (
-            <p className="text-muted-foreground text-xs">
-              <span className="font-medium">Quảng cáo:</span> {adInfo}
-            </p>
-          )}
-          {lead.note && (
-            <p className="bg-muted rounded-md px-2.5 py-1.5 text-sm">
-              {lead.note}
-            </p>
-          )}
-          {showCapi && (
-            <CapiStatus
-              leadId={lead.id}
-              sent={lead.capiPurchaseSent}
-              eventId={lead.capiPurchaseEventId}
-              at={lead.capiPurchaseAt?.toISOString() ?? null}
-              closedAt={lead.closedAt?.toISOString() ?? null}
-              isAdmin={user.role === "admin"}
-            />
-          )}
-        </CardContent>
-      </Card>
-
-        {priorLeads.length > 0 && (
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="font-heading text-sm">
-                Lịch sử khách cũ (cùng SĐT)
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-1.5 pt-0">
-              {priorLeads.map((p) => (
-                <Link
-                  key={p.id}
-                  href={`/lead/${p.id}`}
-                  className="hover:bg-muted flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-sm"
-                >
-                  <span>
-                    #{p.id} · {formatDateTime(p.createdAt)}
-                  </span>
-                  <StatusBadge status={p.status} />
-                </Link>
-              ))}
+                <span>
+                  {/* Khách lên tay/CSKH thêm thường chưa có SP lẫn giá → trước hiện
+                  "— · —" (hai gạch, một chấm) như lỗi. Nói thẳng "chưa có sản phẩm". */}
+                  {lead.product
+                    ? `${lead.product}${lead.qty ? ` × ${lead.qty}` : ""}`
+                    : "Chưa ghi sản phẩm"}
+                  {lead.value != null && (
+                    <>
+                      {" "}
+                      ·{" "}
+                      <span className="font-semibold">
+                        {formatMoney(lead.value)}
+                      </span>
+                    </>
+                  )}
+                  {lead.realValue !== null && (
+                    <>
+                      {" "}
+                      · thực chốt{" "}
+                      <span className="text-status-chot font-semibold">
+                        {formatMoney(lead.realValue)}
+                      </span>
+                    </>
+                  )}
+                </span>
+              </p>
+              {(user.role === "admin" || user.role === "ql") &&
+                (lead.status === "chot" || lead.status === "len_don") && (
+                  <div className="pt-0.5">
+                    <MarkDeliveredButton
+                      leadId={lead.id}
+                      deliveredAt={lead.deliveredAt?.toISOString() ?? null}
+                    />
+                  </div>
+                )}
+              {isManager && lead.capiValueChanged && (
+                <p className="text-accent-warm bg-accent-warm/10 flex items-start gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium">
+                  <TriangleAlert
+                    className="mt-0.5 size-3.5 shrink-0"
+                    aria-hidden
+                  />
+                  Giá trị đơn đã sửa sau khi báo lên Facebook Ads — bên Ads vẫn
+                  giữ số cũ, báo cáo CRM mới là số đúng.
+                </p>
+              )}
+              {isManager && adInfo && (
+                <p className="text-muted-foreground text-xs">
+                  <span className="font-medium">Quảng cáo:</span> {adInfo}
+                </p>
+              )}
+              {lead.note && (
+                <p className="bg-muted rounded-md px-2.5 py-1.5 text-sm">
+                  {lead.note}
+                </p>
+              )}
+              {showCapi && (
+                <CapiStatus
+                  leadId={lead.id}
+                  sent={lead.capiPurchaseSent}
+                  eventId={lead.capiPurchaseEventId}
+                  at={lead.capiPurchaseAt?.toISOString() ?? null}
+                  closedAt={lead.closedAt?.toISOString() ?? null}
+                  isAdmin={user.role === "admin"}
+                />
+              )}
             </CardContent>
           </Card>
-        )}
 
-        <Timeline
-          items={nhatKy.map((a) => ({
-            id: a.id,
-            type: a.type,
-            content: a.content,
-            userName: a.user?.displayName ?? "Hệ thống",
-            createdAt: a.createdAt.toISOString(),
-          }))}
-        />
+          {priorLeads.length > 0 && (
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="font-heading text-sm">
+                  Lịch sử khách cũ (cùng SĐT)
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-1.5 pt-0">
+                {priorLeads.map((p) => (
+                  <Link
+                    key={p.id}
+                    href={`/lead/${p.id}`}
+                    className="hover:bg-muted flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-sm"
+                  >
+                    <span>
+                      #{p.id} · {formatDateTime(p.createdAt)}
+                    </span>
+                    <StatusBadge status={p.status} />
+                  </Link>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+
+          <Timeline
+            items={nhatKy.map((a) => ({
+              id: a.id,
+              type: a.type,
+              content: a.content,
+              userName: a.user?.displayName ?? "Hệ thống",
+              createdAt: a.createdAt.toISOString(),
+            }))}
+          />
         </div>
 
         {hasActionPanel && (
-          <div className={`space-y-3 lg:max-h-[calc(100dvh-11rem)] lg:overflow-y-auto lg:pr-1${canShip ? " order-1 lg:order-none" : ""}`}>
+          <div
+            className={`space-y-3 lg:max-h-[calc(100dvh-11rem)] lg:overflow-y-auto lg:pr-1${canShip ? " order-1 lg:order-none" : ""}`}
+          >
             {canWork && (
               <LeadActions
                 leadId={lead.id}
@@ -659,7 +694,6 @@ export default async function LeadDetailPage({
             {!canWork && canCare && shipCta}
           </div>
         )}
-
       </div>
     </div>
   );

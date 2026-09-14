@@ -13,7 +13,12 @@ import { cn } from "@/lib/utils";
 // Bộ nhãn dùng CHUNG với lead — xem lib/nhan-khach.ts.
 import { NHAN_SAN } from "@/lib/nhan-khach";
 
-type GhiChu = { id: number; noiDung: string; tacGia: string | null; luc: string };
+type GhiChu = {
+  id: number;
+  noiDung: string;
+  tacGia: string | null;
+  luc: string;
+};
 
 export function CustomerPanel({
   conversationId,
@@ -68,7 +73,8 @@ export function CustomerPanel({
   async function chonSao(n: number) {
     const moi = rating === n ? null : n; // bấm lại sao đang chọn = bỏ
     setRating(moi);
-    if (!(await goi("/api/hop-thu/cap-nhat", { danhGia: moi }))) setRating(rating);
+    if (!(await goi("/api/hop-thu/cap-nhat", { danhGia: moi })))
+      setRating(rating);
   }
 
   async function themGhiChu() {
@@ -112,7 +118,7 @@ export function CustomerPanel({
       {/* Lên đơn / lead */}
       <section>
         <p className="text-muted-foreground mb-1.5 text-[10px] font-semibold uppercase">
-          Đơn hàng
+          Hồ sơ khách
         </p>
         {leadId ? (
           <div className="space-y-1.5">
@@ -120,10 +126,10 @@ export function CustomerPanel({
               href={`/lead/${leadId}`}
               className="bg-primary text-primary-foreground flex items-center justify-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium"
             >
-              <ShoppingCart className="size-4" /> Mở lead · lên đơn
+              <ShoppingCart className="size-4" /> Mở hồ sơ · lên đơn
             </Link>
             <p className="text-muted-foreground text-[11px]">
-              Đã nối lead #{leadId}. Ghi đơn / đẩy Nhanh ở trang lead.
+              Đã nối với khách #{leadId}. Chốt, lên đơn Nhanh ở trang khách.
             </p>
           </div>
         ) : coQuyen ? (
@@ -131,7 +137,7 @@ export function CustomerPanel({
             <input
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              placeholder="SĐT khách để gán lead"
+              placeholder="Nhập SĐT khách để nối hồ sơ"
               className="border-border bg-background min-w-0 flex-1 rounded-md border px-2 py-1.5 text-base md:text-sm"
             />
             <Button size="sm" onClick={ganLead} disabled={busy}>
@@ -139,7 +145,9 @@ export function CustomerPanel({
             </Button>
           </div>
         ) : (
-          <p className="text-muted-foreground text-xs">Chưa nối lead.</p>
+          <p className="text-muted-foreground text-xs">
+            Chưa nối với hồ sơ khách nào.
+          </p>
         )}
       </section>
 
@@ -227,7 +235,12 @@ export function CustomerPanel({
               placeholder="Thêm ghi chú…"
               className="border-border bg-background w-full resize-none rounded-md border p-2 text-base md:text-xs"
             />
-            <Button size="sm" onClick={themGhiChu} disabled={busy} className="w-full">
+            <Button
+              size="sm"
+              onClick={themGhiChu}
+              disabled={busy}
+              className="w-full"
+            >
               Lưu ghi chú
             </Button>
           </div>

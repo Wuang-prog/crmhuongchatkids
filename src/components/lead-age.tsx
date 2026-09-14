@@ -55,13 +55,19 @@ export function LeadAge({
   const now = useNow();
   const minutes = ageMinutes(at, now);
   const label = ageLabel(minutes);
+  // "nhận vừa xong trước" là câu hỏng (soi trên điện thoại 14/09/2026) — dưới 1 phút
+  // thì nói "nhận vừa xong", còn lại "nhận 3 phút trước".
+  const chu = minutes < 1 ? `${prefix} ${label}` : `${prefix} ${label} trước`;
   if (!isSlaStatus(status) || touched) {
     return (
       <span
         suppressHydrationWarning
-        className={cn("text-muted-foreground/70 inline-block text-xs", className)}
+        className={cn(
+          "text-muted-foreground/70 inline-block text-xs",
+          className,
+        )}
       >
-        {prefix} {label} trước
+        {chu}
       </span>
     );
   }
@@ -86,7 +92,7 @@ export function LeadAge({
       ) : (
         <AlarmClock className="size-3 shrink-0" aria-hidden />
       )}
-      {prefix} {label} trước
+      {chu}
       {tone === "forgotten" && " · bỏ quên"}
     </span>
   );

@@ -45,57 +45,68 @@ export function Timeline({
     createdAt: string;
   }[];
 }) {
+  const danhSach = (
+    <ol className="space-y-0">
+      {items.map((a, i) => {
+        const meta = TYPE_META[a.type] ?? TYPE_META.note;
+        const isSystem = a.userName === "Hệ thống";
+        const noiDung = dichNoiDungNhatKy(a.type, a.content);
+        return (
+          <li key={a.id} className="relative flex gap-3 pb-3">
+            {i < items.length - 1 && (
+              <span
+                className="bg-border absolute top-6 left-[11px] h-full w-px"
+                aria-hidden
+              />
+            )}
+            <span
+              className={
+                "z-10 flex size-6 shrink-0 items-center justify-center rounded-full" +
+                (isSystem ? " bg-muted text-muted-foreground" : "")
+              }
+              style={isSystem ? undefined : identityTintStyle(a.userName)}
+            >
+              <meta.Icon className="size-3" aria-hidden />
+            </span>
+            <div className="min-w-0 flex-1 pt-0.5">
+              <p className="text-sm">
+                <span className="font-medium">{a.userName}</span>{" "}
+                <span className="text-muted-foreground">· {meta.label}</span>
+              </p>
+              {noiDung && (
+                <p className="text-muted-foreground mt-0.5 text-sm break-words">
+                  {noiDung}
+                </p>
+              )}
+              <p className="text-muted-foreground/70 mt-0.5 text-xs">
+                {formatDateTime(a.createdAt)}
+              </p>
+            </div>
+          </li>
+        );
+      })}
+    </ol>
+  );
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="font-heading text-sm">
+    <>
+      {/* ĐIỆN THOẠI (soi 390px, 14/09/2026): nhật ký nằm TRÊN khối Xử lý lead trong
+          bố cục 1 cột — lead gọi lần 5 có 20 dòng nhật ký là sale cuộn hết màn mới tới
+          nút Gọi. Gấp lại thành một dòng "Nhật ký (N)", bấm mở khi cần. Desktop 2 cột
+          không có vấn đề này nên giữ thẻ mở như cũ. Hai bản cùng render, chỉ một hiện. */}
+      <details className="bg-card text-card-foreground rounded-xl border shadow-sm lg:hidden">
+        <summary className="font-heading cursor-pointer px-4 py-3 text-sm font-semibold select-none">
           Nhật ký ({items.length})
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        <ol className="space-y-0">
-          {items.map((a, i) => {
-            const meta = TYPE_META[a.type] ?? TYPE_META.note;
-            const isSystem = a.userName === "Hệ thống";
-            const noiDung = dichNoiDungNhatKy(a.type, a.content);
-            return (
-              <li key={a.id} className="relative flex gap-3 pb-3">
-                {i < items.length - 1 && (
-                  <span
-                    className="bg-border absolute top-6 left-[11px] h-full w-px"
-                    aria-hidden
-                  />
-                )}
-                <span
-                  className={
-                    "z-10 flex size-6 shrink-0 items-center justify-center rounded-full" +
-                    (isSystem ? " bg-muted text-muted-foreground" : "")
-                  }
-                  style={isSystem ? undefined : identityTintStyle(a.userName)}
-                >
-                  <meta.Icon className="size-3" aria-hidden />
-                </span>
-                <div className="min-w-0 flex-1 pt-0.5">
-                  <p className="text-sm">
-                    <span className="font-medium">{a.userName}</span>{" "}
-                    <span className="text-muted-foreground">
-                      · {meta.label}
-                    </span>
-                  </p>
-                  {noiDung && (
-                    <p className="text-muted-foreground mt-0.5 text-sm break-words">
-                      {noiDung}
-                    </p>
-                  )}
-                  <p className="text-muted-foreground/70 mt-0.5 text-xs">
-                    {formatDateTime(a.createdAt)}
-                  </p>
-                </div>
-              </li>
-            );
-          })}
-        </ol>
-      </CardContent>
-    </Card>
+        </summary>
+        <div className="px-4 pb-4">{danhSach}</div>
+      </details>
+      <Card className="hidden lg:block">
+        <CardHeader>
+          <CardTitle className="font-heading text-sm">
+            Nhật ký ({items.length})
+          </CardTitle>
+        </CardHeader>
+        <CardContent>{danhSach}</CardContent>
+      </Card>
+    </>
   );
 }

@@ -160,7 +160,10 @@ export default async function InboxPage({
       kenh: channelAccounts.kenh,
     })
     .from(conversations)
-    .leftJoin(channelAccounts, eq(channelAccounts.id, conversations.channelAccountId))
+    .leftJoin(
+      channelAccounts,
+      eq(channelAccounts.id, conversations.channelAccountId),
+    )
     .where(dieuKien)
     .orderBy(desc(conversations.tinCuoiAt))
     .limit(soHien + 1);
@@ -174,7 +177,11 @@ export default async function InboxPage({
     <div className="flex flex-wrap items-center gap-2">
       {/* Biểu mẫu GET thuần: không cần mã trình duyệt, Enter là tìm, bấm Back là quay
           lại đúng kết quả cũ. */}
-      <form action="/hop-thu" method="get" className="flex min-w-0 flex-1 items-center">
+      <form
+        action="/hop-thu"
+        method="get"
+        className="flex min-w-0 flex-1 items-center"
+      >
         {chiDangCho && <input type="hidden" name="chuaDoc" value="1" />}
         {loc && <input type="hidden" name="nv" value={loc} />}
         <div className="relative w-full max-w-sm">
@@ -210,7 +217,11 @@ export default async function InboxPage({
       </Link>
       {/* AI LÀM VIỆC NÀY — hai nút dưới biến hộp thư chung thành việc có chủ. */}
       <Link
-        href={duongDan({ nv: loc === "me" ? undefined : "me", c: undefined, n: undefined })}
+        href={duongDan({
+          nv: loc === "me" ? undefined : "me",
+          c: undefined,
+          n: undefined,
+        })}
         className={cn(
           "rounded-md border px-2.5 py-1.5 text-xs font-medium",
           loc === "me"
@@ -221,7 +232,11 @@ export default async function InboxPage({
         Của tôi ({tongHop?.cuaToi ?? 0})
       </Link>
       <Link
-        href={duongDan({ nv: loc === "chua" ? undefined : "chua", c: undefined, n: undefined })}
+        href={duongDan({
+          nv: loc === "chua" ? undefined : "chua",
+          c: undefined,
+          n: undefined,
+        })}
         className={cn(
           "rounded-md border px-2.5 py-1.5 text-xs font-medium",
           loc === "chua"
@@ -232,7 +247,10 @@ export default async function InboxPage({
         Chưa giao ({tongHop?.chuaGiao ?? 0})
       </Link>
       {(q || chiDangCho || loc) && (
-        <Link href="/hop-thu" className="text-muted-foreground text-xs underline">
+        <Link
+          href="/hop-thu"
+          className="text-muted-foreground text-xs underline"
+        >
           Xoá lọc
         </Link>
       )}
@@ -248,8 +266,8 @@ export default async function InboxPage({
           description={`${project.name} · tin nhắn Facebook`}
         />
         <p className="text-muted-foreground text-sm">
-          Chưa có hội thoại nào. Nối page ở <b>Kênh chat</b> rồi chờ hệ thống kéo về
-          (mỗi phút một lần).
+          Chưa có hội thoại nào. Nối page ở <b>Kênh chat</b> rồi chờ hệ thống
+          kéo về (mỗi phút một lần).
         </p>
       </div>
     );
@@ -377,7 +395,13 @@ export default async function InboxPage({
               href={duongDan({ c: String(c.id) })}
               className={cn(
                 "border-border/60 block border-b p-2.5 last:border-b-0",
-                c.id === chon.id ? "bg-primary/10" : "hover:bg-muted/50",
+                // Điện thoại chưa chọn gì: KHÔNG tô dòng đầu (tô mà không thấy tin →
+                // tưởng bấm rồi). Máy tính luôn tô vì cột tin nhắn đang hiện nó.
+                c.id === chon.id
+                  ? daChon
+                    ? "bg-primary/10"
+                    : "md:bg-primary/10 hover:bg-muted/50"
+                  : "hover:bg-muted/50",
               )}
             >
               <div className="flex items-center gap-1.5">
@@ -397,7 +421,11 @@ export default async function InboxPage({
                 {/* HUY HIEU KENH — mot hop thu chung cho Facebook va Zalo thi phai nhin
                     ra ngay dang tra loi ai qua duong nao, ke ca khi ten page giong nhau. */}
                 <span className="bg-muted text-foreground mr-1 rounded px-1 py-px text-[9px] font-medium">
-                  {c.kenh === "zalo_oa" ? "Zalo" : c.kenh === "instagram" ? "IG" : "FB"}
+                  {c.kenh === "zalo_oa"
+                    ? "Zalo"
+                    : c.kenh === "instagram"
+                      ? "IG"
+                      : "FB"}
                 </span>
                 {c.page}
                 {c.tinCuoiAt ? ` · ${formatDateTime(c.tinCuoiAt)}` : ""}
@@ -432,7 +460,8 @@ export default async function InboxPage({
               </Link>
             ) : (
               <p className="text-muted-foreground border-border/60 border-t p-2.5 text-center text-[11px]">
-                Đang xem {TRAN_MOT_LAN} hội thoại gần nhất — dùng ô tìm kiếm để lọc tiếp.
+                Đang xem {TRAN_MOT_LAN} hội thoại gần nhất — dùng ô tìm kiếm để
+                lọc tiếp.
               </p>
             ))}
         </div>
@@ -456,7 +485,9 @@ export default async function InboxPage({
             >
               <ChevronLeft className="size-5" aria-hidden />
             </Link>
-            <span className="truncate font-semibold">{chon.khachTen ?? "Khách"}</span>
+            <span className="truncate font-semibold">
+              {chon.khachTen ?? "Khách"}
+            </span>
             {chon.leadId && (
               <Link
                 href={`/lead/${chon.leadId}`}
@@ -544,14 +575,18 @@ export default async function InboxPage({
                 <span
                   className={cn(
                     "mt-0.5 block text-[10px]",
-                    m.tuKhach ? "text-muted-foreground" : "text-primary-foreground/70",
+                    m.tuKhach
+                      ? "text-muted-foreground"
+                      : "text-primary-foreground/70",
                   )}
                 >
                   {/* AI GỬI TIN — khách thì tên khách, shop thì tên nhân viên trả lời
                       (hoặc "Shop" nếu trả ngoài CRM). Trước đây chỉ có giờ nên không
                       biết ai nhắn. */}
                   <b className="font-medium">
-                    {m.tuKhach ? (chon.khachTen ?? "Khách") : (m.nhanVien ?? "Shop")}
+                    {m.tuKhach
+                      ? (chon.khachTen ?? "Khách")
+                      : (m.nhanVien ?? "Shop")}
                   </b>{" "}
                   · {formatDateTime(m.guiLuc)}
                 </span>

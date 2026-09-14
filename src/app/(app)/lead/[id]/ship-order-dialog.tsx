@@ -38,13 +38,15 @@ export type ProductPick = {
  * của mỗi đơn. Bỏ dấu tiếng Việt để gõ "vang sua" cũng ra "váng sữa".
  */
 function boDau(s: string): string {
-  return s
-    .normalize("NFD")
-    // Dải dấu thanh/dấu phụ tổ hợp. Viết bằng mã \u để file không phụ thuộc vào việc
-    // trình soạn thảo có giữ đúng byte của các ký tự vô hình này hay không.
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/[đĐ]/g, "d")
-    .toLowerCase();
+  return (
+    s
+      .normalize("NFD")
+      // Dải dấu thanh/dấu phụ tổ hợp. Viết bằng mã \u để file không phụ thuộc vào việc
+      // trình soạn thảo có giữ đúng byte của các ký tự vô hình này hay không.
+      .replace(/[̀-ͯ]/g, "")
+      .replace(/[đĐ]/g, "d")
+      .toLowerCase()
+  );
 }
 export function locSP(list: ProductPick[], tu: string): ProductPick[] {
   const q = boDau(tu.trim());
@@ -87,7 +89,9 @@ function taiCayDiaGioi(): Promise<CityNode[]> {
   if (daCo) return Promise.resolve(daCo);
   if (!dangBay) {
     dangBay = fetch("/api/nhanh/locations")
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((r) =>
+        r.ok ? r.json() : Promise.reject(new Error(String(r.status))),
+      )
       .then((d: { locations?: CityNode[] }) => {
         const cay = Array.isArray(d.locations) ? d.locations : [];
         cayDiaGioi = cay;
@@ -107,6 +111,7 @@ export function ShipOrderDialog({
   defaultMobile,
   defaultAddress,
   defaultCod,
+  defaultQty = null,
   productLabel,
   isMock,
   reship,
@@ -124,10 +129,16 @@ export function ShipOrderDialog({
   defaultMobile: string;
   defaultAddress: string;
   defaultCod: number | null;
+  /** Số lượng khách đặt trên lead (form landing/sale ghi) — điền sẵn dòng đầu. */
+  defaultQty?: number | null;
   productLabel: string;
   isMock: boolean;
   reship?: boolean;
-  carriers: { id: number; name: string; services?: { id: number; name: string }[] }[];
+  carriers: {
+    id: number;
+    name: string;
+    services?: { id: number; name: string }[];
+  }[];
   defaultSource: string;
   // Danh mục SP Nhanh (đã sync) — chọn mã thật + thấy tồn kho. Rỗng = chưa sync → giữ
   // hiển thị cũ (tên từ lead).
@@ -142,7 +153,8 @@ export function ShipOrderDialog({
   /** Đây là đơn TÁI MUA — ghi doanh thu tái mua cùng lúc với vận đơn. */
   taiMua?: boolean;
   /** Dòng sản phẩm lấy từ đơn tái mua vừa ghi (đã dò sẵn mã SP ở server). */
-  dongTaiMua?: { nhanhId: number | null; ten: string; sl: number; gia: number }[] | null;
+  dongTaiMua?:
+    { nhanhId: number | null; ten: string; sl: number; gia: number }[] | null;
 }) {
   const router = useRouter();
   // `moSan` = vừa ghi đơn tái mua xong → mở luôn màn này, người bán chỉ soát địa chỉ
@@ -179,14 +191,20 @@ export function ShipOrderDialog({
   // Địa chỉ theo ID (v3): chọn Tỉnh→Quận→Phường từ nhanh_locations. "" = chưa chọn.
   const useAddr = locs.length > 0;
   const doLanDau = doDiaGioi(defaultAddress, locations);
-  const [cityId, setCityId] = useState(doLanDau.cityId ? String(doLanDau.cityId) : "");
+  const [cityId, setCityId] = useState(
+    doLanDau.cityId ? String(doLanDau.cityId) : "",
+  );
   const [districtId, setDistrictId] = useState(
     doLanDau.districtId ? String(doLanDau.districtId) : "",
   );
-  const [wardId, setWardId] = useState(doLanDau.wardId ? String(doLanDau.wardId) : "");
+  const [wardId, setWardId] = useState(
+    doLanDau.wardId ? String(doLanDau.wardId) : "",
+  );
   // Đã tự dò được gì chưa — để ghi rõ dưới ô địa chỉ cho telesale soát lại.
   const [tenDaDo, setTenDaDo] = useState<string[]>(
-    [doLanDau.tenPhuong, doLanDau.tenQuan, doLanDau.tenTinh].filter(Boolean) as string[],
+    [doLanDau.tenPhuong, doLanDau.tenQuan, doLanDau.tenTinh].filter(
+      Boolean,
+    ) as string[],
   );
 
   // Cây địa giới về tới nơi → lưu lại RỒI dò địa chỉ hiện có một lần, đúng như trước đây
@@ -210,7 +228,8 @@ export function ShipOrderDialog({
         }
       })
       .catch(() => {
-        if (!huy) toast.error("Không tải được danh mục Tỉnh/Quận/Phường — thử mở lại.");
+        if (!huy)
+          toast.error("Không tải được danh mục Tỉnh/Quận/Phường — thử mở lại.");
       });
     return () => {
       huy = true;
@@ -226,14 +245,17 @@ export function ShipOrderDialog({
       setCityId(String(r.cityId));
       setDistrictId(r.districtId ? String(r.districtId) : "");
       setWardId(r.wardId ? String(r.wardId) : "");
-      setTenDaDo([r.tenPhuong, r.tenQuan, r.tenTinh].filter(Boolean) as string[]);
+      setTenDaDo(
+        [r.tenPhuong, r.tenQuan, r.tenTinh].filter(Boolean) as string[],
+      );
     } else {
       setTenDaDo([]);
     }
   }
   const cityNode = locs.find((c) => String(c.cityId) === cityId) ?? null;
   const distNode =
-    cityNode?.districts.find((d) => String(d.districtId) === districtId) ?? null;
+    cityNode?.districts.find((d) => String(d.districtId) === districtId) ??
+    null;
   // Tên địa giới ĐANG CHỌN THẬT — đọc thẳng từ 3 ô select nên đổi ô là dòng hiển thị đổi
   // theo ngay. Xếp Phường · Quận · Tỉnh cho khớp cách người Việt đọc địa chỉ.
   const diaGioiDangChon = [
@@ -241,7 +263,9 @@ export function ShipOrderDialog({
     distNode?.district,
     cityNode?.city,
   ].filter(Boolean) as string[];
-  const [goods, setGoods] = useState(defaultCod != null ? String(defaultCod) : "");
+  const [goods, setGoods] = useState(
+    defaultCod != null ? String(defaultCod) : "",
+  );
   const [shipFee, setShipFee] = useState("");
   const [deposit, setDeposit] = useState("");
   const [chietKhau, setChietKhau] = useState(""); // CK % cả đơn
@@ -307,8 +331,18 @@ export function ShipOrderDialog({
             productId: goiY?.nhanhId ? String(goiY.nhanhId) : "",
             ckPct: "",
             ckTien: "",
-            qty: "1",
-            price: defaultCod != null ? String(defaultCod) : "",
+            // SỐ LƯỢNG THEO LEAD (soi 14/09/2026): lead ghi "Canxi × 2 · 990.000 ₫" mà
+            // dòng đầu mặc định SL 1 × 990.000 → sale quên sửa là Nhanh trừ kho 1 hộp,
+            // khách nhận 1 hộp trả tiền 2 hộp. Giá chốt là TỔNG đơn nên đơn giá = tổng / SL.
+            qty: String(defaultQty && defaultQty >= 1 ? defaultQty : 1),
+            price:
+              defaultCod != null
+                ? String(
+                    defaultQty && defaultQty > 1
+                      ? Math.round(defaultCod / defaultQty)
+                      : defaultCod,
+                  )
+                : "",
           },
         ],
   );
@@ -386,7 +420,10 @@ export function ShipOrderDialog({
 
   const goodsNum = usePicker ? lineTotal : Number(goods) || 0;
   // Chiết khấu %: tính ra tiền từ tổng hàng (kẹp 0–90%).
-  const ckPhanTram = Math.min(90, Math.max(0, Math.round(Number(chietKhau) || 0)));
+  const ckPhanTram = Math.min(
+    90,
+    Math.max(0, Math.round(Number(chietKhau) || 0)),
+  );
   // CK tính THEO TỪNG DÒNG y hệt server (ship-actions gửi Nhanh mỗi dòng một `discount`),
   // để số COD xem trước khớp tuyệt đối số thu thật — cộng gộp rồi mới nhân % sẽ lệch làm
   // tròn vài đồng khi đơn nhiều dòng.
@@ -414,7 +451,9 @@ export function ShipOrderDialog({
   );
 
   const setLine = (key: string, patch: Partial<Line>) =>
-    setLines((prev) => prev.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+    setLines((prev) =>
+      prev.map((l) => (l.key === key ? { ...l, ...patch } : l)),
+    );
   const addLine = () =>
     setLines((prev) => [
       ...prev,
@@ -428,7 +467,9 @@ export function ShipOrderDialog({
       },
     ]);
   const removeLine = (key: string) =>
-    setLines((prev) => (prev.length > 1 ? prev.filter((l) => l.key !== key) : prev));
+    setLines((prev) =>
+      prev.length > 1 ? prev.filter((l) => l.key !== key) : prev,
+    );
 
   function submit() {
     startTransition(async () => {
@@ -494,7 +535,10 @@ export function ShipOrderDialog({
       }}
     >
       <DialogTrigger asChild>
-        <Button variant={reship ? "outline" : "default"} className="h-11 w-full">
+        <Button
+          variant={reship ? "outline" : "default"}
+          className="h-11 w-full"
+        >
           <Truck />
           {reship ? "Lên đơn lại" : "Lên đơn Nhanh.vn"}
         </Button>
@@ -522,11 +566,16 @@ export function ShipOrderDialog({
               Nhanh mang nguồn Resale — mà chị QL theo dõi doanh số THEO NGUỒN TLsale,
               nên 12 đơn đó biến khỏi báo cáo của chị mà không ai hay. */}
           <p className="text-muted-foreground -mt-1 text-xs">
-            Nguồn đơn: <b className="text-foreground">{defaultSource}</b> (cố định)
+            Nguồn đơn: <b className="text-foreground">{defaultSource}</b> (cố
+            định)
           </p>
           <div className="space-y-1.5">
             <Label htmlFor="ship-name">Tên người nhận</Label>
-            <Input id="ship-name" value={name} onChange={(e) => setName(e.target.value)} />
+            <Input
+              id="ship-name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="ship-mobile">Số điện thoại</Label>
@@ -555,8 +604,11 @@ export function ShipOrderDialog({
             {useAddr && diaGioiDangChon.length > 0 && (
               <p className="text-muted-foreground text-xs">
                 Đang chọn:{" "}
-                <span className="text-foreground">{diaGioiDangChon.join(" · ")}</span>
-                {tenDaDo.length > 0 && " (máy tự nhận ra từ địa chỉ — sai thì chọn lại ở 3 ô dưới)"}
+                <span className="text-foreground">
+                  {diaGioiDangChon.join(" · ")}
+                </span>
+                {tenDaDo.length > 0 &&
+                  " (máy tự nhận ra từ địa chỉ — sai thì chọn lại ở 3 ô dưới)"}
               </p>
             )}
           </div>
@@ -570,7 +622,9 @@ export function ShipOrderDialog({
                 <select
                   value={cityId}
                   onChange={(e) => {
-                    const c = locs.find((x) => String(x.cityId) === e.target.value);
+                    const c = locs.find(
+                      (x) => String(x.cityId) === e.target.value,
+                    );
                     setCityId(e.target.value);
                     setCity(c?.city ?? "");
                     setDistrictId("");
@@ -583,7 +637,9 @@ export function ShipOrderDialog({
                 >
                   <option value="">— chọn —</option>
                   {locs.map((c) => (
-                    <option key={c.cityId} value={c.cityId}>{c.city}</option>
+                    <option key={c.cityId} value={c.cityId}>
+                      {c.city}
+                    </option>
                   ))}
                 </select>
               </div>
@@ -593,7 +649,9 @@ export function ShipOrderDialog({
                   value={districtId}
                   disabled={!cityNode}
                   onChange={(e) => {
-                    const d = cityNode?.districts.find((x) => String(x.districtId) === e.target.value);
+                    const d = cityNode?.districts.find(
+                      (x) => String(x.districtId) === e.target.value,
+                    );
                     setDistrictId(e.target.value);
                     setDistrict(d?.district ?? "");
                     setWardId("");
@@ -604,7 +662,9 @@ export function ShipOrderDialog({
                 >
                   <option value="">— chọn —</option>
                   {cityNode?.districts.map((d) => (
-                    <option key={d.districtId} value={d.districtId}>{d.district}</option>
+                    <option key={d.districtId} value={d.districtId}>
+                      {d.district}
+                    </option>
                   ))}
                 </select>
               </div>
@@ -614,7 +674,9 @@ export function ShipOrderDialog({
                   value={wardId}
                   disabled={!distNode}
                   onChange={(e) => {
-                    const w = distNode?.wards.find((x) => String(x.wardId) === e.target.value);
+                    const w = distNode?.wards.find(
+                      (x) => String(x.wardId) === e.target.value,
+                    );
                     setWardId(e.target.value);
                     setWard(w?.ward ?? "");
                   }}
@@ -623,7 +685,9 @@ export function ShipOrderDialog({
                 >
                   <option value="">— chọn —</option>
                   {distNode?.wards.map((w) => (
-                    <option key={w.wardId} value={w.wardId}>{w.ward}</option>
+                    <option key={w.wardId} value={w.wardId}>
+                      {w.ward}
+                    </option>
                   ))}
                 </select>
               </div>
@@ -632,22 +696,43 @@ export function ShipOrderDialog({
             // Nhánh nhập tay: cũng xếp dọc trên điện thoại như nhánh chọn ở trên.
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               <div className="space-y-1">
-                <Label htmlFor="ship-city" className="text-xs">Tỉnh/TP</Label>
-                <Input id="ship-city" value={city} onChange={(e) => setCity(e.target.value)} placeholder="Hà Nội" />
+                <Label htmlFor="ship-city" className="text-xs">
+                  Tỉnh/TP
+                </Label>
+                <Input
+                  id="ship-city"
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  placeholder="Hà Nội"
+                />
               </div>
               <div className="space-y-1">
-                <Label htmlFor="ship-district" className="text-xs">Quận/Huyện</Label>
-                <Input id="ship-district" value={district} onChange={(e) => setDistrict(e.target.value)} />
+                <Label htmlFor="ship-district" className="text-xs">
+                  Quận/Huyện
+                </Label>
+                <Input
+                  id="ship-district"
+                  value={district}
+                  onChange={(e) => setDistrict(e.target.value)}
+                />
               </div>
               <div className="space-y-1">
-                <Label htmlFor="ship-ward" className="text-xs">Phường/Xã</Label>
-                <Input id="ship-ward" value={ward} onChange={(e) => setWard(e.target.value)} />
+                <Label htmlFor="ship-ward" className="text-xs">
+                  Phường/Xã
+                </Label>
+                <Input
+                  id="ship-ward"
+                  value={ward}
+                  onChange={(e) => setWard(e.target.value)}
+                />
               </div>
             </div>
           )}
           {usePicker ? (
             <div className="space-y-2">
-              <Label>Sản phẩm (khách mua nhiều mã thì bấm “Thêm sản phẩm”)</Label>
+              <Label>
+                Sản phẩm (khách mua nhiều mã thì bấm “Thêm sản phẩm”)
+              </Label>
               {/* Ô TÌM MÃ — danh mục 274 mã, cuộn tay trên điện thoại rất lâu. Gõ vài
                   chữ (không cần dấu) là lọc cả mã lẫn tên cho mọi dòng bên dưới. */}
               <Input
@@ -664,30 +749,38 @@ export function ShipOrderDialog({
                   </p>
                 ) : (
                   <p className="text-accent-warm text-xs">
-                    Không mã nào khớp “{timSP.trim()}” — đang hiện lại toàn bộ {products.length} mã
-                    để bạn chọn.
+                    Không mã nào khớp “{timSP.trim()}” — đang hiện lại toàn bộ{" "}
+                    {products.length} mã để bạn chọn.
                   </p>
                 ))}
               {/* HÀNG TẶNG: phải là MỘT DÒNG có mã thật, đơn giá 0 — chốt với chị QL
                   11/08/2026. Ghi quà vào ô "Ghi chú nội bộ" thì Nhanh KHÔNG trừ tồn kho
                   và kế toán không kiểm soát được số hàng đã cho đi. */}
               <p className="text-muted-foreground text-xs">
-                Hàng tặng: bấm <b>Thêm sản phẩm</b>, chọn mã như bình thường và để{" "}
-                <b>đơn giá = 0</b> — có vậy Nhanh mới trừ đúng tồn kho.
+                Hàng tặng: bấm <b>Thêm sản phẩm</b>, chọn mã như bình thường và
+                để <b>đơn giá = 0</b> — có vậy Nhanh mới trừ đúng tồn kho.
               </p>
               {/* Nói thẳng là mã do máy đoán, để sale soát lại chứ không bấm gửi mù.
                   Tên trên Nhanh khác tên landing nên máy đoán chủ yếu bằng GIÁ. */}
-              {goiY?.nhanhId && lines[0]?.productId === String(goiY.nhanhId) && (
-                <p className="text-muted-foreground text-xs">
-                  Mã dưới đây do hệ thống chọn sẵn theo{" "}
-                  {goiY.lyDo === "gia-trung-khop" ? "giá tiền" : "tên sản phẩm"} — kiểm lại
-                  giúp, sai thì chọn mã khác.
-                </p>
-              )}
+              {goiY?.nhanhId &&
+                lines[0]?.productId === String(goiY.nhanhId) && (
+                  <p className="text-muted-foreground text-xs">
+                    Mã dưới đây do hệ thống chọn sẵn theo{" "}
+                    {goiY.lyDo === "gia-trung-khop"
+                      ? "giá tiền"
+                      : "tên sản phẩm"}{" "}
+                    — kiểm lại giúp, sai thì chọn mã khác.
+                  </p>
+                )}
               {lines.map((l, iDong) => {
-                const p = products.find((x) => String(x.nhanhId) === l.productId);
+                const p = products.find(
+                  (x) => String(x.nhanhId) === l.productId,
+                );
                 return (
-                  <div key={l.key} className="border-border min-w-0 space-y-1.5 rounded-md border p-2">
+                  <div
+                    key={l.key}
+                    className="border-border min-w-0 space-y-1.5 rounded-md border p-2"
+                  >
                     <div className="flex min-w-0 items-center gap-2">
                       <select
                         value={l.productId}
@@ -741,24 +834,32 @@ export function ShipOrderDialog({
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                       <div>
-                        <Label className="text-muted-foreground text-[11px]">Số lượng</Label>
+                        <Label className="text-muted-foreground text-[11px]">
+                          Số lượng
+                        </Label>
                         <Input
                           type="number"
                           inputMode="numeric"
                           min={1}
                           value={l.qty}
-                          onChange={(e) => setLine(l.key, { qty: e.target.value })}
+                          onChange={(e) =>
+                            setLine(l.key, { qty: e.target.value })
+                          }
                         />
                       </div>
                       <div>
-                        <Label className="text-muted-foreground text-[11px]">Đơn giá (₫)</Label>
+                        <Label className="text-muted-foreground text-[11px]">
+                          Đơn giá (₫)
+                        </Label>
                         <Input
                           type="number"
                           inputMode="numeric"
                           min={0}
                           step={1000}
                           value={l.price}
-                          onChange={(e) => setLine(l.key, { price: e.target.value })}
+                          onChange={(e) =>
+                            setLine(l.key, { price: e.target.value })
+                          }
                         />
                       </div>
                     </div>
@@ -766,36 +867,40 @@ export function ShipOrderDialog({
                         ăn theo CK % của cả đơn ở dưới. Nhập TIỀN thì tiền thắng %.
                         Chỉ hiện khi mở "Thêm tuỳ chọn" — đơn thường không cần. */}
                     {(moTuyChon || l.ckPct || l.ckTien) && (
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <Label className="text-muted-foreground text-[11px]">
-                          CK dòng (%)
-                        </Label>
-                        <Input
-                          type="number"
-                          inputMode="numeric"
-                          min={0}
-                          max={90}
-                          placeholder="theo đơn"
-                          value={l.ckPct}
-                          onChange={(e) => setLine(l.key, { ckPct: e.target.value })}
-                        />
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <Label className="text-muted-foreground text-[11px]">
+                            CK dòng (%)
+                          </Label>
+                          <Input
+                            type="number"
+                            inputMode="numeric"
+                            min={0}
+                            max={90}
+                            placeholder="theo đơn"
+                            value={l.ckPct}
+                            onChange={(e) =>
+                              setLine(l.key, { ckPct: e.target.value })
+                            }
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-muted-foreground text-[11px]">
+                            CK dòng (₫)
+                          </Label>
+                          <Input
+                            type="number"
+                            inputMode="numeric"
+                            min={0}
+                            step={1000}
+                            placeholder="0"
+                            value={l.ckTien}
+                            onChange={(e) =>
+                              setLine(l.key, { ckTien: e.target.value })
+                            }
+                          />
+                        </div>
                       </div>
-                      <div>
-                        <Label className="text-muted-foreground text-[11px]">
-                          CK dòng (₫)
-                        </Label>
-                        <Input
-                          type="number"
-                          inputMode="numeric"
-                          min={0}
-                          step={1000}
-                          placeholder="0"
-                          value={l.ckTien}
-                          onChange={(e) => setLine(l.key, { ckTien: e.target.value })}
-                        />
-                      </div>
-                    </div>
                     )}
                     {/* Hiện TIỀN GIẢM THẬT của dòng này (đã gồm cả phần CK tiền cả đơn
                         rải xuống) để sale soát ngay, không phải nhẩm. */}
@@ -815,14 +920,20 @@ export function ShipOrderDialog({
                         biết, kẻo hãng vận chuyển tính sai cước. */}
                     {p && !p.weight && (
                       <p className="text-accent-warm text-xs">
-                        ⚠ {p.name} chưa có khối lượng trên Nhanh → phí ship có thể sai.
+                        ⚠ {p.name} chưa có khối lượng trên Nhanh → phí ship có
+                        thể sai.
                       </p>
                     )}
                   </div>
                 );
               })}
               <div className="flex items-center justify-between">
-                <Button type="button" variant="outline" size="sm" onClick={addLine}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={addLine}
+                >
                   <Plus className="size-4" /> Thêm sản phẩm
                 </Button>
                 <span className="text-sm">
@@ -868,73 +979,104 @@ export function ShipOrderDialog({
             {!usePicker && (
               <div className="space-y-1.5">
                 <Label htmlFor="ship-goods">Tiền hàng (₫)</Label>
-                <Input id="ship-goods" type="number" inputMode="numeric" min={0} step={1000} value={goods} onChange={(e) => setGoods(e.target.value)} />
+                <Input
+                  id="ship-goods"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  step={1000}
+                  value={goods}
+                  onChange={(e) => setGoods(e.target.value)}
+                />
               </div>
             )}
             {(moTuyChon || shipFee) && (
-            <div className="space-y-1.5">
-              <Label htmlFor="ship-fee">Phí ship báo khách (₫)</Label>
-              <Input id="ship-fee" type="number" inputMode="numeric" min={0} step={1000} value={shipFee} onChange={(e) => setShipFee(e.target.value)} />
-            </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="ship-fee">Phí ship báo khách (₫)</Label>
+                <Input
+                  id="ship-fee"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  step={1000}
+                  value={shipFee}
+                  onChange={(e) => setShipFee(e.target.value)}
+                />
+              </div>
             )}
           </div>
           {/* CHIẾT KHẤU CẢ ĐƠN — % và/hoặc TIỀN (chị QL 03/09/2026 xin thêm ô tiền).
               Áp cho những dòng KHÔNG có CK riêng; dòng nào đã nhập CK riêng thì giữ
               CK của dòng đó. Ô tiền cộng thêm lên trên phần %, rải xuống từng dòng. */}
           {(moTuyChon || chietKhau || chietKhauTien) && (
-          <div className="space-y-1.5">
-            <Label htmlFor="ship-ck">Chiết khấu cả đơn</Label>
-            <div className="grid grid-cols-2 gap-2">
-              <Input
-                id="ship-ck"
-                type="number"
-                inputMode="numeric"
-                min={0}
-                max={90}
-                step={1}
-                placeholder="% — vd: 5"
-                aria-label="Chiết khấu cả đơn theo phần trăm"
-                value={chietKhau}
-                onChange={(e) => setChietKhau(e.target.value)}
-              />
-              <Input
-                id="ship-ck-tien"
-                type="number"
-                inputMode="numeric"
-                min={0}
-                step={1000}
-                placeholder="₫ — vd: 50000"
-                aria-label="Chiết khấu cả đơn theo số tiền"
-                value={chietKhauTien}
-                onChange={(e) => setChietKhauTien(e.target.value)}
-              />
-            </div>
-            {ckTien > 0 && (
-              <p className="text-accent-warm text-xs tabular-nums">
-                Tổng giảm {formatMoney(ckTien)} (trừ vào COD)
-                {lines.length > 1 && usePicker
-                  ? " — xem chi tiết giảm ở từng dòng sản phẩm phía trên"
-                  : ""}
-              </p>
-            )}
-            <p className="text-muted-foreground text-[11px]">
-              Dòng nào đã nhập CK riêng thì giữ CK của dòng đó; ô ở đây áp cho các dòng
-              còn lại. Trên Nhanh vẫn hiện NGUYÊN GIÁ + dòng chiết khấu.
-            </p>
-          </div>
-          )}
-          <div className={(moTuyChon || deposit) ? "grid grid-cols-2 gap-2" : "grid grid-cols-1 gap-2"}>
-            {(moTuyChon || deposit) && (
             <div className="space-y-1.5">
-              <Label htmlFor="ship-deposit">Đã cọc/CK (₫)</Label>
-              <Input id="ship-deposit" type="number" inputMode="numeric" min={0} step={1000} value={deposit} onChange={(e) => setDeposit(e.target.value)} />
-              {(Number(deposit) || 0) > 0 && (
-                <p className="text-accent-warm text-[11px]">
-                  Nhanh chưa cấu hình tài khoản đặt cọc — để 0 nếu bị từ chối. Muốn giảm
-                  COD thì dùng ô Chiết khấu.
+              <Label htmlFor="ship-ck">Chiết khấu cả đơn</Label>
+              <div className="grid grid-cols-2 gap-2">
+                <Input
+                  id="ship-ck"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={90}
+                  step={1}
+                  placeholder="% — vd: 5"
+                  aria-label="Chiết khấu cả đơn theo phần trăm"
+                  value={chietKhau}
+                  onChange={(e) => setChietKhau(e.target.value)}
+                />
+                <Input
+                  id="ship-ck-tien"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  step={1000}
+                  placeholder="₫ — vd: 50000"
+                  aria-label="Chiết khấu cả đơn theo số tiền"
+                  value={chietKhauTien}
+                  onChange={(e) => setChietKhauTien(e.target.value)}
+                />
+              </div>
+              {ckTien > 0 && (
+                <p className="text-accent-warm text-xs tabular-nums">
+                  Tổng giảm {formatMoney(ckTien)} (trừ vào COD)
+                  {lines.length > 1 && usePicker
+                    ? " — xem chi tiết giảm ở từng dòng sản phẩm phía trên"
+                    : ""}
                 </p>
               )}
+              <p className="text-muted-foreground text-[11px]">
+                Dòng nào đã nhập CK riêng thì giữ CK của dòng đó; ô ở đây áp cho
+                các dòng còn lại. Trên Nhanh vẫn hiện NGUYÊN GIÁ + dòng chiết
+                khấu.
+              </p>
             </div>
+          )}
+          <div
+            className={
+              moTuyChon || deposit
+                ? "grid grid-cols-2 gap-2"
+                : "grid grid-cols-1 gap-2"
+            }
+          >
+            {(moTuyChon || deposit) && (
+              <div className="space-y-1.5">
+                <Label htmlFor="ship-deposit">Đã cọc/CK (₫)</Label>
+                <Input
+                  id="ship-deposit"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  step={1000}
+                  value={deposit}
+                  onChange={(e) => setDeposit(e.target.value)}
+                />
+                {(Number(deposit) || 0) > 0 && (
+                  <p className="text-accent-warm text-[11px]">
+                    Nhanh chưa cấu hình tài khoản đặt cọc — để 0 nếu bị từ chối.
+                    Muốn giảm COD thì dùng ô Chiết khấu.
+                  </p>
+                )}
+              </div>
             )}
             <div className="space-y-1.5">
               <Label htmlFor="ship-carrier">
@@ -997,33 +1139,80 @@ export function ShipOrderDialog({
           </div>
           <p className="text-muted-foreground text-xs">
             = tổng tiền hàng ({formatMoney(goodsNum)}) + phí ship − đã cọc
-            {ckTien > 0 && ` − chiết khấu ${formatMoney(ckTien)}`}.
-            Đây là số Nhanh thu hộ{usePicker ? " (tổng cộng từ các dòng sản phẩm)" : ""}.
+            {ckTien > 0 && ` − chiết khấu ${formatMoney(ckTien)}`}. Đây là số
+            Nhanh thu hộ{usePicker ? " (tổng cộng từ các dòng sản phẩm)" : ""}.
           </p>
           <div className="space-y-1.5">
             <Label htmlFor="ship-cnote">Ghi chú khách (in trên đơn)</Label>
-            <Textarea id="ship-cnote" rows={2} value={customerNote} onChange={(e) => setCustomerNote(e.target.value)} placeholder="vd: giao giờ hành chính, gọi trước…" />
+            <Textarea
+              id="ship-cnote"
+              rows={2}
+              value={customerNote}
+              onChange={(e) => setCustomerNote(e.target.value)}
+              placeholder="vd: giao giờ hành chính, gọi trước…"
+            />
           </div>
           {(moTuyChon || internalNote) && (
-          <div className="space-y-1.5">
-            <Label htmlFor="ship-inote">Ghi chú nội bộ (kho đọc, khách không thấy)</Label>
-            <Textarea id="ship-inote" rows={2} value={internalNote} onChange={(e) => setInternalNote(e.target.value)} placeholder="vd: quà tặng 1 gói rong biển" />
-          </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="ship-inote">
+                Ghi chú nội bộ (kho đọc, khách không thấy)
+              </Label>
+              <Textarea
+                id="ship-inote"
+                rows={2}
+                value={internalNote}
+                onChange={(e) => setInternalNote(e.target.value)}
+                placeholder="vd: quà tặng 1 gói rong biển"
+              />
+            </div>
           )}
           {/* Nêu RÕ còn thiếu gì thay vì để nút mờ không rõ lý do.
               03/09/2026 — BỔ SUNG 2 lý do còn sót: nút cũng bị khoá khi thiếu SĐT hoặc
               tổng tiền hàng = 0 (lead chốt chưa có giá, hoặc đơn đổi/bảo hành để đơn giá
               0 đúng như hướng dẫn ngay trên), nhưng danh sách lại không nhắc → sale điền
               đủ mọi ô nhìn thấy mà nút vẫn mờ, tưởng phần mềm hỏng. */}
-          {(thieuMaSP || thieuDiaGioi || thieuDiaChi || !mobile.trim() || goodsNum <= 0 || soLuongSai) && (
+          {(thieuMaSP ||
+            thieuDiaGioi ||
+            thieuDiaChi ||
+            !mobile.trim() ||
+            goodsNum <= 0 ||
+            soLuongSai) && (
             <ul className="text-accent-warm space-y-0.5 text-xs">
-              {!mobile.trim() && <li>• Nhập số điện thoại người nhận (hãng vận chuyển bắt buộc).</li>}
-              {goodsNum <= 0 && <li>• Nhập đơn giá cho ít nhất 1 dòng — tổng tiền hàng đang là 0đ nên chưa gửi được.</li>}
-              {thieuMaSP && <li>• Chọn mã sản phẩm (để Nhanh trừ đúng kho + tính phí ship theo khối lượng).</li>}
-              {dangTaiDiaGioi && <li>• Đang tải danh mục Tỉnh/Quận/Phường — chờ một giây.</li>}
-              {!dangTaiDiaGioi && thieuDiaGioi && <li>• Chọn đủ Tỉnh/TP · Quận/Huyện · Phường/Xã (hãng vận chuyển bắt buộc).</li>}
-              {thieuDiaChi && <li>• Nhập địa chỉ chi tiết (số nhà, thôn/xóm).</li>}
-              {soLuongSai && <li>• Nhập số lượng ≥ 1 cho mọi dòng — dòng để trống làm COD hiển thị lệch với số Nhanh thu.</li>}
+              {!mobile.trim() && (
+                <li>
+                  • Nhập số điện thoại người nhận (hãng vận chuyển bắt buộc).
+                </li>
+              )}
+              {goodsNum <= 0 && (
+                <li>
+                  • Nhập đơn giá cho ít nhất 1 dòng — tổng tiền hàng đang là 0đ
+                  nên chưa gửi được.
+                </li>
+              )}
+              {thieuMaSP && (
+                <li>
+                  • Chọn mã sản phẩm (để Nhanh trừ đúng kho + tính phí ship theo
+                  khối lượng).
+                </li>
+              )}
+              {dangTaiDiaGioi && (
+                <li>• Đang tải danh mục Tỉnh/Quận/Phường — chờ một giây.</li>
+              )}
+              {!dangTaiDiaGioi && thieuDiaGioi && (
+                <li>
+                  • Chọn đủ Tỉnh/TP · Quận/Huyện · Phường/Xã (hãng vận chuyển
+                  bắt buộc).
+                </li>
+              )}
+              {thieuDiaChi && (
+                <li>• Nhập địa chỉ chi tiết (số nhà, thôn/xóm).</li>
+              )}
+              {soLuongSai && (
+                <li>
+                  • Nhập số lượng ≥ 1 cho mọi dòng — dòng để trống làm COD hiển
+                  thị lệch với số Nhanh thu.
+                </li>
+              )}
             </ul>
           )}
           <Button
