@@ -9,11 +9,15 @@ describe("loiTiengViet — mã lỗi API thành câu người bán hàng đọc 
   });
 
   it("API đã trả câu tiếng Việt thì giữ nguyên", () => {
-    expect(loiTiengViet("Số điện thoại không hợp lệ.", 400)).toBe("Số điện thoại không hợp lệ.");
+    expect(loiTiengViet("Số điện thoại không hợp lệ.", 400)).toBe(
+      "Số điện thoại không hợp lệ.",
+    );
   });
 
   it("mã lạ → câu mặc định + mã trong ngoặc để báo người sửa", () => {
-    expect(loiTiengViet("xyz_abc", 400, "Chưa lưu được")).toBe("Chưa lưu được — thử lại. (xyz_abc)");
+    expect(loiTiengViet("xyz_abc", 400, "Chưa lưu được")).toBe(
+      "Chưa lưu được — thử lại. (xyz_abc)",
+    );
   });
 
   it("không có mã: đoán theo HTTP status", () => {

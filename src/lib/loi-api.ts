@@ -26,8 +26,10 @@ const BANG: Record<string, string> = {
   khong_thay_lead: "Không tìm thấy khách này — có thể vừa bị xoá.",
   khong_thay: "Không tìm thấy dữ liệu — tải lại trang.",
   invalid_lead_id: "Đường dẫn khách không hợp lệ.",
-  not_your_lead: "Khách này do người khác phụ trách — nhờ quản lý chuyển cho bạn.",
-  some_leads_not_found: "Một vài khách trong danh sách không còn — tải lại trang rồi chọn lại.",
+  not_your_lead:
+    "Khách này do người khác phụ trách — nhờ quản lý chuyển cho bạn.",
+  some_leads_not_found:
+    "Một vài khách trong danh sách không còn — tải lại trang rồi chọn lại.",
   too_many_leads: "Chọn ít khách hơn mỗi lần.",
   wholesale_lead_forbidden: "Khách sỉ không thao tác ở đây.",
   status_changed_concurrently:
@@ -35,7 +37,8 @@ const BANG: Record<string, string> = {
   invalid_status: "Trạng thái không hợp lệ.",
   real_value_required: "Nhập giá trị đơn khi chốt.",
   invalid_value: "Số tiền không hợp lệ — nhập số lớn hơn 0.",
-  len_don_requires_order: "Chưa có đơn giao — lên đơn Nhanh trước rồi mới chuyển sang Lên đơn.",
+  len_don_requires_order:
+    "Chưa có đơn giao — lên đơn Nhanh trước rồi mới chuyển sang Lên đơn.",
   lead_not_closed: "Khách này chưa ở trạng thái đã chốt.",
   lead_not_assigned_resale: "Khách này chưa được giao cho ai chăm sóc.",
   name_and_phone_required: "Nhập đủ tên và số điện thoại.",
@@ -47,7 +50,8 @@ const BANG: Record<string, string> = {
   to_user_not_member_of_project: "Người nhận không thuộc job này.",
   telesale_invalid_or_inactive: "Tài khoản sale không tồn tại hoặc đã khoá.",
   telesale_not_member_of_project: "Sale này không thuộc job.",
-  resale_user_invalid_or_inactive: "Tài khoản chăm sóc không tồn tại hoặc đã khoá.",
+  resale_user_invalid_or_inactive:
+    "Tài khoản chăm sóc không tồn tại hoặc đã khoá.",
   resale_user_not_member_of_project: "Người chăm sóc này không thuộc job.",
 
   // Đơn
@@ -56,7 +60,8 @@ const BANG: Record<string, string> = {
   order_id_required: "Thiếu mã đơn.",
   locked_after_capi: "Đơn đã báo lên Facebook Ads nên khoá — nhờ quản trị sửa.",
   nhanh_not_configured: "Job này chưa cắm Nhanh.vn — nhờ quản lý cấu hình.",
-  closedAt_out_of_range: "Ngày chốt phải trong vòng 60 ngày gần đây và không ở tương lai.",
+  closedAt_out_of_range:
+    "Ngày chốt phải trong vòng 60 ngày gần đây và không ở tương lai.",
   invalid_closedAt: "Ngày chốt không hợp lệ — chọn lại ngày.",
 
   // Dữ liệu vào
@@ -67,8 +72,10 @@ const BANG: Record<string, string> = {
   visitor_id_required: "Thiếu mã phiên.",
 
   // Hệ thống
-  internal_error: "Hệ thống gặp lỗi — thử lại sau một phút; vẫn lỗi thì báo quản lý.",
-  server_error: "Hệ thống gặp lỗi — thử lại sau một phút; vẫn lỗi thì báo quản lý.",
+  internal_error:
+    "Hệ thống gặp lỗi — thử lại sau một phút; vẫn lỗi thì báo quản lý.",
+  server_error:
+    "Hệ thống gặp lỗi — thử lại sau một phút; vẫn lỗi thì báo quản lý.",
   sync_failed: "Đồng bộ thất bại — thử lại sau.",
   token_decrypt_failed: "Khoá kết nối bị hỏng — nhờ quản trị nối lại kênh.",
   invalid_token: "Khoá không hợp lệ.",
@@ -97,6 +104,7 @@ export function loiTiengViet(
   if (status === 404) return "Không tìm thấy dữ liệu — tải lại trang.";
   if (status === 409) return "Dữ liệu vừa bị người khác đổi — tải lại trang.";
   if (status && status >= 500) return BANG.internal_error;
-  if (!s && (status === 0 || status === undefined)) return `${macDinh} — kiểm tra mạng rồi thử lại.`;
+  if (!s && (status === 0 || status === undefined))
+    return `${macDinh} — kiểm tra mạng rồi thử lại.`;
   return `${macDinh} — thử lại. (${s || status})`;
 }

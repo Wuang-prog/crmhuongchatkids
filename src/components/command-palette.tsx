@@ -99,7 +99,14 @@ export function CommandPalette({
       nhan: n.label,
       phu: n.nhom,
     }));
-    return [...j, ...t];
+    // Trang hướng dẫn không nằm trong menu (menu đã đầy) — gõ "hướng dẫn" / "help" là tới.
+    const hd: Muc = {
+      loai: "trang",
+      href: "/huong-dan",
+      nhan: "Hướng dẫn sử dụng",
+      phu: "Trợ giúp · help",
+    };
+    return [...j, ...t, hd];
   }, [projects, selectedProjectId, role]);
 
   const loc = useMemo(() => {
