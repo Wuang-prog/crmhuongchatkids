@@ -24,6 +24,7 @@ import { ReturningBadge } from "@/app/(app)/queue/queue-client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LeadActions } from "./lead-actions";
 import { LeadTags } from "./lead-tags";
+import { CallButton } from "@/components/call-button";
 import { ResaleForm } from "./resale-form";
 import { ResaleOrderPanel, type ResaleOrderRow } from "./resale-order-panel";
 import { goiYMaSP } from "@/lib/goi-y-ma-sp";
@@ -591,6 +592,18 @@ export default async function LeadDetailPage({
 
             {/* Ca biên: sale chăm (resale) nhưng KHÔNG phải người gọi → không có
                 LeadActions; vẫn cho lên đơn nên hiện CTA đứng riêng. */}
+            {/* NÚT GỌI CHO NGƯỜI CHĂM SÓC (14/09/2026 — soi tận mắt bằng tài khoản CSKH).
+                Sale có nút "Gọi 09xx" to trong LeadActions; CSKH không phải người gọi nên
+                không có LeadActions → mở khách của mình mà KHÔNG CÓ NÚT GỌI NÀO, trong khi
+                gọi là việc chính của họ. Đặt lên đầu cột phải, to bằng nút của sale. */}
+            {!canWork && canCare && (
+              <CallButton
+                leadId={lead.id}
+                phone={lead.phone}
+                size="lg"
+                className="w-full pointer-coarse:min-h-12"
+              />
+            )}
             {!canWork && shipCta}
 
             {/* THẺ KHÁCH — cùng bộ nhãn với hộp thư (14/09/2026). Ai trong job cũng
