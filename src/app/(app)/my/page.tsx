@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { lamSachNhan } from "@/lib/nhan-khach";
 import {
   and,
   asc,
@@ -62,7 +63,11 @@ import { CallButton } from "@/components/call-button";
 import { QuickLeadActions } from "@/components/quick-lead-actions";
 import { StarButton } from "@/components/star-button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { needCallCond, orderNeedCall, type CallListKey } from "@/lib/call-queue";
+import {
+  needCallCond,
+  orderNeedCall,
+  type CallListKey,
+} from "@/lib/call-queue";
 import { LeadFilter } from "./lead-filter";
 import { CreateLeadDialog } from "@/app/(app)/leads/create-lead-dialog";
 import { docViecCham } from "@/lib/viec-cham-doc";
@@ -111,64 +116,65 @@ function LeadCard({
       }}
     >
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-      <Link
-        href={from ? `/lead/${lead.id}?from=${from}` : `/lead/${lead.id}`}
-        className="focus-visible:ring-ring/40 min-w-0 rounded-md focus-visible:ring-2 focus-visible:outline-none pointer-coarse:min-h-11"
-      >
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          {order !== undefined && (
-            <span className="bg-muted text-muted-foreground shrink-0 rounded px-1.5 py-0.5 font-mono text-[11px] tabular-nums">
-              {order}
-            </span>
+        <Link
+          href={from ? `/lead/${lead.id}?from=${from}` : `/lead/${lead.id}`}
+          className="focus-visible:ring-ring/40 min-w-0 rounded-md focus-visible:ring-2 focus-visible:outline-none pointer-coarse:min-h-11"
+        >
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            {order !== undefined && (
+              <span className="bg-muted text-muted-foreground shrink-0 rounded px-1.5 py-0.5 font-mono text-[11px] tabular-nums">
+                {order}
+              </span>
+            )}
+            <span className="font-semibold tracking-tight">{lead.name}</span>
+            <StatusBadge status={lead.status} />
+            {returning && <ReturningBadge />}
+          </div>
+          <PhoneChip
+            phone={lead.phone}
+            variant="chip"
+            className="mt-1 text-sm"
+          />
+          <LeadQualityBadges
+            invalidPhone={invalidPhone}
+            dupOf={dupOf}
+            className="mt-0.5"
+          />
+          <p className="text-muted-foreground mt-0.5 truncate text-xs">
+            {lead.product ?? "—"} ·{" "}
+            <span className="tabular-nums">{formatMoney(lead.value)}</span>
+          </p>
+          {due && lead.henLaiAt && (
+            <p className="text-status-hen-lai mt-1 flex items-center gap-1 text-xs font-medium">
+              <AlarmClock className="size-3" aria-hidden />
+              Hẹn {formatDateTime(lead.henLaiAt)}
+            </p>
           )}
-          <span className="font-semibold tracking-tight">{lead.name}</span>
-          <StatusBadge status={lead.status} />
-          {returning && <ReturningBadge />}
-        </div>
-        <PhoneChip
-          phone={lead.phone}
-          variant="chip"
-          className="mt-1 text-sm"
-        />
-        <LeadQualityBadges
-          invalidPhone={invalidPhone}
-          dupOf={dupOf}
-          className="mt-0.5"
-        />
-        <p className="text-muted-foreground mt-0.5 truncate text-xs">
-          {lead.product ?? "—"} ·{" "}
-          <span className="tabular-nums">{formatMoney(lead.value)}</span>
-        </p>
-        {due && lead.henLaiAt && (
-          <p className="text-status-hen-lai mt-1 flex items-center gap-1 text-xs font-medium">
-            <AlarmClock className="size-3" aria-hidden />
-            Hẹn {formatDateTime(lead.henLaiAt)}
-          </p>
-        )}
-        {stale && (
-          <p className="text-status-bo mt-1 flex items-center gap-1 text-xs font-medium">
-            <History className="size-3" aria-hidden />
-            Đang gọi dở, bỏ quên {timeAgo(lead.updatedAt).replace(" trước", "")}
-          </p>
-        )}
-        {/* ĐỒNG HỒ SLA — lead nằm trong tay bao lâu rồi, đổi màu theo ngưỡng. */}
-        <LeadAge
-          className="mt-1"
-          at={(lead.assignedAt ?? lead.createdAt).toISOString()}
-          status={lead.status}
-          touched={Boolean(interaction?.lastAt)}
-          prefix={lead.assignedAt ? "nhận" : "về"}
-        />
-      </Link>
-      {/* 03/09/2026 — PHẢI NẰM NGOÀI <Link>. Nút mở ghi chú là <button> lồng trong <a>:
+          {stale && (
+            <p className="text-status-bo mt-1 flex items-center gap-1 text-xs font-medium">
+              <History className="size-3" aria-hidden />
+              Đang gọi dở, bỏ quên{" "}
+              {timeAgo(lead.updatedAt).replace(" trước", "")}
+            </p>
+          )}
+          {/* ĐỒNG HỒ SLA — lead nằm trong tay bao lâu rồi, đổi màu theo ngưỡng. */}
+          <LeadAge
+            className="mt-1"
+            at={(lead.assignedAt ?? lead.createdAt).toISOString()}
+            status={lead.status}
+            touched={Boolean(interaction?.lastAt)}
+            prefix={lead.assignedAt ? "nhận" : "về"}
+          />
+        </Link>
+        {/* 03/09/2026 — PHẢI NẰM NGOÀI <Link>. Nút mở ghi chú là <button> lồng trong <a>:
           stopPropagation KHÔNG huỷ được hành vi mặc định của thẻ <a>, mà lại chặn luôn
           onClick của next/link → trình duyệt TẢI LẠI CẢ TRANG sang /lead/[id] thay vì mở
           ghi chú. Đưa ra ngoài là hết lồng thẻ, bấm mới mở đúng panel ghi chú. */}
-      <LeadActivityMeta interaction={interaction} leadId={lead.id} />
-      {/* Thao tác nhanh — chỉ lead đang xử lý (khỏi mở lead để hẹn lại/ghi chú/bỏ). */}
-      {(lead.status === "moi" ||
-        lead.status === "dang_goi" ||
-        lead.status === "hen_lai") && <QuickLeadActions leadId={lead.id} />}
+        <LeadActivityMeta interaction={interaction} leadId={lead.id} />
+        {/* Thao tác nhanh — chỉ lead đang xử lý (khỏi mở lead để hẹn lại/ghi chú/bỏ). */}
+        {(lead.status === "moi" ||
+          lead.status === "dang_goi" ||
+          lead.status === "hen_lai") && <QuickLeadActions leadId={lead.id} />}
       </div>
       <div className="flex shrink-0 flex-col items-center gap-1.5 self-start">
         <StarButton leadId={lead.id} starred={lead.starred} />
@@ -198,12 +204,19 @@ export default async function MyLeadsPage({
   searchParams,
 }: {
   // cq = tìm SĐT/tên trong khách chăm · cdf/cdt = lọc theo NGÀY GIAO SỐ (ngày được chia)
+  // cgf/cgt = NGÀY GIAO HÀNG · cnf/cnt = NGÀY GHI CHÚ GẦN NHẤT · cnhan = THẺ
+  // (chị QL 14/09/2026: "Lọc ngày giao · Lọc ghi chú gần nhất · Gắn thẻ" cho màn chăm sóc)
   searchParams: Promise<{
     tab?: string;
     cq?: string;
     cdf?: string;
     cdt?: string;
     cmon?: string;
+    cgf?: string;
+    cgt?: string;
+    cnf?: string;
+    cnt?: string;
+    cnhan?: string;
   }>;
 }) {
   const user = await requireUser();
@@ -216,6 +229,27 @@ export default async function MyLeadsPage({
   // đợt mình vừa nhận (yêu cầu 27/07/2026).
   const careFrom = vnDayStartOf(sp.cdf);
   const careTo = vnDayEndOf(sp.cdt);
+  // Lọc thêm cho CSKH (14/09/2026): ngày GIAO HÀNG, ngày GHI CHÚ GẦN NHẤT, THẺ. Ba thứ
+  // này /leads đã có nhưng CSKH không vào được /leads — họ chỉ có màn này.
+  const giaoFrom = vnDayStartOf(sp.cgf);
+  const giaoTo = vnDayEndOf(sp.cgt);
+  const noteFrom = vnDayStartOf(sp.cnf);
+  const noteTo = vnDayEndOf(sp.cnt);
+  const careNhan = lamSachNhan(sp.cnhan ? [sp.cnhan] : [])[0] ?? "";
+  // Ghi chú gần nhất = max(created_at) ghi chú TAY (note hoặc chăm sóc) — khách chưa
+  // có ghi chú thì max = null → không khớp, tự rơi ra khi lọc theo ngày ghi chú.
+  const ghiChuCuoiSql = sql`(select max(la.created_at) from lead_activities la where la.lead_id = ${leads.id} and la.user_id is not null and la.type in ('note','cham_soc'))`;
+  const dangLocCare = Boolean(
+    careSearch ||
+    careFrom ||
+    careTo ||
+    sp.cmon ||
+    giaoFrom ||
+    giaoTo ||
+    noteFrom ||
+    noteTo ||
+    careNhan,
+  );
   // admin thường không nằm project_members → scope theo mọi project admin thấy được
   // (để lead admin tự nhận vẫn hiện). ql/sale/resale scope theo project mình là member.
   const memberIds =
@@ -334,7 +368,7 @@ export default async function MyLeadsPage({
                   ),
                 ),
           // Hôm nay cần chăm — đến hẹn (resaleNextAt <= cuối hôm nay). Ẩn khi đang tìm.
-          careSearch || careFrom || careTo || cmon
+          dangLocCare
             ? Promise.resolve([] as Lead[])
             : db.query.leads.findMany({
                 where: and(careScope, lte(leads.resaleNextAt, endTodayCare)),
@@ -347,12 +381,22 @@ export default async function MyLeadsPage({
             where: and(
               careScope,
               careSearch
-                ? or(ilike(leads.phone, carePhoneLike), ilike(leads.name, carePhoneLike))
+                ? or(
+                    ilike(leads.phone, carePhoneLike),
+                    ilike(leads.name, carePhoneLike),
+                  )
                 : undefined,
               careFrom ? gte(leads.resaleAssignedAt, careFrom) : undefined,
               careTo ? lte(leads.resaleAssignedAt, careTo) : undefined,
               cmonFrom ? gte(leads.deliveredAt, cmonFrom) : undefined,
               cmonTo ? lte(leads.deliveredAt, cmonTo) : undefined,
+              giaoFrom ? gte(leads.deliveredAt, giaoFrom) : undefined,
+              giaoTo ? lte(leads.deliveredAt, giaoTo) : undefined,
+              noteFrom ? sql`${ghiChuCuoiSql} >= ${noteFrom}` : undefined,
+              noteTo ? sql`${ghiChuCuoiSql} <= ${noteTo}` : undefined,
+              careNhan
+                ? sql`${leads.nhan} @> array[${careNhan}]::text[]`
+                : undefined,
             ),
             orderBy: desc(leads.closedAt),
             limit: CARE_LIST_LIMIT,
@@ -423,13 +467,15 @@ export default async function MyLeadsPage({
     resaleNextAt: l.resaleNextAt?.toISOString() ?? null,
     resaleNote: l.resaleNote,
     lastNote: careInteractions.get(l.id)?.lastNote ?? null,
+    lastAt: careInteractions.get(l.id)?.lastAt ?? null,
+    nhan: l.nhan ?? [],
     createdAt: l.createdAt.toISOString(),
   });
   const careDue = careDueRows.map(toCareLead);
   const dueIdSet = new Set(careDue.map((l) => l.id));
   // Danh sách duyệt bỏ những khách đã nằm ở "hôm nay cần chăm" (khỏi lặp).
   const careList = careListRows
-    .filter((l) => careSearch || careFrom || careTo || !dueIdSet.has(l.id))
+    .filter((l) => dangLocCare || !dueIdSet.has(l.id))
     .map(toCareLead);
   const careTotal = Number(careTotalR[0]?.n ?? 0);
 
@@ -509,6 +555,11 @@ export default async function MyLeadsPage({
             search={careSearch}
             dateFrom={sp.cdf}
             dateTo={sp.cdt}
+            giaoFrom={sp.cgf}
+            giaoTo={sp.cgt}
+            noteFrom={sp.cnf}
+            noteTo={sp.cnt}
+            nhan={careNhan || undefined}
             month={cmon || undefined}
             byMonth={careByMonth}
             thangNhanSo={thangNhanSo}
@@ -539,9 +590,10 @@ export default async function MyLeadsPage({
   const needCall = orderNeedCall(needCallRows, now);
   const myTotal = Number(myTotalR?.[0]?.n ?? myLeads.length);
   // MỤC 19 — đếm theo nhóm tiến độ để hiện số trên từng thẻ lọc.
-  const catCounts = Object.fromEntries(
-    LEAD_CATS.map((c) => [c, 0]),
-  ) as Record<LeadCat, number>;
+  const catCounts = Object.fromEntries(LEAD_CATS.map((c) => [c, 0])) as Record<
+    LeadCat,
+    number
+  >;
   for (const l of myLeads) {
     catCounts[leadCategory(l.status, myInteractions.get(l.id))] += 1;
   }
@@ -590,7 +642,11 @@ export default async function MyLeadsPage({
             Cần gọi ({needCall.length})
           </TabsTrigger>
           <TabsTrigger value="all" className="flex-1">
-            Tất cả ({myLeads.length === myTotal ? myLeads.length : `${myLeads.length}/${myTotal}`})
+            Tất cả (
+            {myLeads.length === myTotal
+              ? myLeads.length
+              : `${myLeads.length}/${myTotal}`}
+            )
           </TabsTrigger>
           <TabsTrigger value="care" className="flex-1">
             Chăm sóc ({careTotal.toLocaleString("vi-VN")})
@@ -649,7 +705,10 @@ export default async function MyLeadsPage({
             </LeadFilter>
           )}
         </TabsContent>
-        <TabsContent value="care" className="mt-2 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
+        <TabsContent
+          value="care"
+          className="mt-2 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1"
+        >
           <CareTab
             viecCham={viecCham}
             due={careDue}
@@ -658,6 +717,11 @@ export default async function MyLeadsPage({
             search={careSearch}
             dateFrom={sp.cdf}
             dateTo={sp.cdt}
+            giaoFrom={sp.cgf}
+            giaoTo={sp.cgt}
+            noteFrom={sp.cnf}
+            noteTo={sp.cnt}
+            nhan={careNhan || undefined}
             month={cmon || undefined}
             byMonth={careByMonth}
             thangNhanSo={thangNhanSo}

@@ -275,12 +275,13 @@ export function buildLeadConditions(
     conds.push(sql`${leads.nhan} @> array[${f.nhan.trim()}]::text[]`);
   }
   if (f.dtype === "ghichu_cuoi") {
-    // GHI CHÚ GẦN NHẤT trong khoảng: max(created_at) của ghi chú do NGƯỜI viết.
+    // GHI CHÚ GẦN NHẤT trong khoảng: max(created_at) của ghi chú do NGƯỜI viết — ghi chú
+    // tay HOẶC ghi chú chăm sóc (14/09/2026, khớp dòng "ghi chú gần nhất" trên card).
     // Khách chưa có ghi chú nào thì max = null → không khớp, tự rơi ra.
     const dFrom = f.from ? dayStart(f.from) : null;
     const dTo = f.to ? dayEnd(f.to) : null;
     if (dFrom || dTo) {
-      const cuoi = sql`(select max(la.created_at) from lead_activities la where la.lead_id = ${leads.id} and la.user_id is not null and la.type = 'note')`;
+      const cuoi = sql`(select max(la.created_at) from lead_activities la where la.lead_id = ${leads.id} and la.user_id is not null and la.type in ('note','cham_soc'))`;
       if (dFrom) conds.push(sql`${cuoi} >= ${dFrom}`);
       if (dTo) conds.push(sql`${cuoi} <= ${dTo}`);
     }

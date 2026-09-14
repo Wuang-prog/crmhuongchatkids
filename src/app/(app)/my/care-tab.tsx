@@ -1,9 +1,19 @@
 import Link from "next/link";
-import { CalendarClock, HeartHandshake, PhoneCall, Search, SearchX } from "lucide-react";
+import {
+  CalendarClock,
+  HeartHandshake,
+  PhoneCall,
+  Search,
+  SearchX,
+} from "lucide-react";
 import { CareTaskList } from "@/components/care-task-list";
 import type { ViecChamDoc } from "@/lib/viec-cham-doc";
-import { STATUS_META, StatusBadge, type LeadStatusValue } from "@/lib/status-meta";
-import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
+import {
+  STATUS_META,
+  StatusBadge,
+  type LeadStatusValue,
+} from "@/lib/status-meta";
+import { formatDate, formatDateTime, formatMoney, timeAgo } from "@/lib/format";
 import { PhoneChip } from "@/components/phone-chip";
 import { splitImportCode } from "@/lib/resale-queue";
 import { CallButton } from "@/components/call-button";
@@ -11,6 +21,7 @@ import { EmptyState } from "@/components/empty-state";
 import { DateField } from "@/components/date-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { NHAN_SAN } from "@/lib/nhan-khach";
 
 /** Tóm tắt đơn của khách — xem lib/tom-tat-don-khach.ts. */
 export type TomTatDonCard = {
@@ -34,6 +45,10 @@ export type CareLead = {
   resaleNote: string | null;
   /** Ghi chú TAY gần nhất (note/chăm sóc) từ nhật ký. */
   lastNote: string | null;
+  /** Lần CHĂM/GỌI/GHI gần nhất — để biết khách này bao lâu chưa ai đụng. */
+  lastAt: string | null;
+  /** Thẻ khách (cùng bộ với hộp thư). */
+  nhan: string[];
   createdAt: string;
 };
 
@@ -51,76 +66,97 @@ function CareRow({
     // Nút gọi đứng NGOÀI <Link> (không lồng <a> trong <a>) — chăm sóc sau bán cũng là
     // việc gọi điện, bấm gọi ngay trên danh sách thay vì mở thêm 1 trang.
     <div className="flex h-full items-stretch gap-2">
-    <Link
-      // ?from=my-care → trang chi tiết hiện thanh "← Trước · Tiếp →" để chăm xong
-      // nhảy nhanh sang khách kế, không phải quay lại danh sách.
-      href={`/lead/${lead.id}?from=my-care`}
-      className="bg-card border-border hover:border-primary/40 focus-visible:ring-ring/40 hc-lift block h-full min-w-0 flex-1 rounded-lg border p-2.5 shadow-xs transition-colors focus-visible:ring-2 focus-visible:outline-none pointer-coarse:min-h-11"
-      style={{
-        borderLeftColor: `var(${STATUS_META[lead.status].cssVar})`,
-        borderLeftWidth: 3,
-        ...(highlight
-          ? {
-              backgroundColor:
-                "color-mix(in oklab, var(--accent-warm) 7%, var(--card))",
-            }
-          : {}),
-      }}
-    >
-      {/* 03/09/2026 — TÁCH MÃ IMPORT KHỎI TÊN. Khối "Lịch chăm sau giao hàng" ngay phía
+      <Link
+        // ?from=my-care → trang chi tiết hiện thanh "← Trước · Tiếp →" để chăm xong
+        // nhảy nhanh sang khách kế, không phải quay lại danh sách.
+        href={`/lead/${lead.id}?from=my-care`}
+        className="bg-card border-border hover:border-primary/40 focus-visible:ring-ring/40 hc-lift block h-full min-w-0 flex-1 rounded-lg border p-2.5 shadow-xs transition-colors focus-visible:ring-2 focus-visible:outline-none pointer-coarse:min-h-11"
+        style={{
+          borderLeftColor: `var(${STATUS_META[lead.status].cssVar})`,
+          borderLeftWidth: 3,
+          ...(highlight
+            ? {
+                backgroundColor:
+                  "color-mix(in oklab, var(--accent-warm) 7%, var(--card))",
+              }
+            : {}),
+        }}
+      >
+        {/* 03/09/2026 — TÁCH MÃ IMPORT KHỎI TÊN. Khối "Lịch chăm sau giao hàng" ngay phía
           trên đã tách (care-task-list.tsx), khối này thì chưa → CÙNG một khách hiện hai
           tên khác nhau trên CÙNG một màn: "Quý Tống" ở trên, "cs05.40.08.cskh KH:Quý Tống"
           ở dưới. Người chăm tưởng là hai người. */}
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="font-semibold tracking-tight">
-          {splitImportCode(lead.name).name}
-        </span>
-        <StatusBadge status={lead.status} />
-      </div>
-      {splitImportCode(lead.name).code && (
-        <span className="text-muted-foreground font-mono text-[10px]">
-          {splitImportCode(lead.name).code}
-        </span>
-      )}
-      <PhoneChip phone={lead.phone} variant="chip" className="mt-1 text-sm" />
-      <div className="text-muted-foreground mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs tabular-nums">
-        <span>Chốt: {formatMoney(lead.realValue ?? lead.value)}</span>
-        <span>Giao: {formatDate(lead.deliveredAt)}</span>
-        {lead.resaleAssignedAt && (
-          <span>Giao số: {formatDate(lead.resaleAssignedAt)}</span>
-        )}
-        {lead.resaleNextAt && (
-          <span className={highlight ? "text-accent-warm font-medium" : undefined}>
-            <CalendarClock className="mr-0.5 inline size-3" aria-hidden />
-            Chăm: {formatDateTime(lead.resaleNextAt)}
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="font-semibold tracking-tight">
+            {splitImportCode(lead.name).name}
+          </span>
+          <StatusBadge status={lead.status} />
+        </div>
+        {splitImportCode(lead.name).code && (
+          <span className="text-muted-foreground font-mono text-[10px]">
+            {splitImportCode(lead.name).code}
           </span>
         )}
-      </div>
-      {/* ĐƠN ĐÃ MUA (26/08/2026 — chị QL: "chưa có chi tiết từng đơn hàng của từng
+        <PhoneChip phone={lead.phone} variant="chip" className="mt-1 text-sm" />
+        <div className="text-muted-foreground mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs tabular-nums">
+          <span>Chốt: {formatMoney(lead.realValue ?? lead.value)}</span>
+          <span>Giao: {formatDate(lead.deliveredAt)}</span>
+          {lead.resaleAssignedAt && (
+            <span>Giao số: {formatDate(lead.resaleAssignedAt)}</span>
+          )}
+          {lead.resaleNextAt && (
+            <span
+              className={highlight ? "text-accent-warm font-medium" : undefined}
+            >
+              <CalendarClock className="mr-0.5 inline size-3" aria-hidden />
+              Hẹn: {formatDateTime(lead.resaleNextAt)}
+            </span>
+          )}
+          {/* LẦN CHĂM GẦN NHẤT (14/09/2026): danh sách 500 khách mà không biết ai đã
+            gọi hôm qua, ai 2 tháng chưa ai đụng — CSKH gọi trùng hoặc bỏ sót. */}
+          <span>
+            {lead.lastAt
+              ? `Chăm gần nhất: ${timeAgo(lead.lastAt)}`
+              : "Chưa chăm lần nào"}
+          </span>
+        </div>
+        {lead.nhan.length > 0 && (
+          <div className="mt-1 flex flex-wrap gap-1">
+            {lead.nhan.map((t) => (
+              <span
+                key={t}
+                className="bg-muted text-muted-foreground rounded px-1.5 py-px text-[10px] font-medium"
+              >
+                {t}
+              </span>
+            ))}
+          </div>
+        )}
+        {/* ĐƠN ĐÃ MUA (26/08/2026 — chị QL: "chưa có chi tiết từng đơn hàng của từng
           khách"). Danh sách trước đây chỉ có SĐT + một con số tiền; gọi chăm mà không
           biết khách mua gì, mấy lần, lần cuối bao giờ thì không mở lời được. */}
-      {don && don.soDon > 0 && (
-        <div className="border-border/60 mt-1.5 border-t pt-1.5">
-          <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 text-xs">
-            <span className="text-foreground font-medium">
-              {don.soDon} đơn
-            </span>
-            {don.ganNhat && <span>gần nhất {formatDate(don.ganNhat)}</span>}
+        {don && don.soDon > 0 && (
+          <div className="border-border/60 mt-1.5 border-t pt-1.5">
+            <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 text-xs">
+              <span className="text-foreground font-medium">
+                {don.soDon} đơn
+              </span>
+              {don.ganNhat && <span>gần nhất {formatDate(don.ganNhat)}</span>}
+            </div>
+            {don.sanPham.length > 0 && (
+              <p className="text-muted-foreground mt-0.5 line-clamp-2 text-xs">
+                {don.sanPham.join(" · ")}
+              </p>
+            )}
           </div>
-          {don.sanPham.length > 0 && (
-            <p className="text-muted-foreground mt-0.5 line-clamp-2 text-xs">
-              {don.sanPham.join(" · ")}
-            </p>
-          )}
-        </div>
-      )}
-      {/* Ghi chú TAY gần nhất từ nhật ký (ưu tiên) — fallback resale_note (lịch sử mua). */}
-      {(lead.lastNote || lead.resaleNote) && (
-        <p className="text-muted-foreground mt-1 truncate text-xs">
-          {lead.lastNote ?? lead.resaleNote}
-        </p>
-      )}
-    </Link>
+        )}
+        {/* Ghi chú TAY gần nhất từ nhật ký (ưu tiên) — fallback resale_note (lịch sử mua). */}
+        {(lead.lastNote || lead.resaleNote) && (
+          <p className="text-muted-foreground mt-1 truncate text-xs">
+            {lead.lastNote ?? lead.resaleNote}
+          </p>
+        )}
+      </Link>
       <CallButton
         leadId={lead.id}
         phone={lead.phone}
@@ -131,7 +167,8 @@ function CareRow({
   );
 }
 
-const GRID = "hc-stagger grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(300px,1fr))]";
+const GRID =
+  "hc-stagger grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(300px,1fr))]";
 
 /**
  * Tab CHĂM SÓC — server-driven để KHÔNG mất khách khi 1 resale giữ hàng nghìn số:
@@ -153,6 +190,11 @@ export function CareTab({
   byMonth = [],
   thangNhanSo = [],
   donTheoLead,
+  giaoFrom,
+  giaoTo,
+  noteFrom,
+  noteTo,
+  nhan,
 }: {
   /** Việc chăm tự sinh ở mốc 3/5/7/15/30 ngày sau giao hàng (bảng care_tasks). */
   viecCham?: ViecChamDoc[];
@@ -175,12 +217,22 @@ export function CareTab({
   thangNhanSo?: { mon: string; n: number; ds: number }[];
   /** leadId → tóm tắt đơn đã mua. */
   donTheoLead?: Record<number, TomTatDonCard>;
+  /** Lọc thêm (chị QL 14/09/2026): ngày GIAO HÀNG, ngày GHI CHÚ GẦN NHẤT, THẺ. */
+  giaoFrom?: string;
+  giaoTo?: string;
+  noteFrom?: string;
+  noteTo?: string;
+  nhan?: string;
 }) {
   // LỌC THEO THÁNG CŨNG LÀ ĐANG LỌC (03/09/2026). Thiếu `month` ở đây thì khi người
   // chăm chọn tháng: tiêu đề vẫn ghi như danh sách đầy đủ, nút "Xoá lọc" không hiện, và
   // khối "hôm nay cần chăm" vẫn nằm chen giữa kết quả lọc — nhìn không ra là đang lọc.
+  const locThem = Boolean(giaoFrom || giaoTo || noteFrom || noteTo || nhan);
   const searching =
-    Boolean(search && search.trim()) || Boolean(dateFrom || dateTo) || Boolean(month);
+    Boolean(search && search.trim()) ||
+    Boolean(dateFrom || dateTo) ||
+    Boolean(month) ||
+    locThem;
 
   // Có việc chăm thì KHÔNG hiện màn rỗng: người chăm chưa được giao khách nào vẫn
   // phải thấy khách chưa ai nhận, nếu không việc sinh ra rồi nằm im không ai thấy.
@@ -208,16 +260,24 @@ export function CareTab({
             <table className="w-full min-w-[320px] text-sm">
               <thead>
                 <tr className="bg-muted/40 text-muted-foreground text-[11px] uppercase">
-                  <th className="px-3 py-2 text-left font-semibold">Tháng nhận</th>
-                  <th className="px-3 py-2 text-right font-semibold">Số data</th>
-                  <th className="px-3 py-2 text-right font-semibold">DS nhận</th>
+                  <th className="px-3 py-2 text-left font-semibold">
+                    Tháng nhận
+                  </th>
+                  <th className="px-3 py-2 text-right font-semibold">
+                    Số data
+                  </th>
+                  <th className="px-3 py-2 text-right font-semibold">
+                    DS nhận
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 {thangNhanSo.map((m) => (
                   <tr key={m.mon} className="border-border/60 border-t">
                     <td className="px-3 py-1.5 font-mono text-xs">{m.mon}</td>
-                    <td className="px-3 py-1.5 text-right tabular-nums">{m.n}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums">
+                      {m.n}
+                    </td>
                     <td className="px-3 py-1.5 text-right tabular-nums">
                       {formatMoney(m.ds)}
                     </td>
@@ -225,7 +285,9 @@ export function CareTab({
                 ))}
                 <tr className="bg-muted/40 border-border border-t font-semibold">
                   <td className="px-3 py-1.5">Tổng</td>
-                  <td className="px-3 py-1.5 text-right tabular-nums">{tongSo}</td>
+                  <td className="px-3 py-1.5 text-right tabular-nums">
+                    {tongSo}
+                  </td>
                   <td className="px-3 py-1.5 text-right tabular-nums">
                     {formatMoney(tongDs)}
                   </td>
@@ -254,7 +316,12 @@ export function CareTab({
           </h2>
           <div className={GRID}>
             {due.map((l) => (
-              <CareRow key={l.id} lead={l} highlight don={donTheoLead?.[l.id]} />
+              <CareRow
+                key={l.id}
+                lead={l}
+                highlight
+                don={donTheoLead?.[l.id]}
+              />
             ))}
           </div>
         </section>
@@ -277,40 +344,128 @@ export function CareTab({
               chia số: khách mua tháng nào mới là mốc có nghĩa khi gọi lại. */}
           {byMonth.length > 0 && (
             <label className="flex flex-col gap-0.5">
-              <span className="text-muted-foreground text-[11px]">Tháng nhận hàng</span>
+              <span className="text-muted-foreground text-[11px]">
+                Tháng nhận hàng
+              </span>
               <select
                 name="cmon"
                 defaultValue={month ?? ""}
                 className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
               >
                 <option value="">
-                  Mọi tháng ({byMonth.reduce((s, m) => s + m.n, 0).toLocaleString("vi-VN")})
+                  Mọi tháng (
+                  {byMonth.reduce((s, m) => s + m.n, 0).toLocaleString("vi-VN")}
+                  )
                 </option>
                 {byMonth.map((m) => (
                   <option key={m.mon} value={m.mon}>
-                    {m.mon.slice(5, 7)}/{m.mon.slice(0, 4)} ({m.n.toLocaleString("vi-VN")})
+                    {m.mon.slice(5, 7)}/{m.mon.slice(0, 4)} (
+                    {m.n.toLocaleString("vi-VN")})
                   </option>
                 ))}
               </select>
             </label>
           )}
           <label className="flex flex-col gap-0.5">
-            <span className="text-muted-foreground text-[11px]">Giao số từ</span>
-            <DateField name="cdf" defaultValue={dateFrom ?? ""} className="w-[140px]" />
+            <span className="text-muted-foreground text-[11px]">
+              Giao số từ
+            </span>
+            <DateField
+              name="cdf"
+              defaultValue={dateFrom ?? ""}
+              className="w-[140px]"
+            />
           </label>
           <label className="flex flex-col gap-0.5">
             <span className="text-muted-foreground text-[11px]">đến</span>
-            <DateField name="cdt" defaultValue={dateTo ?? ""} className="w-[140px]" />
+            <DateField
+              name="cdt"
+              defaultValue={dateTo ?? ""}
+              className="w-[140px]"
+            />
           </label>
           <Button type="submit" size="sm" className="h-9 pointer-coarse:h-11">
             <Search className="size-4" />
             Lọc
           </Button>
           {searching && (
-            <Button asChild variant="ghost" size="sm" className="h-9 pointer-coarse:h-11">
+            <Button
+              asChild
+              variant="ghost"
+              size="sm"
+              className="h-9 pointer-coarse:h-11"
+            >
               <Link href="/my?tab=care">Xóa lọc</Link>
             </Button>
           )}
+          {/* LỌC THÊM — gấp lại để hàng lọc chính không dài thêm 5 ô; tự mở khi đang
+              dùng. Chị QL 14/09/2026: "Lọc ngày giao · Lọc ghi chú gần nhất · Gắn thẻ". */}
+          <details className="basis-full" open={locThem}>
+            <summary className="text-primary cursor-pointer text-xs font-medium select-none">
+              Lọc thêm: ngày giao hàng · ghi chú gần nhất · thẻ
+            </summary>
+            <div className="mt-2 flex flex-wrap items-end gap-2">
+              <label className="flex flex-col gap-0.5">
+                <span className="text-muted-foreground text-[11px]">
+                  Giao hàng từ
+                </span>
+                <DateField
+                  name="cgf"
+                  defaultValue={giaoFrom ?? ""}
+                  className="w-[140px]"
+                />
+              </label>
+              <label className="flex flex-col gap-0.5">
+                <span className="text-muted-foreground text-[11px]">đến</span>
+                <DateField
+                  name="cgt"
+                  defaultValue={giaoTo ?? ""}
+                  className="w-[140px]"
+                />
+              </label>
+              <label className="flex flex-col gap-0.5">
+                <span className="text-muted-foreground text-[11px]">
+                  Ghi chú gần nhất từ
+                </span>
+                <DateField
+                  name="cnf"
+                  defaultValue={noteFrom ?? ""}
+                  className="w-[140px]"
+                />
+              </label>
+              <label className="flex flex-col gap-0.5">
+                <span className="text-muted-foreground text-[11px]">đến</span>
+                <DateField
+                  name="cnt"
+                  defaultValue={noteTo ?? ""}
+                  className="w-[140px]"
+                />
+              </label>
+              <label className="flex flex-col gap-0.5">
+                <span className="text-muted-foreground text-[11px]">Thẻ</span>
+                <select
+                  name="cnhan"
+                  defaultValue={nhan ?? ""}
+                  className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
+                >
+                  <option value="">Mọi thẻ</option>
+                  {NHAN_SAN.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <Button
+                type="submit"
+                size="sm"
+                variant="outline"
+                className="h-9 pointer-coarse:h-11"
+              >
+                Áp dụng
+              </Button>
+            </div>
+          </details>
         </form>
 
         <h2 className="mb-2 text-sm font-semibold">
@@ -322,7 +477,9 @@ export function CareTab({
         {list.length === 0 ? (
           <EmptyState
             icon={SearchX}
-            title={searching ? "Không tìm thấy khách nào" : "Không có khách nào"}
+            title={
+              searching ? "Không tìm thấy khách nào" : "Không có khách nào"
+            }
             description={
               searching
                 ? "Thử SĐT hoặc tên khác. Chỉ tìm trong khách bạn đang chăm."
@@ -339,12 +496,13 @@ export function CareTab({
             {/* CẢNH BÁO CẮT DANH SÁCH — kể cả khi ĐANG LỌC. Trước đây có `!searching`
                 nên lọc/tìm ra hơn 200 khách là im lặng cắt còn 200, người chăm tưởng
                 job chỉ có ngần ấy và bỏ sót khách thật. */}
-            {total > list.length ? (
+            {/* `total` là tổng KHÔNG lọc. Đang lọc mà ra 1/3 là kết quả ĐỦ, không phải
+                bị cắt — trước đây vẫn in "Thu hẹp bộ lọc để thấy hết" (soi 14/09/2026).
+                Khi lọc chỉ cảnh báo lúc chạm trần 200. */}
+            {!searching && total > list.length ? (
               <p className="text-muted-foreground mt-3 text-center text-xs">
-                Đang xem {list.length} khách / tổng {total.toLocaleString("vi-VN")}.
-                {searching
-                  ? " Thu hẹp bộ lọc để thấy hết."
-                  : " Dùng ô tìm để tra khách cũ hơn."}
+                Đang xem {list.length} khách / tổng{" "}
+                {total.toLocaleString("vi-VN")}. Dùng ô tìm để tra khách cũ hơn.
               </p>
             ) : list.length >= 200 ? (
               <p className="text-muted-foreground mt-3 text-center text-xs">
