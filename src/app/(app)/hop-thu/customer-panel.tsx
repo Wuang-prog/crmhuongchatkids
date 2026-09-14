@@ -9,16 +9,8 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 // Nhãn dán có sẵn (kiểu Pancake). Nhân viên bật/tắt để phân loại nhanh khi lướt hộp thư.
-const NHAN_SAN = [
-  "Quan tâm",
-  "Đã chốt đơn",
-  "Cần gọi lại",
-  "Đang cân nhắc",
-  "Khách sỉ",
-  "Boom hàng",
-  "Khách quen",
-  "Không quan tâm",
-];
+// Bộ nhãn dùng CHUNG với lead — xem lib/nhan-khach.ts.
+import { NHAN_SAN } from "@/lib/nhan-khach";
 
 type GhiChu = { id: number; noiDung: string; tacGia: string | null; luc: string };
 

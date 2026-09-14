@@ -32,6 +32,7 @@ import { PageHeader } from "@/components/page-header";
 import { Pagination } from "@/components/pagination";
 import { LeadsTable, type LeadRow } from "./leads-table";
 import { NoProject } from "@/components/no-project";
+import { NHAN_SAN } from "@/lib/nhan-khach";
 
 export const metadata = { title: "Danh sách lead · HC CRM" };
 
@@ -360,6 +361,20 @@ export default async function LeadsPage({
               <option value="">Mọi nguồn</option>
               <option value="landing">Chỉ lead landing</option>
               <option value="import">Chỉ đơn nhập từ Nhanh</option>
+            </select>
+            {/* THẺ KHÁCH (14/09/2026) — cùng bộ nhãn với hộp thư và chi tiết lead. */}
+            <select
+              name="nhan"
+              defaultValue={f.nhan ?? ""}
+              className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
+              aria-label="Thẻ khách"
+            >
+              <option value="">Mọi thẻ</option>
+              {NHAN_SAN.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
             </select>
             <select
               name="sort"

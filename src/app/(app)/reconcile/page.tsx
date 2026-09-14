@@ -16,7 +16,46 @@ import { NoProject } from "@/components/no-project";
 
 export const metadata = { title: "Đối soát COD · HC CRM" };
 
-type SP = { period?: string; from?: string; to?: string; cod?: string };
+type SP = {
+  period?: string;
+  from?: string;
+  to?: string;
+  cod?: string;
+  /** Mốc thời gian áp cho kỳ: tao (ngày tạo) | xacnhan (ngày xác nhận) | nhan (ngày nhận hàng). */
+  moc?: string;
+  /** Trạng thái cụ thể của đơn (một trong 6 giá trị shipping_status). */
+  tt?: string;
+};
+
+/**
+ * LỌC ĐƠN THEO MỐC + TRẠNG THÁI (14/09/2026 — chị Hương: "lọc đơn hàng theo ngày tạo,
+ * ngày xác nhận, tháng tạo, tháng nhận, trạng thái của từng đơn").
+ *
+ * Trước đây màn này chỉ lọc theo NGÀY TẠO và ba nhóm trạng thái. Giờ chọn được mốc nào
+ * áp cho kỳ, và soi riêng từng trạng thái. "Tháng tạo"/"tháng nhận" = chọn mốc + Kỳ.
+ */
+const MOC = {
+  tao: { cot: shippingOrders.createdAt, nhan: "ngày tạo đơn" },
+  xacnhan: { cot: shippingOrders.confirmedAt, nhan: "ngày xác nhận" },
+  nhan: { cot: shippingOrders.shippedAt, nhan: "ngày nhận hàng" },
+} as const;
+type MocKey = keyof typeof MOC;
+const TRANG_THAI = [
+  "cho_xac_nhan",
+  "da_xac_nhan",
+  "dang_giao",
+  "da_giao",
+  "tra_hang",
+  "huy",
+] as const;
+const TEN_TT: Record<(typeof TRANG_THAI)[number], string> = {
+  cho_xac_nhan: "Chờ xác nhận",
+  da_xac_nhan: "Đã xác nhận",
+  dang_giao: "Đang giao",
+  da_giao: "Đã giao",
+  tra_hang: "Trả hàng",
+  huy: "Huỷ",
+};
 
 export default async function ReconcilePage({
   searchParams,
@@ -35,6 +74,10 @@ export default async function ReconcilePage({
   const codFilter =
     sp.cod === "received" || sp.cod === "all" ? sp.cod : "pending";
   const pid = project.id;
+  const moc: MocKey = sp.moc && Object.hasOwn(MOC, sp.moc) ? (sp.moc as MocKey) : "tao";
+  const tt = (TRANG_THAI as readonly string[]).includes(sp.tt ?? "")
+    ? (sp.tt as (typeof TRANG_THAI)[number])
+    : null;
 
   // ĐÃ NHẬN = đơn ĐÃ GIAO thành công (Nhanh "Thành công") — tự động, KHÔNG đánh dấu tay.
   // CHƯA NHẬN = đơn còn trên đường (đang giao / đã xác nhận / chờ xác nhận).
@@ -47,11 +90,14 @@ export default async function ReconcilePage({
     // lỗi (lên đơn thất bại, không có mã Nhanh) khỏi khoản "COD chưa nhận" ảo.
     isNotNull(shippingOrders.nhanhOrderId),
     gt(shippingOrders.codAmount, 0),
-    gte(shippingOrders.createdAt, from),
-    lte(shippingOrders.createdAt, to),
+    // Kỳ áp vào MỐC đang chọn. Mốc xác nhận/nhận hàng có thể null (đơn cũ, đơn chưa
+    // tới bước đó) — null thì không nằm trong khoảng, tự rơi ra, đúng ý.
+    gte(MOC[moc].cot, from),
+    lte(MOC[moc].cot, to),
   ];
-  const listWhere =
-    codFilter === "received"
+  const listWhere = tt
+    ? [...base, eq(shippingOrders.status, tt)]
+    : codFilter === "received"
       ? [...base, eq(shippingOrders.status, "da_giao")]
       : codFilter === "all"
         ? base
@@ -118,14 +164,25 @@ export default async function ReconcilePage({
     period: sp.period ?? "month",
     ...(sp.from ? { from: sp.from } : {}),
     ...(sp.to ? { to: sp.to } : {}),
+    ...(moc !== "tao" ? { moc } : {}),
   });
-  const tab = (key: string, text: string, n: number) => {
+  /** Link đổi mốc / trạng thái, giữ nguyên kỳ đang xem. */
+  const linkVoi = (doi: Record<string, string | undefined>) => {
     const q = new URLSearchParams(qsBase);
-    q.set("cod", key);
-    const active = codFilter === key;
+    if (sp.cod) q.set("cod", sp.cod);
+    if (tt) q.set("tt", tt);
+    for (const [k, v] of Object.entries(doi)) {
+      if (v === undefined) q.delete(k);
+      else q.set(k, v);
+    }
+    return `/reconcile?${q.toString()}`;
+  };
+  const tab = (key: string, text: string, n: number) => {
+    // Bấm tab nhóm thì bỏ lọc trạng thái cụ thể — hai cái loại trừ nhau.
+    const active = !tt && codFilter === key;
     return (
       <Link
-        href={`/reconcile?${q.toString()}`}
+        href={linkVoi({ cod: key, tt: undefined })}
         className={cn(
           "focus-visible:ring-ring/40 inline-flex items-center rounded-md px-3 py-2 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none pointer-coarse:min-h-11",
           active
@@ -143,7 +200,7 @@ export default async function ReconcilePage({
       <PageHeader
         icon={HandCoins}
         title="Đối soát COD"
-        description={`${project.name} · ${label} · đơn Nhanh khớp SĐT lead, theo ngày tạo đơn`}
+        description={`${project.name} · ${label} · đơn Nhanh khớp SĐT lead, theo ${MOC[moc].nhan}`}
         actions={
           <>
             <SyncNhanhButton />
@@ -151,6 +208,11 @@ export default async function ReconcilePage({
               period={sp.period ?? "month"}
               from={sp.from}
               to={sp.to}
+              giuThem={{
+                moc: moc !== "tao" ? moc : undefined,
+                cod: sp.cod,
+                tt: tt ?? undefined,
+              }}
             />
           </>
         }
@@ -198,6 +260,47 @@ export default async function ReconcilePage({
         {tab("pending", "Đang giao", nPending)}
         {tab("received", "Đã giao", nReceived)}
         {tab("all", "Tất cả", nAll)}
+
+        {/* MỐC THỜI GIAN cho kỳ đang chọn — tạo / xác nhận / nhận hàng. */}
+        <span className="text-muted-foreground ml-2 text-xs">Kỳ tính theo:</span>
+        {(Object.keys(MOC) as MocKey[]).map((k) => (
+          <Link
+            key={k}
+            href={linkVoi({ moc: k === "tao" ? undefined : k })}
+            className={cn(
+              "rounded-md border px-2 py-1 text-xs font-medium",
+              moc === k
+                ? "border-primary bg-primary/10 text-primary"
+                : "border-border text-muted-foreground hover:bg-muted/50",
+            )}
+          >
+            {MOC[k].nhan}
+          </Link>
+        ))}
+      </div>
+
+      {/* TRẠNG THÁI CỤ THỂ — soi riêng từng bước của đơn, không chỉ ba nhóm. */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-muted-foreground text-xs">Trạng thái:</span>
+        {TRANG_THAI.map((k) => (
+          <Link
+            key={k}
+            href={linkVoi({ tt: tt === k ? undefined : k })}
+            className={cn(
+              "rounded-full border px-2 py-0.5 text-[11px] font-medium",
+              tt === k
+                ? "border-primary bg-primary/10 text-primary"
+                : "border-border text-muted-foreground hover:bg-muted/50",
+            )}
+          >
+            {TEN_TT[k]}
+          </Link>
+        ))}
+        {tt && (
+          <Link href={linkVoi({ tt: undefined })} className="text-muted-foreground text-[11px] underline">
+            bỏ lọc
+          </Link>
+        )}
       </div>
 
       <div className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
@@ -212,7 +315,9 @@ export default async function ReconcilePage({
       )}
 
       <p className="text-muted-foreground text-xs">
-        Chỉ lấy đơn Nhanh có SĐT trùng lead trong CRM này, theo ngày tạo đơn.{" "}
+        Chỉ lấy đơn Nhanh có SĐT trùng lead trong CRM này, kỳ tính theo{" "}
+        <b>{MOC[moc].nhan}</b>. Mốc <b>ngày xác nhận</b> chỉ có với đơn đổi trạng thái từ
+        14/09/2026 trở đi.{" "}
         <b>Đã giao</b> = hàng tới tay khách nhưng hãng vận chuyển CÒN GIỮ tiền.{" "}
         <b>Nhanh đã hoàn tiền</b> = tiền thật đã về tài khoản shop.
       </p>

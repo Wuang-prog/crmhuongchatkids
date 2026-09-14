@@ -23,6 +23,7 @@ import { nhanhSettings } from "@/db/schema";
 import { ReturningBadge } from "@/app/(app)/queue/queue-client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LeadActions } from "./lead-actions";
+import { LeadTags } from "./lead-tags";
 import { ResaleForm } from "./resale-form";
 import { ResaleOrderPanel, type ResaleOrderRow } from "./resale-order-panel";
 import { goiYMaSP } from "@/lib/goi-y-ma-sp";
@@ -564,6 +565,15 @@ export default async function LeadDetailPage({
             {/* Ca biên: sale chăm (resale) nhưng KHÔNG phải người gọi → không có
                 LeadActions; vẫn cho lên đơn nên hiện CTA đứng riêng. */}
             {!canWork && shipCta}
+
+            {/* THẺ KHÁCH — cùng bộ nhãn với hộp thư (14/09/2026). Ai trong job cũng
+                dán được; khối này nằm dưới xử lý, trên chăm sóc, để cả sale lẫn CSKH
+                đều với tới. */}
+            <LeadTags
+              leadId={lead.id}
+              nhan={lead.nhan ?? []}
+              coQuyen={Boolean(canWork || canCare || isManager)}
+            />
 
             {canCare && (
               <ResaleForm

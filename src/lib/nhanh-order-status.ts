@@ -77,6 +77,11 @@ export async function apDungTrangThai(opts: {
       .update(shippingOrders)
       .set({
         status: opts.trangThaiMoi,
+        // Ngày xác nhận = lần đầu rời `cho_xac_nhan`. `coalesce` giữ mốc cũ nếu đã có
+        // (đơn nhảy da_xac_nhan → dang_giao không được ghi đè).
+        ...(opts.trangThaiCu === "cho_xac_nhan" && opts.trangThaiMoi !== "cho_xac_nhan"
+          ? { confirmedAt: sql`coalesce(${shippingOrders.confirmedAt}, ${now})` }
+          : {}),
         ...(opts.trangThaiMoi === "da_giao" && !opts.daCoNgayGiao
           ? { shippedAt: now }
           : {}),

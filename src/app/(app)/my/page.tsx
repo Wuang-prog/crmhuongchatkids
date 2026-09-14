@@ -66,6 +66,7 @@ import { needCallCond, orderNeedCall, type CallListKey } from "@/lib/call-queue"
 import { LeadFilter } from "./lead-filter";
 import { CreateLeadDialog } from "@/app/(app)/leads/create-lead-dialog";
 import { docViecCham } from "@/lib/viec-cham-doc";
+import { tongGiaTriDonGocSql } from "@/lib/gia-tri-goc";
 import { tomTatDonTheoLead } from "@/lib/tom-tat-don-khach";
 import { CareTab, type CareLead } from "./care-tab";
 
@@ -382,9 +383,10 @@ export default async function MyLeadsPage({
                 String,
               ),
               n: sql`count(*)::int`.mapWith(Number),
-              ds: sql`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})), 0)::bigint`.mapWith(
-                Number,
-              ),
+              // THEO ĐƠN GỐC, không theo real_value hiện tại (14/09/2026) — real_value
+              // bị đè mỗi lần lên đơn tái mua nên DS nhận tháng cũ nhảy số. Xem
+              // lib/gia-tri-goc.ts.
+              ds: tongGiaTriDonGocSql().mapWith(Number),
             })
             .from(leads)
             .where(and(careScope, isNotNull(leads.resaleAssignedAt)))

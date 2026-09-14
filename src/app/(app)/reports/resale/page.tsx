@@ -1,6 +1,7 @@
 import { and, desc, eq, gte, isNotNull, lte, sql } from "drizzle-orm";
 import { Download, Repeat2 } from "lucide-react";
 import { db } from "@/db";
+import { tongGiaTriDonGocSql } from "@/lib/gia-tri-goc";
 import { leads, resaleOrders } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { hideWholesaleByLeadCond, hideWholesaleCond } from "@/lib/wholesale";
@@ -89,7 +90,10 @@ export default async function ResaleReportPage({
         // Tách hẳn khỏi doanh thu up: người nhận 100 khách trị giá 200tr mà up được
         // 10tr khác hẳn người nhận 20 khách trị giá 30tr cũng up 10tr. Gộp chung một
         // cột thì không thấy được chênh lệch đó, tính thưởng và giao việc đều lệch.
-        dsNhan: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})), 0)::bigint`,
+        // THEO ĐƠN GỐC (14/09/2026): `real_value` bị đè mỗi lần lên đơn tái mua, nên
+        // DS nhận đổi theo doanh số up — đúng cái cột này sinh ra để TÁCH khỏi. Đo:
+        // 146/1.834 khách lệch, ~60 triệu. Xem lib/gia-tri-goc.ts.
+        dsNhan: tongGiaTriDonGocSql(),
       })
       .from(leads)
       .where(
@@ -177,7 +181,7 @@ export default async function ResaleReportPage({
       .select({
         month: sql<string>`to_char(date_trunc('month', ${leads.resaleAssignedAt} at time zone 'Asia/Ho_Chi_Minh'), 'YYYY-MM')`,
         khach: sql<number>`count(*)::int`,
-        goc: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})), 0)::bigint`,
+        goc: tongGiaTriDonGocSql(),
       })
       .from(leads)
       .where(

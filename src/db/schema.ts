@@ -142,6 +142,11 @@ export const leads = pgTable(
     closedAt: timestamp("closed_at", { withTimezone: true }),
     // ngày giao hàng — resale lọc theo cột này
     deliveredAt: timestamp("delivered_at", { withTimezone: true }),
+    /**
+     * THẺ KHÁCH (14/09/2026 — chị QL: "thêm gắn thẻ"). Cùng bộ nhãn với hội thoại
+     * (`lib/nhan-khach.ts`) để hộp thư và danh sách lead nói một ngôn ngữ.
+     */
+    nhan: text("nhan").array(),
     resaleUserId: integer("resale_user_id").references(() => users.id),
     // thời điểm QL chia lead cho resale — báo cáo thưởng "lead được chia trong kỳ" dựa cột này
     resaleAssignedAt: timestamp("resale_assigned_at", { withTimezone: true }),
@@ -309,6 +314,13 @@ export const shippingOrders = pgTable(
     rawResponse: jsonb("raw_response"),
     createdBy: integer("created_by").references(() => users.id),
     shippedAt: timestamp("shipped_at", { withTimezone: true }),
+    /**
+     * NGÀY XÁC NHẬN — lần đầu đơn rời `cho_xac_nhan` (14/09/2026, chị Hương cần lọc
+     * đơn theo ngày xác nhận). Ghi ở hàm áp trạng thái dùng chung (nhanh-order-status)
+     * nên webhook lẫn cron đều điền. Đơn đổi trạng thái trước ngày thêm cột thì trống —
+     * không đoán ngược.
+     */
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

@@ -25,6 +25,8 @@ export type LeadFilters = {
   src?: string; // "landing" = lead từ landing | "import" = lead nạp từ Nhanh/CSV
   quick?: string; // thẻ lọc nhanh — xem QUICK_FILTERS
   dtype?: string; // loại ngày áp cho from/to: tao | chot | giao | hen
+  /** Thẻ khách — lead phải có đúng thẻ này (lib/nhan-khach). */
+  nhan?: string;
   from?: string;
   to?: string;
   dfrom?: string;
@@ -180,6 +182,15 @@ export const DATE_FIELD_LABEL: Record<string, string> = {
   // buildLeadConditions xử lý riêng). Để trong LABEL để hiện ở ô chọn, KHÔNG cho vào
   // DATE_FIELDS (nếu không sẽ bị đưa cho Drizzle như một cột và gây lỗi).
   ghichu: "Ngày ghi chú / hoạt động",
+  /**
+   * GHI CHÚ GẦN NHẤT (14/09/2026 — chị QL: "lọc ghi chú gần nhất").
+   *
+   * Khác `ghichu` ở chỗ: `ghichu` = có BẤT KỲ hoạt động nào trong khoảng; còn đây là
+   * lần ghi chú CUỐI CÙNG rơi vào khoảng. Dùng để tìm khách "lần cuối được ghi chú là
+   * tuần trước, từ đó im" — `ghichu` không trả lời được câu đó vì khách vừa có thêm
+   * ghi chú hôm nay vẫn khớp "tuần trước".
+   */
+  ghichu_cuoi: "Ghi chú gần nhất",
 };
 
 export type QuickFilterKey = keyof typeof QUICK_FILTERS;
@@ -259,7 +270,21 @@ export function buildLeadConditions(
     const nguon = nguonLeadCond(f.src);
     if (nguon) conds.push(nguon);
   }
-  if (f.dtype === "ghichu") {
+  // THẺ KHÁCH — mảng text[] chứa đúng thẻ (so khớp nguyên văn, cùng bộ nhãn chung).
+  if (f.nhan && f.nhan.trim()) {
+    conds.push(sql`${leads.nhan} @> array[${f.nhan.trim()}]::text[]`);
+  }
+  if (f.dtype === "ghichu_cuoi") {
+    // GHI CHÚ GẦN NHẤT trong khoảng: max(created_at) của ghi chú do NGƯỜI viết.
+    // Khách chưa có ghi chú nào thì max = null → không khớp, tự rơi ra.
+    const dFrom = f.from ? dayStart(f.from) : null;
+    const dTo = f.to ? dayEnd(f.to) : null;
+    if (dFrom || dTo) {
+      const cuoi = sql`(select max(la.created_at) from lead_activities la where la.lead_id = ${leads.id} and la.user_id is not null and la.type = 'note')`;
+      if (dFrom) conds.push(sql`${cuoi} >= ${dFrom}`);
+      if (dTo) conds.push(sql`${cuoi} <= ${dTo}`);
+    }
+  } else if (f.dtype === "ghichu") {
     // NGÀY GHI CHÚ / HOẠT ĐỘNG: lead có hoạt động THẬT (user_id not null) trong khoảng.
     // QL cần soi "ai được ghi chú/gọi trong tuần này" — không phải ngày của cột lead.
     const dFrom = f.from ? dayStart(f.from) : null;

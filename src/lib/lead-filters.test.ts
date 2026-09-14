@@ -52,3 +52,22 @@ describe("filtersToQueryString", () => {
     );
   });
 });
+
+describe("DATE_FIELD_LABEL — loại ngày nào cũng phải có nhãn, và hai loại ghi chú tách bạch", () => {
+  it("có `ghichu_cuoi` (ghi chú gần nhất) tách khỏi `ghichu` (có hoạt động trong khoảng)", async () => {
+    const { DATE_FIELD_LABEL, DATE_FIELDS } = await import("./lead-filters");
+    expect(DATE_FIELD_LABEL.ghichu_cuoi).toBe("Ghi chú gần nhất");
+    expect(DATE_FIELD_LABEL.ghichu).toBeDefined();
+    // Hai khoá này KHÔNG phải cột của lead — không được lọt vào DATE_FIELDS, nếu không
+    // Drizzle nhận một chuỗi làm cột và nổ 500.
+    expect(Object.hasOwn(DATE_FIELDS, "ghichu")).toBe(false);
+    expect(Object.hasOwn(DATE_FIELDS, "ghichu_cuoi")).toBe(false);
+  });
+
+  it("mọi khoá trong DATE_FIELDS đều có nhãn hiển thị", async () => {
+    const { DATE_FIELD_LABEL, DATE_FIELDS } = await import("./lead-filters");
+    for (const k of Object.keys(DATE_FIELDS)) {
+      expect(DATE_FIELD_LABEL[k], `thiếu nhãn cho ${k}`).toBeTruthy();
+    }
+  });
+});
