@@ -165,3 +165,30 @@ describe("guiTin — body đúng spec", () => {
     );
   });
 });
+
+describe("layHoiThoai — SĐT và quảng cáo Pancake đưa về (phễu ads → chat → lead)", () => {
+  it("đọc recent_phone_numbers cả dạng object lẫn chuỗi, và ad_ids", async () => {
+    gia({
+      conversations: [
+        {
+          id: "111",
+          from: { id: "111", name: "Khách" },
+          recent_phone_numbers: [{ phone_number: "0978045077", order_id: 9 }, "0912345678", "12"],
+          ad_ids: ["120212345678", null, 120299999999],
+        },
+      ],
+    });
+    const r = await layHoiThoai("tok", "P");
+    if (!("ds" in r)) throw new Error("loi");
+    expect(r.ds[0].soDienThoai).toEqual(["0978045077", "0912345678"]);
+    expect(r.ds[0].quangCaoIds).toEqual(["120212345678", "120299999999"]);
+  });
+
+  it("không có hai trường đó → mảng rỗng, không nổ", async () => {
+    gia({ conversations: [{ id: "111", from: { id: "111" }, ad_ids: null }] });
+    const r = await layHoiThoai("tok", "P");
+    if (!("ds" in r)) throw new Error("loi");
+    expect(r.ds[0].soDienThoai).toEqual([]);
+    expect(r.ds[0].quangCaoIds).toEqual([]);
+  });
+});

@@ -920,6 +920,13 @@ export const conversations = pgTable(
      * `so_tin_nen_tang` = message_count nền tảng báo, để biết còn thiếu bao nhiêu.
      */
     tinDongBoLuc: timestamp("tin_dong_bo_luc", { withTimezone: true }),
+    /**
+     * QUẢNG CÁO DẪN TỚI HỘI THOẠI (14/09/2026) — Pancake trả `ad_ids` cho hội thoại
+     * bắt nguồn từ quảng cáo. Đây là mắt xích còn thiếu của phễu: tiền ads → hội
+     * thoại → lead → đơn. Không có nó thì chỉ biết "có 800 hội thoại/ngày", không
+     * biết đồng nào của camp nào đẻ ra hội thoại nào.
+     */
+    quangCaoIds: text("quang_cao_ids").array(),
     soTinNenTang: integer("so_tin_nen_tang"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()

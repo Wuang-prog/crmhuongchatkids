@@ -8,6 +8,9 @@ import {
 } from "@/db/schema";
 import { decryptSecret } from "@/lib/crypto";
 import { guiTin, layHoiThoai, layTin } from "@/lib/pancake";
+import { leads } from "@/db/schema";
+import { normalizePhone } from "@/lib/phone";
+import { inArray } from "drizzle-orm";
 
 // ════════════════════════════════════════════════════════════════════════════
 // KÉO HỘI THOẠI TỪ PANCAKE VỀ CÙNG MỘT HỘP THƯ.
@@ -73,7 +76,12 @@ export async function keoPancakeMotPage(
 
     for (const c of r.ds) {
       if (!c.id) continue;
+      // GẮN LEAD THEO SĐT PANCAKE ĐÃ BẮT — không cần đọc nội dung tin. Đo 14/09: kéo
+      // bằng API Facebook chỉ gắn được 13/69.384 hội thoại vì phải dò số trong tin.
+      const leadId = await doLeadTheoSdt(tk.projectId, c.soDienThoai);
       const capNhat = {
+        ...(leadId ? { leadId } : {}),
+        ...(c.quangCaoIds.length ? { quangCaoIds: c.quangCaoIds } : {}),
         khachExternalId: c.khachId,
         khachTen: c.khachTen,
         tinCuoi: c.tinCuoi,
@@ -318,6 +326,21 @@ export async function dongBoTinConThieu(soHoiThoai = 20): Promise<{
   };
   await Promise.all(Array.from({ length: Math.min(4, ds.length) }, worker));
   return { hoiThoai: ds.length, tinMoi };
+}
+
+/** Lead cùng job khớp một trong các SĐT Pancake đưa về. Không có thì null. */
+async function doLeadTheoSdt(
+  projectId: number,
+  sdt: string[],
+): Promise<number | null> {
+  const chuan = [...new Set(sdt.map((p) => normalizePhone(p)).filter((p) => p.length >= 9))];
+  if (chuan.length === 0) return null;
+  const r = await db
+    .select({ id: leads.id })
+    .from(leads)
+    .where(and(eq(leads.projectId, projectId), inArray(leads.phone, chuan)))
+    .limit(1);
+  return r[0]?.id ?? null;
 }
 
 /** Kéo cho mọi page nối qua Pancake — cron gọi cùng lượt với Facebook/Zalo. */

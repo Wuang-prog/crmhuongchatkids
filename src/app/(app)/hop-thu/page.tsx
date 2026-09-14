@@ -332,7 +332,21 @@ export default async function InboxPage({
 
   return (
     <div className="space-y-3">
-      <PageHeader icon={MessagesSquare} title="Hộp thư" description={moTa} />
+      <PageHeader
+        icon={MessagesSquare}
+        title="Hộp thư"
+        description={moTa}
+        actions={
+          laQuanLy ? (
+            <Link
+              href="/reports/tin-nhan"
+              className="text-primary text-xs underline-offset-2 hover:underline"
+            >
+              Phễu tin nhắn →
+            </Link>
+          ) : null
+        }
+      />
       <div className={cn(daChon && "hidden md:block")}>{boLoc}</div>
       {/* BA CỘT CHỈ KHI THẬT SỰ VỪA (04/09/2026).
           Trước đây bố cục bật 3 cột ngay từ md (768px) với hai cột hai bên KHOÁ CỨNG

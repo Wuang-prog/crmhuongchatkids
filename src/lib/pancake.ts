@@ -131,6 +131,10 @@ export type HoiThoaiPancake = {
   soTin: number;
   /** Nhãn bên Pancake — để sau này đồng bộ sang `conversations.nhan`. */
   nhan: string[];
+  /** SĐT Pancake đã bắt được từ khách (`recent_phone_numbers`) — để gắn lead không cần đọc tin. */
+  soDienThoai: string[];
+  /** Quảng cáo dẫn tới hội thoại (`ad_ids`) — mắt xích phễu ads → chat. */
+  quangCaoIds: string[];
 };
 
 /**
@@ -175,6 +179,19 @@ export async function layHoiThoai(
       const tags = ((c.tags as Record<string, unknown>[] | undefined) ?? [])
         .filter((t) => t && t.text && !t.is_deactive)
         .map((t) => String(t.text));
+      // `recent_phone_numbers` là mảng object {phone_number, order_id} theo spec; có bản
+      // trả mảng chuỗi — nhận cả hai.
+      const sdt = ((c.recent_phone_numbers as unknown[] | undefined) ?? [])
+        .map((p) =>
+          typeof p === "string"
+            ? p
+            : String((p as Record<string, unknown>)?.phone_number ?? ""),
+        )
+        .filter((p) => p.length >= 9);
+      // Lọc null/undefined TRƯỚC khi ép chuỗi — `String(null)` là "null", một id ma.
+      const ads = ((c.ad_ids as unknown[] | null | undefined) ?? [])
+        .filter((a) => a != null && a !== "")
+        .map((a) => String(a));
       return {
         id: String(c.id ?? ""),
         loai: String(c.type ?? "INBOX"),
@@ -186,6 +203,8 @@ export async function layHoiThoai(
         chuaDoc: c.seen === false,
         soTin: Number(c.message_count ?? 0),
         nhan: tags,
+        soDienThoai: sdt,
+        quangCaoIds: ads,
       };
     }),
   };
