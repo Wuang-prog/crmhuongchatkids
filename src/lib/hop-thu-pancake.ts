@@ -582,8 +582,8 @@ export async function keoPancakeTatCa(
       }
     }
   };
-  // 3 page song song — Pancake hạn chế tần suất khi dồn hơn (đo 15/09).
-  await Promise.all(Array.from({ length: Math.min(3, ds.length) }, worker));
+  // TUẦN TỰ từng page — 10:19 15/09 vẫn bị chặn/treo khi 2 page gọi cùng lúc. Chậm mà đều.
+  await Promise.all(Array.from({ length: Math.min(1, ds.length) }, worker));
   return ra;
 }
 

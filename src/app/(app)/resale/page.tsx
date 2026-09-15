@@ -69,6 +69,7 @@ import { shippingOrders } from "@/db/schema";
 import { NHANH_IMPORT_PROJECT_SLUG } from "@/lib/nhanh-import-success";
 import { docViecCham } from "@/lib/viec-cham-doc";
 import { tomTatDonTheoLead } from "@/lib/tom-tat-don-khach";
+import { tongGiaTriDonGocSql } from "@/lib/gia-tri-goc";
 import { CareTaskList } from "@/components/care-task-list";
 import { ResaleAssignClient } from "./resale-assign-client";
 import { ResaleReassignClient } from "./resale-reassign-client";
@@ -83,6 +84,8 @@ type Filters = {
   dfrom?: string;
   dto?: string;
   lpage?: string; // trang của danh sách "Đã gán resale"
+  amon?: string; // "YYYY-MM" — THÁNG NHẬN SỐ (resale_assigned_at) của danh sách đã gán
+  anv?: string; // id người chăm đang giữ
   // --- Hàng chờ chia (tiền tố q) ---
   qmon?: string; // "YYYY-MM" — tháng GIAO HÀNG
   qfrom?: string; // ngày giao từ
@@ -139,7 +142,9 @@ function ResaleRow({
       </div>
       {/* Mã import Sheet cũ tách khỏi tên — để đối chiếu, không chen vào tên khách. */}
       {code && (
-        <span className="text-muted-foreground font-mono text-[10px]">{code}</span>
+        <span className="text-muted-foreground font-mono text-[10px]">
+          {code}
+        </span>
       )}
       <div className="mt-0.5">
         <PhoneChip phone={lead.phone} variant="plain" />
@@ -223,7 +228,11 @@ export default async function ResalePage({
   ];
 
   // Hàng chờ chia = đã đủ điều kiện resale, chưa gán ai.
-  const queueBase = [...scopeConds, isNull(leads.resaleUserId), resaleEligibleCond()];
+  const queueBase = [
+    ...scopeConds,
+    isNull(leads.resaleUserId),
+    resaleEligibleCond(),
+  ];
 
   /* ---------------- Bộ lọc hàng chờ ---------------- */
   // Tệp mua lại là nơi ra lãi (ROAS đơn đầu < 1) → QL phải lọc được theo NGÀY GIAO,
@@ -348,7 +357,13 @@ export default async function ResalePage({
       db
         .select({ n: count() })
         .from(leads)
-        .where(and(...scopeConds, isNull(leads.resaleUserId), isNull(leads.deliveredAt))),
+        .where(
+          and(
+            ...scopeConds,
+            isNull(leads.resaleUserId),
+            isNull(leads.deliveredAt),
+          ),
+        ),
     ]);
 
   const queueTotal = Number(queueTotalR[0]?.n ?? 0);
@@ -378,7 +393,9 @@ export default async function ResalePage({
   // Tổng mọi tháng (không theo bộ lọc) — cho nhãn option "Mọi tháng".
   const queueGrandTotal = byMonth.reduce((s, m) => s + Number(m.n), 0);
   const src = bySource[0] ?? { nhanh: 0, importCsv: 0, webhook: 0 };
-  const holdingBy = new Map(holdingR.map((r) => [r.uid as number, Number(r.n)]));
+  const holdingBy = new Map(
+    holdingR.map((r) => [r.uid as number, Number(r.n)]),
+  );
 
   // Lần import Nhanh gần nhất (từ cron hoặc thủ công) để hiển thị trên UI
   const lastImport = await db
@@ -400,22 +417,68 @@ export default async function ResalePage({
   // (đã giao HOẶC đã gán) nên gộp luôn 3.602 khách của hàng chờ vào cùng danh sách —
   // không lộ ra vì bị chặn ở limit 200. Có phân trang là con số thật hiện lên, phải
   // đúng nghĩa nhãn: chỉ khách đã có resale_user_id.
+  /**
+   * THÁNG NHẬN SỐ + NGƯỜI CHĂM (chị QL 15/09/2026: "fix cả phần tài khoản QL lọc được
+   * tháng nhận — số mới về chị chia đi là kiểm soát được tổng bao nhiêu số"). Mốc là
+   * `resale_assigned_at` (lúc QL bấm chia), không phải ngày giao hàng hay ngày tạo.
+   */
+  const amon = /^\d{4}-\d{2}$/.test(f.amon ?? "") ? f.amon! : "";
+  const amonRange = vnMonthRange(amon);
+  const anv = Number(f.anv) || 0;
   const assignedWhere = and(
     ...scopeConds,
     resaleVisibleCond(),
     isNotNull(leads.resaleUserId),
-    ...(vnDayStartOf(f.from) ? [gte(leads.createdAt, vnDayStartOf(f.from)!)] : []),
+    ...(amonRange
+      ? [
+          gte(leads.resaleAssignedAt, amonRange.from),
+          lte(leads.resaleAssignedAt, amonRange.to),
+        ]
+      : []),
+    ...(anv ? [eq(leads.resaleUserId, anv)] : []),
+    ...(vnDayStartOf(f.from)
+      ? [gte(leads.createdAt, vnDayStartOf(f.from)!)]
+      : []),
     ...(vnDayEndOf(f.to) ? [lte(leads.createdAt, vnDayEndOf(f.to)!)] : []),
-    ...(vnDayStartOf(f.dfrom) ? [gte(leads.deliveredAt, vnDayStartOf(f.dfrom)!)] : []),
+    ...(vnDayStartOf(f.dfrom)
+      ? [gte(leads.deliveredAt, vnDayStartOf(f.dfrom)!)]
+      : []),
     ...(vnDayEndOf(f.dto) ? [lte(leads.deliveredAt, vnDayEndOf(f.dto)!)] : []),
   );
 
-  const [dueTotalR, assignedTotalR] = await Promise.all([
+  const [dueTotalR, assignedTotalR, thangNhanSo] = await Promise.all([
     db
       .select({ n: count() })
       .from(leads)
-      .where(and(...scopeConds, resaleVisibleCond(), lte(leads.resaleNextAt, endToday))),
+      .where(
+        and(
+          ...scopeConds,
+          resaleVisibleCond(),
+          lte(leads.resaleNextAt, endToday),
+        ),
+      ),
     db.select({ n: count() }).from(leads).where(assignedWhere),
+    // SỐ ĐÃ CHIA THEO THÁNG NHẬN (cả job, theo người chăm đang lọc nếu có) + DS đơn gốc.
+    db
+      .select({
+        mon: sql<string>`to_char(date_trunc('month', ${leads.resaleAssignedAt} at time zone 'Asia/Ho_Chi_Minh'), 'YYYY-MM')`.mapWith(
+          String,
+        ),
+        n: sql<number>`count(*)::int`.mapWith(Number),
+        ds: tongGiaTriDonGocSql().mapWith(Number),
+      })
+      .from(leads)
+      .where(
+        and(
+          ...scopeConds,
+          resaleVisibleCond(),
+          isNotNull(leads.resaleUserId),
+          isNotNull(leads.resaleAssignedAt),
+          ...(anv ? [eq(leads.resaleUserId, anv)] : []),
+        ),
+      )
+      .groupBy(sql`1`)
+      .orderBy(sql`1 desc`),
   ]);
   const dueTotal = Number(dueTotalR[0]?.n ?? 0);
   const assignedTotal = Number(assignedTotalR[0]?.n ?? 0);
@@ -423,7 +486,11 @@ export default async function ResalePage({
 
   const [dueToday, list] = await Promise.all([
     db.query.leads.findMany({
-      where: and(...scopeConds, resaleVisibleCond(), lte(leads.resaleNextAt, endToday)),
+      where: and(
+        ...scopeConds,
+        resaleVisibleCond(),
+        lte(leads.resaleNextAt, endToday),
+      ),
       orderBy: asc(leads.resaleNextAt),
       limit: DUE_LIMIT,
     }),
@@ -476,6 +543,8 @@ export default async function ResalePage({
       dfrom: f.dfrom,
       dto: f.dto,
       lpage: f.lpage,
+      amon,
+      anv: anv ? String(anv) : "",
       qmon,
       qfrom: f.qfrom,
       qto: f.qto,
@@ -508,274 +577,466 @@ export default async function ResalePage({
       )}
 
       <div className="space-y-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
-      {waitingDelivery > 0 && (
-        <Link
-          href="/reconcile"
-          className="border-status-len-don/30 bg-status-len-don/8 text-status-len-don focus-visible:ring-ring/40 flex items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors hover:brightness-95 focus-visible:ring-2 focus-visible:outline-none"
-        >
-          <Truck className="size-4 shrink-0" aria-hidden />
-          <span>
-            <b className="tabular-nums">{waitingDelivery}</b> đơn đã chốt{" "}
-            <b>đang chờ giao</b> — chưa vào hàng chờ chăm sóc. Xem ở Đối soát COD →
-          </span>
-        </Link>
-      )}
-
-      <section className="space-y-2">
-        {/* Card bộ lọc hàng chờ: ngày giao · số đơn đã mua · giá trị tích luỹ · sắp xếp */}
-        <div className="bg-card border-border rounded-lg border p-3">
-          <div className="mb-2.5 flex flex-wrap items-center gap-2">
-            <Inbox className="text-status-len-don size-4" aria-hidden />
-            <span className="text-sm font-semibold">Hàng chờ chia</span>
-            <span className="bg-status-len-don/15 text-status-len-don rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums">
-              {queueTotal.toLocaleString("vi-VN")} khách
-            </span>
-            {queueTotal !== queueGrandTotal && (
-              <span className="text-muted-foreground text-xs tabular-nums">
-                / {queueGrandTotal.toLocaleString("vi-VN")} toàn hàng chờ
-              </span>
-            )}
-          </div>
-
-          <form
-            method="GET"
-            className="grid grid-cols-2 items-end gap-2 sm:grid-cols-3 lg:grid-cols-6"
+        {waitingDelivery > 0 && (
+          <Link
+            href="/reconcile"
+            className="border-status-len-don/30 bg-status-len-don/8 text-status-len-don focus-visible:ring-ring/40 flex items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors hover:brightness-95 focus-visible:ring-2 focus-visible:outline-none"
           >
-            {/* Giữ bộ lọc của danh sách "Đã gán" khi submit form này */}
-            <input type="hidden" name="from" value={f.from ?? ""} />
-            <input type="hidden" name="to" value={f.to ?? ""} />
-            <input type="hidden" name="dfrom" value={f.dfrom ?? ""} />
-            <input type="hidden" name="dto" value={f.dto ?? ""} />
-            <label className="flex flex-col gap-0.5">
-              <span className="text-muted-foreground text-[11px]">Tháng giao</span>
-              <select
-                name="qmon"
-                defaultValue={qmon}
-                className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
-              >
-                <option value="">
-                  Mọi tháng ({queueGrandTotal.toLocaleString("vi-VN")})
-                </option>
-                {byMonth.map((m) => (
-                  <option key={m.mon} value={m.mon}>
-                    {monthLabel(m.mon)} ({Number(m.n).toLocaleString("vi-VN")})
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-0.5">
-              <span className="text-muted-foreground text-[11px]">Giao từ</span>
-              <DateField name="qfrom" defaultValue={f.qfrom ?? ""} className="w-full" />
-            </label>
-            <label className="flex flex-col gap-0.5">
-              <span className="text-muted-foreground text-[11px]">đến</span>
-              <DateField name="qto" defaultValue={f.qto ?? ""} className="w-full" />
-            </label>
-            <label className="flex flex-col gap-0.5">
-              <span className="text-muted-foreground text-[11px]">Số đơn đã mua</span>
-              <select
-                name="qmin"
-                defaultValue={String(minOrders)}
-                className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
-              >
-                {MIN_ORDER_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-0.5">
-              <span className="text-muted-foreground text-[11px]">Tích luỹ</span>
-              <select
-                name="qval"
-                defaultValue={String(minValue)}
-                className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
-              >
-                {MIN_VALUE_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="flex items-end gap-2">
-              <label className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="text-muted-foreground text-[11px]">Sắp xếp</span>
+            <Truck className="size-4 shrink-0" aria-hidden />
+            <span>
+              <b className="tabular-nums">{waitingDelivery}</b> đơn đã chốt{" "}
+              <b>đang chờ giao</b> — chưa vào hàng chờ chăm sóc. Xem ở Đối soát
+              COD →
+            </span>
+          </Link>
+        )}
+
+        <section className="space-y-2">
+          {/* Card bộ lọc hàng chờ: ngày giao · số đơn đã mua · giá trị tích luỹ · sắp xếp */}
+          <div className="bg-card border-border rounded-lg border p-3">
+            <div className="mb-2.5 flex flex-wrap items-center gap-2">
+              <Inbox className="text-status-len-don size-4" aria-hidden />
+              <span className="text-sm font-semibold">Hàng chờ chia</span>
+              <span className="bg-status-len-don/15 text-status-len-don rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums">
+                {queueTotal.toLocaleString("vi-VN")} khách
+              </span>
+              {queueTotal !== queueGrandTotal && (
+                <span className="text-muted-foreground text-xs tabular-nums">
+                  / {queueGrandTotal.toLocaleString("vi-VN")} toàn hàng chờ
+                </span>
+              )}
+            </div>
+
+            <form
+              method="GET"
+              className="grid grid-cols-2 items-end gap-2 sm:grid-cols-3 lg:grid-cols-6"
+            >
+              {/* Giữ bộ lọc của danh sách "Đã gán" khi submit form này */}
+              <input type="hidden" name="from" value={f.from ?? ""} />
+              <input type="hidden" name="to" value={f.to ?? ""} />
+              <input type="hidden" name="dfrom" value={f.dfrom ?? ""} />
+              <input type="hidden" name="dto" value={f.dto ?? ""} />
+              <input type="hidden" name="amon" value={amon} />
+              <input type="hidden" name="anv" value={anv ? String(anv) : ""} />
+              <label className="flex flex-col gap-0.5">
+                <span className="text-muted-foreground text-[11px]">
+                  Tháng giao
+                </span>
                 <select
-                  name="qsort"
-                  defaultValue={sort}
-                  className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 w-full rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
+                  name="qmon"
+                  defaultValue={qmon}
+                  className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
                 >
-                  {RESALE_SORT_OPTIONS.map((o) => (
+                  <option value="">
+                    Mọi tháng ({queueGrandTotal.toLocaleString("vi-VN")})
+                  </option>
+                  {byMonth.map((m) => (
+                    <option key={m.mon} value={m.mon}>
+                      {monthLabel(m.mon)} ({Number(m.n).toLocaleString("vi-VN")}
+                      )
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-col gap-0.5">
+                <span className="text-muted-foreground text-[11px]">
+                  Giao từ
+                </span>
+                <DateField
+                  name="qfrom"
+                  defaultValue={f.qfrom ?? ""}
+                  className="w-full"
+                />
+              </label>
+              <label className="flex flex-col gap-0.5">
+                <span className="text-muted-foreground text-[11px]">đến</span>
+                <DateField
+                  name="qto"
+                  defaultValue={f.qto ?? ""}
+                  className="w-full"
+                />
+              </label>
+              <label className="flex flex-col gap-0.5">
+                <span className="text-muted-foreground text-[11px]">
+                  Số đơn đã mua
+                </span>
+                <select
+                  name="qmin"
+                  defaultValue={String(minOrders)}
+                  className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
+                >
+                  {MIN_ORDER_OPTIONS.map((o) => (
                     <option key={o.value} value={o.value}>
                       {o.label}
                     </option>
                   ))}
                 </select>
               </label>
-              <Button type="submit" size="sm" className="h-9 pointer-coarse:min-h-11">
-                Lọc
-              </Button>
+              <label className="flex flex-col gap-0.5">
+                <span className="text-muted-foreground text-[11px]">
+                  Tích luỹ
+                </span>
+                <select
+                  name="qval"
+                  defaultValue={String(minValue)}
+                  className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
+                >
+                  {MIN_VALUE_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="flex items-end gap-2">
+                <label className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="text-muted-foreground text-[11px]">
+                    Sắp xếp
+                  </span>
+                  <select
+                    name="qsort"
+                    defaultValue={sort}
+                    className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 w-full rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
+                  >
+                    {RESALE_SORT_OPTIONS.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <Button
+                  type="submit"
+                  size="sm"
+                  className="h-9 pointer-coarse:min-h-11"
+                >
+                  Lọc
+                </Button>
+              </div>
+            </form>
+
+            {/* Nguồn data đến từ đâu */}
+            <div className="mt-2.5 flex flex-wrap gap-2 text-xs">
+              <span className="border-border bg-muted/40 inline-flex items-center gap-1.5 rounded-md border px-2 py-1">
+                <Database
+                  className="text-status-len-don size-3.5"
+                  aria-hidden
+                />
+                Nhanh.vn:{" "}
+                <b className="tabular-nums">
+                  {src.nhanh.toLocaleString("vi-VN")}
+                </b>
+              </span>
+              <span className="border-border bg-muted/40 inline-flex items-center gap-1.5 rounded-md border px-2 py-1">
+                <Upload className="text-accent-warm size-3.5" aria-hidden />
+                Import CSV (Sheet cũ · landing):{" "}
+                <b className="tabular-nums">
+                  {src.importCsv.toLocaleString("vi-VN")}
+                </b>
+              </span>
+              <span className="border-border bg-muted/40 inline-flex items-center gap-1.5 rounded-md border px-2 py-1">
+                <Webhook className="text-primary size-3.5" aria-hidden />
+                Webhook/Landing:{" "}
+                <b className="tabular-nums">
+                  {src.webhook.toLocaleString("vi-VN")}
+                </b>
+              </span>
             </div>
-          </form>
-
-          {/* Nguồn data đến từ đâu */}
-          <div className="mt-2.5 flex flex-wrap gap-2 text-xs">
-            <span className="border-border bg-muted/40 inline-flex items-center gap-1.5 rounded-md border px-2 py-1">
-              <Database className="text-status-len-don size-3.5" aria-hidden />
-              Nhanh.vn: <b className="tabular-nums">{src.nhanh.toLocaleString("vi-VN")}</b>
-            </span>
-            <span className="border-border bg-muted/40 inline-flex items-center gap-1.5 rounded-md border px-2 py-1">
-              <Upload className="text-accent-warm size-3.5" aria-hidden />
-              Import CSV (Sheet cũ · landing):{" "}
-              <b className="tabular-nums">{src.importCsv.toLocaleString("vi-VN")}</b>
-            </span>
-            <span className="border-border bg-muted/40 inline-flex items-center gap-1.5 rounded-md border px-2 py-1">
-              <Webhook className="text-primary size-3.5" aria-hidden />
-              Webhook/Landing: <b className="tabular-nums">{src.webhook.toLocaleString("vi-VN")}</b>
-            </span>
           </div>
-        </div>
 
-        <ResaleAssignClient
-          leads={unassigned.map((l) => {
-            const { code, name } = splitImportCode(l.name);
-            return {
-              id: l.id,
-              name,
-              code,
-              phone: l.phone,
-              realValue: l.realValue ?? l.value,
-              closedAt: (l.closedAt ?? l.updatedAt).toISOString(),
-              deliveredAt: l.deliveredAt ? l.deliveredAt.toISOString() : null,
-              nOrders: Number(l.nOrders ?? 0),
-              totalCod: Number(l.totalCod ?? 0),
-              resaleNote: l.resaleNote,
-              nhanhImport: (() => {
-                // Cùng ranh giới với ô đếm phía trên: `imported` VÀ KHÔNG phải nạp từ
-                // Sheet cũ. Thiếu vế sau thì 135 lead nạp từ Sheet — vốn là lead QUẢNG
-                // CÁO thật, có fbclid/campaign_id — bị dán nhãn "Nhanh" (khách tự mua).
-                const m = (l.sourceMeta as Record<string, unknown> | null) ?? {};
-                return m.imported === true && m.import_source !== "sheet";
-              })(),
-              // MỤC 22: giao trong 3 ngày gần đây = khách MỚI nhận hàng → badge "Mới giao"
-              freshDelivered:
-                l.deliveredAt != null && l.deliveredAt.getTime() > freshCutoff,
-            };
-          })}
-          batchIds={batchIdRows.map((r) => r.id)}
-          queueTotal={queueTotal}
-          page={qPage.page}
-          totalPages={qPage.totalPages}
-          resaleStaff={resaleStaff.map((s) => ({
-            id: s.id,
-            displayName: s.displayName,
-            roleLabel: ROLE_LABEL[s.role] ?? s.role,
-            holding: holdingBy.get(s.id) ?? 0,
-          }))}
-        />
-        <Pagination
-          page={qPage.page}
-          totalPages={qPage.totalPages}
-          hrefFor={(p) => queueHref({ qpage: String(p) })}
-        />
-      </section>
-
-      {viecCham.length > 0 && (
-        <section>
-          <h2 className="text-accent-warm mb-2 flex items-center gap-1.5 text-sm font-semibold">
-            <PhoneCall className="size-4" aria-hidden />
-            Lịch chăm sau giao hàng ({viecCham.length})
-          </h2>
-          <p className="text-muted-foreground mb-2 text-xs">
-            Tự nổi lên ở mốc 3 · 5 · 7 · 15 · 30 ngày kể từ ngày giao thành công. Gọi
-            xong bấm <b>Đã gọi</b> để mốc sau còn hiện đúng.
-          </p>
-          <CareTaskList rows={viecCham} />
+          <ResaleAssignClient
+            leads={unassigned.map((l) => {
+              const { code, name } = splitImportCode(l.name);
+              return {
+                id: l.id,
+                name,
+                code,
+                phone: l.phone,
+                realValue: l.realValue ?? l.value,
+                closedAt: (l.closedAt ?? l.updatedAt).toISOString(),
+                deliveredAt: l.deliveredAt ? l.deliveredAt.toISOString() : null,
+                nOrders: Number(l.nOrders ?? 0),
+                totalCod: Number(l.totalCod ?? 0),
+                resaleNote: l.resaleNote,
+                nhanhImport: (() => {
+                  // Cùng ranh giới với ô đếm phía trên: `imported` VÀ KHÔNG phải nạp từ
+                  // Sheet cũ. Thiếu vế sau thì 135 lead nạp từ Sheet — vốn là lead QUẢNG
+                  // CÁO thật, có fbclid/campaign_id — bị dán nhãn "Nhanh" (khách tự mua).
+                  const m =
+                    (l.sourceMeta as Record<string, unknown> | null) ?? {};
+                  return m.imported === true && m.import_source !== "sheet";
+                })(),
+                // MỤC 22: giao trong 3 ngày gần đây = khách MỚI nhận hàng → badge "Mới giao"
+                freshDelivered:
+                  l.deliveredAt != null &&
+                  l.deliveredAt.getTime() > freshCutoff,
+              };
+            })}
+            batchIds={batchIdRows.map((r) => r.id)}
+            queueTotal={queueTotal}
+            page={qPage.page}
+            totalPages={qPage.totalPages}
+            resaleStaff={resaleStaff.map((s) => ({
+              id: s.id,
+              displayName: s.displayName,
+              roleLabel: ROLE_LABEL[s.role] ?? s.role,
+              holding: holdingBy.get(s.id) ?? 0,
+            }))}
+          />
+          <Pagination
+            page={qPage.page}
+            totalPages={qPage.totalPages}
+            hrefFor={(p) => queueHref({ qpage: String(p) })}
+          />
         </section>
-      )}
 
-      {dueToday.length > 0 && (
-        <section>
-          <h2 className="text-accent-warm mb-2 flex items-center gap-1.5 text-sm font-semibold">
-            <CalendarClock className="size-4" aria-hidden />
-            Hôm nay cần chăm ({dueTotal})
-          </h2>
-          <div className="hc-stagger grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(320px,1fr))]">
-            {dueToday.map((l) => (
-              <ResaleRow key={l.id} lead={l} highlight lastNote={ghiChu.get(l.id)?.lastNote ?? null} don={donTheoLead.get(l.id)} />
-            ))}
-          </div>
-          {dueTotal > dueToday.length && (
-            <p className="text-muted-foreground mt-2 text-[11px]">
-              Đang hiện {dueToday.length}/{dueTotal} khách tới hạn — chăm xong sẽ hiện tiếp.
+        {viecCham.length > 0 && (
+          <section>
+            <h2 className="text-accent-warm mb-2 flex items-center gap-1.5 text-sm font-semibold">
+              <PhoneCall className="size-4" aria-hidden />
+              Lịch chăm sau giao hàng ({viecCham.length})
+            </h2>
+            <p className="text-muted-foreground mb-2 text-xs">
+              Tự nổi lên ở mốc 3 · 5 · 7 · 15 · 30 ngày kể từ ngày giao thành
+              công. Gọi xong bấm <b>Đã gọi</b> để mốc sau còn hiện đúng.
             </p>
-          )}
-        </section>
-      )}
+            <CareTaskList rows={viecCham} />
+          </section>
+        )}
 
-      <section>
-        <h2 className="mb-2 text-sm font-semibold">
-          Đã gán resale ({assignedTotal.toLocaleString("vi-VN")})
-        </h2>
-        {/* MỤC 17 — đảo số chăm sóc giữa 2 resale (QL/admin). Panel tự nạp khách của người
+        {dueToday.length > 0 && (
+          <section>
+            <h2 className="text-accent-warm mb-2 flex items-center gap-1.5 text-sm font-semibold">
+              <CalendarClock className="size-4" aria-hidden />
+              Hôm nay cần chăm ({dueTotal})
+            </h2>
+            <div className="hc-stagger grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(320px,1fr))]">
+              {dueToday.map((l) => (
+                <ResaleRow
+                  key={l.id}
+                  lead={l}
+                  highlight
+                  lastNote={ghiChu.get(l.id)?.lastNote ?? null}
+                  don={donTheoLead.get(l.id)}
+                />
+              ))}
+            </div>
+            {dueTotal > dueToday.length && (
+              <p className="text-muted-foreground mt-2 text-[11px]">
+                Đang hiện {dueToday.length}/{dueTotal} khách tới hạn — chăm xong
+                sẽ hiện tiếp.
+              </p>
+            )}
+          </section>
+        )}
+
+        <section>
+          <h2 className="mb-2 text-sm font-semibold">
+            Đã gán resale ({assignedTotal.toLocaleString("vi-VN")})
+          </h2>
+          {/* MỤC 17 — đảo số chăm sóc giữa 2 resale (QL/admin). Panel tự nạp khách của người
             nguồn theo yêu cầu qua /api/leads/by-resale (không phụ thuộc mẫu nạp sẵn). */}
-        <ResaleReassignClient
-          resaleStaff={resaleStaff.map((s) => ({
-            id: s.id,
-            displayName: s.displayName,
-            holding: holdingBy.get(s.id) ?? 0,
-          }))}
-        />
-        <form
-          method="GET"
-          className="bg-card border-border mb-3 grid grid-cols-2 items-end gap-2 rounded-lg border p-3 sm:grid-cols-5"
-        >
-          {/* Giữ bộ lọc hàng chờ khi submit form này */}
-          <input type="hidden" name="qmon" value={qmon} />
-          <input type="hidden" name="qmin" value={minOrders || ""} />
-          <input type="hidden" name="qval" value={minValue || ""} />
-          <input type="hidden" name="qsort" value={sort} />
-          <label className="flex flex-col gap-0.5">
-            <span className="text-muted-foreground text-[11px]">Tạo từ</span>
-            <DateField name="from" defaultValue={f.from ?? ""} className="w-[150px]" />
-          </label>
-          <label className="flex flex-col gap-0.5">
-            <span className="text-muted-foreground text-[11px]">đến</span>
-            <DateField name="to" defaultValue={f.to ?? ""} className="w-[150px]" />
-          </label>
-          <label className="flex flex-col gap-0.5">
-            <span className="text-muted-foreground text-[11px]">Giao từ</span>
-            <DateField name="dfrom" defaultValue={f.dfrom ?? ""} className="w-[150px]" />
-          </label>
-          <label className="flex flex-col gap-0.5">
-            <span className="text-muted-foreground text-[11px]">đến</span>
-            <DateField name="dto" defaultValue={f.dto ?? ""} className="w-[150px]" />
-          </label>
-          <Button type="submit" size="sm" className="h-9 pointer-coarse:min-h-11">
-            Lọc
-          </Button>
-        </form>
-        <div className="hc-stagger grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(320px,1fr))]">
-          {listRest.map((l) => (
-            <ResaleRow key={l.id} lead={l} lastNote={ghiChu.get(l.id)?.lastNote ?? null} don={donTheoLead.get(l.id)} />
-          ))}
-          {listRest.length === 0 && (
-            <EmptyState
-              className="col-span-full"
-              icon={Inbox}
-              title="Chưa có lead nào"
-              description="Chưa có lead chốt/lên đơn khớp bộ lọc để chăm sóc."
-            />
+          <ResaleReassignClient
+            resaleStaff={resaleStaff.map((s) => ({
+              id: s.id,
+              displayName: s.displayName,
+              holding: holdingBy.get(s.id) ?? 0,
+            }))}
+          />
+          {/* SỐ ĐÃ CHIA THEO THÁNG NHẬN — QL nhìn là biết đợt tháng này chia bao nhiêu số,
+            trị giá bao nhiêu (theo đơn gốc). Bấm một dòng = lọc danh sách theo tháng đó. */}
+          {thangNhanSo.length > 0 && (
+            <div className="border-border mb-3 overflow-x-auto rounded-lg border">
+              <table className="w-full min-w-[360px] text-sm">
+                <thead>
+                  <tr className="bg-muted/40 text-muted-foreground text-[11px] uppercase">
+                    <th className="px-3 py-2 text-left font-semibold">
+                      Tháng nhận số
+                    </th>
+                    <th className="px-3 py-2 text-right font-semibold">
+                      Số data
+                    </th>
+                    <th className="px-3 py-2 text-right font-semibold">
+                      DS nhận (đơn gốc)
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {thangNhanSo.map((m) => (
+                    <tr
+                      key={m.mon}
+                      className={
+                        "border-border/60 border-t" +
+                        (amon === m.mon ? " bg-primary/5" : "")
+                      }
+                    >
+                      <td className="px-3 py-1.5">
+                        <Link
+                          href={queueHref({
+                            amon: amon === m.mon ? "" : m.mon,
+                            lpage: "",
+                          })}
+                          className="text-primary font-mono text-xs underline-offset-2 hover:underline"
+                        >
+                          {m.mon.slice(5, 7)}/{m.mon.slice(0, 4)}
+                        </Link>
+                      </td>
+                      <td className="px-3 py-1.5 text-right tabular-nums">
+                        {m.n.toLocaleString("vi-VN")}
+                      </td>
+                      <td className="px-3 py-1.5 text-right tabular-nums">
+                        {formatMoney(m.ds)}
+                      </td>
+                    </tr>
+                  ))}
+                  <tr className="bg-muted/40 border-border border-t font-semibold">
+                    <td className="px-3 py-1.5">
+                      Tổng{anv ? " (người đang lọc)" : ""}
+                    </td>
+                    <td className="px-3 py-1.5 text-right tabular-nums">
+                      {thangNhanSo
+                        .reduce((t, m) => t + m.n, 0)
+                        .toLocaleString("vi-VN")}
+                    </td>
+                    <td className="px-3 py-1.5 text-right tabular-nums">
+                      {formatMoney(thangNhanSo.reduce((t, m) => t + m.ds, 0))}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           )}
-        </div>
-        <Pagination
-          page={lPage.page}
-          totalPages={lPage.totalPages}
-          hrefFor={(p) => queueHref({ lpage: String(p) })}
-        />
-      </section>
+          <form
+            method="GET"
+            className="bg-card border-border mb-3 grid grid-cols-2 items-end gap-2 rounded-lg border p-3 sm:grid-cols-4 lg:grid-cols-7"
+          >
+            {/* Giữ bộ lọc hàng chờ khi submit form này */}
+            <input type="hidden" name="qmon" value={qmon} />
+            <input type="hidden" name="qmin" value={minOrders || ""} />
+            <input type="hidden" name="qval" value={minValue || ""} />
+            <input type="hidden" name="qsort" value={sort} />
+            <label className="flex flex-col gap-0.5">
+              <span className="text-muted-foreground text-[11px]">
+                Tháng nhận số
+              </span>
+              <select
+                name="amon"
+                defaultValue={amon}
+                className="border-input bg-background h-9 rounded-md border px-2 text-sm pointer-coarse:min-h-11"
+              >
+                <option value="">Mọi tháng</option>
+                {thangNhanSo.map((m) => (
+                  <option key={m.mon} value={m.mon}>
+                    {m.mon.slice(5, 7)}/{m.mon.slice(0, 4)} (
+                    {m.n.toLocaleString("vi-VN")})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-0.5">
+              <span className="text-muted-foreground text-[11px]">
+                Người chăm
+              </span>
+              <select
+                name="anv"
+                defaultValue={anv ? String(anv) : ""}
+                className="border-input bg-background h-9 rounded-md border px-2 text-sm pointer-coarse:min-h-11"
+              >
+                <option value="">Mọi người</option>
+                {resaleStaff.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.displayName} (
+                    {(holdingBy.get(s.id) ?? 0).toLocaleString("vi-VN")})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-0.5">
+              <span className="text-muted-foreground text-[11px]">Tạo từ</span>
+              <DateField
+                name="from"
+                defaultValue={f.from ?? ""}
+                className="w-[150px]"
+              />
+            </label>
+            <label className="flex flex-col gap-0.5">
+              <span className="text-muted-foreground text-[11px]">đến</span>
+              <DateField
+                name="to"
+                defaultValue={f.to ?? ""}
+                className="w-[150px]"
+              />
+            </label>
+            <label className="flex flex-col gap-0.5">
+              <span className="text-muted-foreground text-[11px]">Giao từ</span>
+              <DateField
+                name="dfrom"
+                defaultValue={f.dfrom ?? ""}
+                className="w-[150px]"
+              />
+            </label>
+            <label className="flex flex-col gap-0.5">
+              <span className="text-muted-foreground text-[11px]">đến</span>
+              <DateField
+                name="dto"
+                defaultValue={f.dto ?? ""}
+                className="w-[150px]"
+              />
+            </label>
+            <Button
+              type="submit"
+              size="sm"
+              className="h-9 pointer-coarse:min-h-11"
+            >
+              Lọc
+            </Button>
+            {(amon || anv || f.from || f.to || f.dfrom || f.dto) && (
+              <Button
+                asChild
+                variant="ghost"
+                size="sm"
+                className="h-9 pointer-coarse:min-h-11"
+              >
+                <Link
+                  href={queueHref({
+                    amon: "",
+                    anv: "",
+                    from: "",
+                    to: "",
+                    dfrom: "",
+                    dto: "",
+                    lpage: "",
+                  })}
+                >
+                  Xoá lọc
+                </Link>
+              </Button>
+            )}
+          </form>
+          <div className="hc-stagger grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(320px,1fr))]">
+            {listRest.map((l) => (
+              <ResaleRow
+                key={l.id}
+                lead={l}
+                lastNote={ghiChu.get(l.id)?.lastNote ?? null}
+                don={donTheoLead.get(l.id)}
+              />
+            ))}
+            {listRest.length === 0 && (
+              <EmptyState
+                className="col-span-full"
+                icon={Inbox}
+                title="Chưa có lead nào"
+                description="Chưa có lead chốt/lên đơn khớp bộ lọc để chăm sóc."
+              />
+            )}
+          </div>
+          <Pagination
+            page={lPage.page}
+            totalPages={lPage.totalPages}
+            hrefFor={(p) => queueHref({ lpage: String(p) })}
+          />
+        </section>
       </div>
     </div>
   );

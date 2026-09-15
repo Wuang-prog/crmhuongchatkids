@@ -20,6 +20,7 @@ import { mediaDinhKem } from "@/lib/media-tin";
 import { keoTinCuaHoiThoai } from "@/lib/hop-thu-meta";
 import { getProjectTeam, vaiTroDat } from "@/lib/scope";
 import { GiaoInline } from "./giao-inline";
+import { TheHoiThoai } from "./the-hoi-thoai";
 import { NoProject } from "@/components/no-project";
 
 export const metadata = { title: "Hộp thư · HC CRM" };
@@ -210,20 +211,20 @@ export default async function InboxPage({
   const ds = conNua ? duLieu.slice(0, soHien) : duLieu;
 
   const boLoc = (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="hc-panel flex flex-wrap items-center gap-2 p-2">
       {/* Biểu mẫu GET thuần: không cần mã trình duyệt, Enter là tìm, bấm Back là quay
           lại đúng kết quả cũ. */}
       <form
         action="/hop-thu"
         method="get"
-        className="flex min-w-0 flex-1 items-center"
+        className="flex min-w-[18rem] flex-1 items-center"
       >
         {chiDangCho && <input type="hidden" name="chuaDoc" value="1" />}
         {loc && <input type="hidden" name="nv" value={loc} />}
         {pageHopLe ? (
           <input type="hidden" name="page" value={String(pageHopLe)} />
         ) : null}
-        <div className="relative w-full max-w-sm">
+        <div className="relative w-full max-w-md">
           <Search
             className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2"
             aria-hidden
@@ -247,9 +248,7 @@ export default async function InboxPage({
         title="Hội thoại mà người nói câu cuối là khách — shop chưa trả lời"
         className={cn(
           "hc-chip rounded-lg px-2.5 py-1.5 text-xs font-semibold",
-          chiDangCho
-            ? "border-primary bg-primary text-primary-foreground"
-            : "",
+          chiDangCho ? "border-primary bg-primary text-primary-foreground" : "",
         )}
       >
         Khách đang chờ ({tongHop?.dangCho ?? 0})
@@ -288,22 +287,22 @@ export default async function InboxPage({
       {Boolean(q || chiDangCho || loc || pageHopLe) && (
         <Link
           href="/hop-thu"
-          className="text-muted-foreground text-xs underline"
+          className="text-muted-foreground rounded-lg px-2 py-1 text-xs font-semibold hover:bg-muted hover:text-foreground"
         >
           Xoá lọc
         </Link>
       )}
       {/* GỘP / TÁCH THEO PAGE — chỉ hiện khi job có từ 2 page. */}
       {theoPage.length > 1 && (
-        <div className="flex basis-full flex-wrap items-center gap-1.5 text-xs">
-          <span className="text-muted-foreground">Page:</span>
+        <div className="border-border/70 flex basis-full flex-wrap items-center gap-1.5 border-t pt-2 text-xs">
+          <span className="text-muted-foreground px-1 font-semibold">Page</span>
           <Link
             href={duongDan({ page: undefined, c: undefined, n: undefined })}
             className={cn(
-                "hc-chip rounded-lg px-2 py-1 font-semibold",
-                !pageHopLe
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "",
+              "hc-chip rounded-lg px-2 py-1 font-semibold",
+              !pageHopLe
+                ? "border-primary bg-primary text-primary-foreground"
+                : "",
             )}
           >
             Gộp tất cả (
@@ -452,11 +451,11 @@ export default async function InboxPage({
       <div
         className={cn(
           "grid gap-3",
-          "md:h-[calc(100dvh-13rem)]",
-          "md:grid-cols-[13rem_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)_auto]",
-          "lg:grid-cols-[16rem_minmax(0,1fr)]",
-          "xl:grid-cols-[17rem_minmax(0,1fr)_16rem] xl:grid-rows-[minmax(0,1fr)]",
-          "2xl:grid-cols-[19rem_minmax(0,1fr)_18rem]",
+          "md:h-[calc(100dvh-14rem)]",
+          "md:grid-cols-[16rem_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)_auto]",
+          "lg:grid-cols-[18rem_minmax(0,1fr)]",
+          "xl:grid-cols-[18rem_minmax(34rem,1fr)_18rem] xl:grid-rows-[minmax(0,1fr)]",
+          "2xl:grid-cols-[20rem_minmax(38rem,1fr)_19rem]",
         )}
       >
         {/* Danh sách hội thoại */}
@@ -553,7 +552,7 @@ export default async function InboxPage({
             !daChon && "hidden md:flex",
           )}
         >
-          <div className="border-border/75 bg-card/85 flex items-center gap-2 border-b p-3">
+          <div className="border-border/75 bg-card/85 flex flex-wrap items-center gap-2 border-b p-3">
             {/* Quay lại danh sách — chỉ cần trên điện thoại (máy tính thấy cả 2 cột). */}
             <Link
               href={duongDan({ c: undefined })}
@@ -586,6 +585,16 @@ export default async function InboxPage({
                 {chon.page}
               </span>
             </span>
+            {/* Gắn thẻ ngay đầu khung chat (chị QL 15/09) — cùng bộ thẻ, cùng API với bảng
+                thông tin khách; bảng đó nằm dưới/ngoài tầm mắt người đang trả lời. */}
+            <div className="basis-full">
+              <TheHoiThoai
+                key={`the-${chon.id}`}
+                conversationId={chon.id}
+                nhan={chon.nhan}
+                coQuyen={Boolean(vaiTro)}
+              />
+            </div>
           </div>
 
           {/* flex-col-reverse + mảng tin theo thứ tự MỚI→CŨ: trình duyệt tự neo thanh
