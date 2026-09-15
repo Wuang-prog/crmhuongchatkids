@@ -72,6 +72,20 @@ export type SendCapiArgs = {
   eventSourceUrl?: string;
   /** Kèm `action_source: "business_messaging"` — kênh tin nhắn sinh ra đơn. */
   messagingChannel?: "messenger" | "instagram" | "whatsapp";
+  /** Mốc event (Date). Bỏ trống = bây giờ. Meta chỉ nhận trong 7 ngày gần nhất. */
+  eventTime?: Date;
+  /**
+   * Khi Meta từ chối event nhắn tin vì tập dữ liệu CHƯA NỐI PAGE (mã 2804131 — đo 11:05
+   * 15/09/2026), gửi lại KHÔNG kèm PSID với action_source này để value vẫn về. Bỏ trống
+   * = "other".
+   */
+  fallbackActionSource?: string;
+  /**
+   * KHÔNG gửi lại bản không PSID khi gặp 2804131 — dùng cho event "Lead" từ inbox: bỏ
+   * PSID thì nó thành Lead thường, lẫn vào tín hiệu tối ưu của camp landing. Để null
+   * cột đánh dấu → cron thử lại tới khi chủ nối page vào tập dữ liệu.
+   */
+  khongGuiLaiKhiChuaNoiPage?: boolean;
   userData: CapiUserData;
   customData?: Record<string, unknown>;
 };
@@ -121,7 +135,7 @@ export async function sendCapiEvent(args: SendCapiArgs): Promise<CapiResult> {
 
   const eventData: Record<string, unknown> = {
     event_name: args.eventName,
-    event_time: Math.floor(Date.now() / 1000),
+    event_time: Math.floor((args.eventTime?.getTime() ?? Date.now()) / 1000),
     event_id: args.eventId,
     action_source: args.actionSource || "website",
     user_data,
@@ -149,6 +163,26 @@ export async function sendCapiEvent(args: SendCapiArgs): Promise<CapiResult> {
       const rb = await res.json().catch(() => ({}));
       last = { ok: res.ok, status: res.status, body: rb };
       if (res.ok) return last;
+      // 2804131 "Sự kiện nhắn tin không có trang nào liên kết với tập dữ liệu": pixel
+      // chưa nối page trong Events Manager (việc của chủ tài khoản). Không phải lỗi tạm
+      // → thử lại vô ích; gửi lại bản KHÔNG PSID để ít nhất value + SĐT vẫn về Meta.
+      const subcode = (rb as { error?: { error_subcode?: number } })?.error
+        ?.error_subcode;
+      if (
+        res.status === 400 &&
+        subcode === 2804131 &&
+        user_data.page_id &&
+        !args.khongGuiLaiKhiChuaNoiPage
+      ) {
+        console.warn(
+          `[capi] pixel ${args.pixelId} chưa nối page ${String(user_data.page_id)} — gửi lại ${args.eventName} ${args.eventId} không PSID. Chủ vào Events Manager → tập dữ liệu → Kết nối page.`,
+        );
+        delete user_data.page_id;
+        delete user_data.page_scoped_user_id;
+        delete eventData.messaging_channel;
+        eventData.action_source = args.fallbackActionSource ?? "other";
+        continue; // vòng sau gửi body đã sửa (body giữ tham chiếu tới eventData)
+      }
     } catch (e) {
       last = {
         ok: false,

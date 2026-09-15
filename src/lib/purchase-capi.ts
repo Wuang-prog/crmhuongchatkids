@@ -40,9 +40,7 @@ function looksLikeTestLead(lead: {
  * không?" — có, NẾU gửi hai trường này; Pancake không tự làm việc đó cho đơn CRM).
  * Không có hội thoại → trả null, event đi đường cũ (SĐT băm, phone_call).
  */
-async function nguonTinNhanCuaLead(
-  leadId: number,
-): Promise<{
+async function nguonTinNhanCuaLead(leadId: number): Promise<{
   pageId: string;
   psid: string;
   kenh: "messenger" | "instagram";
@@ -192,6 +190,7 @@ export async function firePurchaseForLead(leadId: number): Promise<FireResult> {
     // Khách từ inbox → business_messaging (kèm PSID); còn lại sale chốt qua điện thoại.
     actionSource: inbox.actionSource ?? "phone_call",
     messagingChannel: inbox.messagingChannel,
+    fallbackActionSource: "phone_call",
     // landing mới gửi landing_url trong source_meta → Meta biết event bắt nguồn URL nào
     eventSourceUrl: str("landing_url"),
     userData: {
@@ -393,6 +392,7 @@ export async function fireResalePurchase(orderId: number): Promise<FireResult> {
     eventId,
     actionSource: inbox.actionSource ?? "phone_call", // resale up đơn qua điện thoại
     messagingChannel: inbox.messagingChannel,
+    fallbackActionSource: "phone_call",
     eventSourceUrl: str("landing_url"),
     userData: {
       phone: lead.phone,

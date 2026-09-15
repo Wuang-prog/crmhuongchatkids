@@ -8,6 +8,7 @@
 // CHỈ ĐỌC từ Nhanh. Bảo vệ bằng CRON_SECRET giống các cron khác.
 import { timingSafeEqual } from "node:crypto";
 import { ghiNhipCron } from "@/lib/cron-heartbeat";
+import { banPurchaseDonNhanhConThieu } from "@/lib/capi-inbox";
 import { NextRequest, NextResponse } from "next/server";
 import { jsonError } from "@/lib/api";
 import { dongBoTrangThaiDon, donKetLau } from "@/lib/nhanh-order-status";
@@ -26,6 +27,14 @@ export async function GET(req: NextRequest) {
   }
 
   const kq = await dongBoTrangThaiDon();
+  // Đơn Nhanh vừa thành công (kéo về/đổi trạng thái) → báo Purchase có value lên Meta.
+  // Ads Manager HCK 15/09: 157 lượt mua · 0₫ vì đơn lên ở Nhanh không qua CRM.
+  const capiDonNhanh = await banPurchaseDonNhanhConThieu(60).catch((e) => ({
+    quet: 0,
+    gui: 0,
+    boQua: 0,
+    loi: e instanceof Error ? e.message : String(e),
+  }));
 
   // Đơn kẹt "chờ xác nhận" quá 24h = kho chưa xử lý. Đưa vào kết quả để người trực
   // cron nhìn thấy ngay, thay vì phải tự đi dò. Không tự động làm gì với chúng.
@@ -33,6 +42,7 @@ export async function GET(req: NextRequest) {
 
   await ghiNhipCron("sync-order-status", true);
   return NextResponse.json({
+    capiDonNhanh,
     ts: new Date().toISOString(),
     ...kq,
     donKetChoXacNhan: ket.map((d) => ({

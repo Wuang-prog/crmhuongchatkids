@@ -321,6 +321,12 @@ export const shippingOrders = pgTable(
      * không đoán ngược.
      */
     confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+    /**
+     * ĐÃ BÁO PURCHASE LÊN META cho ĐƠN NÀY (15/09/2026). Đơn kéo từ Nhanh (createdBy null)
+     * trước đây bị bỏ qua vì tưởng "hệ kia đã bắn" — thực tế Ads Manager HCK hiện 157 lượt
+     * mua · 0₫. Mỗi đơn Nhanh thành công = 1 Purchase có value, event_id theo mã đơn Nhanh.
+     */
+    capiSentAt: timestamp("capi_sent_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -623,7 +629,9 @@ export const nhanhProducts = pgTable(
     remain: integer("remain"), // tồn kho HC (inventory.depots[216221].remain)
     active: boolean("active").notNull().default(true),
     raw: jsonb("raw"),
-    syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),
+    syncedAt: timestamp("synced_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (t) => [
     uniqueIndex("nhanh_products_nhanh_id_uniq").on(t.nhanhId),
@@ -641,9 +649,7 @@ export const nhanhLocations = pgTable(
     wardId: integer("ward_id").notNull(),
     location: text("location").notNull(), // "Xã…, Huyện…, Tỉnh…"
   },
-  (t) => [
-    primaryKey({ columns: [t.cityId, t.districtId, t.wardId] }),
-  ],
+  (t) => [primaryKey({ columns: [t.cityId, t.districtId, t.wardId] })],
 );
 
 // ─── ADS AGENT — ĐÃ GỠ (dọn rác 05/08/2026) ─────────────────────────────────────
@@ -757,7 +763,10 @@ export const kenhChat = pgEnum("kenh_chat", [
 ]);
 
 /** Đường CRM nói chuyện với nền tảng: gọi API nền tảng trực tiếp, hay qua Pancake. */
-export const nhaCungCapKenh = pgEnum("nha_cung_cap_kenh", ["truc_tiep", "pancake"]);
+export const nhaCungCapKenh = pgEnum("nha_cung_cap_kenh", [
+  "truc_tiep",
+  "pancake",
+]);
 
 /** Tài khoản kênh (page) đã nối vào MỘT job. */
 
@@ -928,6 +937,12 @@ export const conversations = pgTable(
      */
     quangCaoIds: text("quang_cao_ids").array(),
     soTinNenTang: integer("so_tin_nen_tang"),
+    /**
+     * ĐÃ BÁO EVENT "Lead" (khách inbox để lại SĐT → gắn lead) lên Meta kèm PSID
+     * (15/09/2026). Tín hiệu giữa phễu cho camp tin nhắn — dày hơn Purchase, sạch hơn
+     * "bắt đầu hội thoại". Một hội thoại chỉ bắn một lần.
+     */
+    capiLeadAt: timestamp("capi_lead_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -991,7 +1006,9 @@ export const conversationNotes = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (t) => [index("conversation_notes_conv_idx").on(t.conversationId, t.createdAt)],
+  (t) => [
+    index("conversation_notes_conv_idx").on(t.conversationId, t.createdAt),
+  ],
 );
 
 // Nhịp tim của các cron — để bảng "Sức khỏe hệ thống" biết cron nào lâu chưa chạy.

@@ -2,6 +2,7 @@
 // Vercel Cron gọi mỗi ngày 1 lần. Bảo vệ bằng CRON_SECRET.
 import { timingSafeEqual } from "node:crypto";
 import { ghiNhipCron } from "@/lib/cron-heartbeat";
+import { banPurchaseDonNhanhConThieu } from "@/lib/capi-inbox";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { eq } from "drizzle-orm";
@@ -45,7 +46,10 @@ export async function GET(req: NextRequest) {
   // lặng, không làm hỏng vòng lặp của job khác.
   const dsJob = await cacJobDungNhanh();
   if (dsJob.length === 0) {
-    return NextResponse.json({ ok: true, skipped: "khong_job_nao_cau_hinh_nhanh" });
+    return NextResponse.json({
+      ok: true,
+      skipped: "khong_job_nao_cau_hinh_nhanh",
+    });
   }
   const tenJob = new Map(
     (
@@ -108,7 +112,8 @@ export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams;
   const fromParam = sp.get("from");
   const winParam = Number(sp.get("windows"));
-  const hopLeNgay = fromParam && /^\d{4}-\d{2}-\d{2}$/.test(fromParam) ? fromParam : null;
+  const hopLeNgay =
+    fromParam && /^\d{4}-\d{2}-\d{2}$/.test(fromParam) ? fromParam : null;
   const soCuaSo = winParam >= 1 && winParam <= 6 ? Math.floor(winParam) : 3;
 
   for (const p of allProjects) {
@@ -162,7 +167,15 @@ export async function GET(req: NextRequest) {
   }
 
   await ghiNhipCron("import-nhanh-success", true);
+  // Đơn vừa import xong → Purchase có value lên Meta ngay (còn trong cửa sổ 7 ngày).
+  const capiDonNhanh = await banPurchaseDonNhanhConThieu(80).catch((e) => ({
+    quet: 0,
+    gui: 0,
+    boQua: 0,
+    loi: e instanceof Error ? e.message : String(e),
+  }));
   return NextResponse.json({
+    capiDonNhanh,
     ok: true,
     ts: new Date().toISOString(),
     projects: results,

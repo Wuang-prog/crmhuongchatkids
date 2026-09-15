@@ -60,3 +60,54 @@ describe("sendCapiEvent — khách từ inbox", () => {
     expect(ev.action_source).toBe("phone_call");
   });
 });
+
+describe("sendCapiEvent — pixel chưa nối page (2804131)", () => {
+  it("gửi lại KHÔNG PSID với fallbackActionSource, value vẫn về", async () => {
+    vi.useFakeTimers();
+    const goi: string[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_u, init) => {
+      goi.push(String(init?.body));
+      if (goi.length === 1) {
+        return new Response(
+          JSON.stringify({
+            error: {
+              message: "Invalid parameter",
+              code: 100,
+              error_subcode: 2804131,
+            },
+          }),
+          { status: 400 },
+        );
+      }
+      return new Response(JSON.stringify({ events_received: 1 }), {
+        status: 200,
+      });
+    });
+    const p = sendCapiEvent({
+      pixelId: "PX",
+      accessToken: "tok",
+      eventName: "Purchase",
+      eventId: "purchase-9",
+      actionSource: "business_messaging",
+      messagingChannel: "messenger",
+      fallbackActionSource: "phone_call",
+      userData: {
+        phone: "0978045077",
+        pageId: "P",
+        pageScopedUserId: "123456",
+      },
+      customData: { value: 2700000, currency: "VND" },
+    });
+    await vi.advanceTimersByTimeAsync(1500);
+    const r = await p;
+    vi.useRealTimers();
+    expect(r.ok).toBe(true);
+    expect(goi.length).toBe(2);
+    const lan2 = JSON.parse(goi[1]).data[0];
+    expect(lan2.user_data.page_id).toBeUndefined();
+    expect(lan2.user_data.page_scoped_user_id).toBeUndefined();
+    expect(lan2.messaging_channel).toBeUndefined();
+    expect(lan2.action_source).toBe("phone_call");
+    expect(lan2.custom_data.value).toBe(2700000);
+  });
+});

@@ -4,7 +4,8 @@
 // hồ sơ khách ngay tại đây (tên lấy từ hội thoại, nguồn "Từ hộp thư", về tay người
 // đang trả lời) rồi nối — sale không phải rời hộp thư sang màn Lead để nhập tay. Trả
 // `moi: true` để màn hình đưa thẳng sang trang khách chốt + lên đơn Nhanh.
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
+import { banLeadInbox } from "@/lib/capi-inbox";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { conversations, leads } from "@/db/schema";
@@ -56,5 +57,7 @@ export async function POST(req: NextRequest) {
     .update(conversations)
     .set({ leadId })
     .where(eq(conversations.id, conversationId));
+  // Khách inbox đã có SĐT + hồ sơ → báo "Lead" kèm PSID cho Meta (sau khi trả lời).
+  after(() => banLeadInbox(conversationId).catch(() => undefined));
   return NextResponse.json({ ok: true, leadId, moi });
 }

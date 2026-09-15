@@ -21,6 +21,7 @@ import {
   keoLichSuPancake,
   keoPancakeTatCa,
 } from "@/lib/hop-thu-pancake";
+import { banLeadInboxConThieu } from "@/lib/capi-inbox";
 
 export const maxDuration = 300;
 
@@ -37,11 +38,19 @@ export async function GET(req: NextRequest) {
     return jsonError(401, "unauthorized");
   }
 
+  // "Lead" kèm PSID cho hội thoại vừa gắn lead — gọi Meta, không gọi Pancake, nên chạy
+  // kể cả lúc Pancake đang chặn.
+  const leadInbox = await banLeadInboxConThieu(30).catch(() => ({
+    quet: 0,
+    gui: 0,
+  }));
+
   const hanConLai = pancakeDangBiHan();
   if (hanConLai > 0) {
     await ghiNhipCron("keo-pancake", true);
     return NextResponse.json({
       ts: new Date().toISOString(),
+      leadInbox,
       boQua: `Pancake đang hạn chế tần suất — chờ thêm ${Math.ceil(hanConLai / 1000)}s`,
     });
   }
@@ -74,6 +83,7 @@ export async function GET(req: NextRequest) {
   );
   return NextResponse.json({
     ts: new Date().toISOString(),
+    leadInbox,
     giay: Math.round((Date.now() - t0) / 1000),
     biHanSauLuot: pancakeDangBiHan() > 0,
     nong: {
