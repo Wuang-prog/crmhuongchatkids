@@ -55,8 +55,14 @@ export function isNhanhImportedMeta(meta: unknown): boolean {
 }
 
 /** Phần bù của `isNhanhImportedMeta`: lead landing (webhook HOẶC nạp từ Sheet cũ). */
+/** Số Pancake bắt từ hội thoại page → CRM tự tạo (15/09/2026). KHÔNG phải lead landing. */
+export function isInboxMeta(meta: unknown): boolean {
+  if (!meta || typeof meta !== "object") return false;
+  return String((meta as Record<string, unknown>).tu_hop_thu ?? "") === "true";
+}
+
 export function isLandingMeta(meta: unknown): boolean {
-  return !isNhanhImportedMeta(meta);
+  return !isNhanhImportedMeta(meta) && !isInboxMeta(meta);
 }
 
 /**
@@ -66,8 +72,13 @@ export function isLandingMeta(meta: unknown): boolean {
  *
  * Bọc trong ngoặc: điều kiện có `or` nên thiếu ngoặc là bị `and` bên ngoài bẻ nghĩa.
  */
+/**
+ * 15/09/2026: loại thêm SỐ TỪ HỘP THƯ (`tu_hop_thu`). Hàng nghìn số page chat đổ về mà lọt
+ * vào đây thì "lead tháng", CPL, tỉ lệ chốt của camp landing loạn (dashboard đã hiện 1/61 vì
+ * cộng 59 số page). Hệ quả: landing + nhập Nhanh KHÔNG còn bằng tổng — phần dư là số page.
+ */
 export function landingOnlyCond(): SQL {
-  return sql`(coalesce(${leads.sourceMeta}->>'imported','') <> 'true' or ${leads.sourceMeta}->>'import_source' = 'sheet')`;
+  return sql`((coalesce(${leads.sourceMeta}->>'imported','') <> 'true' or ${leads.sourceMeta}->>'import_source' = 'sheet') and coalesce(${leads.sourceMeta}->>'tu_hop_thu','') <> 'true')`;
 }
 
 /**

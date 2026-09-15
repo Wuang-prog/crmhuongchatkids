@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { khongTuHopThuCond } from "@/lib/nguon-inbox";
 import { and, count, eq, gte, inArray, isNotNull, lte, sql } from "drizzle-orm";
 import {
   ArrowRight,
@@ -16,7 +17,12 @@ import {
   Wallet,
 } from "lucide-react";
 import { db } from "@/db";
-import { leadActivities, leads, resaleOrders, shippingOrders } from "@/db/schema";
+import {
+  leadActivities,
+  leads,
+  resaleOrders,
+  shippingOrders,
+} from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { donKetLau } from "@/lib/nhanh-order-status";
 import {
@@ -71,11 +77,11 @@ function ActionCard({
   return (
     <Link
       href={href}
-      className="group from-card to-muted/40 ring-foreground/10 focus-visible:ring-ring/50 hc-lift flex items-center gap-3 rounded-xl bg-gradient-to-b p-4 shadow-tactile ring-1 hover:shadow-tactile-lifted focus-visible:ring-2 focus-visible:outline-none"
+      className="hc-panel-neo group focus-visible:ring-ring/40 hc-lift flex items-center gap-3 p-4 hover:shadow-tactile-lifted focus-visible:ring-2 focus-visible:outline-none"
     >
       <span
         className={cn(
-          "flex size-11 shrink-0 items-center justify-center rounded-xl ring-1 ring-inset ring-current/20",
+          "flex size-11 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset ring-current/20",
           toneCls,
         )}
       >
@@ -88,7 +94,9 @@ function ActionCard({
         />
         {/* Không `truncate`: lưới 2 cột trên điện thoại cắt "Lead của tôi cần gọi"
             thành "Lead c…" / "Hàng c…" — nhãn cụt thì card mất nghĩa. */}
-        <p className="text-muted-foreground mt-1 text-sm leading-tight">{label}</p>
+        <p className="text-muted-foreground mt-1 text-sm leading-tight">
+          {label}
+        </p>
       </div>
       <ArrowRight
         className="text-muted-foreground/50 size-4 shrink-0 transition-transform group-hover:translate-x-0.5"
@@ -163,7 +171,7 @@ function RiskCard({
     </>
   );
   const className = cn(
-    "group flex min-w-0 items-start gap-3 rounded-xl border p-3 transition-colors",
+    "group flex min-w-0 items-start gap-3 rounded-lg border p-3 shadow-tactile transition-colors",
     cls.border,
     cls.bg,
   );
@@ -242,7 +250,9 @@ export default async function DashboardPage() {
         revenue: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})), 0)::bigint`,
       })
       .from(leads)
-      .where(and(inProj, isNotNull(leads.closedAt), gte(leads.closedAt, monthStart))),
+      .where(
+        and(inProj, isNotNull(leads.closedAt), gte(leads.closedAt, monthStart)),
+      ),
     // Biểu đồ 30 ngày: CHỈ lead landing. Đơn nhập từ Nhanh vào CRM theo mẻ (4.055 lead rơi
     // đúng ngày 24/07/2026) → 1 cột dựng đứng làm mọi ngày còn lại đè phẳng ở đáy, trục
     // Y vô dụng, không đọc được ngày nào quảng cáo chạy tốt.
@@ -255,7 +265,11 @@ export default async function DashboardPage() {
       .from(leads)
       .where(and(inProj, gte(leads.createdAt, d30)))
       .groupBy(leads.projectId, sql`2`),
-    db.select({ n: count() }).from(leads).where(and(inProj, eq(leads.status, "cho_chia"))),
+    // Số từ page chat nằm tab riêng ở /queue — không đếm ở đây (15/09, xem lib/nguon-inbox).
+    db
+      .select({ n: count() })
+      .from(leads)
+      .where(and(inProj, eq(leads.status, "cho_chia"), khongTuHopThuCond())),
     db
       .select({ n: count() })
       .from(leads)
@@ -270,7 +284,13 @@ export default async function DashboardPage() {
     db
       .select({ n: count() })
       .from(leads)
-      .where(and(inProj, isNotNull(leads.resaleNextAt), lte(leads.resaleNextAt, endToday))),
+      .where(
+        and(
+          inProj,
+          isNotNull(leads.resaleNextAt),
+          lte(leads.resaleNextAt, endToday),
+        ),
+      ),
     // Việc của tôi: lead gán cho chính mình đang cần gọi. Dùng CHUNG `needCallCond` với
     // badge sidebar + tab "Cần gọi" của /my (mới / hẹn ĐÃ TỚI GIỜ / đang gọi bỏ quên
     // >24h) — mỗi nơi tự dựng điều kiện là 3 con số lệch nhau cạnh nhau.
@@ -346,69 +366,76 @@ export default async function DashboardPage() {
   const teamIds = team.map((t) => t.id);
   let teamRows: TeamRow[] = [];
   if (teamIds.length > 0) {
-    const [assignedRows, careRows, callsTodayRows, closedTodayRows, boQuenRows] =
-      await Promise.all([
-        db
-          .select({ uid: leads.assignedTo, status: leads.status, n: count() })
-          .from(leads)
-          .where(
-            and(
-              inProj,
-              inArray(leads.assignedTo, teamIds),
-              inArray(leads.status, ["moi", "dang_goi", "hen_lai"]),
-            ),
-          )
-          .groupBy(leads.assignedTo, leads.status),
-        db
-          .select({ uid: leads.resaleUserId, n: count() })
-          .from(leads)
-          .where(
-            and(
-              inProj,
-              inArray(leads.resaleUserId, teamIds),
-              inArray(leads.status, ["chot", "len_don"]),
-            ),
-          )
-          .groupBy(leads.resaleUserId),
-        // HÔM NAY gọi bao nhiêu cuộc (lead_activities type goi) — join leads để đúng project.
-        db
-          .select({ uid: leadActivities.userId, n: count() })
-          .from(leadActivities)
-          .innerJoin(leads, eq(leads.id, leadActivities.leadId))
-          .where(
-            and(
-              eq(leads.projectId, project.id),
-              eq(leadActivities.type, "goi"),
-              gte(leadActivities.createdAt, dayStart),
-              inArray(leadActivities.userId, teamIds),
-            ),
-          )
-          .groupBy(leadActivities.userId),
-        // HÔM NAY chốt bao nhiêu đơn (theo ngày chốt).
-        db
-          .select({ uid: leads.assignedTo, n: count() })
-          .from(leads)
-          .where(
-            and(
-              inProj,
-              inArray(leads.assignedTo, teamIds),
-              inArray(leads.status, ["chot", "len_don"]),
-              isNotNull(leads.closedAt),
-              gte(leads.closedAt, dayStart),
-            ),
-          )
-          .groupBy(leads.assignedTo),
-        // Mỗi người đang ôm bao nhiêu lead BỎ QUÊN >24h — audit 04/08/2026 cho thấy
-        // gần như toàn bộ nằm trong tay 1 người, mà tổng số trên card không chỉ ra ai.
-        db
-          .select({ uid: leads.assignedTo, n: count() })
-          .from(leads)
-          .where(and(boQuenCond, inArray(leads.assignedTo, teamIds)))
-          .groupBy(leads.assignedTo),
-      ]);
+    const [
+      assignedRows,
+      careRows,
+      callsTodayRows,
+      closedTodayRows,
+      boQuenRows,
+    ] = await Promise.all([
+      db
+        .select({ uid: leads.assignedTo, status: leads.status, n: count() })
+        .from(leads)
+        .where(
+          and(
+            inProj,
+            inArray(leads.assignedTo, teamIds),
+            inArray(leads.status, ["moi", "dang_goi", "hen_lai"]),
+          ),
+        )
+        .groupBy(leads.assignedTo, leads.status),
+      db
+        .select({ uid: leads.resaleUserId, n: count() })
+        .from(leads)
+        .where(
+          and(
+            inProj,
+            inArray(leads.resaleUserId, teamIds),
+            inArray(leads.status, ["chot", "len_don"]),
+          ),
+        )
+        .groupBy(leads.resaleUserId),
+      // HÔM NAY gọi bao nhiêu cuộc (lead_activities type goi) — join leads để đúng project.
+      db
+        .select({ uid: leadActivities.userId, n: count() })
+        .from(leadActivities)
+        .innerJoin(leads, eq(leads.id, leadActivities.leadId))
+        .where(
+          and(
+            eq(leads.projectId, project.id),
+            eq(leadActivities.type, "goi"),
+            gte(leadActivities.createdAt, dayStart),
+            inArray(leadActivities.userId, teamIds),
+          ),
+        )
+        .groupBy(leadActivities.userId),
+      // HÔM NAY chốt bao nhiêu đơn (theo ngày chốt).
+      db
+        .select({ uid: leads.assignedTo, n: count() })
+        .from(leads)
+        .where(
+          and(
+            inProj,
+            inArray(leads.assignedTo, teamIds),
+            inArray(leads.status, ["chot", "len_don"]),
+            isNotNull(leads.closedAt),
+            gte(leads.closedAt, dayStart),
+          ),
+        )
+        .groupBy(leads.assignedTo),
+      // Mỗi người đang ôm bao nhiêu lead BỎ QUÊN >24h — audit 04/08/2026 cho thấy
+      // gần như toàn bộ nằm trong tay 1 người, mà tổng số trên card không chỉ ra ai.
+      db
+        .select({ uid: leads.assignedTo, n: count() })
+        .from(leads)
+        .where(and(boQuenCond, inArray(leads.assignedTo, teamIds)))
+        .groupBy(leads.assignedTo),
+    ]);
     const careByUid = new Map(careRows.map((r) => [r.uid, Number(r.n)]));
     const callsByUid = new Map(callsTodayRows.map((r) => [r.uid, Number(r.n)]));
-    const closedByUid = new Map(closedTodayRows.map((r) => [r.uid, Number(r.n)]));
+    const closedByUid = new Map(
+      closedTodayRows.map((r) => [r.uid, Number(r.n)]),
+    );
     const boQuenByUid = new Map(boQuenRows.map((r) => [r.uid, Number(r.n)]));
     teamRows = team
       .map((t) => {
@@ -489,7 +516,10 @@ export default async function DashboardPage() {
           >
             <Timer className="text-primary size-3.5" aria-hidden />
             Tốc độ gọi lead
-            <ArrowRight className="text-muted-foreground size-3.5" aria-hidden />
+            <ArrowRight
+              className="text-muted-foreground size-3.5"
+              aria-hidden
+            />
           </Link>
         }
       />
@@ -501,63 +531,6 @@ export default async function DashboardPage() {
           <SystemHealth />
         </div>
       )}
-
-      {/* Hàng KPI — mobile xuống SAU khối việc cần làm (order-4). */}
-      <div className="hc-stagger order-4 grid grid-cols-2 gap-3 lg:order-none lg:grid-cols-5">
-        <StatTile
-          icon={CalendarDays}
-          label="Lead hôm nay"
-          count={todayN}
-          sub={
-            todayImported > 0
-              ? `+ ${todayImported} khách cũ nhập từ Nhanh`
-              : "lead từ landing"
-          }
-        />
-        <StatTile
-          icon={Inbox}
-          label="Lead tháng này"
-          count={monthN}
-          sub={
-            monthImported > 0
-              ? `+ ${monthImported} khách cũ nhập từ Nhanh`
-              : "lead từ landing"
-          }
-        />
-        <StatTile
-          icon={BadgeCheck}
-          tone="green"
-          label="Đơn chốt tháng"
-          count={monthClosed}
-          sub={
-            closeRate !== null
-              ? `tỉ lệ chốt ${closeRate}% (${monthClosedLanding}/${monthN} lead landing)`
-              : undefined
-          }
-        />
-        {/* Tiền: dòng chính rút gọn (6,96 tỷ) để không bị cắt cụt trên điện thoại, số
-            đầy đủ nằm ở dòng phụ. */}
-        <StatTile
-          icon={Wallet}
-          tone="amber"
-          accent
-          label="Doanh số tháng"
-          count={totalRevenue}
-          countFormat="moneyCompact"
-          sub={
-            resaleRevenue > 0
-              ? `${formatMoney(totalRevenue)} · đơn đầu ${formatMoney(monthRevenue)} · tái mua ${formatMoney(resaleRevenue)}`
-              : formatMoney(totalRevenue)
-          }
-        />
-        <StatTile
-          icon={Truck}
-          tone="green"
-          label="Đơn thành công"
-          count={shippedN}
-          sub="giao thành công trong tháng"
-        />
-      </div>
 
       {(boQuen > 0 || dungYen > 0 || donKetProj.length > 0) && (
         <div className="order-2 grid gap-3 lg:order-none lg:grid-cols-3">
@@ -596,14 +569,19 @@ export default async function DashboardPage() {
               <ul className="text-muted-foreground mt-2 space-y-0.5 text-xs">
                 {donKetProj.slice(0, 2).map((d) => (
                   <li key={d.id} className="truncate">
-                    <Link href={`/lead/${d.leadId}`} className="hover:text-foreground underline">
+                    <Link
+                      href={`/lead/${d.leadId}`}
+                      className="hover:text-foreground underline"
+                    >
                       {d.customerName}
                     </Link>
                     {" · "}
                     <span className="tabular-nums">{d.soNgay} ngày</span>
                   </li>
                 ))}
-                {donKetProj.length > 2 && <li>+{donKetProj.length - 2} đơn nữa</li>}
+                {donKetProj.length > 2 && (
+                  <li>+{donKetProj.length - 2} đơn nữa</li>
+                )}
               </ul>
             </RiskCard>
           )}
@@ -646,9 +624,63 @@ export default async function DashboardPage() {
         </div>
       </div>
 
+      <div className="hc-stagger order-4 grid grid-cols-2 gap-3 lg:order-none xl:grid-cols-5">
+        <StatTile
+          icon={CalendarDays}
+          label="Lead hôm nay"
+          count={todayN}
+          sub={
+            todayImported > 0
+              ? `+ ${todayImported} khách cũ nhập từ Nhanh`
+              : "lead từ landing"
+          }
+        />
+        <StatTile
+          icon={Inbox}
+          label="Lead tháng này"
+          count={monthN}
+          sub={
+            monthImported > 0
+              ? `+ ${monthImported} khách cũ nhập từ Nhanh`
+              : "lead từ landing"
+          }
+        />
+        <StatTile
+          icon={BadgeCheck}
+          tone="green"
+          label="Đơn chốt tháng"
+          count={monthClosed}
+          sub={
+            closeRate !== null
+              ? `tỉ lệ chốt ${closeRate}% (${monthClosedLanding}/${monthN} lead landing)`
+              : undefined
+          }
+        />
+        <StatTile
+          icon={Wallet}
+          tone="amber"
+          accent
+          label="Doanh số tháng"
+          count={totalRevenue}
+          countFormat="moneyCompact"
+          sub={
+            resaleRevenue > 0
+              ? `${formatMoney(totalRevenue)} · đơn đầu ${formatMoney(monthRevenue)} · tái mua ${formatMoney(resaleRevenue)}`
+              : formatMoney(totalRevenue)
+          }
+        />
+        <StatTile
+          icon={Truck}
+          tone="green"
+          label="Đơn thành công"
+          count={shippedN}
+          sub="giao thành công trong tháng"
+        />
+      </div>
+
       {/* Biểu đồ + Đội ngũ cạnh nhau (gọn 1 màn) */}
-      <div className="order-5 grid gap-4 lg:order-none lg:grid-cols-5">
-        <Card className="lg:col-span-3">
+      <div className="order-5 grid gap-4 lg:order-none xl:grid-cols-5">
+        <Card className="xl:col-span-3">
           <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="font-heading text-sm">
               Lead landing về theo ngày · 30 ngày
@@ -670,7 +702,7 @@ export default async function DashboardPage() {
             />
           </CardContent>
         </Card>
-        <div className="lg:col-span-2">
+        <div className="xl:col-span-2">
           <TeamPanel projectName={project.name} rows={teamRows} />
         </div>
       </div>
