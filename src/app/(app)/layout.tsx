@@ -10,6 +10,7 @@ import { requireUser } from "@/lib/auth";
 import { getMemberProjectIds } from "@/lib/api";
 import { getSelectedProject } from "@/lib/scope";
 import { hideWholesaleCond } from "@/lib/wholesale";
+import { khongTuHopThuCond } from "@/lib/nguon-inbox";
 import type { NavBadges } from "@/components/app-nav";
 
 export default async function AppLayout({
@@ -60,6 +61,8 @@ export default async function AppLayout({
                 eq(leads.projectId, project.id),
                 eq(leads.status, "cho_chia"),
                 hideWholesaleCond(user),
+                // Số từ page chat nằm tab riêng ở /queue — không đếm vào huy hiệu (15/09).
+                khongTuHopThuCond(),
               ),
             )
         : Promise.resolve([{ n: 0 }]),
@@ -89,8 +92,10 @@ export default async function AppLayout({
           selectedProjectId={selectedProjectId}
           badges={badges}
         />
-        <main className="flex-1 overflow-y-auto p-2.5 pb-24 md:p-4 md:pb-4 xl:p-5">
-          <PageTransition>{children}</PageTransition>
+        <main className="flex-1 overflow-y-auto p-2.5 pb-24 md:p-5 md:pb-5 xl:p-6">
+          <div className="mx-auto w-full max-w-[1720px]">
+            <PageTransition>{children}</PageTransition>
+          </div>
         </main>
       </div>
       {/* Thanh tab dưới — chỉ mobile. `pb-24` ở <main> chừa chỗ để dòng cuối không bị

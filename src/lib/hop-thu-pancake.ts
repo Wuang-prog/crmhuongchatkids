@@ -556,11 +556,10 @@ async function doLeadTheoSdt(
  * lead `cho_chia` để QL chia cho sale gọi, thẻ "Từ page: <tên page>", ngày tạo = lúc khách
  * nhắn câu cuối (để hàng chờ xếp đúng thứ tự thời gian, không dồn lên đầu).
  *
- * Chỉ tạo cho hội thoại có hoạt động trong 30 NGÀY. Kéo lịch sử lùi tới 2018 mà tạo hết thì
- * hàng chờ nhận thêm hàng nghìn số cũ, QL không phân biệt được số nóng — số cũ hơn để
- * nhập theo lệnh riêng khi cần. Chỉ nhận số di động VN hợp lệ.
+ * Sếp 15/09 (lần 2): "kéo TOÀN BỘ SĐT trên page về" → không giới hạn ngày nữa. Hàng chờ
+ * tách tab "Số từ page chat" riêng (lib/nguon-inbox.ts) để số cũ không đè lead quảng cáo.
+ * Chỉ nhận số di động VN hợp lệ.
  */
-const TAO_LEAD_TU_PAGE_NGAY = 30;
 async function taoLeadTuPage(
   tk: typeof channelAccounts.$inferSelect,
   c: HoiThoaiPancake,
@@ -569,11 +568,6 @@ async function taoLeadTuPage(
     .map((p) => normalizePhone(p))
     .find((p) => isValidVnPhone(p));
   if (!phone) return null;
-  if (
-    !c.tinCuoiAt ||
-    Date.now() - c.tinCuoiAt.getTime() > TAO_LEAD_TU_PAGE_NGAY * 86400_000
-  )
-    return null;
   // Kiểm lại ngay trước khi ghi — hai hội thoại cùng khách trong một lượt kéo.
   const daCo = await db.query.leads.findFirst({
     where: and(eq(leads.projectId, tk.projectId), eq(leads.phone, phone)),
@@ -589,7 +583,7 @@ async function taoLeadTuPage(
       phone,
       status: "cho_chia",
       nhan: [the],
-      createdAt: c.tinCuoiAt,
+      createdAt: c.tinCuoiAt ?? new Date(),
       sourceMeta: {
         tu_hop_thu: true,
         page_id: tk.externalId,

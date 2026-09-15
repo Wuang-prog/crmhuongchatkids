@@ -10,6 +10,8 @@ import {
 } from "@/lib/scope";
 import { findDuplicateSuspects, isValidVnPhone } from "@/lib/lead-quality";
 import { hideWholesaleCond } from "@/lib/wholesale";
+import { khongTuHopThuCond, tuHopThuCond } from "@/lib/nguon-inbox";
+import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
 import { Pagination } from "@/components/pagination";
 import { QueueClient } from "./queue-client";
@@ -37,7 +39,7 @@ const ORPHAN_LIMIT = 100;
 export default async function QueuePage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string }>;
+  searchParams: Promise<{ page?: string; nguon?: string }>;
 }) {
   const user = await requireUser();
   requireRolePage(user, ["admin", "ql"]);
@@ -49,11 +51,28 @@ export default async function QueuePage({
 
   const sp = await searchParams;
   const page = Math.max(1, Number(sp.page) || 1);
-  const where = and(
+  // HAI TAB (15/09/2026): "Lead quảng cáo" (mặc định) và "Số từ page" — số Pancake bắt
+  // được trong hội thoại, CRM tự tạo. Sếp muốn kéo TOÀN BỘ số trên page về để resale;
+  // để chung một danh sách thì hàng nghìn số cũ đè lên lead quảng cáo vừa về.
+  const tabPage = sp.nguon === "page";
+  const whereChung = and(
     eq(leads.projectId, project.id),
     eq(leads.status, "cho_chia"),
     hideWholesaleCond(user),
   );
+  const where = and(whereChung, tabPage ? tuHopThuCond() : khongTuHopThuCond());
+  const [demQc, demPage] = await Promise.all([
+    db
+      .select({ n: count() })
+      .from(leads)
+      .where(and(whereChung, khongTuHopThuCond())),
+    db
+      .select({ n: count() })
+      .from(leads)
+      .where(and(whereChung, tuHopThuCond())),
+  ]);
+  const soQc = Number(demQc[0]?.n ?? 0);
+  const soPage = Number(demPage[0]?.n ?? 0);
 
   // Lead MẤT CHỦ: không ai phụ trách nhưng vẫn đang trong luồng gọi (xem ORPHAN_STATUSES).
   const orphanWhere = and(
@@ -105,8 +124,33 @@ export default async function QueuePage({
         className="mb-3 lg:flex-none"
         icon={Inbox}
         title="Hàng chờ chưa chia"
-        description={`${project.name} · ${total} lead đang chờ`}
+        description={`${project.name} · ${total.toLocaleString("vi-VN")} ${tabPage ? "số từ page" : "lead"} đang chờ`}
       />
+      <div className="mb-3 flex flex-wrap gap-1.5 text-xs lg:flex-none">
+        <Link
+          href="/queue"
+          className={
+            "rounded-md border px-2.5 py-1.5 font-medium " +
+            (!tabPage
+              ? "border-primary bg-primary/10 text-primary"
+              : "border-border text-muted-foreground hover:bg-muted/50")
+          }
+        >
+          Lead quảng cáo / landing ({soQc.toLocaleString("vi-VN")})
+        </Link>
+        <Link
+          href="/queue?nguon=page"
+          title="Số điện thoại Pancake bắt được trong hội thoại của page, CRM tự lưu — chia cho sale gọi hoặc để resale"
+          className={
+            "rounded-md border px-2.5 py-1.5 font-medium " +
+            (tabPage
+              ? "border-primary bg-primary/10 text-primary"
+              : "border-border text-muted-foreground hover:bg-muted/50")
+          }
+        >
+          Số từ page chat ({soPage.toLocaleString("vi-VN")})
+        </Link>
+      </div>
       <div className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
         <QueueClient
           leads={rows.map((l) => ({
@@ -132,7 +176,9 @@ export default async function QueuePage({
         <Pagination
           page={page}
           totalPages={totalPages}
-          hrefFor={(p) => `/queue?page=${p}`}
+          hrefFor={(p) =>
+            tabPage ? `/queue?nguon=page&page=${p}` : `/queue?page=${p}`
+          }
         />
 
         {/* Nhóm LEAD MẤT CHỦ — chỉ hiện khi CÓ. Chia được y như hàng chờ thường (cùng
