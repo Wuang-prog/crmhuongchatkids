@@ -22,7 +22,7 @@ import { isValidMoney } from "@/lib/money";
  * lead. `thu_cong: true` để tách riêng khi cần đếm.
  */
 
-export type NguonThuCong = "gioi_thieu" | "goi_den" | "khac";
+export type NguonThuCong = "gioi_thieu" | "goi_den" | "inbox" | "khac";
 
 export type TaoLeadInput = {
   projectId: number;
@@ -44,6 +44,7 @@ export type TaoLeadResult =
 const NHAN_NGUON: Record<NguonThuCong, string> = {
   gioi_thieu: "Khách giới thiệu",
   goi_den: "Khách gọi đến",
+  inbox: "Từ hộp thư",
   khac: "Nhập tay",
 };
 

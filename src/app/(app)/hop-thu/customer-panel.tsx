@@ -103,7 +103,14 @@ export function CustomerPanel({
       toast.error(loiTiengViet(d?.error, res.status, "Chưa gán được"));
       return;
     }
-    toast.success("Đã gán vào lead.");
+    if (d?.moi) {
+      toast.success(
+        "Đã tạo hồ sơ khách từ hộp thư — chốt và lên đơn ở trang khách.",
+      );
+      router.push(`/lead/${d.leadId}?lenDon=1`);
+      return;
+    }
+    toast.success("Đã nối với hồ sơ khách.");
     router.refresh();
   }
 
@@ -116,7 +123,7 @@ export function CustomerPanel({
       )}
     >
       {/* Lên đơn / lead */}
-      <section>
+      <section id="ho-so-khach" className="scroll-mt-20">
         <p className="text-muted-foreground mb-1.5 text-[10px] font-semibold uppercase">
           Hồ sơ khách
         </p>
@@ -137,11 +144,11 @@ export function CustomerPanel({
             <input
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              placeholder="Nhập SĐT khách để nối hồ sơ"
+              placeholder="SĐT khách — có thì nối, chưa có thì tạo hồ sơ"
               className="border-input bg-card min-w-0 flex-1 rounded-lg border px-2 py-1.5 text-base shadow-[inset_0_1px_0_oklch(1_0_0/0.75)] md:text-sm"
             />
             <Button size="sm" onClick={ganLead} disabled={busy}>
-              Gán
+              Nối / tạo
             </Button>
           </div>
         ) : (
@@ -218,7 +225,10 @@ export function CustomerPanel({
             <p className="text-muted-foreground/70 text-xs">Chưa có ghi chú.</p>
           )}
           {notes.map((g) => (
-            <div key={g.id} className="border-border/70 bg-muted/45 rounded-lg border p-2 text-xs">
+            <div
+              key={g.id}
+              className="border-border/70 bg-muted/45 rounded-lg border p-2 text-xs"
+            >
               <p className="break-words whitespace-pre-wrap">{g.noiDung}</p>
               <p className="text-muted-foreground mt-0.5 text-[10px]">
                 {g.tacGia ?? "?"} · {g.luc}

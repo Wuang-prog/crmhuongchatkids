@@ -300,7 +300,7 @@ export default async function LeadDetailPage({
         defaultSource={shipDefaultSource}
         products={shipProducts}
         goiY={shipGoiY}
-        moSan={Boolean(donTaiMuaVuaGhi) || lenDon === "tm"}
+        moSan={Boolean(donTaiMuaVuaGhi) || lenDon === "tm" || lenDon === "1"}
         /* ?lenDon=tm = bấm "Ghi đơn" ở khối tái mua → lên đơn NÀY là đơn tái mua. */
         taiMua={lenDon === "tm" || Boolean(donTaiMuaVuaGhi)}
         dongTaiMua={dongTuTaiMua}
@@ -310,7 +310,7 @@ export default async function LeadDetailPage({
           {shipOrders.map((o) => (
             <div
               key={o.id}
-              className="border-border/70 bg-card rounded-md border px-2.5 py-1.5 text-sm"
+              className="border-border/70 bg-card/80 rounded-lg border px-2.5 py-1.5 text-sm shadow-[inset_0_1px_0_oklch(1_0_0/0.68)]"
             >
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                 <ShippingBadge status={o.status} mock={o.isMock} />
@@ -431,7 +431,7 @@ export default async function LeadDetailPage({
           <CallHotkeys nav={callNav} phone={lead.phone} leadId={lead.id} />
         </>
       )}
-      <div className="flex items-start justify-between gap-3">
+      <div className="hc-panel flex items-start justify-between gap-3 p-3">
         <div className="flex min-w-0 items-start gap-3">
           <UserAvatar
             name={lead.name}
@@ -493,7 +493,7 @@ export default async function LeadDetailPage({
         <div
           className={`min-w-0 space-y-3 lg:max-h-[calc(100dvh-11rem)] lg:overflow-y-auto lg:pr-1${canShip ? " order-2 lg:order-none" : ""}`}
         >
-          <Card>
+          <Card className="hc-panel">
             <CardContent className="space-y-2.5 pt-0">
               <PhoneChip
                 phone={lead.phone}
@@ -584,7 +584,7 @@ export default async function LeadDetailPage({
           </Card>
 
           {priorLeads.length > 0 && (
-            <Card>
+            <Card className="hc-panel">
               <CardHeader className="pb-2">
                 <CardTitle className="font-heading text-sm">
                   Lịch sử khách cũ (cùng SĐT)

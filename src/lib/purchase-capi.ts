@@ -1,7 +1,9 @@
 import "server-only";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, isNotNull } from "drizzle-orm";
 import { db } from "@/db";
 import {
+  channelAccounts,
+  conversations,
   leadActivities,
   leads,
   projectAdConfigs,
@@ -20,10 +22,75 @@ import { MIN_MONEY_VND } from "@/lib/money";
  * Meta học nhầm tín hiệu chuyển đổi và ROAS ở /ads bị thổi. Chặn từ gốc để lần sau test
  * thoải mái mà không bẩn dữ liệu quảng cáo. Chỉ chặn CAPI, KHÔNG chặn nghiệp vụ CRM.
  */
-function looksLikeTestLead(lead: { name: string; phone: string }): string | null {
+function looksLikeTestLead(lead: {
+  name: string;
+  phone: string;
+}): string | null {
   if (!isValidVnPhone(lead.phone)) return "phone_not_vn_mobile";
-  if (/\btests?\b|thử nghiệm|thu nghiem/i.test(lead.name)) return "name_looks_test";
+  if (/\btests?\b|thử nghiệm|thu nghiem/i.test(lead.name))
+    return "name_looks_test";
   return null;
+}
+
+/**
+ * KHÁCH ĐẾN TỪ INBOX? Lấy PSID + page của hội thoại gắn với lead (Pancake/FB kéo về đã
+ * gắn theo SĐT). Có → Purchase gửi kèm `page_scoped_user_id` + `page_id`,
+ * `action_source: business_messaging` — Meta mới gán được đơn về đúng quảng cáo tin
+ * nhắn (câu hỏi anh Hoàng 15/09/2026: "lên đơn trên CRM thì máy học có hiệu quả hơn
+ * không?" — có, NẾU gửi hai trường này; Pancake không tự làm việc đó cho đơn CRM).
+ * Không có hội thoại → trả null, event đi đường cũ (SĐT băm, phone_call).
+ */
+async function nguonTinNhanCuaLead(
+  leadId: number,
+): Promise<{
+  pageId: string;
+  psid: string;
+  kenh: "messenger" | "instagram";
+} | null> {
+  const r = await db
+    .select({
+      psid: conversations.khachExternalId,
+      pageId: channelAccounts.externalId,
+      kenh: channelAccounts.kenh,
+    })
+    .from(conversations)
+    .innerJoin(
+      channelAccounts,
+      eq(channelAccounts.id, conversations.channelAccountId),
+    )
+    .where(
+      and(
+        eq(conversations.leadId, leadId),
+        isNotNull(conversations.khachExternalId),
+      ),
+    )
+    .orderBy(desc(conversations.tinCuoiAt))
+    .limit(1);
+  const h = r[0];
+  if (!h?.psid || !h.pageId) return null;
+  // PSID phải là số trần; id dạng "page_psid" hay "t_xxx" không phải PSID.
+  if (!/^\d{5,}$/.test(h.psid)) return null;
+  if (h.kenh !== "facebook" && h.kenh !== "instagram") return null;
+  return {
+    pageId: h.pageId,
+    psid: h.psid,
+    kenh: h.kenh === "instagram" ? "instagram" : "messenger",
+  };
+}
+
+/** Phần user_data + action_source thêm vào khi lead có hội thoại inbox. */
+function themInbox(nguon: Awaited<ReturnType<typeof nguonTinNhanCuaLead>>) {
+  if (!nguon)
+    return {
+      userData: {},
+      actionSource: undefined as string | undefined,
+      messagingChannel: undefined as "messenger" | "instagram" | undefined,
+    };
+  return {
+    userData: { pageId: nguon.pageId, pageScopedUserId: nguon.psid },
+    actionSource: "business_messaging" as const,
+    messagingChannel: nguon.kenh,
+  };
 }
 
 export type FireResult =
@@ -67,7 +134,8 @@ async function chanGiaTriRac(
 export async function firePurchaseForLead(leadId: number): Promise<FireResult> {
   const lead = await db.query.leads.findFirst({ where: eq(leads.id, leadId) });
   if (!lead) return { status: "skipped", reason: "lead_not_found" };
-  if (lead.capiPurchaseSent) return { status: "skipped", reason: "already_sent" };
+  if (lead.capiPurchaseSent)
+    return { status: "skipped", reason: "already_sent" };
   if (lead.status !== "chot" && lead.status !== "len_don") {
     return { status: "skipped", reason: "not_closed" };
   }
@@ -79,7 +147,9 @@ export async function firePurchaseForLead(leadId: number): Promise<FireResult> {
   }
   const testReason = looksLikeTestLead(lead);
   if (testReason) {
-    console.info(`[capi] lead ${lead.id} coi là lead test (${testReason}) — KHÔNG bắn Meta.`);
+    console.info(
+      `[capi] lead ${lead.id} coi là lead test (${testReason}) — KHÔNG bắn Meta.`,
+    );
     return { status: "skipped", reason: `test_lead_${testReason}` };
   }
 
@@ -111,6 +181,7 @@ export async function firePurchaseForLead(leadId: number): Promise<FireResult> {
   // Tỉnh/thành → ct/st (EMQ). Lỗi tra cứu KHÔNG được chặn Purchase: thiếu 1 field match
   // quality còn hơn mất cả doanh thu về Meta.
   const province = await resolveLeadProvince(lead).catch(() => null);
+  const inbox = themInbox(await nguonTinNhanCuaLead(lead.id).catch(() => null));
 
   const result = await sendCapiEvent({
     pixelId: cfg.fbPixelId,
@@ -118,7 +189,9 @@ export async function firePurchaseForLead(leadId: number): Promise<FireResult> {
     testEventCode: cfg.capiTestEventCode,
     eventName: "Purchase",
     eventId,
-    actionSource: "phone_call", // sale chốt qua điện thoại
+    // Khách từ inbox → business_messaging (kèm PSID); còn lại sale chốt qua điện thoại.
+    actionSource: inbox.actionSource ?? "phone_call",
+    messagingChannel: inbox.messagingChannel,
     // landing mới gửi landing_url trong source_meta → Meta biết event bắt nguồn URL nào
     eventSourceUrl: str("landing_url"),
     userData: {
@@ -129,6 +202,7 @@ export async function firePurchaseForLead(leadId: number): Promise<FireResult> {
       clientIp: str("client_ip_address") ?? str("client_ip"),
       userAgent: str("user_agent") ?? str("client_user_agent"),
       city: province ?? undefined,
+      ...inbox.userData,
     },
     customData: {
       value,
@@ -309,6 +383,7 @@ export async function fireResalePurchase(orderId: number): Promise<FireResult> {
   const str = (k: string) =>
     typeof meta[k] === "string" ? (meta[k] as string) : undefined;
   const province = await resolveLeadProvince(lead).catch(() => null);
+  const inbox = themInbox(await nguonTinNhanCuaLead(lead.id).catch(() => null));
 
   const result = await sendCapiEvent({
     pixelId: cfg.fbPixelId,
@@ -316,7 +391,8 @@ export async function fireResalePurchase(orderId: number): Promise<FireResult> {
     testEventCode: cfg.capiTestEventCode,
     eventName: "Purchase",
     eventId,
-    actionSource: "phone_call", // resale up đơn qua điện thoại
+    actionSource: inbox.actionSource ?? "phone_call", // resale up đơn qua điện thoại
+    messagingChannel: inbox.messagingChannel,
     eventSourceUrl: str("landing_url"),
     userData: {
       phone: lead.phone,
@@ -326,6 +402,7 @@ export async function fireResalePurchase(orderId: number): Promise<FireResult> {
       clientIp: str("client_ip_address") ?? str("client_ip"),
       userAgent: str("user_agent") ?? str("client_user_agent"),
       city: province ?? undefined,
+      ...inbox.userData,
     },
     customData: {
       value,
@@ -341,8 +418,15 @@ export async function fireResalePurchase(orderId: number): Promise<FireResult> {
     await db.transaction(async (tx) => {
       await tx
         .update(resaleOrders)
-        .set({ capiSent: true, capiEventId: eventId, capiAt: now, updatedAt: now })
-        .where(and(eq(resaleOrders.id, order.id), eq(resaleOrders.capiSent, false)));
+        .set({
+          capiSent: true,
+          capiEventId: eventId,
+          capiAt: now,
+          updatedAt: now,
+        })
+        .where(
+          and(eq(resaleOrders.id, order.id), eq(resaleOrders.capiSent, false)),
+        );
       await tx.insert(leadActivities).values({
         leadId: order.leadId,
         userId: null,

@@ -195,10 +195,9 @@ export async function keoPancakeMotPage(
       lastConversationId: cuoi,
     });
     if ("loi" in r) return { ...kq, ok: false, loi: r.loi };
-    if (r.ds.length === 0) break;
     for (const c of r.ds) await luuHoiThoaiPancake(tk, c, kq);
-    cuoi = r.ds[r.ds.length - 1].id;
-    if (r.ds.length < 60) break;
+    if (!r.conNua || !r.cuoiId) break;
+    cuoi = r.cuoiId;
   }
 
   await db
@@ -267,20 +266,20 @@ export async function keoLichSuPancake(
       }
       for (const c of r.ds) await luuHoiThoaiPancake(tk, c, kq);
       kq.quet += r.ds.length;
-      if (r.ds.length < 60) {
-        // Hết cửa sổ này → lùi 90 ngày. Đếm cửa sổ trống liên tiếp để biết khi nào dừng.
+      if (!r.conNua || !r.cuoiId) {
+        // Hết cửa sổ này (tính theo danh sách THÔ, không phải sau lọc INBOX) → lùi 90
+        // ngày. Đếm cửa sổ trống liên tiếp để biết khi nào dừng.
         conTro = {
           until: since,
           last: null,
-          trong:
-            r.ds.length === 0 && conTro.last === null ? conTro.trong + 1 : 0,
+          trong: !r.cuoiId && conTro.last === null ? conTro.trong + 1 : 0,
         };
         if (conTro.until < PANCAKE_LICH_SU_SAN || conTro.trong >= 4) {
           kq.xong = true;
           break;
         }
       } else {
-        conTro = { ...conTro, last: r.ds[r.ds.length - 1].id, trong: 0 };
+        conTro = { ...conTro, last: r.cuoiId, trong: 0 };
       }
     }
     await db

@@ -35,16 +35,39 @@ const HAN_CHO_MS = 15_000;
  */
 let hanDenMs = 0;
 let lanBiHan = 0;
+let lyDoHan: string | null = null;
+let hanTuLuc: number | null = null;
 export function pancakeDangBiHan(): number {
   return Math.max(0, hanDenMs - Date.now());
 }
-function ghiBiHan(): void {
-  lanBiHan = Math.min(lanBiHan + 1, 4);
-  hanDenMs = Date.now() + Math.min(30, 2 ** lanBiHan) * 60_000;
+/** Cho màn Kênh chat / sức khoẻ nói đúng chuyện: Pancake lỗi phía họ từ lúc nào, vì sao. */
+export function pancakeTinhTrang(): {
+  biHan: boolean;
+  lyDo: string | null;
+  tuLuc: Date | null;
+  thuLaiSau: number;
+} {
+  const conLai = pancakeDangBiHan();
+  return {
+    biHan: conLai > 0,
+    lyDo: conLai > 0 ? lyDoHan : null,
+    tuLuc: conLai > 0 && hanTuLuc ? new Date(hanTuLuc) : null,
+    thuLaiSau: conLai,
+  };
+}
+function ghiBiHan(lyDo: string): void {
+  lanBiHan = Math.min(lanBiHan + 1, 3);
+  // 2' → 4' → 8' → trần 10'. Pancake sập 502 nửa tiếng (10:24 15/09) mà mình lùi 30' thì
+  // họ dậy rồi mình vẫn đứng chờ.
+  hanDenMs = Date.now() + Math.min(10, 2 ** lanBiHan) * 60_000;
+  lyDoHan = lyDo;
+  hanTuLuc ??= Date.now();
 }
 function ghiThanhCong(): void {
   lanBiHan = 0;
   hanDenMs = 0;
+  lyDoHan = null;
+  hanTuLuc = null;
 }
 const LOI_HAN = /Please try again later/i;
 
@@ -77,13 +100,17 @@ async function goi(
       await new Promise((r) => setTimeout(r, 3000));
       return goi(url, init, lanThu + 1);
     }
-    ghiBiHan();
-    return {
-      success: false,
-      message: bi5xx
-        ? `pancake_http_${res.status}: ${text.slice(0, 80)}`
-        : "pancake_han_che_tan_suat: Please try again later",
-    };
+    // Body 502 là trang HTML của nginx — không nhét vào thông báo cho người dùng đọc.
+    const tomTat = text
+      .replace(/<[^>]+>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 60);
+    const message = bi5xx
+      ? `pancake_http_${res.status}: ${tomTat}`
+      : "pancake_han_che_tan_suat: Please try again later";
+    ghiBiHan(message);
+    return { success: false, message };
   }
   ghiThanhCong();
   // Pancake trả HTML khi đường dẫn sai — .json() nổ. Bọc lại để trả lỗi đọc được.
@@ -220,7 +247,20 @@ export async function layHoiThoai(
     since?: number;
     until?: number;
   } = {},
-): Promise<{ ds: HoiThoaiPancake[] } | { loi: string }> {
+): Promise<
+  | {
+      ds: HoiThoaiPancake[];
+      /**
+       * PHÂN TRANG THEO DANH SÁCH THÔ. Pancake trả 60 hội thoại/trang GỒM cả bình luận;
+       * sau khi lọc INBOX có thể còn 14 — đếm theo danh sách đã lọc thì tưởng "hết
+       * trang" và bỏ dở cửa sổ (đo 10:21 15/09: cửa sổ 90 ngày của page 69k hội thoại
+       * "hết" sau 74 cái). `conNua` và `cuoiId` tính trên danh sách thô.
+       */
+      conNua: boolean;
+      cuoiId: string | null;
+    }
+  | { loi: string }
+> {
   const bayGio = Math.floor(Date.now() / 1000);
   const until = tuy.until ?? bayGio;
   const since = Math.max(
@@ -241,11 +281,18 @@ export async function layHoiThoai(
   );
   const loi = loiCua(j);
   if (loi) return { loi };
-  let raw = (j.conversations as Record<string, unknown>[] | undefined) ?? [];
+  const tho = (j.conversations as Record<string, unknown>[] | undefined) ?? [];
+  const conNua = tho.length >= 60;
+  const cuoiId = tho.length
+    ? String(tho[tho.length - 1].id ?? "") || null
+    : null;
+  let raw = tho;
   // Chỉ hộp thư riêng — bình luận công khai là chuyện khác, không trộn vào đây.
   if (tuy.chiInbox !== false)
     raw = raw.filter((c) => String(c.type ?? "INBOX") === "INBOX");
   return {
+    conNua,
+    cuoiId,
     ds: raw.map((c) => {
       const from = (c.from ?? {}) as Record<string, unknown>;
       const cuoi = (c.last_sent_by ?? null) as Record<string, unknown> | null;

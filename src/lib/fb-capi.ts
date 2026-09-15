@@ -43,6 +43,14 @@ export type CapiUserData = {
   // Hàm tự rút tỉnh + chuẩn hóa + hash thành ct/st; KHÔNG nhận ra tỉnh → bỏ field.
   city?: string;
   state?: string; // để trống = dùng chung nguồn với city (xem chú thích ở sendCapiEvent)
+  /**
+   * KHÁCH TỪ INBOX (Conversions API for Business Messaging, 15/09/2026): `page_id` +
+   * `page_scoped_user_id` (PSID) gửi THÔ, không băm — đây là cách Meta nối Purchase về
+   * đúng cuộc hội thoại và quảng cáo tin nhắn đã sinh ra nó. Không có hai trường này,
+   * quảng cáo Click-to-Messenger chỉ học được "có người nhắn", không học được "ai mua".
+   */
+  pageId?: string;
+  pageScopedUserId?: string;
 };
 
 /**
@@ -52,9 +60,7 @@ export type CapiUserData = {
  * cho 2 giá trị chuẩn mà vẫn nhận chuỗi khác.
  */
 export type CapiEventName =
-  | "Purchase"
-  | "Lead"
-  | (string & Record<never, never>);
+  "Purchase" | "Lead" | (string & Record<never, never>);
 
 export type SendCapiArgs = {
   pixelId: string;
@@ -64,6 +70,8 @@ export type SendCapiArgs = {
   eventId: string;
   actionSource?: string; // mặc định "website"
   eventSourceUrl?: string;
+  /** Kèm `action_source: "business_messaging"` — kênh tin nhắn sinh ra đơn. */
+  messagingChannel?: "messenger" | "instagram" | "whatsapp";
   userData: CapiUserData;
   customData?: Record<string, unknown>;
 };
@@ -101,8 +109,15 @@ export async function sendCapiEvent(args: SendCapiArgs): Promise<CapiResult> {
   if (st) user_data.st = sha256(st);
   if (args.userData.fbc) user_data.fbc = args.userData.fbc;
   if (args.userData.fbp) user_data.fbp = args.userData.fbp;
-  if (args.userData.clientIp) user_data.client_ip_address = args.userData.clientIp;
-  if (args.userData.userAgent) user_data.client_user_agent = args.userData.userAgent;
+  if (args.userData.clientIp)
+    user_data.client_ip_address = args.userData.clientIp;
+  if (args.userData.userAgent)
+    user_data.client_user_agent = args.userData.userAgent;
+  // Business Messaging: hai trường này Meta yêu cầu gửi THÔ (không sha256).
+  if (args.userData.pageId && args.userData.pageScopedUserId) {
+    user_data.page_id = args.userData.pageId;
+    user_data.page_scoped_user_id = args.userData.pageScopedUserId;
+  }
 
   const eventData: Record<string, unknown> = {
     event_name: args.eventName,
@@ -112,6 +127,8 @@ export async function sendCapiEvent(args: SendCapiArgs): Promise<CapiResult> {
     user_data,
   };
   if (args.eventSourceUrl) eventData.event_source_url = args.eventSourceUrl;
+  if (args.messagingChannel)
+    eventData.messaging_channel = args.messagingChannel;
   if (args.customData) eventData.custom_data = args.customData;
 
   const body: Record<string, unknown> = { data: [eventData] };
@@ -133,9 +150,14 @@ export async function sendCapiEvent(args: SendCapiArgs): Promise<CapiResult> {
       last = { ok: res.ok, status: res.status, body: rb };
       if (res.ok) return last;
     } catch (e) {
-      last = { ok: false, status: 0, body: e instanceof Error ? e.message : String(e) };
+      last = {
+        ok: false,
+        status: 0,
+        body: e instanceof Error ? e.message : String(e),
+      };
     }
-    if (attempt < MAX) await new Promise((r) => setTimeout(r, RETRY_DELAYS_MS[attempt - 1]));
+    if (attempt < MAX)
+      await new Promise((r) => setTimeout(r, RETRY_DELAYS_MS[attempt - 1]));
   }
   return last;
 }

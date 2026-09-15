@@ -3,6 +3,7 @@ import { and, eq, isNull, lt, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { channelAccounts, conversations } from "@/db/schema";
 import { docNhipCron } from "@/lib/cron-heartbeat";
+import { pancakeTinhTrang } from "@/lib/pancake";
 
 // ════════════════════════════════════════════════════════════════════════════
 // SỨC KHOẺ HỘP THƯ — trả lời một câu: "có page nào đang lặng lẽ chết không?"
@@ -22,8 +23,21 @@ export type SucKhoe = {
   ok: boolean;
   luc: string;
   cron: { ranAt: string | null; ok: boolean; treQuaLau: boolean };
-  pageTre: { id: number; ten: string; nhaCungCap: string; phutChuaKeo: number | null }[];
-  pancakeSapMatTin: number;
+  pageTre: {
+    id: number;
+    ten: string;
+    nhaCungCap: string;
+    phutChuaKeo: number | null;
+  }[];
+  /** Hội thoại Pancake CRM chưa kéo đủ tin (đang nạp dần, không phải lỗi). */
+  pancakeConThieuTin: number;
+  /** Pancake đang lỗi/hạn chế phía họ — CRM tự lùi và thử lại. */
+  pancake: {
+    biHan: boolean;
+    lyDo: string | null;
+    tuLuc: string | null;
+    thuLaiSauGiay: number;
+  };
   loi: string[];
 };
 
@@ -40,6 +54,12 @@ export async function doSucKhoe(): Promise<SucKhoe> {
     !keo?.ranAt || now - keo.ranAt.getTime() > CRON_TRE_PHUT * 60_000;
   if (cronTre) loi.push(`cron keo-hoi-thoai chưa chạy ${CRON_TRE_PHUT} phút`);
   if (keo && !keo.ok) loi.push("cron keo-hoi-thoai báo lỗi lần chạy cuối");
+  // Cron Pancake riêng (15/09) chạy mỗi 2 phút.
+  const keoPk = nhip.get("keo-pancake");
+  if (keoPk?.ranAt && now - keoPk.ranAt.getTime() > CRON_TRE_PHUT * 60_000) {
+    loi.push(`cron keo-pancake chưa chạy ${CRON_TRE_PHUT} phút`);
+  }
+  const pk = pancakeTinhTrang();
 
   const moc = new Date(now - PAGE_TRE_PHUT * 60_000);
   const pages = await db
@@ -65,26 +85,35 @@ export async function doSucKhoe(): Promise<SucKhoe> {
       : null,
   }));
   for (const p of pageTre) {
-    loi.push(
-      `page "${p.ten}" ${p.phutChuaKeo == null ? "chưa kéo lần nào" : `${p.phutChuaKeo} phút chưa kéo`}`,
-    );
+    // Page Pancake trễ TRONG LÚC Pancake đang lỗi phía họ → nói đúng nguyên nhân, không
+    // đổ lên khoá page.
+    if (p.nhaCungCap === "pancake" && pk.biHan) {
+      loi.push(
+        `page "${p.ten}" ${p.phutChuaKeo ?? "?"} phút chưa kéo — Pancake đang lỗi/hạn chế phía họ (${pk.lyDo ?? "?"}), CRM tự thử lại sau ${Math.ceil(pk.thuLaiSau / 1000)}s`,
+      );
+    } else {
+      loi.push(
+        `page "${p.ten}" ${p.phutChuaKeo == null ? "chưa kéo lần nào" : `${p.phutChuaKeo} phút chưa kéo`}`,
+      );
+    }
   }
 
-  // Pancake xoá tin sau 7 ngày. Hội thoại có hoạt động 6–7 ngày trước mà CRM chưa đồng bộ
-  // đủ tin = sắp mất vĩnh viễn.
-  const [{ n: sapMat }] = await db
+  // Đo thật 15/09: Pancake KHÔNG xoá tin sau 7 ngày (vẫn trả tin 16 ngày). Con số này
+  // giờ là TIẾN ĐỘ nạp lịch sử, không phải báo động.
+  const [{ n: conThieu }] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(conversations)
-    .innerJoin(channelAccounts, eq(channelAccounts.id, conversations.channelAccountId))
+    .innerJoin(
+      channelAccounts,
+      eq(channelAccounts.id, conversations.channelAccountId),
+    )
     .where(
       and(
         eq(channelAccounts.active, true),
         eq(channelAccounts.nhaCungCap, "pancake"),
-        sql`${conversations.tinCuoiAt} between now() - interval '7 days' and now() - interval '6 days'`,
         sql`(${conversations.tinDongBoLuc} is null or ${conversations.tinCuoiAt} > ${conversations.tinDongBoLuc})`,
       ),
     );
-  if (sapMat > 0) loi.push(`${sapMat} hội thoại Pancake sắp mất tin (còn < 1 ngày)`);
 
   return {
     ok: loi.length === 0,
@@ -95,7 +124,13 @@ export async function doSucKhoe(): Promise<SucKhoe> {
       treQuaLau: cronTre,
     },
     pageTre,
-    pancakeSapMatTin: Number(sapMat),
+    pancakeConThieuTin: Number(conThieu),
+    pancake: {
+      biHan: pk.biHan,
+      lyDo: pk.lyDo,
+      tuLuc: pk.tuLuc?.toISOString() ?? null,
+      thuLaiSauGiay: Math.ceil(pk.thuLaiSau / 1000),
+    },
     loi,
   };
 }

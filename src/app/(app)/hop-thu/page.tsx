@@ -505,10 +505,14 @@ export default async function InboxPage({
                 </span>
                 {c.page}
                 {c.tinCuoiAt ? ` · ${formatDateTime(c.tinCuoiAt)}` : ""}
-                {c.assignedTo
-                  ? ` · ${tenNhanSu.get(c.assignedTo) ?? "đã giao"}`
-                  : ""}
               </p>
+              {/* THẺ SALE (sếp 15/09): ai đang phụ trách phải nhìn ra ngay trên danh sách —
+                  trước chỉ là cái tên mờ sau dấu chấm. */}
+              {c.assignedTo && (
+                <span className="bg-accent-warm/15 text-accent-warm mt-1 inline-block rounded px-1.5 py-px text-[9px] font-semibold">
+                  Sale: {tenNhanSu.get(c.assignedTo) ?? "đã giao"}
+                </span>
+              )}
               {c.nhan && c.nhan.length > 0 && (
                 <div className="mt-1 flex flex-wrap gap-1">
                   {c.nhan.slice(0, 3).map((l) => (
@@ -564,15 +568,27 @@ export default async function InboxPage({
             <span className="text-foreground truncate font-bold">
               {chon.khachTen ?? "Khách"}
             </span>
-            {chon.leadId && (
+            {chon.leadId ? (
               <Link
-                href={`/lead/${chon.leadId}`}
-                className="text-primary shrink-0 text-xs underline"
+                href={`/lead/${chon.leadId}?lenDon=1`}
+                className="bg-primary text-primary-foreground shrink-0 rounded-md px-2.5 py-1 text-xs font-semibold"
+                title="Mở hồ sơ khách và màn lên đơn Nhanh"
               >
-                Xem lead
+                Lên đơn
               </Link>
+            ) : (
+              <a
+                href="#ho-so-khach"
+                className="text-primary shrink-0 rounded-md border border-dashed px-2.5 py-1 text-xs font-medium"
+                title="Nhập SĐT khách ở bảng thông tin để tạo hồ sơ rồi lên đơn"
+              >
+                Lên đơn
+              </a>
             )}
             <span className="ml-auto flex items-center gap-2">
+              <span className="text-muted-foreground hidden text-xs sm:inline">
+                Sale:
+              </span>
               <GiaoInline
                 key={chon.id}
                 conversationId={chon.id}

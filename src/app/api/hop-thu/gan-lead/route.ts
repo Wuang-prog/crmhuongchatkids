@@ -1,13 +1,16 @@
 // GÁN hội thoại vào một LEAD theo số điện thoại — để "kết nối lên đơn".
 //
-// Không tự tạo lead ở đây: chỉ nối với lead ĐÃ CÓ trong cùng job. Nối xong, màn hội
-// thoại hiện nút sang trang lead, nơi đã có sẵn luồng lên đơn / đẩy Nhanh.
+// 15/09/2026 (sếp: hộp thư "thiếu phần lên đơn hàng"): số chưa có trong job thì TẠO
+// hồ sơ khách ngay tại đây (tên lấy từ hội thoại, nguồn "Từ hộp thư", về tay người
+// đang trả lời) rồi nối — sale không phải rời hộp thư sang màn Lead để nhập tay. Trả
+// `moi: true` để màn hình đưa thẳng sang trang khách chốt + lên đơn Nhanh.
 import { NextRequest, NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { conversations, leads } from "@/db/schema";
 import { jsonError, requireApiUser } from "@/lib/api";
 import { getProjectRole } from "@/lib/scope";
+import { taoLeadThuCong } from "@/app/(app)/leads/create-lead-action";
 import { normalizePhone } from "@/lib/phone";
 
 export async function POST(req: NextRequest) {
@@ -16,7 +19,9 @@ export async function POST(req: NextRequest) {
 
   const body = await req.json().catch(() => null);
   const conversationId = Number(body?.conversationId);
-  const phone = normalizePhone(typeof body?.phone === "string" ? body.phone : "");
+  const phone = normalizePhone(
+    typeof body?.phone === "string" ? body.phone : "",
+  );
   if (!Number.isInteger(conversationId) || phone.length < 9) {
     return jsonError(400, "thieu_du_lieu");
   }
@@ -32,11 +37,24 @@ export async function POST(req: NextRequest) {
     where: and(eq(leads.projectId, ht.projectId), eq(leads.phone, phone)),
     columns: { id: true },
   });
-  if (!lead) return jsonError(404, "khong_thay_lead");
+  let leadId = lead?.id ?? null;
+  let moi = false;
+  if (!leadId) {
+    const kq = await taoLeadThuCong({
+      projectId: ht.projectId,
+      name: ht.khachTen?.trim() || "Khách hộp thư",
+      phone,
+      nguon: "inbox",
+      note: `Tạo từ hộp thư · ${ht.khachTen ?? "khách"}`,
+    });
+    if (!kq.ok) return jsonError(400, kq.error);
+    leadId = kq.leadId;
+    moi = true;
+  }
 
   await db
     .update(conversations)
-    .set({ leadId: lead.id })
+    .set({ leadId })
     .where(eq(conversations.id, conversationId));
-  return NextResponse.json({ ok: true, leadId: lead.id });
+  return NextResponse.json({ ok: true, leadId, moi });
 }
