@@ -1,9 +1,20 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { and, desc, eq, isNotNull, ne, sql } from "drizzle-orm";
-import { MapPin, Package, TriangleAlert, Truck } from "lucide-react";
+import {
+  MapPin,
+  MessagesSquare,
+  Package,
+  TriangleAlert,
+  Truck,
+} from "lucide-react";
 import { db } from "@/db";
-import { leads, leadActivities } from "@/db/schema";
+import {
+  channelAccounts,
+  conversations,
+  leads,
+  leadActivities,
+} from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getMemberProjectIds } from "@/lib/api";
 import { canViewLead, getProjectStaff } from "@/lib/scope";
@@ -167,6 +178,31 @@ export default async function LeadDetailPage({
 
   const meta = (lead.sourceMeta as Record<string, unknown> | null) ?? {};
   const returning = Boolean(meta.returning);
+  /**
+   * HỆ SINH THÁI KHÁCH (sếp 15/09/2026): "số này của Facebook nào" — mọi hội thoại
+   * Facebook/Zalo đã ghép với khách này (theo SĐT Pancake bắt được, hoặc sale nối tay ở
+   * hộp thư). Một khách = một SĐT = các nick chat của họ; mở trang khách là thấy hết,
+   * bấm là sang đúng cuộc trò chuyện.
+   */
+  const hoiThoaiKhach = await db
+    .select({
+      id: conversations.id,
+      khachTen: conversations.khachTen,
+      tinCuoi: conversations.tinCuoi,
+      tinCuoiAt: conversations.tinCuoiAt,
+      tinCuoiTuKhach: conversations.tinCuoiTuKhach,
+      page: channelAccounts.ten,
+      kenh: channelAccounts.kenh,
+    })
+    .from(conversations)
+    .innerJoin(
+      channelAccounts,
+      eq(channelAccounts.id, conversations.channelAccountId),
+    )
+    .where(eq(conversations.leadId, lead.id))
+    .orderBy(desc(conversations.tinCuoiAt))
+    .limit(10);
+
   const priorLeads = returning
     ? await db.query.leads.findMany({
         where: and(
@@ -582,6 +618,49 @@ export default async function LeadDetailPage({
               )}
             </CardContent>
           </Card>
+
+          {hoiThoaiKhach.length > 0 && (
+            <Card className="hc-panel">
+              <CardHeader className="pb-2">
+                <CardTitle className="font-heading flex items-center gap-1.5 text-sm">
+                  <MessagesSquare className="size-4" aria-hidden />
+                  Facebook / Zalo của khách ({hoiThoaiKhach.length})
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-1.5 pt-0">
+                {hoiThoaiKhach.map((h) => (
+                  <Link
+                    key={h.id}
+                    href={`/hop-thu?c=${h.id}`}
+                    className="hover:bg-muted flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-sm"
+                  >
+                    <span className="min-w-0">
+                      <span className="bg-muted text-foreground mr-1.5 rounded px-1 py-px text-[9px] font-semibold">
+                        {h.kenh === "zalo_oa"
+                          ? "Zalo"
+                          : h.kenh === "instagram"
+                            ? "IG"
+                            : "FB"}
+                      </span>
+                      <span className="font-medium">
+                        {h.khachTen ?? "Khách"}
+                      </span>
+                      <span className="text-muted-foreground"> · {h.page}</span>
+                      {h.tinCuoi && (
+                        <span className="text-muted-foreground block truncate text-xs">
+                          {h.tinCuoiTuKhach ? "Khách: " : "Shop: "}
+                          {h.tinCuoi}
+                        </span>
+                      )}
+                    </span>
+                    <span className="text-muted-foreground shrink-0 text-xs">
+                      {h.tinCuoiAt ? formatDateTime(h.tinCuoiAt) : ""} →
+                    </span>
+                  </Link>
+                ))}
+              </CardContent>
+            </Card>
+          )}
 
           {priorLeads.length > 0 && (
             <Card className="hc-panel">
