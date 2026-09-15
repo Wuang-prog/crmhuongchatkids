@@ -15,8 +15,9 @@ import {
   type HoiThoaiPancake,
   type TinPancake,
 } from "@/lib/pancake";
-import { leads } from "@/db/schema";
+import { leadActivities, leads } from "@/db/schema";
 import { normalizePhone } from "@/lib/phone";
+import { isValidVnPhone } from "@/lib/lead-quality";
 import { inArray } from "drizzle-orm";
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -94,7 +95,9 @@ async function luuHoiThoaiPancake(
   if (!c.id) return;
   // GẮN LEAD THEO SĐT PANCAKE ĐÃ BẮT — không cần đọc nội dung tin. Đo 14/09: kéo
   // bằng API Facebook chỉ gắn được 13/69.384 hội thoại vì phải dò số trong tin.
-  const leadId = await doLeadTheoSdt(tk.projectId, c.soDienThoai);
+  const leadId =
+    (await doLeadTheoSdt(tk.projectId, c.soDienThoai)) ??
+    (await taoLeadTuPage(tk, c));
   const capNhat = {
     ...(leadId ? { leadId } : {}),
     ...(c.quangCaoIds.length ? { quangCaoIds: c.quangCaoIds } : {}),
@@ -544,6 +547,66 @@ async function doLeadTheoSdt(
     .where(and(eq(leads.projectId, projectId), inArray(leads.phone, chuan)))
     .limit(1);
   return r[0]?.id ?? null;
+}
+
+/**
+ * SỐ TỪ PAGE CHƯA CÓ TRONG CRM → TẠO LEAD (sếp 15/09/2026: "số điện thoại từ page nếu
+ * chưa có trong danh sách lead cũng lưu vào CRM, kèm nhãn số đó tới từ page nào, để còn
+ * resale"). Pancake đã bắt số trong hội thoại (`recent_phone_numbers`); CRM biến nó thành
+ * lead `cho_chia` để QL chia cho sale gọi, thẻ "Từ page: <tên page>", ngày tạo = lúc khách
+ * nhắn câu cuối (để hàng chờ xếp đúng thứ tự thời gian, không dồn lên đầu).
+ *
+ * Chỉ tạo cho hội thoại có hoạt động trong 30 NGÀY. Kéo lịch sử lùi tới 2018 mà tạo hết thì
+ * hàng chờ nhận thêm hàng nghìn số cũ, QL không phân biệt được số nóng — số cũ hơn để
+ * nhập theo lệnh riêng khi cần. Chỉ nhận số di động VN hợp lệ.
+ */
+const TAO_LEAD_TU_PAGE_NGAY = 30;
+async function taoLeadTuPage(
+  tk: typeof channelAccounts.$inferSelect,
+  c: HoiThoaiPancake,
+): Promise<number | null> {
+  const phone = c.soDienThoai
+    .map((p) => normalizePhone(p))
+    .find((p) => isValidVnPhone(p));
+  if (!phone) return null;
+  if (
+    !c.tinCuoiAt ||
+    Date.now() - c.tinCuoiAt.getTime() > TAO_LEAD_TU_PAGE_NGAY * 86400_000
+  )
+    return null;
+  // Kiểm lại ngay trước khi ghi — hai hội thoại cùng khách trong một lượt kéo.
+  const daCo = await db.query.leads.findFirst({
+    where: and(eq(leads.projectId, tk.projectId), eq(leads.phone, phone)),
+    columns: { id: true },
+  });
+  if (daCo) return daCo.id;
+  const the = `Từ page: ${tk.ten}`.slice(0, 40);
+  const [moi] = await db
+    .insert(leads)
+    .values({
+      projectId: tk.projectId,
+      name: c.khachTen?.trim() || "Khách inbox",
+      phone,
+      status: "cho_chia",
+      nhan: [the],
+      createdAt: c.tinCuoiAt,
+      sourceMeta: {
+        tu_hop_thu: true,
+        page_id: tk.externalId,
+        page_ten: tk.ten,
+        psid: c.khachId,
+        nen_tang: tk.nenTang ?? tk.kenh,
+        ...(c.quangCaoIds.length ? { ad_ids: c.quangCaoIds } : {}),
+      },
+    })
+    .returning({ id: leads.id });
+  await db.insert(leadActivities).values({
+    leadId: moi.id,
+    userId: null,
+    type: "tao",
+    content: `Số khách lấy từ hộp thư page "${tk.ten}" (Pancake bắt được trong hội thoại) — chờ chia.`,
+  });
+  return moi.id;
 }
 
 /** Kéo cho mọi page nối qua Pancake — cron gọi cùng lượt với Facebook/Zalo. */

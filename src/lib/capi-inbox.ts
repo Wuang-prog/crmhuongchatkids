@@ -85,7 +85,7 @@ async function inboxCuaLead(leadId: number) {
  */
 export async function banLeadInbox(
   conversationId: number,
-): Promise<"sent" | "skipped" | "failed"> {
+): Promise<"sent" | "skipped" | "failed" | "chua_noi_page"> {
   const ht = await db.query.conversations.findFirst({
     where: eq(conversations.id, conversationId),
   });
@@ -126,6 +126,14 @@ export async function banLeadInbox(
     customData: { content_name: lead.product ?? undefined },
   });
   if (!res.ok) {
+    const sub = (res.body as { error?: { error_subcode?: number } })?.error
+      ?.error_subcode;
+    if (sub === 2804131) {
+      console.warn(
+        `[capi] Lead inbox #${ht.id}: tập dữ liệu chưa nối page ${tk.externalId} — chờ chủ nối trong Events Manager`,
+      );
+      return "chua_noi_page";
+    }
     console.warn(`[capi] Lead inbox #${ht.id} lỗi HTTP ${res.status}`);
     return "failed";
   }
@@ -158,6 +166,8 @@ export async function banLeadInboxConThieu(
     try {
       const kq = await banLeadInbox(h.id);
       if (kq === "sent") gui++;
+      // Page chưa nối vào tập dữ liệu: mọi hội thoại còn lại cũng sẽ bị từ chối y vậy.
+      if (kq === "chua_noi_page") break;
       // Không có cấu hình / không đủ điều kiện → đánh dấu để không quét lại mãi.
       if (kq === "skipped") {
         await db

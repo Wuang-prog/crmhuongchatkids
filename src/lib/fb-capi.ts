@@ -183,6 +183,12 @@ export async function sendCapiEvent(args: SendCapiArgs): Promise<CapiResult> {
         eventData.action_source = args.fallbackActionSource ?? "other";
         continue; // vòng sau gửi body đã sửa (body giữ tham chiếu tới eventData)
       }
+      // 4xx KHÔNG tạm thời (token sai, tham số sai, page chưa nối) → thử lại chỉ tốn 13 giây
+      // mỗi event; 30 event là cron 110 giây bị cắt (11:21 15/09). Trả ngay.
+      const tamThoi = (rb as { error?: { is_transient?: boolean } })?.error
+        ?.is_transient;
+      if (res.status >= 400 && res.status < 500 && tamThoi !== true)
+        return last;
     } catch (e) {
       last = {
         ok: false,

@@ -3,7 +3,11 @@ import { Inbox, UserRoundX } from "lucide-react";
 import { db } from "@/db";
 import { leads } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
-import { getProjectStaff, getSelectedProject, requireRolePage } from "@/lib/scope";
+import {
+  getProjectStaff,
+  getSelectedProject,
+  requireRolePage,
+} from "@/lib/scope";
 import { findDuplicateSuspects, isValidVnPhone } from "@/lib/lead-quality";
 import { hideWholesaleCond } from "@/lib/wholesale";
 import { PageHeader } from "@/components/page-header";
@@ -104,75 +108,76 @@ export default async function QueuePage({
         description={`${project.name} · ${total} lead đang chờ`}
       />
       <div className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
-      <QueueClient
-        leads={rows.map((l) => ({
-          id: l.id,
-          name: l.name,
-          phone: l.phone,
-          product: l.product,
-          qty: l.qty,
-          value: l.value,
-          createdAt: l.createdAt.toISOString(),
-          returning: Boolean(
-            (l.sourceMeta as Record<string, unknown> | null)?.returning,
-          ),
-          invalidPhone: !isValidVnPhone(l.phone),
-          dupOf: dupMap.get(l.id) ?? null,
-        }))}
-        telesales={telesales}
-        currentUser={{ id: user.id, displayName: user.displayName }}
-      />
-      {/* Phân trang nằm NGAY dưới danh sách nó phân trang — nếu để dưới cùng thì người
+        <QueueClient
+          leads={rows.map((l) => ({
+            id: l.id,
+            name: l.name,
+            phone: l.phone,
+            product: l.product,
+            qty: l.qty,
+            value: l.value,
+            createdAt: l.createdAt.toISOString(),
+            returning: Boolean(
+              (l.sourceMeta as Record<string, unknown> | null)?.returning,
+            ),
+            nhan: l.nhan ?? [],
+            invalidPhone: !isValidVnPhone(l.phone),
+            dupOf: dupMap.get(l.id) ?? null,
+          }))}
+          telesales={telesales}
+          currentUser={{ id: user.id, displayName: user.displayName }}
+        />
+        {/* Phân trang nằm NGAY dưới danh sách nó phân trang — nếu để dưới cùng thì người
           dùng tưởng nó phân trang cả nhóm "lead mất chủ" bên dưới. */}
-      <Pagination
-        page={page}
-        totalPages={totalPages}
-        hrefFor={(p) => `/queue?page=${p}`}
-      />
+        <Pagination
+          page={page}
+          totalPages={totalPages}
+          hrefFor={(p) => `/queue?page=${p}`}
+        />
 
-      {/* Nhóm LEAD MẤT CHỦ — chỉ hiện khi CÓ. Chia được y như hàng chờ thường (cùng
+        {/* Nhóm LEAD MẤT CHỦ — chỉ hiện khi CÓ. Chia được y như hàng chờ thường (cùng
           route /api/leads/assign; route đó chỉ chặn lead đã chốt, còn moi/dang_goi/
           hen_lai thì gán chủ mới bình thường và giữ nguyên trạng thái). */}
-      {orphanRows.length > 0 && (
-        <div className="border-status-bo/30 mt-5 rounded-xl border border-dashed p-3">
-          <div className="mb-3 flex items-start gap-2.5">
-            <span className="bg-status-bo/12 text-status-bo flex size-9 shrink-0 items-center justify-center rounded-lg">
-              <UserRoundX className="size-4.5" aria-hidden />
-            </span>
-            <div className="min-w-0">
-              <h2 className="font-heading text-sm font-semibold">
-                Lead không có người phụ trách ({orphanTotal})
-              </h2>
-              <p className="text-muted-foreground mt-0.5 text-xs">
-                Đang dở luồng gọi nhưng không thuộc về ai — không nằm trong hàng chờ,
-                cũng không nằm ở &quot;Lead của tôi&quot; của bất kỳ sale nào. Chia lại
-                để có người gọi tiếp.
-                {orphanTotal > ORPHAN_LIMIT &&
-                  ` Đang hiện ${ORPHAN_LIMIT}/${orphanTotal} lead mới nhất.`}
-              </p>
+        {orphanRows.length > 0 && (
+          <div className="border-status-bo/30 mt-5 rounded-xl border border-dashed p-3">
+            <div className="mb-3 flex items-start gap-2.5">
+              <span className="bg-status-bo/12 text-status-bo flex size-9 shrink-0 items-center justify-center rounded-lg">
+                <UserRoundX className="size-4.5" aria-hidden />
+              </span>
+              <div className="min-w-0">
+                <h2 className="font-heading text-sm font-semibold">
+                  Lead không có người phụ trách ({orphanTotal})
+                </h2>
+                <p className="text-muted-foreground mt-0.5 text-xs">
+                  Đang dở luồng gọi nhưng không thuộc về ai — không nằm trong
+                  hàng chờ, cũng không nằm ở &quot;Lead của tôi&quot; của bất kỳ
+                  sale nào. Chia lại để có người gọi tiếp.
+                  {orphanTotal > ORPHAN_LIMIT &&
+                    ` Đang hiện ${ORPHAN_LIMIT}/${orphanTotal} lead mới nhất.`}
+                </p>
+              </div>
             </div>
+            <QueueClient
+              leads={orphanRows.map((l) => ({
+                id: l.id,
+                name: l.name,
+                phone: l.phone,
+                product: l.product,
+                qty: l.qty,
+                value: l.value,
+                createdAt: l.createdAt.toISOString(),
+                status: l.status,
+                returning: Boolean(
+                  (l.sourceMeta as Record<string, unknown> | null)?.returning,
+                ),
+                invalidPhone: !isValidVnPhone(l.phone),
+                dupOf: orphanDupMap.get(l.id) ?? null,
+              }))}
+              telesales={telesales}
+              currentUser={{ id: user.id, displayName: user.displayName }}
+            />
           </div>
-          <QueueClient
-            leads={orphanRows.map((l) => ({
-              id: l.id,
-              name: l.name,
-              phone: l.phone,
-              product: l.product,
-              qty: l.qty,
-              value: l.value,
-              createdAt: l.createdAt.toISOString(),
-              status: l.status,
-              returning: Boolean(
-                (l.sourceMeta as Record<string, unknown> | null)?.returning,
-              ),
-              invalidPhone: !isValidVnPhone(l.phone),
-              dupOf: orphanDupMap.get(l.id) ?? null,
-            }))}
-            telesales={telesales}
-            currentUser={{ id: user.id, displayName: user.displayName }}
-          />
-        </div>
-      )}
+        )}
       </div>
     </div>
   );

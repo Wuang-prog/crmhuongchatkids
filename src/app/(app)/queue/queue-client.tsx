@@ -3,7 +3,12 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Inbox, LoaderCircle, UserRoundCheck, UserRoundPlus } from "lucide-react";
+import {
+  Inbox,
+  LoaderCircle,
+  UserRoundCheck,
+  UserRoundPlus,
+} from "lucide-react";
 import { toast } from "sonner";
 import { loiTiengViet } from "@/lib/loi-api";
 import { Button } from "@/components/ui/button";
@@ -21,7 +26,11 @@ import { LeadAge } from "@/components/lead-age";
 import { CallButton } from "@/components/call-button";
 import { PhoneChip } from "@/components/phone-chip";
 import { EmptyState } from "@/components/empty-state";
-import { STATUS_META, StatusBadge, type LeadStatusValue } from "@/lib/status-meta";
+import {
+  STATUS_META,
+  StatusBadge,
+  type LeadStatusValue,
+} from "@/lib/status-meta";
 import type { DupSuspect } from "@/lib/lead-quality";
 
 type QueueLead = {
@@ -33,6 +42,8 @@ type QueueLead = {
   value: number | null;
   createdAt: string;
   returning: boolean;
+  /** Thẻ khách — hàng chờ cần thấy "Từ page: X" (số Pancake bắt từ hội thoại, 15/09). */
+  nhan?: string[];
   invalidPhone?: boolean;
   dupOf?: DupSuspect | null;
   /**
@@ -115,8 +126,8 @@ export function QueueClient({
         title="Hàng chờ trống"
         description={
           <>
-            Lead mới từ landing sẽ tự xuất hiện ở đây. Kiểm tra URL webhook trong
-            mục{" "}
+            Lead mới từ landing sẽ tự xuất hiện ở đây. Kiểm tra URL webhook
+            trong mục{" "}
             <Link
               href="/projects"
               className="text-primary focus-visible:ring-ring/40 rounded-sm underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:outline-none"
@@ -132,7 +143,7 @@ export function QueueClient({
 
   return (
     <div>
-      <div className="bg-card border-border sticky top-0 z-10 -mx-1 mb-3 flex flex-wrap items-center gap-2 rounded-lg border p-2 shadow-sm">
+      <div className="hc-panel sticky top-0 z-10 -mx-1 mb-3 flex flex-wrap items-center gap-2 p-2">
         <label className="flex items-center gap-2 px-2 py-1 text-sm">
           <Checkbox
             checked={allChecked}
@@ -144,7 +155,10 @@ export function QueueClient({
             aria-label="Chọn tất cả"
           />
           <span className="text-muted-foreground">
-            Đã chọn <span className="text-foreground font-semibold">{selected.size}</span>
+            Đã chọn{" "}
+            <span className="text-foreground font-semibold">
+              {selected.size}
+            </span>
           </span>
         </label>
         <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -152,7 +166,9 @@ export function QueueClient({
             size="sm"
             variant="outline"
             className="pointer-coarse:h-11"
-            onClick={() => assignTo(currentUser.id, currentUser.displayName, true)}
+            onClick={() =>
+              assignTo(currentUser.id, currentUser.displayName, true)
+            }
             disabled={pending || selected.size === 0}
             title="Gán lead đã chọn cho chính bạn để tự gọi"
           >
@@ -200,7 +216,7 @@ export function QueueClient({
           // Nút gọi đứng NGOÀI <label> — trong <label> thì bấm gọi cũng tick luôn ô chọn.
           <li key={l.id} className="flex items-stretch gap-2">
             <label
-              className="bg-card border-border hover:border-primary/40 focus-within:ring-ring/40 hc-lift flex h-full min-w-0 flex-1 cursor-pointer items-start gap-3 rounded-lg border p-3 shadow-xs transition-colors focus-within:ring-2"
+              className="hc-panel hc-lift hover:border-primary/40 focus-within:ring-ring/35 flex h-full min-w-0 flex-1 cursor-pointer items-start gap-3 p-3 transition-colors focus-within:ring-3"
               style={{
                 borderLeftColor: `var(${STATUS_META[l.status ?? "cho_chia"].cssVar})`,
                 borderLeftWidth: 3,
@@ -225,9 +241,21 @@ export function QueueClient({
                   className="mt-0.5"
                 />
                 <p className="text-muted-foreground mt-0.5 truncate text-sm">
-                  {l.product ?? "—"}
+                  {l.product ?? "Chưa ghi sản phẩm"}
                   {l.qty ? ` × ${l.qty}` : ""}
                 </p>
+                {l.nhan && l.nhan.length > 0 && (
+                  <div className="mt-0.5 flex flex-wrap gap-1">
+                    {l.nhan.slice(0, 3).map((t) => (
+                      <span
+                        key={t}
+                        className="bg-primary/10 text-primary rounded px-1.5 py-px text-[10px] font-medium"
+                      >
+                        {t}
+                      </span>
+                    ))}
+                  </div>
+                )}
                 {/* ĐỒNG HỒ SLA — lead về bao lâu rồi. Ở hàng chờ đây là con số đắt
                     nhất: lead nằm đây càng lâu, tỉ lệ chốt càng rơi. */}
                 <LeadAge
