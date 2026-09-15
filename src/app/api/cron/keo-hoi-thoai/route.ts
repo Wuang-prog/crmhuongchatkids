@@ -8,7 +8,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { jsonError } from "@/lib/api";
 import { keoTatCa } from "@/lib/hop-thu-meta";
 import { keoZaloTatCa } from "@/lib/hop-thu-zalo";
-import { dongBoTinConThieu, keoPancakeTatCa } from "@/lib/hop-thu-pancake";
 
 export const maxDuration = 300;
 
@@ -31,17 +30,12 @@ export async function GET(req: NextRequest) {
   );
   // Facebook và Zalo chạy SONG SONG: hai nhà cung cấp khác nhau, không việc gì phải
   // xếp hàng chờ nhau trong khung 110 giây của cron.
-  const [kq, kqZalo, kqPancake] = await Promise.all([
+  // Pancake có route riêng /api/cron/keo-pancake (15/09/2026) — khi Pancake hạn chế tần
+  // suất thì Facebook/Zalo không bị kẹt theo.
+  const [kq, kqZalo] = await Promise.all([
     keoTatCa(soHoiThoai),
     keoZaloTatCa(Math.min(30, soHoiThoai)),
-    // Pancake trả 60 hội thoại/trang; 1 trang mỗi phút là đủ cho phần ngọn.
-    keoPancakeTatCa(1),
   ]);
-
-  // CỨU TIN TRƯỚC HẠN 7 NGÀY CỦA PANCAKE: sau khi biết hội thoại nào vừa có hoạt động,
-  // kéo đủ nội dung của 20 cái còn thiếu, cũ nhất trước. Chạy SAU vòng kéo vỏ để thấy
-  // được hoạt động mới nhất; mỗi phút 20 cái là ~1.200/giờ, dư cho ~800 hội thoại/ngày.
-  const cuuTin = await dongBoTinConThieu(20);
 
   await ghiNhipCron("keo-hoi-thoai", true);
   return NextResponse.json({
@@ -50,13 +44,6 @@ export async function GET(req: NextRequest) {
     tongHoiThoaiMoi: kq.reduce((t, r) => t + r.hoiThoaiMoi, 0),
     tongTinMoi: kq.reduce((t, r) => t + r.tinMoi, 0),
     tongNoiDuocLead: kq.reduce((t, r) => t + r.noiDuocLead, 0),
-    pancake: {
-      soPage: kqPancake.length,
-      cuuTin,
-      hoiThoaiMoi: kqPancake.reduce((t, r) => t + r.hoiThoaiMoi, 0),
-      hoiThoaiGhep: kqPancake.reduce((t, r) => t + r.hoiThoaiGhep, 0),
-      chiTiet: kqPancake,
-    },
     zalo: {
       soOA: kqZalo.length,
       hoiThoaiMoi: kqZalo.reduce((t, r) => t + r.hoiThoaiMoi, 0),

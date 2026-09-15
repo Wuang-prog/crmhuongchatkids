@@ -25,24 +25,81 @@ import "server-only";
 const USER_API = "https://pages.fm/api/v1";
 const PUBLIC_V1 = "https://pages.fm/api/public_api/v1";
 const PUBLIC_V2 = "https://pages.fm/api/public_api/v2";
-const HAN_CHO_MS = 30_000;
+const HAN_CHO_MS = 15_000;
 
+/**
+ * HẠN CHẾ TẦN SUẤT (đo 10:05 15/09/2026): sau vài chục lời gọi dồn, Pancake trả
+ * "An error occurred. Please try again later." cho MỌI lời gọi trong nhiều phút. Gọi
+ * tiếp chỉ kéo dài thời gian bị chặn. Ghi mốc "được gọi lại từ" ở cấp tiến trình; thời
+ * gian chờ tăng dần 2' → 4' → 8' → tối đa 30', về 0 khi có một lời gọi thành công.
+ */
+let hanDenMs = 0;
+let lanBiHan = 0;
+export function pancakeDangBiHan(): number {
+  return Math.max(0, hanDenMs - Date.now());
+}
+function ghiBiHan(): void {
+  lanBiHan = Math.min(lanBiHan + 1, 4);
+  hanDenMs = Date.now() + Math.min(30, 2 ** lanBiHan) * 60_000;
+}
+function ghiThanhCong(): void {
+  lanBiHan = 0;
+  hanDenMs = 0;
+}
+const LOI_HAN = /Please try again later/i;
+
+/**
+ * ĐO THẬT 15/09/2026 (token page thật, page 100612456135977):
+ *  • Pancake hay trả HTTP 500 body `"Server internal error"` (một CHUỖI JSON) rồi vài giây
+ *    sau lại 200 — là quá tải/giới hạn tần suất, không phải lỗi mình. Thử lại 1 lần sau
+ *    2 giây; vẫn 5xx thì báo lỗi (cron phút sau kéo tiếp).
+ *  • Body là chuỗi JSON ("Server internal error") → JSON.parse KHÔNG nổ, ra string; code cũ
+ *    coi là object rỗng → `conversations` undefined → "kéo được 0" mà ok:true. Phải bắt.
+ */
 async function goi(
   url: string,
   init?: RequestInit,
+  lanThu = 0,
 ): Promise<Record<string, unknown>> {
   const res = await fetch(url, {
     ...init,
     cache: "no-store",
     signal: AbortSignal.timeout(HAN_CHO_MS),
   });
-  // Pancake trả HTML khi đường dẫn sai — .json() nổ. Bọc lại để trả lỗi đọc được.
   const text = await res.text();
+  // Đo 09:53 15/09: CÙNG một URL trả 500 / "try again later" / 200 xen kẽ trong vài giây.
+  // Thử lại ĐÚNG MỘT lần sau 3 giây; vẫn hỏng → ghi mốc bị hạn (cả tiến trình ngừng gọi
+  // vài phút) và báo lỗi. Thử nhiều hơn chỉ làm Pancake chặn lâu hơn.
+  const bi5xx = res.status >= 500;
+  const biHan = LOI_HAN.test(text);
+  if (bi5xx || biHan) {
+    if (lanThu < 1) {
+      await new Promise((r) => setTimeout(r, 3000));
+      return goi(url, init, lanThu + 1);
+    }
+    ghiBiHan();
+    return {
+      success: false,
+      message: bi5xx
+        ? `pancake_http_${res.status}: ${text.slice(0, 80)}`
+        : "pancake_han_che_tan_suat: Please try again later",
+    };
+  }
+  ghiThanhCong();
+  // Pancake trả HTML khi đường dẫn sai — .json() nổ. Bọc lại để trả lỗi đọc được.
+  let j: unknown;
   try {
-    return JSON.parse(text) as Record<string, unknown>;
+    j = JSON.parse(text);
   } catch {
     return { success: false, message: `khong_phai_json (HTTP ${res.status})` };
   }
+  if (!j || typeof j !== "object" || Array.isArray(j)) {
+    return {
+      success: false,
+      message: `pancake_body_la (HTTP ${res.status}): ${text.slice(0, 80)}`,
+    };
+  }
+  return j as Record<string, unknown>;
 }
 
 /** Pancake báo lỗi bằng `success:false` + `message`, không phải mã HTTP. */
@@ -72,10 +129,9 @@ export async function layPagesCuaNguoi(
   // Spec: `{ pages: Page[] }`. Có bản trả `categorized` lồng — lấy cả hai cho chắc.
   const raw =
     (j.pages as Record<string, unknown>[] | undefined) ??
-    (((j.categorized as Record<string, unknown> | undefined)?.activated as
-      | Record<string, unknown>[]
-      | undefined) ??
-      []);
+    ((j.categorized as Record<string, unknown> | undefined)?.activated as
+      Record<string, unknown>[] | undefined) ??
+    [];
   return {
     ds: raw
       .filter((p) => p.id)
@@ -108,11 +164,12 @@ export async function sinhPageToken(
   const ung =
     (j.page_access_token as string | undefined) ??
     ((j.data as Record<string, unknown> | undefined)?.page_access_token as
-      | string
-      | undefined) ??
+      string | undefined) ??
     (j.access_token as string | undefined);
   if (!ung) {
-    return { loi: `khong_thay_token_trong_phan_hoi (khoa: ${Object.keys(j).join(",")})` };
+    return {
+      loi: `khong_thay_token_trong_phan_hoi (khoa: ${Object.keys(j).join(",")})`,
+    };
   }
   return { token: String(ung) };
 }
@@ -137,8 +194,19 @@ export type HoiThoaiPancake = {
   quangCaoIds: string[];
 };
 
+/** Cửa sổ xa nhất Pancake chịu (đo 15/09/2026: 90 ngày OK, 400 ngày → HTTP 500). */
+export const PANCAKE_CUA_SO_NGAY_TOI_DA = 90;
+
 /**
  * 60 hội thoại mới nhất của page; truyền `lastConversationId` để lấy 60 cái cũ hơn.
+ *
+ * ĐO THẬT 15/09/2026 — khác spec ở ba chỗ, spec sai thì tin thực tế:
+ *  • `since` + `until` (epoch giây) BẮT BUỘC; thiếu → HTTP 500 không lời giải thích.
+ *    Cửa sổ tối đa ~90 ngày. Mặc định: 90 ngày tới giờ.
+ *  • `type[]=INBOX` → HTTP 500 luôn. Bỏ tham số, lọc `type === "INBOX"` ở đây.
+ *  • id hội thoại là `"<page_id>_<PSID>"` (có khi tiền tố là id page khác, page gộp),
+ *    KHÔNG phải PSID trần. PSID khách nằm ở `from.id` → dùng để GHÉP lịch sử cũ.
+ *  • `last_conversation_id` phân trang đúng (60 cái tiếp, không trùng).
  *
  * `last_sent_by` cho biết ai nói câu cuối — CHÍNH là thứ cột `tin_cuoi_tu_khach` cần.
  * Tin do page gửi có `admin_id`/`admin_name`/`uid` hoặc `id === page_id`.
@@ -146,23 +214,37 @@ export type HoiThoaiPancake = {
 export async function layHoiThoai(
   pageToken: string,
   pageId: string,
-  tuy: { lastConversationId?: string; chiInbox?: boolean; since?: number } = {},
+  tuy: {
+    lastConversationId?: string;
+    chiInbox?: boolean;
+    since?: number;
+    until?: number;
+  } = {},
 ): Promise<{ ds: HoiThoaiPancake[] } | { loi: string }> {
+  const bayGio = Math.floor(Date.now() / 1000);
+  const until = tuy.until ?? bayGio;
+  const since = Math.max(
+    tuy.since ?? until - PANCAKE_CUA_SO_NGAY_TOI_DA * 86400,
+    until - PANCAKE_CUA_SO_NGAY_TOI_DA * 86400,
+  );
   const q = new URLSearchParams({
     page_access_token: pageToken,
     order_by: "updated_at",
+    since: String(since),
+    until: String(until),
   });
-  if (tuy.lastConversationId) q.set("last_conversation_id", tuy.lastConversationId);
-  if (tuy.since) q.set("since", String(tuy.since));
-  // Chỉ hộp thư riêng — bình luận công khai là chuyện khác, không trộn vào đây.
-  if (tuy.chiInbox !== false) q.append("type[]", "INBOX");
+  if (tuy.lastConversationId)
+    q.set("last_conversation_id", tuy.lastConversationId);
 
   const j = await goi(
     `${PUBLIC_V2}/pages/${encodeURIComponent(pageId)}/conversations?${q}`,
   );
   const loi = loiCua(j);
   if (loi) return { loi };
-  const raw = (j.conversations as Record<string, unknown>[] | undefined) ?? [];
+  let raw = (j.conversations as Record<string, unknown>[] | undefined) ?? [];
+  // Chỉ hộp thư riêng — bình luận công khai là chuyện khác, không trộn vào đây.
+  if (tuy.chiInbox !== false)
+    raw = raw.filter((c) => String(c.type ?? "INBOX") === "INBOX");
   return {
     ds: raw.map((c) => {
       const from = (c.from ?? {}) as Record<string, unknown>;
@@ -230,13 +312,21 @@ function boHtml(s: string): string {
     .trim();
 }
 
-/** 30 tin gần nhất của một hội thoại (mới → cũ); `currentCount` để lật về trước. */
+/**
+ * 30 tin gần nhất của một hội thoại; `currentCount` = SỐ TIN ĐÃ LẤY để lật về trước
+ * (đo 15/09/2026: response KHÔNG có trường current_count, phía gọi tự cộng dồn; trang
+ * trả về xếp CŨ → MỚI trong trang). Id hội thoại phải là id đầy đủ Pancake
+ * (`<page_id>_<PSID>`) — PSID trần → "conversation_id not found".
+ */
 export async function layTin(
   pageToken: string,
   pageId: string,
   conversationId: string,
   currentCount?: number,
-): Promise<{ ds: TinPancake[]; khachId: string | null; khachTen: string | null } | { loi: string }> {
+): Promise<
+  | { ds: TinPancake[]; khachId: string | null; khachTen: string | null }
+  | { loi: string }
+> {
   const q = new URLSearchParams({ page_access_token: pageToken });
   if (currentCount) q.set("current_count", String(currentCount));
   const j = await goi(
@@ -253,7 +343,9 @@ export async function layTin(
       .filter((m) => m.id)
       .map((m) => {
         const nguoi = (m.from ?? {}) as Record<string, unknown>;
-        const goc = (m.original_message as string | undefined) ?? (m.message as string | undefined);
+        const goc =
+          (m.original_message as string | undefined) ??
+          (m.message as string | undefined);
         return {
           id: String(m.id),
           tuKhach: String(nguoi.id ?? "") !== pageId,

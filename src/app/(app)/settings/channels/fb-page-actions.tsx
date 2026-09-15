@@ -12,15 +12,13 @@ export function FbPageRemove({ id, ten }: { id: number; ten: string }) {
   const [dangGo, setDangGo] = useState(false);
 
   async function go() {
-    // NÓI ĐÚNG HẬU QUẢ (03/09/2026). Gỡ page KHÔNG chỉ là ngắt kết nối: route
-    // /api/fb/disconnect xoá luôn toàn bộ hội thoại + tin nhắn đã kéo về của page đó,
-    // không khôi phục được. Câu hỏi cũ ("Gỡ page X khỏi job này?") nghe như thao tác nhẹ
-    // có thể nối lại — người bấm không hề biết mình đang xoá sạch lịch sử chat với khách.
+    // 15/09/2026: gỡ = NGẮT KẾT NỐI, giữ nguyên lịch sử (bản cũ xoá sạch → sự cố mất
+    // 69.399 hội thoại sáng 15/09, đã khôi phục). Câu hỏi nói đúng việc sẽ xảy ra.
     if (
       !window.confirm(
-        `Gỡ page "${ten}" khỏi job này?\n\n` +
-          "TOÀN BỘ hội thoại và tin nhắn đã kéo về của page này sẽ bị XOÁ VĨNH VIỄN, " +
-          "không khôi phục được. Nối lại page sau đó cũng chỉ kéo về tin mới.",
+        `Ngắt kết nối page "${ten}" khỏi job này?\n\n` +
+          "Hội thoại và tin nhắn đã kéo về VẪN ĐƯỢC GIỮ trong CRM. CRM chỉ ngừng kéo tin " +
+          "mới và ẩn page khỏi Hộp thư. Nối lại page là mọi thứ về nguyên chỗ.",
       )
     )
       return;
@@ -36,7 +34,7 @@ export function FbPageRemove({ id, ten }: { id: number; ten: string }) {
         toast.error(loiTiengViet(d?.error, res.status, "Chưa gỡ được"));
         return;
       }
-      toast.success(`Đã gỡ ${ten}`);
+      toast.success(`Đã ngắt kết nối ${ten} — lịch sử vẫn giữ`);
       router.refresh();
     } catch {
       toast.error("Lỗi mạng khi gỡ.");
@@ -49,9 +47,9 @@ export function FbPageRemove({ id, ten }: { id: number; ten: string }) {
     <button
       onClick={go}
       disabled={dangGo}
-      title="Gỡ page khỏi job"
+      title="Ngắt kết nối page (giữ lịch sử)"
       className="text-muted-foreground hover:text-destructive rounded p-1 transition-colors disabled:opacity-50"
-      aria-label={`Gỡ ${ten}`}
+      aria-label={`Ngắt kết nối ${ten}`}
     >
       <X className="size-4" />
     </button>

@@ -11,6 +11,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { ghiNhipCron } from "@/lib/cron-heartbeat";
 import { jsonError } from "@/lib/api";
 import { keoLichSuTatCa } from "@/lib/hop-thu-meta";
+import { keoLichSuPancake } from "@/lib/hop-thu-pancake";
 
 export const maxDuration = 300;
 
@@ -36,14 +37,26 @@ export async function GET(req: NextRequest) {
   const moiTrang = so(sp.get("moiTrang"), 100, 25, 100);
   const soNgay = so(sp.get("ngay"), 180, 7, 3650);
 
-  const kq = await keoLichSuTatCa(soTrang, moiTrang, soNgay);
+  // Pancake (từ 15/09/2026): lật ngược từng cửa sổ 90 ngày về quá khứ, `trang` trang/lượt.
+  const [kq, pancake] = await Promise.all([
+    keoLichSuTatCa(soTrang, moiTrang, soNgay),
+    keoLichSuPancake(10, Math.min(soTrang, 6)),
+  ]);
 
-  await ghiNhipCron("keo-lich-su", kq.every((r) => r.ok));
+  await ghiNhipCron(
+    "keo-lich-su",
+    kq.every((r) => r.ok) && pancake.every((r) => r.ok),
+  );
   return NextResponse.json({
     ts: new Date().toISOString(),
     soPage: kq.length,
     tongQuet: kq.reduce((t, r) => t + r.quet, 0),
     tongThem: kq.reduce((t, r) => t + r.them, 0),
     chiTiet: kq,
+    pancake: {
+      soPage: pancake.length,
+      tongQuet: pancake.reduce((t, r) => t + r.quet, 0),
+      chiTiet: pancake,
+    },
   });
 }

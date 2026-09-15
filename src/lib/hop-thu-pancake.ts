@@ -7,7 +7,14 @@ import {
   conversations,
 } from "@/db/schema";
 import { decryptSecret } from "@/lib/crypto";
-import { guiTin, layHoiThoai, layTin } from "@/lib/pancake";
+import {
+  guiTin,
+  layHoiThoai,
+  layTin,
+  pancakeDangBiHan,
+  type HoiThoaiPancake,
+  type TinPancake,
+} from "@/lib/pancake";
 import { leads } from "@/db/schema";
 import { normalizePhone } from "@/lib/phone";
 import { inArray } from "drizzle-orm";
@@ -28,6 +35,23 @@ import { inArray } from "drizzle-orm";
 //   giữ nguyên hết.
 // ════════════════════════════════════════════════════════════════════════════
 
+/**
+ * Id hội thoại theo cách Pancake gọi. Đo thật 15/09/2026: inbox = `"<page_id>_<PSID>"`,
+ * PSID trần bị "conversation_id not found". Hội thoại cũ ghép từ API Facebook còn id
+ * `t_xxx` thì dựng theo dạng này từ PSID đã lưu (`khach_external_id`); hội thoại đã được
+ * Pancake kéo qua thì `external_id` đã là id Pancake, dùng nguyên.
+ */
+export function idPancakeCua(
+  externalId: string,
+  khachExternalId: string | null,
+  pageId: string,
+): string {
+  if (!externalId.startsWith("t_")) return externalId;
+  if (khachExternalId && !khachExternalId.includes("_"))
+    return `${pageId}_${khachExternalId}`;
+  return khachExternalId ?? externalId;
+}
+
 export type KetQuaPancake = {
   ok: boolean;
   page: string;
@@ -38,7 +62,14 @@ export type KetQuaPancake = {
 };
 
 function rong(page: string, loi?: string): KetQuaPancake {
-  return { ok: !loi, page, hoiThoaiMoi: 0, hoiThoaiGhep: 0, hoiThoaiCapNhat: 0, loi };
+  return {
+    ok: !loi,
+    page,
+    hoiThoaiMoi: 0,
+    hoiThoaiGhep: 0,
+    hoiThoaiCapNhat: 0,
+    loi,
+  };
 }
 
 function tokenCua(tk: typeof channelAccounts.$inferSelect): string | null {
@@ -51,12 +82,96 @@ function tokenCua(tk: typeof channelAccounts.$inferSelect): string | null {
 }
 
 /**
- * Kéo hội thoại của MỘT page Pancake. `soTrang` × 60 hội thoại mỗi lượt.
- * Lấy phần vỏ + tin cuối + ai nói câu cuối; nội dung đầy đủ nạp khi có người mở ra.
+ * Lưu MỘT hội thoại Pancake vào CRM: cập nhật nếu đã có id, GHÉP nếu trùng PSID khách
+ * (lịch sử kéo bằng API Facebook), còn không thì tạo mới. Dùng chung cho kéo nóng và
+ * kéo lịch sử.
+ */
+async function luuHoiThoaiPancake(
+  tk: typeof channelAccounts.$inferSelect,
+  c: HoiThoaiPancake,
+  kq: KetQuaPancake,
+): Promise<void> {
+  if (!c.id) return;
+  // GẮN LEAD THEO SĐT PANCAKE ĐÃ BẮT — không cần đọc nội dung tin. Đo 14/09: kéo
+  // bằng API Facebook chỉ gắn được 13/69.384 hội thoại vì phải dò số trong tin.
+  const leadId = await doLeadTheoSdt(tk.projectId, c.soDienThoai);
+  const capNhat = {
+    ...(leadId ? { leadId } : {}),
+    ...(c.quangCaoIds.length ? { quangCaoIds: c.quangCaoIds } : {}),
+    khachExternalId: c.khachId,
+    khachTen: c.khachTen,
+    tinCuoi: c.tinCuoi,
+    tinCuoiAt: c.tinCuoiAt,
+    soTinChuaDoc: c.chuaDoc ? 1 : 0,
+    soTinNenTang: c.soTin,
+    ...(c.tinCuoiTuKhach === null ? {} : { tinCuoiTuKhach: c.tinCuoiTuKhach }),
+    // Nhãn bên Pancake ghi đè nhãn CRM? KHÔNG — chỉ điền khi CRM chưa có, để công
+    // sale đã dán nhãn trong CRM không bị Pancake xoá.
+  };
+
+  // 1) Đã có đúng id Pancake này → cập nhật.
+  const daCo = await db.query.conversations.findFirst({
+    where: and(
+      eq(conversations.channelAccountId, tk.id),
+      eq(conversations.externalId, c.id),
+    ),
+    columns: { id: true, nhan: true },
+  });
+  if (daCo) {
+    await db
+      .update(conversations)
+      .set({
+        ...capNhat,
+        ...(!daCo.nhan?.length && c.nhan.length ? { nhan: c.nhan } : {}),
+      })
+      .where(eq(conversations.id, daCo.id));
+    kq.hoiThoaiCapNhat++;
+    return;
+  }
+
+  // 2) Chưa có id Pancake, nhưng có hội thoại CŨ (kéo bằng API Facebook) của đúng
+  //    khách này → GHÉP: đổi external_id, giữ nguyên mọi thứ khác.
+  if (c.khachId) {
+    const cu = await db.query.conversations.findFirst({
+      where: and(
+        eq(conversations.channelAccountId, tk.id),
+        eq(conversations.khachExternalId, c.khachId),
+      ),
+      columns: { id: true, nhan: true },
+    });
+    if (cu) {
+      await db
+        .update(conversations)
+        .set({
+          externalId: c.id,
+          ...capNhat,
+          ...(!cu.nhan?.length && c.nhan.length ? { nhan: c.nhan } : {}),
+        })
+        .where(eq(conversations.id, cu.id));
+      kq.hoiThoaiGhep++;
+      return;
+    }
+  }
+
+  // 3) Khách hoàn toàn mới.
+  await db.insert(conversations).values({
+    projectId: tk.projectId,
+    channelAccountId: tk.id,
+    externalId: c.id,
+    ...capNhat,
+    ...(c.nhan.length ? { nhan: c.nhan } : {}),
+  });
+  kq.hoiThoaiMoi++;
+}
+
+/**
+ * KÉO NÓNG hội thoại của MỘT page Pancake — phần vừa có hoạt động. `soTrang` × 60.
+ * Cửa sổ: từ (lần kéo trước − 1 ngày) tới giờ; page mới nối thì 7 ngày. Phần cũ hơn do
+ * `keoLichSuPancake` lấp dần. Nội dung tin đầy đủ: `dongBoTinConThieu` kéo về sau.
  */
 export async function keoPancakeMotPage(
   channelAccountId: number,
-  soTrang = 1,
+  soTrang = 3,
 ): Promise<KetQuaPancake> {
   const tk = await db.query.channelAccounts.findFirst({
     where: eq(channelAccounts.id, channelAccountId),
@@ -67,87 +182,21 @@ export async function keoPancakeMotPage(
   if (!token) return rong(tk.ten, "chua_co_token");
 
   const kq = rong(tk.ten);
+  const bayGio = Math.floor(Date.now() / 1000);
+  const since = tk.syncedAt
+    ? Math.floor(tk.syncedAt.getTime() / 1000) - 86400
+    : bayGio - 7 * 86400;
   let cuoi: string | undefined;
 
   for (let trang = 0; trang < soTrang; trang++) {
-    const r = await layHoiThoai(token, tk.externalId, { lastConversationId: cuoi });
+    const r = await layHoiThoai(token, tk.externalId, {
+      since,
+      until: bayGio,
+      lastConversationId: cuoi,
+    });
     if ("loi" in r) return { ...kq, ok: false, loi: r.loi };
     if (r.ds.length === 0) break;
-
-    for (const c of r.ds) {
-      if (!c.id) continue;
-      // GẮN LEAD THEO SĐT PANCAKE ĐÃ BẮT — không cần đọc nội dung tin. Đo 14/09: kéo
-      // bằng API Facebook chỉ gắn được 13/69.384 hội thoại vì phải dò số trong tin.
-      const leadId = await doLeadTheoSdt(tk.projectId, c.soDienThoai);
-      const capNhat = {
-        ...(leadId ? { leadId } : {}),
-        ...(c.quangCaoIds.length ? { quangCaoIds: c.quangCaoIds } : {}),
-        khachExternalId: c.khachId,
-        khachTen: c.khachTen,
-        tinCuoi: c.tinCuoi,
-        tinCuoiAt: c.tinCuoiAt,
-        soTinChuaDoc: c.chuaDoc ? 1 : 0,
-        soTinNenTang: c.soTin,
-        ...(c.tinCuoiTuKhach === null ? {} : { tinCuoiTuKhach: c.tinCuoiTuKhach }),
-        // Nhãn bên Pancake ghi đè nhãn CRM? KHÔNG — chỉ điền khi CRM chưa có, để công
-        // sale đã dán nhãn trong CRM không bị Pancake xoá.
-      };
-
-      // 1) Đã có đúng id Pancake này → cập nhật.
-      const daCo = await db.query.conversations.findFirst({
-        where: and(
-          eq(conversations.channelAccountId, tk.id),
-          eq(conversations.externalId, c.id),
-        ),
-        columns: { id: true, nhan: true },
-      });
-      if (daCo) {
-        await db
-          .update(conversations)
-          .set({
-            ...capNhat,
-            ...(!daCo.nhan?.length && c.nhan.length ? { nhan: c.nhan } : {}),
-          })
-          .where(eq(conversations.id, daCo.id));
-        kq.hoiThoaiCapNhat++;
-        continue;
-      }
-
-      // 2) Chưa có id Pancake, nhưng có hội thoại CŨ (kéo bằng API Facebook) của đúng
-      //    khách này → GHÉP: đổi external_id, giữ nguyên mọi thứ khác.
-      if (c.khachId) {
-        const cu = await db.query.conversations.findFirst({
-          where: and(
-            eq(conversations.channelAccountId, tk.id),
-            eq(conversations.khachExternalId, c.khachId),
-          ),
-          columns: { id: true, nhan: true },
-        });
-        if (cu) {
-          await db
-            .update(conversations)
-            .set({
-              externalId: c.id,
-              ...capNhat,
-              ...(!cu.nhan?.length && c.nhan.length ? { nhan: c.nhan } : {}),
-            })
-            .where(eq(conversations.id, cu.id));
-          kq.hoiThoaiGhep++;
-          continue;
-        }
-      }
-
-      // 3) Khách hoàn toàn mới.
-      await db.insert(conversations).values({
-        projectId: tk.projectId,
-        channelAccountId: tk.id,
-        externalId: c.id,
-        ...capNhat,
-        ...(c.nhan.length ? { nhan: c.nhan } : {}),
-      });
-      kq.hoiThoaiMoi++;
-    }
-
+    for (const c of r.ds) await luuHoiThoaiPancake(tk, c, kq);
     cuoi = r.ds[r.ds.length - 1].id;
     if (r.ds.length < 60) break;
   }
@@ -157,6 +206,94 @@ export async function keoPancakeMotPage(
     .set({ syncedAt: new Date() })
     .where(eq(channelAccounts.id, tk.id));
   return kq;
+}
+
+/**
+ * KÉO LỊCH SỬ TOÀN BỘ hộp thư Pancake về CRM (sếp 15/09/2026: "nạp toàn bộ tin nhắn vào
+ * dự án và phải lưu lại, không được hạn chế 7 ngày như Pancake").
+ *
+ * Pancake chỉ cho cửa sổ ≤ 90 ngày mỗi lần hỏi, nên lật NGƯỢC về quá khứ từng cửa sổ
+ * 90 ngày, trong cửa sổ lật từng trang 60 bằng `last_conversation_id`. Con trỏ lưu ở
+ * `backfill_cursor` (JSON {until, last, trong}) để cron mỗi phút làm tiếp vài trang, không
+ * cần nhớ trong bộ nhớ. Xong khi chạm mốc sàn hoặc 4 cửa sổ liền (1 năm) không có gì.
+ * Vỏ hội thoại về trước; tin đầy đủ do `dongBoTinConThieu` kéo theo sau (mới nhất trước).
+ */
+const PANCAKE_LICH_SU_SAN = Math.floor(Date.UTC(2018, 0, 1) / 1000);
+type ConTroLichSu = { until: number; last: string | null; trong: number };
+
+export async function keoLichSuPancake(
+  soPage = 10,
+  soTrangMoiPage = 3,
+  nganSachMs = 60_000,
+): Promise<(KetQuaPancake & { quet: number; xong: boolean })[]> {
+  const hetHan = Date.now() + nganSachMs;
+  const ds = await db.query.channelAccounts.findMany({
+    where: and(
+      eq(channelAccounts.active, true),
+      eq(channelAccounts.nhaCungCap, "pancake"),
+      eq(channelAccounts.backfillXong, false),
+    ),
+    orderBy: (t, { asc }) => asc(t.backfillDaQuet),
+    limit: soPage,
+  });
+  const ra: (KetQuaPancake & { quet: number; xong: boolean })[] = [];
+  for (const tk of ds) {
+    const token = tokenCua(tk);
+    if (!token) {
+      ra.push({ ...rong(tk.ten, "chua_co_token"), quet: 0, xong: false });
+      continue;
+    }
+    let conTro: ConTroLichSu;
+    try {
+      conTro = tk.backfillCursor
+        ? (JSON.parse(tk.backfillCursor) as ConTroLichSu)
+        : { until: Math.floor(Date.now() / 1000), last: null, trong: 0 };
+    } catch {
+      conTro = { until: Math.floor(Date.now() / 1000), last: null, trong: 0 };
+    }
+    const kq = { ...rong(tk.ten), quet: 0, xong: false };
+    for (let trang = 0; trang < soTrangMoiPage; trang++) {
+      if (Date.now() > hetHan || pancakeDangBiHan() > 0) break;
+      const since = conTro.until - 90 * 86400;
+      const r = await layHoiThoai(token, tk.externalId, {
+        since,
+        until: conTro.until,
+        lastConversationId: conTro.last ?? undefined,
+      });
+      if ("loi" in r) {
+        kq.ok = false;
+        kq.loi = r.loi;
+        break;
+      }
+      for (const c of r.ds) await luuHoiThoaiPancake(tk, c, kq);
+      kq.quet += r.ds.length;
+      if (r.ds.length < 60) {
+        // Hết cửa sổ này → lùi 90 ngày. Đếm cửa sổ trống liên tiếp để biết khi nào dừng.
+        conTro = {
+          until: since,
+          last: null,
+          trong:
+            r.ds.length === 0 && conTro.last === null ? conTro.trong + 1 : 0,
+        };
+        if (conTro.until < PANCAKE_LICH_SU_SAN || conTro.trong >= 4) {
+          kq.xong = true;
+          break;
+        }
+      } else {
+        conTro = { ...conTro, last: r.ds[r.ds.length - 1].id, trong: 0 };
+      }
+    }
+    await db
+      .update(channelAccounts)
+      .set({
+        backfillCursor: JSON.stringify(conTro),
+        backfillDaQuet: tk.backfillDaQuet + kq.quet,
+        ...(kq.xong ? { backfillXong: true } : {}),
+      })
+      .where(eq(channelAccounts.id, tk.id));
+    ra.push(kq);
+  }
+  return ra;
 }
 
 /** Nạp tin của một hội thoại Pancake theo yêu cầu — khi người dùng mở nó ra. */
@@ -174,7 +311,11 @@ export async function keoTinPancakeCuaHoiThoai(
   const token = tokenCua(tk);
   if (!token) return 0;
 
-  const r = await layTin(token, tk.externalId, ht.externalId);
+  const r = await layTin(
+    token,
+    tk.externalId,
+    idPancakeCua(ht.externalId, ht.khachExternalId, tk.externalId),
+  );
   if ("loi" in r || r.ds.length === 0) return 0;
 
   const them = await db
@@ -201,7 +342,9 @@ export async function keoTinPancakeCuaHoiThoai(
     .update(conversations)
     .set({
       tinCuoiTuKhach: moiNhat.tuKhach,
-      ...(ht.tinCuoi ? {} : { tinCuoi: moiNhat.noiDung?.slice(0, 500) ?? null }),
+      ...(ht.tinCuoi
+        ? {}
+        : { tinCuoi: moiNhat.noiDung?.slice(0, 500) ?? null }),
       ...(ht.khachTen || !r.khachTen ? {} : { khachTen: r.khachTen }),
     })
     .where(eq(conversations.id, conversationId));
@@ -209,19 +352,22 @@ export async function keoTinPancakeCuaHoiThoai(
 }
 
 /**
- * KÉO ĐỦ TIN của một hội thoại — lật từng trang 30 tin về quá khứ cho tới khi gặp tin
- * CRM đã có (hoặc hết). Trả số tin mới lưu.
+ * KÉO ĐỦ TIN của một hội thoại về CRM. Trả số tin mới lưu.
  *
- * Vì sao không dừng ở "nạp khi mở": Pancake chỉ giữ tin 7 NGÀY. Hội thoại không ai mở
- * trong 7 ngày là mất cả hai đầu. CRM phải là nơi giữ lâu dài, nên tin phải về TRƯỚC
- * khi Pancake xoá — cron gọi hàm này cho mọi hội thoại có hoạt động mới.
+ * CRM là nơi giữ lâu dài (sếp 15/09/2026); Pancake chỉ là nguồn. Hai pha:
+ *  • Pha 1 — TIN MỚI: lật từ tin mới nhất về cho tới khi gặp tin CRM đã có (tối đa 3
+ *    trang). Đây là đường đi thường ngày khi khách nhắn thêm.
+ *  • Pha 2 — LỊCH SỬ (chỉ khi hội thoại CHƯA từng kéo đủ, `tin_dong_bo_luc` null): tiếp
+ *    tục từ vị trí = số tin CRM đã có (`current_count` của Pancake là "đã lấy bao nhiêu
+ *    tính từ tin mới nhất"), lật tới hết hoặc tới trần `tranTrang`. Chưa hết thì để
+ *    `tin_dong_bo_luc` null → lượt sau làm tiếp từ đúng chỗ dừng, không lật lại từ đầu.
  *
- * `tranTrang` chặn một hội thoại khách quen vài nghìn tin không ngốn cả lượt cron; phần
- * còn thiếu để lượt sau (mốc `tin_dong_bo_luc` chưa cập nhật nên nó vẫn được ưu tiên).
+ * Đo 15/09/2026: mỗi trang 30 tin, response không có current_count, xếp cũ→mới trong
+ * trang; tin 16 ngày trước vẫn lấy được (không phải "chỉ 7 ngày").
  */
 export async function dongBoDuTinPancake(
   conversationId: number,
-  tranTrang = 5,
+  tranTrang = 10,
 ): Promise<{ tinMoi: number; du: boolean }> {
   const ht = await db.query.conversations.findFirst({
     where: eq(conversations.id, conversationId),
@@ -234,25 +380,17 @@ export async function dongBoDuTinPancake(
   const token = tokenCua(tk);
   if (!token) return { tinMoi: 0, du: false };
 
-  // Hội thoại ghép từ API Facebook cũ nhưng chưa được Pancake kéo lại: id còn là `t_xxx`.
-  const idPancake = ht.externalId.startsWith("t_")
-    ? (ht.khachExternalId ?? ht.externalId)
-    : ht.externalId;
-
-  let tinMoi = 0;
-  let du = false;
-  let currentCount: number | undefined;
-  for (let trang = 0; trang < tranTrang; trang++) {
-    const r = await layTin(token, tk.externalId, idPancake, currentCount);
-    if ("loi" in r) break;
-    if (r.ds.length === 0) {
-      du = true;
-      break;
-    }
+  const idPancake = idPancakeCua(
+    ht.externalId,
+    ht.khachExternalId,
+    tk.externalId,
+  );
+  const luu = async (ds: TinPancake[]) => {
+    if (ds.length === 0) return 0;
     const them = await db
       .insert(conversationMessages)
       .values(
-        r.ds.map((m) => ({
+        ds.map((m) => ({
           conversationId,
           externalId: m.id,
           tuKhach: m.tuKhach,
@@ -266,13 +404,69 @@ export async function dongBoDuTinPancake(
         where: sql`${conversationMessages.externalId} is not null`,
       })
       .returning({ id: conversationMessages.id });
-    tinMoi += them.length;
-    // Trang này có tin đã lưu từ trước → phần cũ hơn chắc chắn đã có. Dừng.
-    if (them.length < r.ds.length || r.ds.length < 30) {
-      du = true;
+    return them.length;
+  };
+
+  let tinMoi = 0;
+  let trang = 0;
+  let hetTin = false; // Pancake không còn trang nào nữa
+
+  // Pha 1: tin mới, từ đầu.
+  let currentCount = 0;
+  for (; trang < Math.min(3, tranTrang); trang++) {
+    const r = await layTin(
+      token,
+      tk.externalId,
+      idPancake,
+      currentCount || undefined,
+    );
+    if ("loi" in r) return { tinMoi, du: false };
+    if (r.ds.length === 0) {
+      hetTin = true;
       break;
     }
-    currentCount = (currentCount ?? 0) + r.ds.length;
+    const them = await luu(r.ds);
+    tinMoi += them;
+    currentCount += r.ds.length;
+    if (r.ds.length < 30) {
+      hetTin = true;
+      break;
+    }
+    if (them < r.ds.length) break; // đã chạm phần CRM có sẵn
+  }
+
+  // Pha 2: lịch sử, chỉ khi chưa từng kéo đủ.
+  let du = hetTin;
+  if (!hetTin && ht.tinDongBoLuc === null) {
+    const [{ n }] = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(conversationMessages)
+      .where(eq(conversationMessages.conversationId, conversationId));
+    let viTri = Math.max(Number(n), currentCount);
+    if (ht.soTinNenTang != null && viTri >= ht.soTinNenTang) {
+      du = true;
+    } else {
+      for (; trang < tranTrang; trang++) {
+        const r = await layTin(token, tk.externalId, idPancake, viTri);
+        if ("loi" in r) break;
+        if (r.ds.length === 0) {
+          du = true;
+          break;
+        }
+        tinMoi += await luu(r.ds);
+        viTri += r.ds.length;
+        if (
+          r.ds.length < 30 ||
+          (ht.soTinNenTang != null && viTri >= ht.soTinNenTang)
+        ) {
+          du = true;
+          break;
+        }
+      }
+    }
+  } else if (!hetTin && ht.tinDongBoLuc !== null) {
+    // Đã kéo đủ từ trước; pha 1 đã gom tin mới → coi là đủ.
+    du = true;
   }
 
   if (du) {
@@ -285,38 +479,46 @@ export async function dongBoDuTinPancake(
 }
 
 /**
- * Mỗi lượt cron: chọn những hội thoại Pancake CÒN THIẾU TIN (có hoạt động mới hơn mốc
- * đã đồng bộ). Xếp CŨ NHẤT trước — cái đó gần hạn xoá 7 ngày nhất, phải cứu trước.
+ * Mỗi lượt cron: chọn những hội thoại Pancake CÒN THIẾU TIN (chưa kéo đủ lần nào, hoặc
+ * có hoạt động mới hơn mốc đã đồng bộ). MỚI NHẤT trước — đó là khách sale đang cần.
+ * Không giới hạn 7 ngày (đo thật: Pancake vẫn trả tin cũ hơn; sếp muốn lưu toàn bộ).
  */
-export async function dongBoTinConThieu(soHoiThoai = 20): Promise<{
+export async function dongBoTinConThieu(
+  soHoiThoai = 40,
+  nganSachMs = 60_000,
+): Promise<{
   hoiThoai: number;
   tinMoi: number;
 }> {
+  const hetHan = Date.now() + nganSachMs;
   const ds = await db
     .select({ id: conversations.id })
     .from(conversations)
-    .innerJoin(channelAccounts, eq(channelAccounts.id, conversations.channelAccountId))
+    .innerJoin(
+      channelAccounts,
+      eq(channelAccounts.id, conversations.channelAccountId),
+    )
     .where(
       and(
         eq(channelAccounts.active, true),
         eq(channelAccounts.nhaCungCap, "pancake"),
         sql`${conversations.tinCuoiAt} is not null`,
         sql`(${conversations.tinDongBoLuc} is null or ${conversations.tinCuoiAt} > ${conversations.tinDongBoLuc})`,
-        // Quá 7 ngày thì Pancake đã xoá — gọi nữa chỉ tốn lượt, bỏ qua.
-        sql`${conversations.tinCuoiAt} > now() - interval '7 days'`,
       ),
     )
-    // Cũ nhất trước: gần hạn xoá nhất.
-    .orderBy(conversations.tinCuoiAt)
+    .orderBy(sql`${conversations.tinCuoiAt} desc`)
     .limit(soHoiThoai);
 
   let tinMoi = 0;
-  // 4 hội thoại cùng lúc — mỗi cái tới 5 trang; đủ nhanh mà không dồn Pancake.
+  // 2 hội thoại cùng lúc — Pancake trả 500 / "try again later" khi dồn nhiều hơn (đo 15/09).
   let i = 0;
+  let daLam = 0;
   const worker = async () => {
     for (;;) {
       const k = i++;
       if (k >= ds.length) return;
+      if (Date.now() > hetHan || pancakeDangBiHan() > 0) return;
+      daLam++;
       try {
         tinMoi += (await dongBoDuTinPancake(ds[k].id)).tinMoi;
       } catch {
@@ -324,8 +526,8 @@ export async function dongBoTinConThieu(soHoiThoai = 20): Promise<{
       }
     }
   };
-  await Promise.all(Array.from({ length: Math.min(4, ds.length) }, worker));
-  return { hoiThoai: ds.length, tinMoi };
+  await Promise.all(Array.from({ length: Math.min(2, ds.length) }, worker));
+  return { hoiThoai: daLam, tinMoi };
 }
 
 /** Lead cùng job khớp một trong các SĐT Pancake đưa về. Không có thì null. */
@@ -333,7 +535,9 @@ async function doLeadTheoSdt(
   projectId: number,
   sdt: string[],
 ): Promise<number | null> {
-  const chuan = [...new Set(sdt.map((p) => normalizePhone(p)).filter((p) => p.length >= 9))];
+  const chuan = [
+    ...new Set(sdt.map((p) => normalizePhone(p)).filter((p) => p.length >= 9)),
+  ];
   if (chuan.length === 0) return null;
   const r = await db
     .select({ id: leads.id })
@@ -344,7 +548,11 @@ async function doLeadTheoSdt(
 }
 
 /** Kéo cho mọi page nối qua Pancake — cron gọi cùng lượt với Facebook/Zalo. */
-export async function keoPancakeTatCa(soTrang = 1): Promise<KetQuaPancake[]> {
+export async function keoPancakeTatCa(
+  soTrang = 1,
+  nganSachMs = 60_000,
+): Promise<KetQuaPancake[]> {
+  const hetHan = Date.now() + nganSachMs;
   const ds = await db.query.channelAccounts.findMany({
     where: and(
       eq(channelAccounts.active, true),
@@ -360,14 +568,22 @@ export async function keoPancakeTatCa(soTrang = 1): Promise<KetQuaPancake[]> {
     for (;;) {
       const k = i++;
       if (k >= ds.length) return;
+      if (Date.now() > hetHan || pancakeDangBiHan() > 0) {
+        ra[k] = rong(ds[k].ten, "het_gio_hoac_bi_han_cho_luot_sau");
+        continue;
+      }
       try {
         ra[k] = await keoPancakeMotPage(ds[k].id, soTrang);
       } catch (e) {
-        ra[k] = rong(ds[k].ten, e instanceof Error ? e.message : "loi_khong_ro");
+        ra[k] = rong(
+          ds[k].ten,
+          e instanceof Error ? e.message : "loi_khong_ro",
+        );
       }
     }
   };
-  await Promise.all(Array.from({ length: Math.min(8, ds.length) }, worker));
+  // 3 page song song — Pancake hạn chế tần suất khi dồn hơn (đo 15/09).
+  await Promise.all(Array.from({ length: Math.min(3, ds.length) }, worker));
   return ra;
 }
 
@@ -392,11 +608,12 @@ export async function traLoiPancake(
   if (!token) return { ok: false, loi: "page_chua_co_token" };
 
   // Hội thoại ghép từ API Facebook cũ nhưng CHƯA được Pancake kéo lại lần nào thì
-  // external_id còn là `t_xxx` — Pancake không hiểu. Dùng PSID của khách thay thế (với
-  // inbox, Pancake dùng đúng PSID làm id hội thoại).
-  const idPancake = ht.externalId.startsWith("t_")
-    ? (ht.khachExternalId ?? ht.externalId)
-    : ht.externalId;
+  // external_id còn là `t_xxx` — Pancake không hiểu. Dựng id theo dạng Pancake.
+  const idPancake = idPancakeCua(
+    ht.externalId,
+    ht.khachExternalId,
+    tk.externalId,
+  );
 
   const kq = await guiTin(token, tk.externalId, idPancake, text);
   if (!kq.ok) return { ok: false, loi: kq.loi };

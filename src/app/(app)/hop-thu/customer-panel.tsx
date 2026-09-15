@@ -111,7 +111,7 @@ export function CustomerPanel({
     <div
       className={cn(
         // Điện thoại: chiếm trọn bề ngang, xếp dưới khung tin nhắn. Máy tính: cột 256px.
-        "border-border w-full min-w-0 space-y-4 overflow-y-auto rounded-lg border p-3",
+        "hc-panel w-full min-w-0 space-y-4 overflow-y-auto p-3",
         className,
       )}
     >
@@ -124,7 +124,7 @@ export function CustomerPanel({
           <div className="space-y-1.5">
             <Link
               href={`/lead/${leadId}`}
-              className="bg-primary text-primary-foreground flex items-center justify-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium"
+              className="bg-primary text-primary-foreground flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold shadow-[0_10px_22px_-16px_color-mix(in_oklab,var(--primary)_90%,black)]"
             >
               <ShoppingCart className="size-4" /> Mở hồ sơ · lên đơn
             </Link>
@@ -138,7 +138,7 @@ export function CustomerPanel({
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="Nhập SĐT khách để nối hồ sơ"
-              className="border-border bg-background min-w-0 flex-1 rounded-md border px-2 py-1.5 text-base md:text-sm"
+              className="border-input bg-card min-w-0 flex-1 rounded-lg border px-2 py-1.5 text-base shadow-[inset_0_1px_0_oklch(1_0_0/0.75)] md:text-sm"
             />
             <Button size="sm" onClick={ganLead} disabled={busy}>
               Gán
@@ -170,7 +170,7 @@ export function CustomerPanel({
             >
               <Star
                 className={cn(
-                  "size-5",
+                  "size-5 drop-shadow-[0_1px_0_oklch(1_0_0/0.8)]",
                   rating && n <= rating
                     ? "fill-accent-warm text-accent-warm"
                     : "text-muted-foreground/40",
@@ -195,10 +195,10 @@ export function CustomerPanel({
                 onClick={() => coQuyen && toggleNhan(l)}
                 disabled={!coQuyen}
                 className={cn(
-                  "rounded-full border px-2 py-0.5 text-[11px] transition-colors pointer-coarse:min-h-9 pointer-coarse:px-3",
+                  "rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors pointer-coarse:min-h-9 pointer-coarse:px-3",
                   on
-                    ? "border-primary bg-primary/15 text-primary font-medium"
-                    : "border-border text-muted-foreground hover:bg-muted",
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
                 )}
               >
                 {l}
@@ -218,7 +218,7 @@ export function CustomerPanel({
             <p className="text-muted-foreground/70 text-xs">Chưa có ghi chú.</p>
           )}
           {notes.map((g) => (
-            <div key={g.id} className="bg-muted/50 rounded-md p-2 text-xs">
+            <div key={g.id} className="border-border/70 bg-muted/45 rounded-lg border p-2 text-xs">
               <p className="break-words whitespace-pre-wrap">{g.noiDung}</p>
               <p className="text-muted-foreground mt-0.5 text-[10px]">
                 {g.tacGia ?? "?"} · {g.luc}
@@ -233,7 +233,7 @@ export function CustomerPanel({
               onChange={(e) => setNote(e.target.value)}
               rows={2}
               placeholder="Thêm ghi chú…"
-              className="border-border bg-background w-full resize-none rounded-md border p-2 text-base md:text-xs"
+              className="border-input bg-card w-full resize-none rounded-lg border p-2 text-base shadow-[inset_0_1px_0_oklch(1_0_0/0.75)] md:text-xs"
             />
             <Button
               size="sm"

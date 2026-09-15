@@ -52,6 +52,8 @@ export default async function InboxPage({
     chuaDoc?: string;
     n?: string;
     nv?: string;
+    /** Lọc theo PAGE (id kênh) — rỗng = gộp mọi page của job. */
+    page?: string;
   }>;
 }) {
   const user = await requireUser();
@@ -72,6 +74,12 @@ export default async function InboxPage({
    * việc của riêng mình và khách chờ thì cả đội cùng tưởng người khác đã trả lời.
    */
   const loc = sp.nv ?? "";
+  /**
+   * GỘP HAY TÁCH THEO PAGE (sếp 15/09/2026: "cần cơ chế gộp tin nhắn hoặc tách riêng nếu
+   * user muốn"). Mặc định GỘP — một job nhiều page vẫn là một hộp thư; bấm chip tên page
+   * để chỉ xem page đó. Lựa chọn nằm trên URL nên đánh dấu trang / gửi link giữ nguyên.
+   */
+  const pageChon = Number(sp.page) || 0;
   const soHien = Math.min(
     TRAN_MOT_LAN,
     Math.max(MOI_LUOT, Number(sp.n) || MOI_LUOT),
@@ -83,6 +91,7 @@ export default async function InboxPage({
     if (q) p.set("q", q);
     if (chiDangCho) p.set("chuaDoc", "1");
     if (loc) p.set("nv", loc);
+    if (pageChon) p.set("page", String(pageChon));
     if (soHien !== MOI_LUOT) p.set("n", String(soHien));
     for (const [k, v] of Object.entries(doi)) {
       if (v === undefined) p.delete(k);
@@ -127,8 +136,35 @@ export default async function InboxPage({
     .from(conversations)
     .where(eq(conversations.projectId, project.id));
 
+  // Số hội thoại từng page đang hoạt động — dựng chip gộp/tách.
+  const theoPage = await db
+    .select({
+      id: channelAccounts.id,
+      ten: channelAccounts.ten,
+      kenh: channelAccounts.kenh,
+      n: sql<number>`count(${conversations.id})::int`.mapWith(Number),
+      cho: sql<number>`count(*) filter (where ${conversations.tinCuoiTuKhach})::int`.mapWith(
+        Number,
+      ),
+    })
+    .from(channelAccounts)
+    .leftJoin(
+      conversations,
+      eq(conversations.channelAccountId, channelAccounts.id),
+    )
+    .where(
+      and(
+        eq(channelAccounts.projectId, project.id),
+        eq(channelAccounts.active, true),
+      ),
+    )
+    .groupBy(channelAccounts.id, channelAccounts.ten, channelAccounts.kenh)
+    .orderBy(channelAccounts.ten);
+  const pageHopLe = theoPage.some((p) => p.id === pageChon) ? pageChon : 0;
+
   const dieuKien = and(
     eq(conversations.projectId, project.id),
+    pageHopLe ? eq(conversations.channelAccountId, pageHopLe) : undefined,
     q
       ? or(
           ilike(conversations.khachTen, `%${q}%`),
@@ -184,6 +220,9 @@ export default async function InboxPage({
       >
         {chiDangCho && <input type="hidden" name="chuaDoc" value="1" />}
         {loc && <input type="hidden" name="nv" value={loc} />}
+        {pageHopLe ? (
+          <input type="hidden" name="page" value={String(pageHopLe)} />
+        ) : null}
         <div className="relative w-full max-w-sm">
           <Search
             className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2"
@@ -195,7 +234,7 @@ export default async function InboxPage({
             defaultValue={q}
             placeholder="Tìm tên khách hoặc nội dung tin…"
             aria-label="Tìm hội thoại"
-            className="border-input bg-background h-9 w-full rounded-md border pr-2 pl-8 text-sm pointer-coarse:min-h-11"
+            className="border-input bg-card h-9 w-full rounded-lg border pr-2 pl-8 text-sm shadow-[inset_0_1px_0_oklch(1_0_0/0.75)] pointer-coarse:min-h-11"
           />
         </div>
       </form>
@@ -207,10 +246,10 @@ export default async function InboxPage({
         })}
         title="Hội thoại mà người nói câu cuối là khách — shop chưa trả lời"
         className={cn(
-          "rounded-md border px-2.5 py-1.5 text-xs font-medium",
+          "hc-chip rounded-lg px-2.5 py-1.5 text-xs font-semibold",
           chiDangCho
-            ? "border-primary bg-primary/10 text-primary"
-            : "border-border text-muted-foreground hover:bg-muted/50",
+            ? "border-primary bg-primary text-primary-foreground"
+            : "",
         )}
       >
         Khách đang chờ ({tongHop?.dangCho ?? 0})
@@ -223,10 +262,10 @@ export default async function InboxPage({
           n: undefined,
         })}
         className={cn(
-          "rounded-md border px-2.5 py-1.5 text-xs font-medium",
+          "hc-chip rounded-lg px-2.5 py-1.5 text-xs font-semibold",
           loc === "me"
-            ? "border-primary bg-primary/10 text-primary"
-            : "border-border text-muted-foreground hover:bg-muted/50",
+            ? "border-primary bg-primary text-primary-foreground"
+            : "",
         )}
       >
         Của tôi ({tongHop?.cuaToi ?? 0})
@@ -238,21 +277,59 @@ export default async function InboxPage({
           n: undefined,
         })}
         className={cn(
-          "rounded-md border px-2.5 py-1.5 text-xs font-medium",
+          "hc-chip rounded-lg px-2.5 py-1.5 text-xs font-semibold",
           loc === "chua"
-            ? "border-primary bg-primary/10 text-primary"
-            : "border-border text-muted-foreground hover:bg-muted/50",
+            ? "border-primary bg-primary text-primary-foreground"
+            : "",
         )}
       >
         Chưa giao ({tongHop?.chuaGiao ?? 0})
       </Link>
-      {(q || chiDangCho || loc) && (
+      {Boolean(q || chiDangCho || loc || pageHopLe) && (
         <Link
           href="/hop-thu"
           className="text-muted-foreground text-xs underline"
         >
           Xoá lọc
         </Link>
+      )}
+      {/* GỘP / TÁCH THEO PAGE — chỉ hiện khi job có từ 2 page. */}
+      {theoPage.length > 1 && (
+        <div className="flex basis-full flex-wrap items-center gap-1.5 text-xs">
+          <span className="text-muted-foreground">Page:</span>
+          <Link
+            href={duongDan({ page: undefined, c: undefined, n: undefined })}
+            className={cn(
+                "hc-chip rounded-lg px-2 py-1 font-semibold",
+                !pageHopLe
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "",
+            )}
+          >
+            Gộp tất cả (
+            {theoPage.reduce((t, p) => t + p.n, 0).toLocaleString("vi-VN")})
+          </Link>
+          {theoPage.map((p) => (
+            <Link
+              key={p.id}
+              href={duongDan({
+                page: String(p.id),
+                c: undefined,
+                n: undefined,
+              })}
+              title={`${p.cho} khách đang chờ`}
+              className={cn(
+                "hc-chip rounded-lg px-2 py-1 font-semibold",
+                pageHopLe === p.id
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "",
+              )}
+            >
+              {p.ten} ({p.n.toLocaleString("vi-VN")}
+              {p.cho ? ` · ${p.cho} chờ` : ""})
+            </Link>
+          ))}
+        </div>
       )}
     </div>
   );
@@ -358,9 +435,9 @@ export default async function InboxPage({
           laQuanLy ? (
             <Link
               href="/reports/tin-nhan"
-              className="text-primary text-xs underline-offset-2 hover:underline"
+              className="text-primary rounded-lg px-2 py-1 text-xs font-semibold underline-offset-2 hover:bg-primary/10 hover:underline"
             >
-              Phễu tin nhắn →
+              Phễu tin nhắn
             </Link>
           ) : null
         }
@@ -385,7 +462,7 @@ export default async function InboxPage({
         {/* Danh sách hội thoại */}
         <div
           className={cn(
-            "border-border max-h-[65dvh] min-w-0 overflow-y-auto rounded-lg border md:row-span-2 md:max-h-none xl:row-span-1",
+            "hc-panel max-h-[65dvh] min-w-0 overflow-y-auto md:row-span-2 md:max-h-none xl:row-span-1",
             daChon && "hidden md:block",
           )}
         >
@@ -394,22 +471,22 @@ export default async function InboxPage({
               key={c.id}
               href={duongDan({ c: String(c.id) })}
               className={cn(
-                "border-border/60 block border-b p-2.5 last:border-b-0",
+                "relative block border-b border-border/60 p-2.5 transition-colors last:border-b-0",
                 // Điện thoại chưa chọn gì: KHÔNG tô dòng đầu (tô mà không thấy tin →
                 // tưởng bấm rồi). Máy tính luôn tô vì cột tin nhắn đang hiện nó.
                 c.id === chon.id
                   ? daChon
-                    ? "bg-primary/10"
-                    : "md:bg-primary/10 hover:bg-muted/50"
-                  : "hover:bg-muted/50",
+                    ? "bg-primary/[0.09] before:absolute before:inset-y-2 before:left-0 before:w-1 before:rounded-r-full before:bg-primary"
+                    : "md:bg-primary/[0.09] hover:bg-muted/55 md:before:absolute md:before:inset-y-2 md:before:left-0 md:before:w-1 md:before:rounded-r-full md:before:bg-primary"
+                  : "hover:bg-muted/55",
               )}
             >
               <div className="flex items-center gap-1.5">
-                <span className="flex-1 truncate text-sm font-medium">
+                <span className="text-foreground flex-1 truncate text-sm font-semibold">
                   {c.khachTen ?? "Khách"}
                 </span>
                 {c.soTinChuaDoc > 0 && (
-                  <span className="bg-primary/15 text-primary inline-flex min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold">
+                  <span className="bg-primary text-primary-foreground inline-flex min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold">
                     {c.soTinChuaDoc}
                   </span>
                 )}
@@ -420,7 +497,7 @@ export default async function InboxPage({
               <p className="text-muted-foreground truncate text-[11px]">
                 {/* HUY HIEU KENH — mot hop thu chung cho Facebook va Zalo thi phai nhin
                     ra ngay dang tra loi ai qua duong nao, ke ca khi ten page giong nhau. */}
-                <span className="bg-muted text-foreground mr-1 rounded px-1 py-px text-[9px] font-medium">
+                <span className="bg-muted text-foreground mr-1 rounded px-1 py-px text-[9px] font-semibold">
                   {c.kenh === "zalo_oa"
                     ? "Zalo"
                     : c.kenh === "instagram"
@@ -438,7 +515,7 @@ export default async function InboxPage({
                   {c.nhan.slice(0, 3).map((l) => (
                     <span
                       key={l}
-                      className="bg-primary/15 text-primary rounded-full px-1.5 py-px text-[9px] font-medium"
+                      className="bg-primary/10 text-primary rounded-full px-1.5 py-px text-[9px] font-semibold"
                     >
                       {l}
                     </span>
@@ -472,11 +549,11 @@ export default async function InboxPage({
             // Điện thoại: khoá chiều cao 70dvh để TIN NHẮN cuộn bên trong và ô trả lời
             // luôn nằm trong tầm mắt — để cao tự do thì tin dài đẩy ô trả lời xuống tận
             // cuối trang, sale phải cuộn cả trang mới nhắn được.
-            "border-border flex h-[70dvh] min-h-0 min-w-0 flex-col rounded-lg border md:col-start-2 md:row-start-1 md:h-auto",
+            "hc-panel flex h-[70dvh] min-h-0 min-w-0 flex-col md:col-start-2 md:row-start-1 md:h-auto",
             !daChon && "hidden md:flex",
           )}
         >
-          <div className="border-border flex items-center gap-2 border-b p-3">
+          <div className="border-border/75 bg-card/85 flex items-center gap-2 border-b p-3">
             {/* Quay lại danh sách — chỉ cần trên điện thoại (máy tính thấy cả 2 cột). */}
             <Link
               href={duongDan({ c: undefined })}
@@ -485,7 +562,7 @@ export default async function InboxPage({
             >
               <ChevronLeft className="size-5" aria-hidden />
             </Link>
-            <span className="truncate font-semibold">
+            <span className="text-foreground truncate font-bold">
               {chon.khachTen ?? "Khách"}
             </span>
             {chon.leadId && (
@@ -515,7 +592,7 @@ export default async function InboxPage({
               cuộn ở đáy (tin mới nhất) và GIỮ nguyên đáy khi có tin mới về. Trước đây
               mảng được đảo sẵn thành cũ→mới nên mở hội thoại ra là đứng ở TIN CŨ NHẤT —
               sale phải cuộn qua cả trăm tin mới thấy tin khách vừa nhắn. */}
-          <div className="flex flex-1 flex-col-reverse gap-2 overflow-y-auto p-3">
+          <div className="flex flex-1 flex-col-reverse gap-2 overflow-y-auto bg-muted/25 p-3">
             {tin.length === 0 && (
               <p className="text-muted-foreground self-center text-xs">
                 Chưa nạp được nội dung tin của hội thoại này.
@@ -525,10 +602,10 @@ export default async function InboxPage({
               <div
                 key={m.id}
                 className={cn(
-                  "max-w-[75%] rounded-lg px-3 py-1.5 text-sm break-words whitespace-pre-wrap",
+                  "max-w-[88%] rounded-lg px-3 py-2 text-sm leading-relaxed break-words whitespace-pre-wrap md:max-w-[78%] xl:max-w-[72%]",
                   m.tuKhach
-                    ? "bg-muted self-start"
-                    : "bg-primary text-primary-foreground self-end",
+                    ? "self-start border border-border bg-card text-foreground shadow-[0_10px_24px_-22px_oklch(0.23_0.02_252/0.42)]"
+                    : "bg-primary text-primary-foreground self-end shadow-[0_12px_26px_-18px_color-mix(in_oklab,var(--primary)_90%,black)]",
                 )}
               >
                 {m.noiDung && (

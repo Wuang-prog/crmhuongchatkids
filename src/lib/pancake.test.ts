@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { kenhTuNenTang, layHoiThoai, layTin, guiTin } from "@/lib/pancake";
+import {
+  kenhTuNenTang,
+  layHoiThoai,
+  layTin,
+  guiTin,
+  pancakeDangBiHan,
+} from "@/lib/pancake";
 
 /**
  * PANCAKE — khoá những suy luận từ spec OpenAPI chính thức (tải 14/09/2026), vì đây là
@@ -63,7 +69,12 @@ describe("layHoiThoai — ai nói câu cuối", () => {
           id: "111",
           type: "INBOX",
           from: { id: "111", name: "Khách" },
-          last_sent_by: { id: "999", name: "Hồng Chúc", admin_id: "999", uid: "u-1" },
+          last_sent_by: {
+            id: "999",
+            name: "Hồng Chúc",
+            admin_id: "999",
+            uid: "u-1",
+          },
         },
       ],
     });
@@ -75,7 +86,11 @@ describe("layHoiThoai — ai nói câu cuối", () => {
   it("tin cuối của SHOP khi last_sent_by.id chính là page", async () => {
     gia({
       conversations: [
-        { id: "111", from: { id: "111" }, last_sent_by: { id: PAGE, name: "Hương Chất" } },
+        {
+          id: "111",
+          from: { id: "111" },
+          last_sent_by: { id: PAGE, name: "Hương Chất" },
+        },
       ],
     });
     const r = await layHoiThoai("tok", PAGE);
@@ -96,16 +111,64 @@ describe("layHoiThoai — ai nói câu cuối", () => {
     expect(r).toEqual({ loi: "Invalid access_token" });
   });
 
-  it("URL đúng máy chủ v2 và chỉ lấy INBOX", async () => {
+  it("URL đúng máy chủ v2, LUÔN có since/until, KHÔNG có type[] (đo thật 15/09: type[] → 500)", async () => {
     const spy = vi
       .spyOn(globalThis, "fetch")
       .mockResolvedValue(new Response(JSON.stringify({ conversations: [] })));
     await layHoiThoai("tok", PAGE, { lastConversationId: "abc" });
-    const url = String(spy.mock.calls[0][0]);
-    expect(url).toContain("https://pages.fm/api/public_api/v2/pages/" + PAGE + "/conversations");
-    expect(url).toContain("type%5B%5D=INBOX");
-    expect(url).toContain("last_conversation_id=abc");
-    expect(url).toContain("order_by=updated_at");
+    const url = new URL(String(spy.mock.calls[0][0]));
+    expect(url.origin + url.pathname).toBe(
+      "https://pages.fm/api/public_api/v2/pages/" + PAGE + "/conversations",
+    );
+    expect(url.searchParams.has("type[]")).toBe(false);
+    expect(url.searchParams.get("last_conversation_id")).toBe("abc");
+    expect(url.searchParams.get("order_by")).toBe("updated_at");
+    const since = Number(url.searchParams.get("since"));
+    const until = Number(url.searchParams.get("until"));
+    expect(until).toBeGreaterThan(0);
+    // mặc định lùi đúng 90 ngày — cửa sổ xa nhất Pancake chịu
+    expect(until - since).toBe(90 * 86400);
+  });
+
+  it("cửa sổ rộng hơn 90 ngày bị kẹp lại (400 ngày → Pancake trả 500)", async () => {
+    const spy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(JSON.stringify({ conversations: [] })));
+    const until = 1_800_000_000;
+    await layHoiThoai("tok", PAGE, { since: until - 400 * 86400, until });
+    const url = new URL(String(spy.mock.calls[0][0]));
+    expect(Number(url.searchParams.get("since"))).toBe(until - 90 * 86400);
+  });
+
+  it("bình luận (type COMMENT) bị lọc phía mình, id giữ nguyên dạng page_PSID", async () => {
+    gia({
+      conversations: [
+        { id: PAGE + "_111", type: "INBOX", from: { id: "111" } },
+        { id: PAGE + "_222", type: "COMMENT", from: { id: "222" } },
+      ],
+    });
+    const r = await layHoiThoai("tok", PAGE);
+    if (!("ds" in r)) throw new Error("loi");
+    expect(r.ds.map((c) => c.id)).toEqual([PAGE + "_111"]);
+    expect(r.ds[0].khachId).toBe("111");
+  });
+
+  it("HTTP 500 body là CHUỖI JSON → lỗi, không phải 'kéo được 0' (thử lại 1 lần rồi ghi mốc bị hạn)", async () => {
+    vi.useFakeTimers();
+    const spy = vi.spyOn(globalThis, "fetch").mockImplementation(
+      async () =>
+        new Response(JSON.stringify("Server internal error"), {
+          status: 500,
+        }),
+    );
+    const p = layHoiThoai("tok", PAGE);
+    await vi.advanceTimersByTimeAsync(3500);
+    const r = await p;
+    vi.useRealTimers();
+    expect(spy).toHaveBeenCalledTimes(2);
+    // sau đó cả tiến trình biết đang bị hạn → route cron bỏ qua lượt
+    expect(pancakeDangBiHan()).toBeGreaterThan(0);
+    expect("loi" in r && r.loi.startsWith("pancake_http_500")).toBe(true);
   });
 });
 
@@ -131,7 +194,7 @@ describe("layTin — bỏ vỏ HTML, phân biệt khách/shop theo page_id", () 
         },
       ],
     });
-    const r = await layTin("tok", PAGE, "26968570672819615");
+    const r = await layTin("tok", PAGE, PAGE + "_26968570672819615");
     if ("loi" in r) throw new Error(r.loi);
     expect(r.khachTen).toBe("Hồng Nga");
     expect(r.ds[0].tuKhach).toBe(false);
@@ -153,7 +216,9 @@ describe("guiTin — body đúng spec", () => {
   it("action=reply_inbox, CHỈ gửi `message` (không kèm content_ids)", async () => {
     const spy = vi
       .spyOn(globalThis, "fetch")
-      .mockResolvedValue(new Response(JSON.stringify({ success: true, id: "mid-1" })));
+      .mockResolvedValue(
+        new Response(JSON.stringify({ success: true, id: "mid-1" })),
+      );
     const r = await guiTin("tok", "P", "C", "Chào chị");
     expect(r).toEqual({ ok: true, messageId: "mid-1" });
     const init = spy.mock.calls[0][1] as RequestInit;
@@ -173,7 +238,11 @@ describe("layHoiThoai — SĐT và quảng cáo Pancake đưa về (phễu ads �
         {
           id: "111",
           from: { id: "111", name: "Khách" },
-          recent_phone_numbers: [{ phone_number: "0978045077", order_id: 9 }, "0912345678", "12"],
+          recent_phone_numbers: [
+            { phone_number: "0978045077", order_id: 9 },
+            "0912345678",
+            "12",
+          ],
           ad_ids: ["120212345678", null, 120299999999],
         },
       ],
