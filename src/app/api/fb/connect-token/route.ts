@@ -18,7 +18,11 @@ import { channelAccounts } from "@/db/schema";
 import { jsonError, requireApiUser } from "@/lib/api";
 import { getProjectRole } from "@/lib/scope";
 import { encryptSecret } from "@/lib/crypto";
-import { doiTokenNganSangDaiHan, kiemTokenCuaUngDung, layPageCuaNguoi } from "@/lib/fb-oauth";
+import {
+  doiTokenNganSangDaiHan,
+  kiemTokenCuaUngDung,
+  layPageCuaNguoi,
+} from "@/lib/fb-oauth";
 
 export async function POST(req: NextRequest) {
   const { user, error } = await requireApiUser("admin", "ql", "sale", "resale");
@@ -78,6 +82,13 @@ export async function POST(req: NextRequest) {
           tokenCipher: encryptSecret(p.token),
           connectedBy: user.id,
           active: true,
+          // 15/09/2026 — sếp: Pancake chỉ là tạm, sắp dùng token System User trong BM.
+          // Dán token FB cho page đang nối Pancake = CHUYỂN về API trực tiếp; lịch sử,
+          // nhãn, người phụ trách giữ nguyên (cùng dòng kênh). Ghép hội thoại theo PSID.
+          nhaCungCap: "truc_tiep",
+          nenTang: null,
+          refreshCipher: null,
+          tokenHetHan: null,
         },
       });
     them++;

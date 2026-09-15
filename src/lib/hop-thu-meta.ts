@@ -122,16 +122,41 @@ export async function keoHoiThoai(
   const tk = await db.query.channelAccounts.findFirst({
     where: eq(channelAccounts.id, channelAccountId),
   });
-  if (!tk) return { ok: false, page: "?", hoiThoaiMoi: 0, hoiThoaiCapNhat: 0, tinMoi: 0, noiDuocLead: 0, loi: "khong_thay_tai_khoan" };
+  if (!tk)
+    return {
+      ok: false,
+      page: "?",
+      hoiThoaiMoi: 0,
+      hoiThoaiCapNhat: 0,
+      tinMoi: 0,
+      noiDuocLead: 0,
+      loi: "khong_thay_tai_khoan",
+    };
   if (!tk.tokenCipher) {
-    return { ok: false, page: tk.ten, hoiThoaiMoi: 0, hoiThoaiCapNhat: 0, tinMoi: 0, noiDuocLead: 0, loi: "chua_co_token" };
+    return {
+      ok: false,
+      page: tk.ten,
+      hoiThoaiMoi: 0,
+      hoiThoaiCapNhat: 0,
+      tinMoi: 0,
+      noiDuocLead: 0,
+      loi: "chua_co_token",
+    };
   }
 
   let token: string;
   try {
     token = decryptSecret(tk.tokenCipher);
   } catch {
-    return { ok: false, page: tk.ten, hoiThoaiMoi: 0, hoiThoaiCapNhat: 0, tinMoi: 0, noiDuocLead: 0, loi: "token_hong" };
+    return {
+      ok: false,
+      page: tk.ten,
+      hoiThoaiMoi: 0,
+      hoiThoaiCapNhat: 0,
+      tinMoi: 0,
+      noiDuocLead: 0,
+      loi: "token_hong",
+    };
   }
 
   const kq: KetQuaKeo = {
@@ -150,7 +175,11 @@ export async function keoHoiThoai(
   });
   const ds = (j.data as Record<string, unknown>[] | undefined) ?? [];
   if (j.error) {
-    return { ...kq, ok: false, loi: String((j.error as Record<string, unknown>).message ?? "loi_graph") };
+    return {
+      ...kq,
+      ok: false,
+      loi: String((j.error as Record<string, unknown>).message ?? "loi_graph"),
+    };
   }
 
   for (const c of ds) {
@@ -160,14 +189,12 @@ export async function keoHoiThoai(
     // Người tham gia KHÁC page = khách.
     const bên =
       ((c.participants as Record<string, unknown> | undefined)?.data as
-        | Record<string, unknown>[]
-        | undefined) ?? [];
+        Record<string, unknown>[] | undefined) ?? [];
     const khach = bên.find((p) => String(p.id) !== tk.externalId);
 
     const tin =
       ((c.messages as Record<string, unknown> | undefined)?.data as
-        | Record<string, unknown>[]
-        | undefined) ?? [];
+        Record<string, unknown>[] | undefined) ?? [];
     const vanBan = tin
       .map((m) => String(m.message ?? ""))
       .filter((t) => t.length > 0);
@@ -195,6 +222,22 @@ export async function keoHoiThoai(
       ...(leadId ? { leadId } : {}),
     };
 
+    // GHÉP HAI CHIỀU (15/09/2026): hội thoại do Pancake kéo có id "<page>_<PSID>", API
+    // Facebook gọi cùng cuộc đó là "t_xxx". Trước khi upsert theo id FB, đổi id của bản
+    // Pancake (cùng page, cùng PSID) sang id FB — không thì một khách hai dòng, nhãn và
+    // người phụ trách nằm ở dòng cũ.
+    if (khach?.id) {
+      await db
+        .update(conversations)
+        .set({ externalId: extId })
+        .where(
+          and(
+            eq(conversations.channelAccountId, tk.id),
+            eq(conversations.khachExternalId, String(khach.id)),
+            ne(conversations.externalId, extId),
+          ),
+        );
+    }
     const [hoiThoai] = await db
       .insert(conversations)
       .values({
@@ -223,8 +266,9 @@ export async function keoHoiThoai(
           conversationId: hoiThoai.id,
           externalId: String(m.id),
           tuKhach:
-            String((m.from as Record<string, unknown> | undefined)?.id ?? "") !==
-            tk.externalId,
+            String(
+              (m.from as Record<string, unknown> | undefined)?.id ?? "",
+            ) !== tk.externalId,
           noiDung: String(m.message ?? "") || null,
           dinhKem: (m.attachments as unknown) ?? null,
           guiLuc: new Date(String(m.created_time ?? Date.now())),
@@ -453,8 +497,7 @@ function khachTrongHoiThoai(
 ): { id: string; ten: string } | null {
   const ben =
     ((c.participants as Record<string, unknown> | undefined)?.data as
-      | Record<string, unknown>[]
-      | undefined) ?? [];
+      Record<string, unknown>[] | undefined) ?? [];
   const k = ben.find((p) => String(p.id) !== pageExternalId);
   return k ? { id: String(k.id), ten: String(k.name ?? "") } : null;
 }
@@ -517,7 +560,9 @@ export async function keoLichSu(
       return {
         ...kq,
         ok: false,
-        loi: String((j.error as Record<string, unknown>).message ?? "loi_graph"),
+        loi: String(
+          (j.error as Record<string, unknown>).message ?? "loi_graph",
+        ),
       };
     }
     const ds = (j.data as Record<string, unknown>[] | undefined) ?? [];
@@ -529,9 +574,10 @@ export async function keoLichSu(
     const dong = ds.map((h) => {
       const khach = khachTrongHoiThoai(h, tk.externalId);
       const tinCuoi =
-        ((h.messages as Record<string, unknown> | undefined)?.data as
-          | Record<string, unknown>[]
-          | undefined)?.[0] ?? null;
+        (
+          (h.messages as Record<string, unknown> | undefined)?.data as
+            Record<string, unknown>[] | undefined
+        )?.[0] ?? null;
       return {
         projectId: tk.projectId,
         channelAccountId: tk.id,
@@ -539,7 +585,9 @@ export async function keoLichSu(
         khachExternalId: khach?.id ?? null,
         khachTen: khach?.ten ?? null,
         soTinChuaDoc: Number(h.unread_count ?? 0),
-        tinCuoi: tinCuoi ? String(tinCuoi.message ?? "").slice(0, 500) || null : null,
+        tinCuoi: tinCuoi
+          ? String(tinCuoi.message ?? "").slice(0, 500) || null
+          : null,
         tinCuoiAt: h.updated_time ? new Date(String(h.updated_time)) : null,
         // Một tin duy nhất lấy về CHÍNH LÀ tin cuối — đủ để biết ai đang chờ ai.
         tinCuoiTuKhach: tinCuoi
@@ -554,6 +602,17 @@ export async function keoLichSu(
     kq.tongDaQuet += hopLe.length;
 
     if (hopLe.length > 0) {
+      // Ghép hai chiều với bản Pancake cùng PSID (xem chú thích ở luồng kéo nóng) — một
+      // lệnh UPDATE cho cả mẻ.
+      const coPsid = hopLe.filter((d) => d.khachExternalId);
+      if (coPsid.length > 0) {
+        const psids = coPsid.map((d) => String(d.khachExternalId));
+        const exts = coPsid.map((d) => d.externalId);
+        await db.execute(sql`
+          update conversations c set external_id = v.ext
+          from (select unnest(${psids}::text[]) as psid, unnest(${exts}::text[]) as ext) v
+          where c.channel_account_id = ${tk.id} and c.khach_external_id = v.psid and c.external_id <> v.ext`);
+      }
       // Ghi CẢ MẺ một lệnh: 100 lệnh insert lẻ mỗi trang thì cron không kịp một phút.
       // Chỉ đụng vào những cột lịch sử BIẾT CHẮC; `lead_id`, nhãn, đánh giá, ghi chú do
       // người dùng và luồng kéo nóng giữ — ghi đè ở đây là xoá công của sale.
@@ -579,9 +638,10 @@ export async function keoLichSu(
     }
 
     sau =
-      ((j.paging as Record<string, unknown> | undefined)?.cursors as
-        | Record<string, unknown>
-        | undefined)?.after != null
+      (
+        (j.paging as Record<string, unknown> | undefined)?.cursors as
+          Record<string, unknown> | undefined
+      )?.after != null
         ? String(
             (
               (j.paging as Record<string, unknown>).cursors as Record<
