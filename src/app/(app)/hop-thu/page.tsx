@@ -102,65 +102,81 @@ export default async function InboxPage({
     return s ? `/hop-thu?${s}` : "/hop-thu";
   }
 
+  /**
+   * ĐẾM MỘT LẦN, GOM THEO PAGE (16/09/2026). Bản trước chạy HAI truy vấn quét cả 300.238
+   * hội thoại của job: một đếm tổng (67ms) và một LEFT JOIN channel_accounts đếm theo page
+   * (267ms) — cộng lại 334ms trong ~485ms của MỖI lần bấm sang hội thoại khác (đo bằng
+   * log_min_duration_statement). Nay quét MỘT lần, gom theo channel_account_id, rồi cộng
+   * tổng bằng JS; danh sách page (kể cả page 0 hội thoại) lấy riêng từ channel_accounts
+   * (2 dòng, <1ms).
+   */
+  const [dsPage, demTheoPage] = await Promise.all([
+    db
+      .select({
+        id: channelAccounts.id,
+        ten: channelAccounts.ten,
+        kenh: channelAccounts.kenh,
+      })
+      .from(channelAccounts)
+      .where(
+        and(
+          eq(channelAccounts.projectId, project.id),
+          eq(channelAccounts.active, true),
+        ),
+      )
+      .orderBy(channelAccounts.ten),
+    db
+      .select({
+        channelId: conversations.channelAccountId,
+        tong: count(),
+        /**
+         * KHÁCH ĐANG CHỜ = tin cuối cùng là của khách.
+         *
+         * 08/09/2026 — bản đầu đếm bằng `so_tin_chua_doc > 0` lấy thẳng từ Facebook và
+         * gắn nhãn "chưa trả lời". Sai to: `unread_count` chỉ nói page chưa bấm ĐÃ ĐỌC
+         * trong Business Suite. Đo trên 260 hội thoại đã có nội dung thì 249 cái (96%)
+         * có nhãn chưa đọc mà TIN CUỐI LÀ CỦA SHOP — đã trả lời xong. Màn hình vì thế
+         * báo 59.470 "chưa trả lời", ai nhìn cũng tưởng gần 60 nghìn khách bị bỏ rơi.
+         * Nay đếm đúng thứ cần biết: còn bao nhiêu người shop chưa nói câu cuối.
+         */
+        dangCho:
+          sql<number>`count(*) filter (where ${conversations.tinCuoiTuKhach})`.mapWith(
+            Number,
+          ),
+        cuaToi:
+          sql<number>`count(*) filter (where ${conversations.assignedTo} = ${user.id})`.mapWith(
+            Number,
+          ),
+        chuaGiao:
+          sql<number>`count(*) filter (where ${conversations.assignedTo} is null)`.mapWith(
+            Number,
+          ),
+        /** Chưa kéo được tin nào nên chưa biết ai nói câu cuối — nói thật thay vì đoán. */
+        chuaRo:
+          sql<number>`count(*) filter (where ${conversations.tinCuoiTuKhach} is null)`.mapWith(
+            Number,
+          ),
+      })
+      .from(conversations)
+      .where(eq(conversations.projectId, project.id))
+      .groupBy(conversations.channelAccountId),
+  ]);
   // Tổng THẬT của cả job — để tiêu đề không nói dối về số hội thoại đang có.
-  const [tongHop] = await db
-    .select({
-      tong: count(),
-      /**
-       * KHÁCH ĐANG CHỜ = tin cuối cùng là của khách.
-       *
-       * 08/09/2026 — bản đầu đếm bằng `so_tin_chua_doc > 0` lấy thẳng từ Facebook và
-       * gắn nhãn "chưa trả lời". Sai to: `unread_count` chỉ nói page chưa bấm ĐÃ ĐỌC
-       * trong Business Suite. Đo trên 260 hội thoại đã có nội dung thì 249 cái (96%)
-       * có nhãn chưa đọc mà TIN CUỐI LÀ CỦA SHOP — đã trả lời xong. Màn hình vì thế
-       * báo 59.470 "chưa trả lời", ai nhìn cũng tưởng gần 60 nghìn khách bị bỏ rơi.
-       * Nay đếm đúng thứ cần biết: còn bao nhiêu người shop chưa nói câu cuối.
-       */
-      dangCho:
-        sql<number>`count(*) filter (where ${conversations.tinCuoiTuKhach})`.mapWith(
-          Number,
-        ),
-      /** Chưa kéo được tin nào nên chưa biết ai nói câu cuối — nói thật thay vì đoán. */
-      cuaToi:
-        sql<number>`count(*) filter (where ${conversations.assignedTo} = ${user.id})`.mapWith(
-          Number,
-        ),
-      chuaGiao:
-        sql<number>`count(*) filter (where ${conversations.assignedTo} is null)`.mapWith(
-          Number,
-        ),
-      chuaRo:
-        sql<number>`count(*) filter (where ${conversations.tinCuoiTuKhach} is null)`.mapWith(
-          Number,
-        ),
-    })
-    .from(conversations)
-    .where(eq(conversations.projectId, project.id));
-
+  const tongHop = demTheoPage.reduce(
+    (t, r) => ({
+      tong: t.tong + Number(r.tong),
+      dangCho: t.dangCho + r.dangCho,
+      cuaToi: t.cuaToi + r.cuaToi,
+      chuaGiao: t.chuaGiao + r.chuaGiao,
+      chuaRo: t.chuaRo + r.chuaRo,
+    }),
+    { tong: 0, dangCho: 0, cuaToi: 0, chuaGiao: 0, chuaRo: 0 },
+  );
   // Số hội thoại từng page đang hoạt động — dựng chip gộp/tách.
-  const theoPage = await db
-    .select({
-      id: channelAccounts.id,
-      ten: channelAccounts.ten,
-      kenh: channelAccounts.kenh,
-      n: sql<number>`count(${conversations.id})::int`.mapWith(Number),
-      cho: sql<number>`count(*) filter (where ${conversations.tinCuoiTuKhach})::int`.mapWith(
-        Number,
-      ),
-    })
-    .from(channelAccounts)
-    .leftJoin(
-      conversations,
-      eq(conversations.channelAccountId, channelAccounts.id),
-    )
-    .where(
-      and(
-        eq(channelAccounts.projectId, project.id),
-        eq(channelAccounts.active, true),
-      ),
-    )
-    .groupBy(channelAccounts.id, channelAccounts.ten, channelAccounts.kenh)
-    .orderBy(channelAccounts.ten);
+  const theoPage = dsPage.map((p) => {
+    const d = demTheoPage.find((r) => r.channelId === p.id);
+    return { ...p, n: Number(d?.tong ?? 0), cho: d?.dangCho ?? 0 };
+  });
   const pageHopLe = theoPage.some((p) => p.id === pageChon) ? pageChon : 0;
 
   const dieuKien = and(

@@ -203,11 +203,27 @@ function objValues<T>(data: unknown): T[] {
 // đã chốt gọi 1 lần → phí + chậm + tốn quota. Chỉ cache KẾT QUẢ THẬT (không cache mock khi
 // API lỗi, để lượt sau thử lại). Hãng VC gần như không đổi.
 let carrierCache: { at: number; data: NhanhCarrier[] } | null = null;
+let dangLamMoiCarrier = false;
 const CARRIER_TTL_MS = 10 * 60 * 1000;
 
 /** Danh sách hãng vận chuyển (cache 10'). Lỗi API → danh sách dự phòng tối thiểu. */
 export async function getNhanhCarriers(): Promise<NhanhCarrier[]> {
   if (carrierCache && Date.now() - carrierCache.at < CARRIER_TTL_MS) {
+    return carrierCache.data;
+  }
+  // HẾT HẠN NHƯNG CÓ BẢN CŨ → trả ngay, gọi Nhanh làm mới ở nền (16/09/2026). Đo trang
+  // khách: 205ms khi cache còn, 600ms khi hết hạn — cứ 10 phút lại có một người ăn
+  // 400ms chờ Nhanh trả lời chỉ để nhận danh sách hãng VC y như cũ.
+  if (carrierCache && !dangLamMoiCarrier) {
+    dangLamMoiCarrier = true;
+    void getNhanhCarriersV3()
+      .then((list) => {
+        if (list.length) carrierCache = { at: Date.now(), data: list };
+      })
+      .catch((e) => console.error("[nhanh] làm mới hãng VC nền lỗi:", e))
+      .finally(() => {
+        dangLamMoiCarrier = false;
+      });
     return carrierCache.data;
   }
   const cacheReal = (list: NhanhCarrier[]) => {

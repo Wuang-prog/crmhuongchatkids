@@ -28,6 +28,15 @@ const pool =
     idle_in_transaction_session_timeout: 40_000,
   });
 
+// KẾT NỐI NHÀN RỖI BỊ CẮT (Postgres khởi động lại, failover…) phát sự kiện "error" trên
+// pool. Không bắt thì node coi là uncaughtException — đo 16/09/2026: khởi động lại Postgres
+// 1 giây → 13 dòng "⨯ uncaughtException: terminating connection due to administrator
+// command" trong journal; process sống nhờ may, lần sau có thể sập cả app. Ghi log rồi để
+// pool tự thay kết nối là đủ; truy vấn đang chạy vẫn nhận lỗi bình thường qua promise.
+pool.on("error", (e) => {
+  console.error("[db pool] kết nối nhàn rỗi lỗi:", e.message);
+});
+
 if (process.env.NODE_ENV !== "production") globalForDb.pool = pool;
 
 export const db: NodePgDatabase<typeof schema> = drizzle(pool, { schema });

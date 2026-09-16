@@ -184,6 +184,22 @@ export const leads = pgTable(
     index("leads_assigned_status_idx").on(t.assignedTo, t.status),
     index("leads_resale_next_idx").on(t.resaleUserId, t.resaleNextAt),
     index("leads_project_created_idx").on(t.projectId, t.createdAt.desc()),
+    // Kỳ chốt (/sales, dashboard, báo cáo tháng lọc closed_at theo kỳ) — 16/09/2026.
+    index("leads_project_closed_idx")
+      .on(t.projectId, t.closedAt)
+      .where(sql`${t.closedAt} is not null`),
+    // Huy hiệu "Hàng chờ" (layout, MỌI trang) + hai tab /queue: chỉ mục bộ phận đúng vị từ
+    // → index-only 0,03ms thay vì quét 18k dòng cho_chia đánh giá JSON (16ms). 16/09/2026.
+    index("leads_hang_cho_landing_idx")
+      .on(t.projectId)
+      .where(
+        sql`${t.status} = 'cho_chia' and ${t.wholesale} = false and coalesce(${t.sourceMeta}->>'tu_hop_thu','') <> 'true'`,
+      ),
+    index("leads_hang_cho_page_idx")
+      .on(t.projectId)
+      .where(
+        sql`${t.status} = 'cho_chia' and ${t.wholesale} = false and coalesce(${t.sourceMeta}->>'tu_hop_thu','') = 'true'`,
+      ),
     index("leads_phone_idx").on(t.phone),
     // Mọi màn hình của sale/ql/resale đều lọc wholesale=false → cho vào index chính.
     index("leads_project_wholesale_idx").on(t.projectId, t.wholesale),
@@ -959,6 +975,18 @@ export const conversations = pgTable(
     index("conversations_project_idx").on(t.projectId, t.tinCuoiAt.desc()),
     index("conversations_assigned_idx").on(t.assignedTo, t.tinCuoiAt.desc()),
     index("conversations_lead_idx").on(t.leadId),
+    // Cron Pancake ghép hội thoại theo PSID: (channel, khach_external_id). Trước khi có
+    // chỉ mục (16/09/2026) mỗi lần tra là một lượt quét 300k dòng (47ms) — 648k lượt.
+    index("conversations_khach_idx")
+      .on(t.channelAccountId, t.khachExternalId)
+      .where(sql`${t.khachExternalId} is not null`),
+    // Hộp thư đếm gom theo page mỗi lần mở hội thoại — index-only scan (2MB). 16/09/2026.
+    index("conversations_dem_idx").on(
+      t.projectId,
+      t.channelAccountId,
+      t.tinCuoiTuKhach,
+      t.assignedTo,
+    ),
   ],
 );
 
