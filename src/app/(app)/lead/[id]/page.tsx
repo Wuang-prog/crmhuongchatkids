@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { and, desc, eq, isNotNull, ne, sql } from "drizzle-orm";
+import { and, desc, eq, ne, sql } from "drizzle-orm";
 import {
   MapPin,
   MessagesSquare,
@@ -41,6 +41,7 @@ import { ResaleOrderPanel, type ResaleOrderRow } from "./resale-order-panel";
 import { goiYMaSP } from "@/lib/goi-y-ma-sp";
 import { ShipOrderDialog } from "./ship-order-dialog";
 import { batDauSuaDonTuRequest } from "@/lib/bat-dau-sua-don";
+import { goiYSanPhamCuaJob } from "@/lib/goi-y-san-pham";
 import { CapiStatus } from "./capi-status";
 import { DeleteLeadButton } from "./delete-lead-button";
 import { MarkDeliveredButton } from "./mark-delivered-button";
@@ -156,26 +157,8 @@ export default async function LeadDetailPage({
       ? ((lead.resaleOrders ?? []).find((o) => o.id === Number(lenDon)) ?? null)
       : null;
 
-  // Gợi ý sản phẩm cho form đơn tái mua = sản phẩm đã có trong job (datalist).
-  const productOptions = canCare
-    ? [
-        ...new Set(
-          (
-            await db
-              .selectDistinct({ p: leads.product })
-              .from(leads)
-              .where(
-                and(
-                  eq(leads.projectId, lead.projectId),
-                  isNotNull(leads.product),
-                ),
-              )
-          )
-            .map((r) => (r.p ?? "").trim())
-            .filter((p) => p !== ""),
-        ),
-      ].sort()
-    : [];
+  // Gợi ý sản phẩm cho form đơn tái mua = sản phẩm đã có trong job (datalist; cache 2').
+  const productOptions = canCare ? await goiYSanPhamCuaJob(lead.projectId) : [];
 
   const meta = (lead.sourceMeta as Record<string, unknown> | null) ?? {};
   const returning = Boolean(meta.returning);

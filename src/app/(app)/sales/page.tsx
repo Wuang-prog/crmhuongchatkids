@@ -4,6 +4,7 @@ import { Download, ShoppingCart, Users2 } from "lucide-react";
 import { db } from "@/db";
 import { leads, nhanhSaleMap, resaleOrders, users } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
+import { laDienThoai } from "@/lib/thiet-bi";
 import { hideWholesaleCond } from "@/lib/wholesale";
 import { hideWholesaleByLeadCond } from "@/lib/wholesale";
 import { getSelectedProject, requireRolePage } from "@/lib/scope";
@@ -12,6 +13,7 @@ import {
   formatMoney,
   resolvePeriod,
   vnDateString,
+  formatMoneyCompact,
 } from "@/lib/format";
 import { PeriodFilter } from "@/components/period-filter";
 import { StatTile } from "@/components/stat-tile";
@@ -35,7 +37,13 @@ export const metadata = { title: "Bán hàng · HC CRM" };
 
 const LIMIT = 400;
 
-type SP = { period?: string; from?: string; to?: string; nv?: string; nvn?: string };
+type SP = {
+  period?: string;
+  from?: string;
+  to?: string;
+  nv?: string;
+  nvn?: string;
+};
 
 type SaleRow = {
   kind: "first" | "resale";
@@ -64,6 +72,7 @@ export default async function SalesPage({
 
   const sp = await searchParams;
   const { from, to, label } = resolvePeriod(sp.period, sp.from, sp.to);
+  const dienThoai = await laDienThoai();
   const pid = project.id;
   /** Đang soi riêng một nhân viên (bấm từ bảng tổng hợp bên dưới). 0 = xem tất cả. */
   const nvId = Number(sp.nv) || 0;
@@ -87,105 +96,105 @@ export default async function SalesPage({
 
   const [firstSum, resaleSum, firstRows, resaleRows, nvDau, nvTai] =
     await Promise.all([
-    db
-      .select({
-        n: count(),
-        revenue: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})), 0)::bigint`,
-      })
-      .from(leads)
-      .where(
-        and(
+      db
+        .select({
+          n: count(),
+          revenue: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})), 0)::bigint`,
+        })
+        .from(leads)
+        .where(
+          and(
+            eq(leads.projectId, pid),
+            isNotNull(leads.closedAt),
+            gte(leads.closedAt, from),
+            lte(leads.closedAt, to),
+            hideWholesaleCond(user),
+          ),
+        ),
+      db
+        .select({
+          n: count(),
+          revenue: sql<number>`coalesce(sum(${resaleOrders.value}), 0)::bigint`,
+        })
+        .from(resaleOrders)
+        .where(
+          and(
+            eq(resaleOrders.projectId, pid),
+            gte(resaleOrders.closedAt, from),
+            lte(resaleOrders.closedAt, to),
+            hideWholesaleByLeadCond(user, resaleOrders.leadId),
+          ),
+        ),
+      db.query.leads.findMany({
+        where: and(
           eq(leads.projectId, pid),
           isNotNull(leads.closedAt),
           gte(leads.closedAt, from),
           lte(leads.closedAt, to),
           hideWholesaleCond(user),
         ),
-      ),
-    db
-      .select({
-        n: count(),
-        revenue: sql<number>`coalesce(sum(${resaleOrders.value}), 0)::bigint`,
-      })
-      .from(resaleOrders)
-      .where(
-        and(
+        orderBy: desc(leads.closedAt),
+        limit: LIMIT,
+        columns: {
+          name: true,
+          phone: true,
+          product: true,
+          value: true,
+          realValue: true,
+          closedAt: true,
+          assignedTo: true,
+          sourceMeta: true,
+        },
+        with: { assignee: { columns: { displayName: true } } },
+      }),
+      db.query.resaleOrders.findMany({
+        where: and(
           eq(resaleOrders.projectId, pid),
           gte(resaleOrders.closedAt, from),
           lte(resaleOrders.closedAt, to),
           hideWholesaleByLeadCond(user, resaleOrders.leadId),
         ),
-      ),
-    db.query.leads.findMany({
-      where: and(
-        eq(leads.projectId, pid),
-        isNotNull(leads.closedAt),
-        gte(leads.closedAt, from),
-        lte(leads.closedAt, to),
-        hideWholesaleCond(user),
-      ),
-      orderBy: desc(leads.closedAt),
-      limit: LIMIT,
-      columns: {
-        name: true,
-        phone: true,
-        product: true,
-        value: true,
-        realValue: true,
-        closedAt: true,
-        assignedTo: true,
-        sourceMeta: true,
-      },
-      with: { assignee: { columns: { displayName: true } } },
-    }),
-    db.query.resaleOrders.findMany({
-      where: and(
-        eq(resaleOrders.projectId, pid),
-        gte(resaleOrders.closedAt, from),
-        lte(resaleOrders.closedAt, to),
-        hideWholesaleByLeadCond(user, resaleOrders.leadId),
-      ),
-      orderBy: desc(resaleOrders.closedAt),
-      limit: LIMIT,
-      with: {
-        lead: { columns: { name: true, phone: true } },
-        resaleUser: { columns: { displayName: true } },
-      },
-    }),
-    // DOANH SỐ TỪNG NHÂN VIÊN — gom nhóm ở CSDL, KHÔNG cộng từ bảng chi tiết bên dưới:
-    // bảng đó bị cắt còn 500 dòng, cộng từ đó là báo thiếu tiền cho người bán nhiều nhất.
-    db
-      .select({
-        id: leads.assignedTo,
-        ten: users.displayName,
-        // Đơn đầu phần lớn do Nhanh nhập về, KHÔNG gán cho ai trong CRM. Gộp hết
-        // vào một dòng "Chưa gán" thì đúng số tổng nhưng vô dụng — 07/09/2026 đo
-        // được 17/17 đơn đầu của tháng rơi vào đó, 40,6 triệu không biết của ai.
-        // Nhanh CÓ ghi tên người lên đơn trong source_meta; lấy ra làm tên hiển thị.
-        tenNhanh: sql<string | null>`${leads.sourceMeta}->>'nhanh_sale'`,
-        soDon: count(),
-        doanhSo: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})), 0)::bigint`,
-      })
-      .from(leads)
-      .leftJoin(users, eq(users.id, leads.assignedTo))
-      .where(kyDonDau)
-      .groupBy(
-        leads.assignedTo,
-        users.displayName,
-        sql`${leads.sourceMeta}->>'nhanh_sale'`,
-      ),
-    db
-      .select({
-        id: resaleOrders.resaleUserId,
-        ten: users.displayName,
-        soDon: count(),
-        doanhSo: sql<number>`coalesce(sum(${resaleOrders.value}), 0)::bigint`,
-      })
-      .from(resaleOrders)
-      .leftJoin(users, eq(users.id, resaleOrders.resaleUserId))
-      .where(kyTaiMua)
-      .groupBy(resaleOrders.resaleUserId, users.displayName),
-  ]);
+        orderBy: desc(resaleOrders.closedAt),
+        limit: LIMIT,
+        with: {
+          lead: { columns: { name: true, phone: true } },
+          resaleUser: { columns: { displayName: true } },
+        },
+      }),
+      // DOANH SỐ TỪNG NHÂN VIÊN — gom nhóm ở CSDL, KHÔNG cộng từ bảng chi tiết bên dưới:
+      // bảng đó bị cắt còn 500 dòng, cộng từ đó là báo thiếu tiền cho người bán nhiều nhất.
+      db
+        .select({
+          id: leads.assignedTo,
+          ten: users.displayName,
+          // Đơn đầu phần lớn do Nhanh nhập về, KHÔNG gán cho ai trong CRM. Gộp hết
+          // vào một dòng "Chưa gán" thì đúng số tổng nhưng vô dụng — 07/09/2026 đo
+          // được 17/17 đơn đầu của tháng rơi vào đó, 40,6 triệu không biết của ai.
+          // Nhanh CÓ ghi tên người lên đơn trong source_meta; lấy ra làm tên hiển thị.
+          tenNhanh: sql<string | null>`${leads.sourceMeta}->>'nhanh_sale'`,
+          soDon: count(),
+          doanhSo: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})), 0)::bigint`,
+        })
+        .from(leads)
+        .leftJoin(users, eq(users.id, leads.assignedTo))
+        .where(kyDonDau)
+        .groupBy(
+          leads.assignedTo,
+          users.displayName,
+          sql`${leads.sourceMeta}->>'nhanh_sale'`,
+        ),
+      db
+        .select({
+          id: resaleOrders.resaleUserId,
+          ten: users.displayName,
+          soDon: count(),
+          doanhSo: sql<number>`coalesce(sum(${resaleOrders.value}), 0)::bigint`,
+        })
+        .from(resaleOrders)
+        .leftJoin(users, eq(users.id, resaleOrders.resaleUserId))
+        .where(kyTaiMua)
+        .groupBy(resaleOrders.resaleUserId, users.displayName),
+    ]);
 
   /**
    * Gộp hai nguồn về MỘT dòng cho mỗi nhân viên: đơn đầu (họ là người chốt) + tái mua
@@ -284,8 +293,7 @@ export default async function SalesPage({
       staffId: o.resaleUserId,
       nhanhSale: null,
     })),
-  ]
-    .sort((a, b) => b.date.getTime() - a.date.getTime());
+  ].sort((a, b) => b.date.getTime() - a.date.getTime());
   // Cat SAU KHI GOP hai nguon — nen co "dang xem thieu" phai tinh tu so dong THAT SU bi
   // cat, khong phai tu viec mot nguon co vuot tran rieng hay khong (03/09/2026):
   // 300 don dau + 300 don tai mua = 600, cat con 500 -> mat 100 dong ma co cu van tat.
@@ -339,18 +347,24 @@ export default async function SalesPage({
       />
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatTile icon={ShoppingCart} label="Tổng đơn" value={String(firstN + resaleN)} />
+        <StatTile
+          icon={ShoppingCart}
+          label="Tổng đơn"
+          value={String(firstN + resaleN)}
+        />
         <StatTile label="Đơn đầu" value={String(firstN)} />
         <StatTile label="Tái mua" value={String(resaleN)} />
         <StatTile
           tone="amber"
           accent
           label="Doanh số kỳ"
-          value={formatMoney(firstRev + resaleRev)}
+          // Số gọn ("380,1 tr") để không vỡ dòng giữa con số trên điện thoại (đo 16/09:
+          // "380.096.16 / 8 ₫" ở lưới 2 cột 390px); số đầy đủ nằm ở dòng phụ.
+          value={formatMoneyCompact(firstRev + resaleRev)}
           sub={
             resaleRev > 0
-              ? `đơn đầu ${formatMoney(firstRev)} · tái mua ${formatMoney(resaleRev)}`
-              : undefined
+              ? `${formatMoney(firstRev + resaleRev)} · đơn đầu ${formatMoney(firstRev)} · tái mua ${formatMoney(resaleRev)}`
+              : formatMoney(firstRev + resaleRev)
           }
         />
       </div>
@@ -404,7 +418,10 @@ export default async function SalesPage({
                     >
                       <TableCell className="font-medium">
                         {bamDuoc ? (
-                          <Link href={`/sales?${q}`} className="hover:underline">
+                          <Link
+                            href={`/sales?${q}`}
+                            className="hover:underline"
+                          >
                             {d.ten}
                             {!d.id && (
                               <span className="text-muted-foreground ml-1.5 text-[11px] font-normal">
@@ -433,8 +450,12 @@ export default async function SalesPage({
                           />
                         )}
                       </TableCell>
-                      <TableCell className="text-right tabular-nums">{d.donDau}</TableCell>
-                      <TableCell className="text-right tabular-nums">{d.taiMua}</TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {d.donDau}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {d.taiMua}
+                      </TableCell>
                       <TableCell className="text-right font-medium tabular-nums">
                         {d.donDau + d.taiMua}
                       </TableCell>
@@ -475,7 +496,8 @@ export default async function SalesPage({
                 ))}
               </ul>
               <p className="text-muted-foreground mt-2 text-[11px]">
-                Gỡ một liên kết sẽ trả những đơn đã gán theo nó về lại “chưa có người”.
+                Gỡ một liên kết sẽ trả những đơn đã gán theo nó về lại “chưa có
+                người”.
               </p>
             </div>
           )}
@@ -484,7 +506,8 @@ export default async function SalesPage({
 
       {nvDangXem && (
         <p className="border-primary/30 bg-primary/5 text-primary rounded-md border px-3 py-2 text-sm">
-          Bảng chi tiết bên dưới đang lọc theo <b>{nvDangXem}</b> ({rows.length} đơn).{" "}
+          Bảng chi tiết bên dưới đang lọc theo <b>{nvDangXem}</b> ({rows.length}{" "}
+          đơn).{" "}
           <Link
             href={`/sales?${new URLSearchParams({
               period: sp.period ?? "month",
@@ -500,122 +523,139 @@ export default async function SalesPage({
       {capped && (
         <p className="text-muted-foreground text-xs">
           Đang hiển thị {rows.length} đơn mới nhất
-          {soDongBiCat > 0 ? ` — ẩn ${soDongBiCat} đơn cũ hơn` : ""}. Số tổng phía trên
-          vẫn tính đủ; xuất CSV để xem toàn bộ.
+          {soDongBiCat > 0 ? ` — ẩn ${soDongBiCat} đơn cũ hơn` : ""}. Số tổng
+          phía trên vẫn tính đủ; xuất CSV để xem toàn bộ.
         </p>
       )}
 
       {rows.length === 0 ? (
         <EmptyState
           icon={ShoppingCart}
-          title={nvDangXem ? `${nvDangXem} chưa có đơn nào trong kỳ` : "Chưa có đơn nào trong kỳ"}
+          title={
+            nvDangXem
+              ? `${nvDangXem} chưa có đơn nào trong kỳ`
+              : "Chưa có đơn nào trong kỳ"
+          }
           description="Thử đổi kỳ lọc phía trên — đơn được gom theo ngày chốt."
         />
       ) : (
         <>
-        {/* MOBILE: bảng 6 cột rộng 832px trong khung 364px → cột "Giá trị" và "Nhân
+          {/* MOBILE: bảng 6 cột rộng 832px trong khung 364px → cột "Giá trị" và "Nhân
             viên" (2 cột QL cần nhất) nằm ngoài màn, phải cuộn ngang mới thấy. Đổi sang
             thẻ dọc: mọi thông tin trong 1 màn, không cuộn ngang. */}
-        <ul className="space-y-2 md:hidden">
-          {rows.map((r, i) => (
-            <li
-              key={i}
-              className="hc-panel p-3"
-              style={{
-                borderLeftColor:
-                  r.kind === "resale"
-                    ? "var(--status-len-don)"
-                    : "var(--status-chot)",
-                borderLeftWidth: 3,
-              }}
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="font-medium">{r.name}</p>
-                  {r.phone && (
-                    <PhoneChip phone={r.phone} variant="plain" className="mt-0.5" />
-                  )}
-                </div>
-                <span className="shrink-0 text-right">
-                  <span className="block text-sm font-semibold tabular-nums">
-                    {formatMoney(r.value)}
-                  </span>
-                  <span
-                    className={
-                      "mt-0.5 inline-block rounded px-1.5 py-0.5 text-[11px] font-medium " +
-                      (r.kind === "resale"
-                        ? "bg-status-len-don/10 text-status-len-don"
-                        : "bg-status-chot/10 text-status-chot")
-                    }
-                  >
-                    {r.kind === "resale" ? "Tái mua" : "Đơn đầu"}
-                  </span>
-                </span>
-              </div>
-              <div className="text-muted-foreground mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
-                <span className="tabular-nums">{formatDateTime(r.date)}</span>
-                <span>NV: {r.staff ?? "—"}</span>
-              </div>
-              <p className="text-muted-foreground mt-0.5 truncate text-xs">
-                {r.product ?? "—"}
-              </p>
-            </li>
-          ))}
-        </ul>
-
-        <div className="hidden md:block lg:min-h-0 lg:flex-1">
-          <Table className="min-w-[720px]">
-            <TableHeader className="bg-card sticky top-0 z-10">
-              <TableRow>
-                <TableHead>Ngày chốt</TableHead>
-                <TableHead>Loại</TableHead>
-                <TableHead>Khách</TableHead>
-                <TableHead>Sản phẩm</TableHead>
-                <TableHead>Nhân viên</TableHead>
-                <TableHead className="text-right">Giá trị</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
+          {/* VẼ MỘT PHIÊN BẢN theo thiết bị (16/09/2026): trước đây vẽ cả thẻ dọc lẫn bảng
+            rồi giấu một bên → 189 đơn = 871KB HTML, render gấp đôi. */}
+          {dienThoai ? (
+            <ul className="space-y-2">
               {rows.map((r, i) => (
-                <TableRow key={i}>
-                  <TableCell className="text-muted-foreground text-sm tabular-nums">
-                    {formatDateTime(r.date)}
-                  </TableCell>
-                  <TableCell>
-                    <span
-                      className={
-                        "rounded px-1.5 py-0.5 text-[11px] font-medium " +
-                        (r.kind === "resale"
-                          ? "bg-status-len-don/10 text-status-len-don"
-                          : "bg-status-chot/10 text-status-chot")
-                      }
-                    >
-                      {r.kind === "resale" ? "Tái mua" : "Đơn đầu"}
+                <li
+                  key={i}
+                  className="hc-panel p-3"
+                  style={{
+                    borderLeftColor:
+                      r.kind === "resale"
+                        ? "var(--status-len-don)"
+                        : "var(--status-chot)",
+                    borderLeftWidth: 3,
+                  }}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-medium">{r.name}</p>
+                      {r.phone && (
+                        <PhoneChip
+                          phone={r.phone}
+                          variant="plain"
+                          className="mt-0.5"
+                        />
+                      )}
+                    </div>
+                    <span className="shrink-0 text-right">
+                      <span className="block text-sm font-semibold tabular-nums">
+                        {formatMoney(r.value)}
+                      </span>
+                      <span
+                        className={
+                          "mt-0.5 inline-block rounded px-1.5 py-0.5 text-[11px] font-medium " +
+                          (r.kind === "resale"
+                            ? "bg-status-len-don/10 text-status-len-don"
+                            : "bg-status-chot/10 text-status-chot")
+                        }
+                      >
+                        {r.kind === "resale" ? "Tái mua" : "Đơn đầu"}
+                      </span>
                     </span>
-                  </TableCell>
-                  <TableCell>
-                    <div className="font-medium">{r.name}</div>
-                    {r.phone && <PhoneChip phone={r.phone} variant="plain" />}
-                  </TableCell>
-                  <TableCell className="max-w-40 truncate">
+                  </div>
+                  <div className="text-muted-foreground mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
+                    <span className="tabular-nums">
+                      {formatDateTime(r.date)}
+                    </span>
+                    <span>NV: {r.staff ?? "—"}</span>
+                  </div>
+                  <p className="text-muted-foreground mt-0.5 truncate text-xs">
                     {r.product ?? "—"}
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {r.staff ?? "—"}
-                  </TableCell>
-                  <TableCell className="text-right font-medium tabular-nums">
-                    {formatMoney(r.value)}
-                  </TableCell>
-                </TableRow>
+                  </p>
+                </li>
               ))}
-            </TableBody>
-          </Table>
-        </div>
+            </ul>
+          ) : (
+            <div className="lg:min-h-0 lg:flex-1">
+              <Table className="min-w-[720px]">
+                <TableHeader className="bg-card sticky top-0 z-10">
+                  <TableRow>
+                    <TableHead>Ngày chốt</TableHead>
+                    <TableHead>Loại</TableHead>
+                    <TableHead>Khách</TableHead>
+                    <TableHead>Sản phẩm</TableHead>
+                    <TableHead>Nhân viên</TableHead>
+                    <TableHead className="text-right">Giá trị</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rows.map((r, i) => (
+                    <TableRow key={i}>
+                      <TableCell className="text-muted-foreground text-sm tabular-nums">
+                        {formatDateTime(r.date)}
+                      </TableCell>
+                      <TableCell>
+                        <span
+                          className={
+                            "rounded px-1.5 py-0.5 text-[11px] font-medium " +
+                            (r.kind === "resale"
+                              ? "bg-status-len-don/10 text-status-len-don"
+                              : "bg-status-chot/10 text-status-chot")
+                          }
+                        >
+                          {r.kind === "resale" ? "Tái mua" : "Đơn đầu"}
+                        </span>
+                      </TableCell>
+                      <TableCell>
+                        <div className="font-medium">{r.name}</div>
+                        {r.phone && (
+                          <PhoneChip phone={r.phone} variant="plain" />
+                        )}
+                      </TableCell>
+                      <TableCell className="max-w-40 truncate">
+                        {r.product ?? "—"}
+                      </TableCell>
+                      <TableCell className="text-muted-foreground">
+                        {r.staff ?? "—"}
+                      </TableCell>
+                      <TableCell className="text-right font-medium tabular-nums">
+                        {formatMoney(r.value)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
         </>
       )}
       <p className="text-muted-foreground text-xs">
-        Kỳ: {vnDateString(from)} – {vnDateString(to)}. “Đơn đầu” = lead chốt; “Tái
-        mua” = đơn resale up thêm. Doanh số kỳ = tổng cả hai theo ngày chốt.
+        Kỳ: {vnDateString(from)} – {vnDateString(to)}. “Đơn đầu” = lead chốt;
+        “Tái mua” = đơn resale up thêm. Doanh số kỳ = tổng cả hai theo ngày
+        chốt.
       </p>
     </div>
   );
