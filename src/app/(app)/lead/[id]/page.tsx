@@ -40,6 +40,7 @@ import { ResaleForm } from "./resale-form";
 import { ResaleOrderPanel, type ResaleOrderRow } from "./resale-order-panel";
 import { goiYMaSP } from "@/lib/goi-y-ma-sp";
 import { ShipOrderDialog } from "./ship-order-dialog";
+import { batDauSuaDonTuRequest } from "@/lib/bat-dau-sua-don";
 import { CapiStatus } from "./capi-status";
 import { DeleteLeadButton } from "./delete-lead-button";
 import { MarkDeliveredButton } from "./mark-delivered-button";
@@ -362,6 +363,45 @@ export default async function LeadDetailPage({
                   {o.discountPercent ? `CK ${o.discountPercent}% · ` : ""}
                   COD {formatMoney(o.codAmount)}
                 </span>
+                {/* SỬA ĐƠN (chị QL 15/09/2026): chỉ đơn còn "Mới" (chưa kho xác nhận), lên
+                    từ CRM, của chính người tạo hoặc QL/admin. Không có nút xoá — chị Mai
+                    chốt "chỉ tạo mới và sửa đơn mới, không có quyền xoá". Server kiểm lại
+                    trạng thái thật trên Nhanh trước khi cho sửa. */}
+                {(() => {
+                  if (
+                    o.status !== "cho_xac_nhan" ||
+                    !o.nhanhOrderId ||
+                    o.isMock
+                  )
+                    return null;
+                  if (o.createdBy == null) return null;
+                  if (!isManager && o.createdBy !== user.id) return null;
+                  const batDau = batDauSuaDonTuRequest(
+                    o.rawRequest,
+                    o.discountPercent,
+                  );
+                  if (!batDau || batDau.lines.length === 0) return null;
+                  return (
+                    <ShipOrderDialog
+                      key={`sua-${o.id}-${o.updatedAt?.toISOString() ?? ""}`}
+                      leadId={lead.id}
+                      defaultName={lead.name}
+                      defaultMobile={lead.phone}
+                      defaultAddress={lead.address ?? ""}
+                      defaultCod={o.codAmount}
+                      productLabel={shipProductLabel}
+                      isMock={false}
+                      carriers={shipCarriers}
+                      defaultSource={shipDefaultSource}
+                      products={shipProducts}
+                      suaDon={{
+                        orderId: o.id,
+                        nhanhOrderId: o.nhanhOrderId,
+                        batDau,
+                      }}
+                    />
+                  );
+                })()}
               </div>
               {/* CHI TIẾT SẢN PHẨM (23/08/2026).
                   CSKH nhận khách từ sale nhưng trước đây chỉ thấy một dòng chữ tóm tắt
@@ -765,6 +805,7 @@ export default async function LeadDetailPage({
                 orders={resaleOrderRows}
                 canWrite={canWriteResaleOrder}
                 isAdmin={user.role === "admin"}
+                coQuyenXoa={isManager}
                 productOptions={productOptions}
                 defaultProduct={lead.product}
               />

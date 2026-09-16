@@ -15,12 +15,7 @@ import { toast } from "sonner";
 import { loiTiengViet } from "@/lib/loi-api";
 import { formatDate, formatMoney, vnDateString } from "@/lib/format";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -64,13 +59,16 @@ export function ResaleOrderPanel({
   orders,
   canWrite,
   isAdmin,
+  coQuyenXoa = false,
   productOptions,
   defaultProduct,
 }: {
   leadId: number;
   orders: ResaleOrderRow[];
-  canWrite: boolean; // resale chủ lead / ql / admin — tạo & sửa/xóa đơn CHƯA bắn CAPI
+  canWrite: boolean; // resale chủ lead / ql / admin — tạo & sửa đơn CHƯA bắn CAPI
   isAdmin: boolean; // admin — sửa/xóa cả đơn ĐÃ bắn CAPI
+  /** QL/admin — được XOÁ đơn tái mua. CSKH thì không (chị Mai 15/09/2026). */
+  coQuyenXoa?: boolean;
   productOptions: string[]; // gợi ý sản phẩm đã có trong job (datalist)
   defaultProduct: string | null; // mặc định = sản phẩm đơn gốc của lead
 }) {
@@ -93,12 +91,19 @@ export function ResaleOrderPanel({
   });
   const [dong, setDong] = useState<Dong[]>([dongMoi()]);
   const suaDong = (key: string, patch: Partial<Dong>) =>
-    setDong((prev) => prev.map((d) => (d.key === key ? { ...d, ...patch } : d)));
+    setDong((prev) =>
+      prev.map((d) => (d.key === key ? { ...d, ...patch } : d)),
+    );
   const themDong = () => setDong((prev) => [...prev, dongMoi()]);
   const xoaDong = (key: string) =>
-    setDong((prev) => (prev.length > 1 ? prev.filter((d) => d.key !== key) : prev));
+    setDong((prev) =>
+      prev.length > 1 ? prev.filter((d) => d.key !== key) : prev,
+    );
   const tongDong = dong.reduce(
-    (s, d) => s + (Number(d.sl.replace(/\D/g, "")) || 0) * (Number(d.gia.replace(/\D/g, "")) || 0),
+    (s, d) =>
+      s +
+      (Number(d.sl.replace(/\D/g, "")) || 0) *
+        (Number(d.gia.replace(/\D/g, "")) || 0),
     0,
   );
   // 1 khóa idempotency / mỗi lần mở "Ghi đơn": double-click/retry → cùng khóa → server
@@ -173,11 +178,12 @@ export function ResaleOrderPanel({
           // chuyển và mã SP thật; đẩy thiếu là đẻ ra đúng loại đơn rác kẹt 2 tuần.
           // Nên mở sẵn màn đã có đủ ràng buộc đó, người bán chỉ soát rồi gửi.
           const d = await res.json().catch(() => null);
-          toast.success("Đã ghi doanh thu — kiểm địa chỉ rồi gửi đơn sang Nhanh");
-          router.replace(
-            `/lead/${leadId}?lenDon=${d?.orderId ?? ""}`,
-            { scroll: false },
+          toast.success(
+            "Đã ghi doanh thu — kiểm địa chỉ rồi gửi đơn sang Nhanh",
           );
+          router.replace(`/lead/${leadId}?lenDon=${d?.orderId ?? ""}`, {
+            scroll: false,
+          });
         }
       } else {
         const d = await res.json().catch(() => null);
@@ -241,8 +247,9 @@ export function ResaleOrderPanel({
             chuyển, mã SP thật, chống trùng — màn "Lên đơn Nhanh" đã làm đủ những thứ
             đó rồi; làm lại một bản thứ hai là tự rước rủi ro giao nhầm/đơn đôi. */}
         <p className="border-border bg-muted/40 text-muted-foreground rounded-md border px-2.5 py-2 text-xs">
-          Bấm <b>Ghi đơn</b> là mở thẳng màn lên đơn: điền xong thì đơn <b>vừa đi sang
-          Nhanh.vn vừa được tính doanh thu tái mua</b> trong một lần bấm.
+          Bấm <b>Ghi đơn</b> là mở thẳng màn lên đơn: điền xong thì đơn{" "}
+          <b>vừa đi sang Nhanh.vn vừa được tính doanh thu tái mua</b> trong một
+          lần bấm.
         </p>
         {orders.length === 0 && (
           <p className="text-muted-foreground py-2 text-center text-sm">
@@ -283,15 +290,18 @@ export function ResaleOrderPanel({
                       >
                         <Pencil className="size-3.5" />
                       </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="text-destructive hover:text-destructive size-7"
-                        onClick={() => setDelTarget(o)}
-                        aria-label="Xóa đơn"
-                      >
-                        <Trash2 className="size-3.5" />
-                      </Button>
+                      {/* Xoá: chỉ QL/admin (chị Mai 15/09 — CSKH chỉ tạo và sửa). */}
+                      {coQuyenXoa && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="text-destructive hover:text-destructive size-7"
+                          onClick={() => setDelTarget(o)}
+                          aria-label="Xóa đơn"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      )}
                     </>
                   ) : (
                     o.capiSent && (
@@ -304,7 +314,9 @@ export function ResaleOrderPanel({
                 </div>
               </div>
               <div className="text-muted-foreground mt-1 flex flex-wrap gap-x-3 text-xs">
-                {o.product && <span className="text-foreground">{o.product}</span>}
+                {o.product && (
+                  <span className="text-foreground">{o.product}</span>
+                )}
                 <span>{formatDate(o.closedAt)}</span>
                 {o.createdByName && <span>bởi {o.createdByName}</span>}
               </div>
@@ -327,8 +339,8 @@ export function ResaleOrderPanel({
             </DialogTitle>
             {!editing && (
               <DialogDescription className="text-accent-warm">
-                Chỉ ghi nhận doanh thu — <b>không gửi đơn sang Nhanh</b>. Muốn giao hàng
-                thì bấm “Lên đơn Nhanh.vn” sau khi ghi xong.
+                Chỉ ghi nhận doanh thu — <b>không gửi đơn sang Nhanh</b>. Muốn
+                giao hàng thì bấm “Lên đơn Nhanh.vn” sau khi ghi xong.
               </DialogDescription>
             )}
           </DialogHeader>
@@ -358,12 +370,17 @@ export function ResaleOrderPanel({
               <div className="space-y-2">
                 <Label>Sản phẩm khách mua</Label>
                 {dong.map((d, i) => (
-                  <div key={d.key} className="border-border space-y-1.5 rounded-md border p-2">
+                  <div
+                    key={d.key}
+                    className="border-border space-y-1.5 rounded-md border p-2"
+                  >
                     <div className="flex items-center gap-2">
                       <Input
                         list="ro-product-list"
                         value={d.ten}
-                        onChange={(e) => suaDong(d.key, { ten: e.target.value })}
+                        onChange={(e) =>
+                          suaDong(d.key, { ten: e.target.value })
+                        }
                         placeholder="Chọn hoặc gõ tên sản phẩm"
                         className="min-w-0 flex-1"
                         aria-label={`Sản phẩm ${i + 1}`}
@@ -381,19 +398,27 @@ export function ResaleOrderPanel({
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                       <div>
-                        <Label className="text-muted-foreground text-[11px]">Số lượng</Label>
+                        <Label className="text-muted-foreground text-[11px]">
+                          Số lượng
+                        </Label>
                         <Input
                           inputMode="numeric"
                           value={d.sl}
-                          onChange={(e) => suaDong(d.key, { sl: e.target.value })}
+                          onChange={(e) =>
+                            suaDong(d.key, { sl: e.target.value })
+                          }
                         />
                       </div>
                       <div>
-                        <Label className="text-muted-foreground text-[11px]">Đơn giá (₫)</Label>
+                        <Label className="text-muted-foreground text-[11px]">
+                          Đơn giá (₫)
+                        </Label>
                         <Input
                           inputMode="numeric"
                           value={d.gia}
-                          onChange={(e) => suaDong(d.key, { gia: e.target.value })}
+                          onChange={(e) =>
+                            suaDong(d.key, { gia: e.target.value })
+                          }
                           placeholder="vd: 390000"
                         />
                       </div>
@@ -405,13 +430,22 @@ export function ResaleOrderPanel({
                     <option key={p} value={p} />
                   ))}
                 </datalist>
-                <Button type="button" variant="outline" size="sm" onClick={themDong}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={themDong}
+                >
                   <Plus />
                   Thêm sản phẩm
                 </Button>
                 <div className="bg-muted/50 flex items-center justify-between rounded-md px-2.5 py-2 text-sm">
-                  <span className="text-muted-foreground">Tổng giá trị đơn</span>
-                  <span className="font-semibold tabular-nums">{formatMoney(tongDong)}</span>
+                  <span className="text-muted-foreground">
+                    Tổng giá trị đơn
+                  </span>
+                  <span className="font-semibold tabular-nums">
+                    {formatMoney(tongDong)}
+                  </span>
                 </div>
               </div>
             )}
@@ -430,11 +464,7 @@ export function ResaleOrderPanel({
             {!editing && (
               <div className="space-y-1.5">
                 <Label htmlFor="ro-date">Ngày chốt</Label>
-                <DateField
-                  id="ro-date"
-                  value={date}
-                  onChange={setDate}
-                />
+                <DateField id="ro-date" value={date} onChange={setDate} />
               </div>
             )}
             <div className="space-y-1.5">
@@ -449,7 +479,11 @@ export function ResaleOrderPanel({
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)} disabled={pending}>
+            <Button
+              variant="outline"
+              onClick={() => setOpen(false)}
+              disabled={pending}
+            >
               Hủy
             </Button>
             <Button onClick={submit} disabled={pending}>
@@ -482,7 +516,11 @@ export function ResaleOrderPanel({
             >
               Hủy
             </Button>
-            <Button variant="destructive" onClick={confirmDelete} disabled={pending}>
+            <Button
+              variant="destructive"
+              onClick={confirmDelete}
+              disabled={pending}
+            >
               {pending && <LoaderCircle className="animate-spin" />}
               Xóa
             </Button>

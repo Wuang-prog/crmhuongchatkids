@@ -1,0 +1,364 @@
+"use server";
+
+import { and, eq, inArray } from "drizzle-orm";
+import { db } from "@/db";
+import {
+  leadActivities,
+  leads,
+  nhanhProducts,
+  nhanhSettings,
+  shippingOrders,
+} from "@/db/schema";
+import { requireUser } from "@/lib/auth";
+import { customerTag } from "@/lib/customer-tag";
+import { blockedWholesale } from "@/lib/wholesale";
+import { getMemberProjectIds } from "@/lib/api";
+import {
+  docDonNhanhTheoId,
+  editShipOrder,
+  NHANH_TRANG_THAI_MOI,
+} from "@/lib/nhanh";
+import { layCauHinhNhanh } from "@/lib/nhanh-cred";
+import {
+  clampDeposit,
+  computeCod,
+  isValidMoney,
+  sumOrderLines,
+} from "@/lib/money";
+import { ckPhanTramHopLe, ckTienHopLe, tinhCkTungDong } from "@/lib/chiet-khau";
+import type { ShipInput } from "./ship-actions";
+
+/**
+ * SỬA ĐƠN ĐÃ LÊN NHANH — chỉ khi đơn còn "Mới" (chị QL 15/09/2026).
+ *
+ * Luật (chị Mai chốt trong nhóm):
+ *  • Sale / CSKH / telesale: chỉ TẠO và SỬA đơn của mình khi đơn còn trạng thái MỚI trên
+ *    Nhanh; xem được đơn mình tạo. KHÔNG có quyền xoá đơn. QL/admin sửa được đơn Mới của
+ *    bất kỳ ai trong job.
+ *  • Đơn kho đã xác nhận → không sửa ở CRM, nhờ kho sửa trên Nhanh (kho đang đóng hàng).
+ *
+ * Cách làm an toàn với tiền: gọi `/order/edit` rồi ĐỌC LẠI đơn từ Nhanh, so từng trường
+ * đã gửi. Trường nào Nhanh không nhận thì báo thẳng, và CRM ghi theo Nhanh (số Nhanh
+ * thu mới là số thật). Không ghi vào CRM con số mà Nhanh không có.
+ *
+ * Phần tính tiền/CK/COD lặp lại đúng công thức của `createShippingOrder` (ship-actions.ts)
+ * — sửa một nơi phải sửa nơi kia (bài học A11), nên giữ cùng thứ tự các bước để soi được.
+ */
+export type SuaDonInput = ShipInput & { orderId: number };
+
+export type SuaDonResult =
+  | { ok: true; nhanhOrderId: string; canhBao: string[] }
+  | { ok: false; error: string };
+
+export async function suaDonHang(input: SuaDonInput): Promise<SuaDonResult> {
+  const user = await requireUser();
+  const tag = `[sua-don order=${input.orderId} user=${user.id}/${user.role}]`;
+  const fail = (reason: string, error: string): SuaDonResult => {
+    console.info(`${tag} BAIL ${reason}: ${error}`);
+    return { ok: false, error };
+  };
+
+  const don = await db.query.shippingOrders.findFirst({
+    where: eq(shippingOrders.id, input.orderId),
+  });
+  if (!don) return fail("order_not_found", "Không tìm thấy đơn này.");
+  if (!don.nhanhOrderId || don.isMock) {
+    return fail(
+      "not_real",
+      "Đơn này chưa lên Nhanh (hoặc là đơn thử) — không có gì để sửa.",
+    );
+  }
+  if (don.createdBy == null) {
+    return fail(
+      "not_crm",
+      "Đơn này tạo trên Nhanh, không phải từ CRM — sửa trực tiếp trên Nhanh.",
+    );
+  }
+  if (don.status !== "cho_xac_nhan") {
+    return fail(
+      "not_new",
+      "Đơn đã được kho xác nhận/đang giao — không sửa ở CRM được nữa. Nhờ kho sửa trên Nhanh.",
+    );
+  }
+
+  const lead = await db.query.leads.findFirst({
+    where: eq(leads.id, don.leadId),
+  });
+  if (!lead || lead.id !== input.leadId)
+    return fail("lead_mismatch", "Đơn không thuộc khách này.");
+  if (blockedWholesale(user, lead)) {
+    return fail("wholesale_forbidden", "Lead khách sỉ — chỉ admin thao tác.");
+  }
+
+  // QUYỀN: người tạo đơn (còn trong job) hoặc QL/admin của job.
+  const isManager = user.role === "admin" || user.role === "ql";
+  if (user.role !== "admin") {
+    const memberIds = await getMemberProjectIds(user.id);
+    if (!memberIds.includes(lead.projectId)) {
+      return fail("not_member", "Bạn không thuộc job của khách này.");
+    }
+  }
+  if (!isManager && don.createdBy !== user.id) {
+    return fail(
+      "not_creator",
+      "Chỉ người lên đơn (hoặc quản lý) mới sửa được đơn này.",
+    );
+  }
+
+  const cauHinhNhanh = await layCauHinhNhanh(lead.projectId);
+  if (!cauHinhNhanh) {
+    return fail("nhanh_chua_cau_hinh", "Job này chưa cắm tài khoản Nhanh.vn.");
+  }
+
+  // KIỂM TRẠNG THÁI THẬT TRÊN NHANH ngay trước khi sửa — CRM có thể trễ vài phút so với
+  // kho (cron trạng thái chạy mỗi 2 giờ; webhook không phải lúc nào cũng bắn).
+  const truoc = await docDonNhanhTheoId(don.nhanhOrderId, cauHinhNhanh);
+  if (!truoc) {
+    return fail(
+      "not_on_nhanh",
+      "Không đọc được đơn này trên Nhanh — thử lại sau một phút.",
+    );
+  }
+  if (truoc.status !== null && truoc.status !== NHANH_TRANG_THAI_MOI) {
+    return fail(
+      "nhanh_not_new",
+      `Trên Nhanh đơn đã sang trạng thái ${truoc.status} (không còn Mới) — kho đã xử lý, không sửa ở CRM.`,
+    );
+  }
+
+  // ════ KIỂM + TÍNH TIỀN — cùng công thức createShippingOrder ════
+  const name = input.customerName.trim() || lead.name;
+  const mobile = input.customerMobile.trim() || lead.phone;
+  if (!mobile) return fail("no_mobile", "Thiếu số điện thoại giao hàng.");
+  if (!input.cityId || !input.districtId || !input.wardId) {
+    return fail(
+      "missing_location",
+      "Chọn đủ Tỉnh/TP · Quận/Huyện · Phường/Xã.",
+    );
+  }
+  const address = (input.customerAddress ?? "").trim();
+  if (!address)
+    return fail(
+      "missing_address",
+      "Thiếu địa chỉ chi tiết (số nhà, thôn/xóm).",
+    );
+
+  const money = (
+    v: number | null | undefined,
+    fallback: number,
+    label: string,
+  ) => {
+    if (v == null) return { val: fallback };
+    if (!isValidMoney(v)) return { err: `${label} phải là số nguyên ≥ 0.` };
+    return { val: v };
+  };
+  const sRes = money(input.shipFee, 0, "Phí ship");
+  const dRes = money(input.moneyDeposit, 0, "Tiền cọc");
+  const firstErr = sRes.err ?? dRes.err;
+  if (firstErr) return fail("money_invalid", firstErr);
+  const shipFee = sRes.val!;
+
+  const items = Array.isArray(input.items) ? input.items : [];
+  if (items.length === 0) {
+    return fail(
+      "no_items",
+      "Đơn sửa phải có ít nhất một dòng sản phẩm (chọn mã SP).",
+    );
+  }
+  const total = sumOrderLines(
+    items.map((it) => ({ quantity: it.quantity, price: it.price })),
+  );
+  if (total === "invalid") {
+    return fail("items_invalid", "Dòng sản phẩm có số lượng/giá không hợp lệ.");
+  }
+  if (items.some((it) => it.nhanhProductId == null)) {
+    return fail("missing_product_code", "Chọn mã sản phẩm cho từng dòng.");
+  }
+  const goods = total;
+  const pct = input.chietKhauPhanTram ?? 0;
+  const ckTienDon = input.chietKhauTien ?? 0;
+  if (!ckPhanTramHopLe(pct))
+    return fail("money_invalid", "Chiết khấu % phải từ 0 đến 90.");
+  if (!ckTienHopLe(ckTienDon))
+    return fail("money_invalid", "Chiết khấu tiền phải là số nguyên ≥ 0.");
+  for (const it of items) {
+    if (
+      !ckPhanTramHopLe(it.ckPhanTram ?? null) ||
+      !ckTienHopLe(it.ckTien ?? null)
+    ) {
+      return fail(
+        "money_invalid",
+        `Chiết khấu của dòng ${it.name} không hợp lệ.`,
+      );
+    }
+  }
+  const ckTungDong = tinhCkTungDong(
+    items.map((it) => ({
+      gia: it.price,
+      sl: it.quantity,
+      ckPhanTram: it.ckPhanTram ?? null,
+      ckTien: it.ckTien ?? null,
+    })),
+    pct,
+    ckTienDon,
+  );
+  const chietKhau = ckTungDong.reduce((s, v) => s + v, 0);
+  const goodsSauCK = goods - chietKhau;
+  const deposit = clampDeposit(dRes.val!, goodsSauCK, shipFee);
+  const cod = computeCod(goodsSauCK, shipFee, dRes.val!);
+
+  const settings = await db.query.nhanhSettings.findFirst({
+    where: eq(nhanhSettings.projectId, lead.projectId),
+  });
+  const cfgSource = settings?.sourceDefault?.trim() || "TLsale";
+  const cfgSaleId = settings?.nhanhStaffId
+    ? Number(settings.nhanhStaffId)
+    : 3666391;
+
+  // Khối lượng theo mã SP (server tra, không tin client) — như lúc tạo.
+  const wantIds = [...new Set(items.map((it) => it.nhanhProductId as number))];
+  const weightById = new Map<number, number>();
+  const rows = await db
+    .select({ id: nhanhProducts.nhanhId, w: nhanhProducts.weight })
+    .from(nhanhProducts)
+    .where(inArray(nhanhProducts.nhanhId, wantIds));
+  for (const r of rows) if (r.w && r.w > 0) weightById.set(r.id, r.w);
+
+  // Giữ nguyên appOrderId của lần tạo (đọc từ request đã lưu) — không sinh mã mới.
+  const goc = (don.rawRequest ?? {}) as { channel?: { appOrderId?: string } };
+  const appOrderId = goc.channel?.appOrderId ?? String(lead.id);
+
+  const kq = await editShipOrder(
+    don.nhanhOrderId,
+    {
+      appOrderId,
+      customerName: name,
+      customerMobile: mobile,
+      customerAddress: address,
+      customerCityName: input.cityName?.trim() || null,
+      customerDistrictName: input.districtName?.trim() || null,
+      customerWardName: input.wardName?.trim() || null,
+      customerCityId: input.cityId,
+      customerDistrictId: input.districtId,
+      customerWardId: input.wardId,
+      nhanhSaleId: cfgSaleId,
+      depotId: cauHinhNhanh.depotId ?? 216221,
+      trafficSource: cfgSource,
+      trafficSourceId: 31,
+      codMoney: cod,
+      shipFee,
+      moneyDeposit: deposit,
+      carrierId: input.carrierId ?? null,
+      carrierServiceId: input.carrierServiceId ?? null,
+      customerNote: (input.customerNote ?? input.note)?.trim() || undefined,
+      internalNote:
+        [
+          `Sale: ${user.displayName || user.username}`,
+          chietKhau > 0
+            ? `CK (tổng -${chietKhau.toLocaleString("vi-VN")}đ)`
+            : null,
+          `Sửa đơn lúc ${new Date().toLocaleString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" }).slice(0, 16)}`,
+          input.internalNote?.trim(),
+        ]
+          .filter(Boolean)
+          .join(" — ") || undefined,
+      customerTag: customerTag(input.cityId, input.cityName ?? null),
+      productList: items.map((it, i) => ({
+        name: it.name.trim() || (lead.product ?? "Sản phẩm"),
+        quantity: it.quantity,
+        price: it.price,
+        discount: ckTungDong[i],
+        nhanhProductId: it.nhanhProductId ?? null,
+        weight: weightById.get(it.nhanhProductId ?? -1) ?? null,
+      })),
+    },
+    cauHinhNhanh,
+  );
+  if (!kq.ok) return fail("nhanh_reject", kq.error);
+
+  // ════ ĐỌC LẠI VÀ SO — không tin code 1 ════
+  const sau = await docDonNhanhTheoId(don.nhanhOrderId, cauHinhNhanh);
+  const canhBao: string[] = [];
+  if (!sau) {
+    canhBao.push(
+      "Nhanh báo sửa xong nhưng không đọc lại được đơn — mở Nhanh kiểm tận mắt.",
+    );
+  } else {
+    if (sau.ten.trim() !== name.trim())
+      canhBao.push(`tên (Nhanh giữ "${sau.ten}")`);
+    if (sau.sdt.replace(/\D/g, "") !== mobile.replace(/\D/g, ""))
+      canhBao.push(`số điện thoại (Nhanh giữ ${sau.sdt})`);
+    if (sau.diaChi.trim() !== address) canhBao.push("địa chỉ");
+    if (sau.wardId != null && sau.wardId !== input.wardId)
+      canhBao.push("phường/xã");
+    const spGui = items
+      .map((it) => `${it.nhanhProductId}x${it.quantity}`)
+      .sort()
+      .join(",");
+    const spNhanh = sau.sanPham
+      .map((p) => `${p.id}x${p.sl}`)
+      .sort()
+      .join(",");
+    if (spGui !== spNhanh)
+      canhBao.push(
+        "sản phẩm/số lượng (Nhanh chưa đổi — có thể phải huỷ và lên đơn mới)",
+      );
+    if (sau.customerShipFee != null && sau.customerShipFee !== shipFee)
+      canhBao.push(
+        `phí ship (Nhanh giữ ${sau.customerShipFee.toLocaleString("vi-VN")}₫)`,
+      );
+  }
+
+  // CRM ghi theo NHANH: COD lấy từ đơn đọc lại nếu có, không thì theo tính toán.
+  const codThat =
+    sau?.codAmount != null && sau.codAmount > 0 ? sau.codAmount : cod;
+  const now = new Date();
+  await db.transaction(async (tx) => {
+    await tx
+      .update(shippingOrders)
+      .set({
+        customerName: sau?.ten || name,
+        customerMobile: sau?.sdt || mobile,
+        customerAddress: sau?.diaChi || address,
+        codAmount: codThat,
+        shipFee,
+        discountPercent: pct > 0 ? pct : null,
+        note: input.internalNote?.trim() || don.note,
+        rawRequest: kq.rawRequest as object,
+        rawResponse: (sau?.raw ?? kq.rawResponse) as object,
+        updatedAt: now,
+      })
+      .where(eq(shippingOrders.id, don.id));
+
+    // Doanh thu ghi nhận = tiền thực thu — như lúc tạo (goodsSauCK). Đã bắn CAPI thì Meta
+    // giữ giá cũ → gắn cờ cho QL biết.
+    if (
+      goodsSauCK > 0 &&
+      goodsSauCK !== lead.realValue &&
+      canhBao.length === 0
+    ) {
+      await tx
+        .update(leads)
+        .set({
+          realValue: goodsSauCK,
+          ...(lead.capiPurchaseSent ? { capiValueChanged: true } : {}),
+          updatedAt: now,
+        })
+        .where(eq(leads.id, lead.id));
+    }
+
+    await tx.insert(leadActivities).values({
+      leadId: lead.id,
+      userId: user.id,
+      type: "len_don",
+      content:
+        `Sửa đơn Nhanh ${don.nhanhOrderId} · COD ${(don.codAmount ?? 0).toLocaleString("vi-VN")}₫ → ${codThat.toLocaleString("vi-VN")}₫` +
+        (canhBao.length ? ` · Nhanh CHƯA nhận: ${canhBao.join("; ")}` : ""),
+    });
+  });
+
+  console.info(
+    `${tag} ok cod ${don.codAmount} -> ${codThat}; canhBao=${canhBao.join("|")}`,
+  );
+  return { ok: true, nhanhOrderId: don.nhanhOrderId, canhBao };
+}

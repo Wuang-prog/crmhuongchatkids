@@ -30,7 +30,9 @@ function permCheck(
   memberIds: number[],
 ): Denied | null {
   if (capiSent) {
-    return user.role === "admin" ? null : { error: "locked_after_capi", code: 403 };
+    return user.role === "admin"
+      ? null
+      : { error: "locked_after_capi", code: 403 };
   }
   if (user.role === "admin") return null;
   // Bị gỡ khỏi project = mất quyền thao tác đơn của project đó — áp cho CẢ ql LẪN
@@ -66,7 +68,8 @@ async function loadOrder(orderIdRaw: string) {
   const order = await db.query.resaleOrders.findFirst({
     where: eq(resaleOrders.id, orderId),
   });
-  if (!order) return { error: jsonError(404, "order_not_found") as NextResponse };
+  if (!order)
+    return { error: jsonError(404, "order_not_found") as NextResponse };
   return { order };
 }
 
@@ -158,13 +161,14 @@ export async function DELETE(
   { params }: { params: Promise<{ orderId: string }> },
 ) {
   try {
-    const { user, error } = await requireApiUser("admin", "ql", "resale");
+    // XOÁ: chỉ QL/admin (chị Mai 15/09/2026: "sale/CSKH chỉ tạo mới và sửa đơn mới, KHÔNG
+    // có quyền xoá đơn"). CSKH ghi nhầm thì sửa lại hoặc nhờ QL xoá.
+    const { user, error } = await requireApiUser("admin", "ql");
     if (error) return error;
     const { orderId: raw } = await params;
     const { order, error: le } = await loadOrder(raw);
     if (le) return le;
 
-    // Cần cho CẢ ql lẫn resale (admin bỏ qua vì toàn quyền).
     const memberIds =
       user.role === "admin" ? [] : await getMemberProjectIds(user.id);
 

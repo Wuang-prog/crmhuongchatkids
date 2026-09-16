@@ -21,6 +21,11 @@ import { customerTag } from "@/lib/customer-tag";
 import { doDiaGioi } from "@/lib/do-dia-gioi";
 import { tinhCkTungDong } from "@/lib/chiet-khau";
 import { createShippingOrder } from "./ship-actions";
+import { suaDonHang } from "./sua-don-action";
+// SỬA ĐƠN ĐÃ LÊN NHANH (chị QL 15/09/2026): cùng một hộp thoại, điền sẵn từ đơn đã gửi
+// (lib/bat-dau-sua-don.ts). Chỉ mở cho đơn còn "Mới" (trang khách quyết định), server
+// kiểm lại lần nữa với Nhanh.
+import type { BatDauSuaDon } from "@/lib/bat-dau-sua-don";
 
 export type ProductPick = {
   nhanhId: number;
@@ -123,8 +128,15 @@ export function ShipOrderDialog({
   moSan = false,
   taiMua = false,
   dongTaiMua = null,
+  suaDon = null,
 }: {
   leadId: number;
+  /** Đang SỬA đơn Nhanh đã lên (còn Mới) — điền sẵn và gửi /order/edit thay vì tạo. */
+  suaDon?: {
+    orderId: number;
+    nhanhOrderId: string;
+    batDau: BatDauSuaDon;
+  } | null;
   defaultName: string;
   defaultMobile: string;
   defaultAddress: string;
@@ -168,15 +180,16 @@ export function ShipOrderDialog({
   // khóa rỗng → server coi như không có → dedup TẮT → bấm 2 lần là 2 đơn Nhanh thật và
   // thu COD 2 lần của khách.
   const [idemKey, setIdemKey] = useState(() => crypto.randomUUID());
-  const [name, setName] = useState(defaultName);
-  const [mobile, setMobile] = useState(defaultMobile);
+  const bd = suaDon?.batDau ?? null;
+  const [name, setName] = useState(bd?.name ?? defaultName);
+  const [mobile, setMobile] = useState(bd?.mobile ?? defaultMobile);
   // TỰ DÒ TỈNH/QUẬN/PHƯỜNG TỪ DÒNG ĐỊA CHỈ. Bảng địa giới 10.554 dòng — bắt telesale
   // mở 3 ô xổ và cuộn tìm cho MỖI đơn là chỗ tốn thời gian nhất của luồng lên đơn, và
   // cũng dễ chọn nhầm nhất (nhầm quận → hãng vận chuyển giao sai tuyến, đơn hoàn về).
   // Đo trên 400 địa chỉ thật: 48% dò đủ 3 cấp, 95% dò được ít nhất tỉnh.
   // Dò lại mỗi khi địa chỉ đổi, nên khách đọc địa chỉ qua điện thoại → telesale gõ một
   // dòng là 3 ô tự nhảy. Dò không ra thì để trống, KHÔNG đoán bừa.
-  const [address, setAddress] = useState(defaultAddress);
+  const [address, setAddress] = useState(bd?.address ?? defaultAddress);
   const [city, setCity] = useState("");
   const [district, setDistrict] = useState("");
   const [ward, setWard] = useState("");
@@ -191,14 +204,15 @@ export function ShipOrderDialog({
   // Địa chỉ theo ID (v3): chọn Tỉnh→Quận→Phường từ nhanh_locations. "" = chưa chọn.
   const useAddr = locs.length > 0;
   const doLanDau = doDiaGioi(defaultAddress, locations);
+  // Sửa đơn: lấy đúng ID đã gửi Nhanh, KHÔNG dò lại từ chữ (dò có thể ra quận khác).
   const [cityId, setCityId] = useState(
-    doLanDau.cityId ? String(doLanDau.cityId) : "",
+    bd?.cityId || (doLanDau.cityId ? String(doLanDau.cityId) : ""),
   );
   const [districtId, setDistrictId] = useState(
-    doLanDau.districtId ? String(doLanDau.districtId) : "",
+    bd?.districtId || (doLanDau.districtId ? String(doLanDau.districtId) : ""),
   );
   const [wardId, setWardId] = useState(
-    doLanDau.wardId ? String(doLanDau.wardId) : "",
+    bd?.wardId || (doLanDau.wardId ? String(doLanDau.wardId) : ""),
   );
   // Đã tự dò được gì chưa — để ghi rõ dưới ô địa chỉ cho telesale soát lại.
   const [tenDaDo, setTenDaDo] = useState<string[]>(
@@ -217,6 +231,7 @@ export function ShipOrderDialog({
       .then((cay) => {
         if (huy || cay.length === 0) return;
         setLocs(cay);
+        if (bd?.wardId) return; // sửa đơn: giữ ID đã gửi Nhanh
         const r = doDiaGioi(address, cay);
         if (r.cityId) {
           setCityId(String(r.cityId));
@@ -266,14 +281,14 @@ export function ShipOrderDialog({
   const [goods, setGoods] = useState(
     defaultCod != null ? String(defaultCod) : "",
   );
-  const [shipFee, setShipFee] = useState("");
-  const [deposit, setDeposit] = useState("");
-  const [chietKhau, setChietKhau] = useState(""); // CK % cả đơn
+  const [shipFee, setShipFee] = useState(bd?.shipFee ?? "");
+  const [deposit, setDeposit] = useState(bd?.deposit ?? "");
+  const [chietKhau, setChietKhau] = useState(bd?.ckPct ?? ""); // CK % cả đơn
   // CK bằng TIỀN cho cả đơn (chị QL 03/09/2026 — "thêm 1 phần ck tiền nữa").
   const [chietKhauTien, setChietKhauTien] = useState("");
 
   const [carrierId, setCarrierId] = useState(
-    carriers.length ? String(carriers[0].id) : "",
+    bd?.carrierId || (carriers.length ? String(carriers[0].id) : ""),
   );
   /**
    * DỊCH VỤ VẬN CHUYỂN (carrier.serviceId).
@@ -284,8 +299,8 @@ export function ShipOrderDialog({
    * còn GHTK/EMS/SuperShip không có dịch vụ nào và không cần gửi.
    * Hãng chỉ có 1 dịch vụ → chọn sẵn, sale không phải bấm thêm.
    */
-  const [serviceId, setServiceId] = useState("");
-  const [customerNote, setCustomerNote] = useState("");
+  const [serviceId, setServiceId] = useState(bd?.serviceId ?? "");
+  const [customerNote, setCustomerNote] = useState(bd?.customerNote ?? "");
   const [internalNote, setInternalNote] = useState("");
   /**
    * PHẦN ÍT DÙNG GẤP LẠI (14/09/2026 — soi tận mắt bằng tài khoản sale).
@@ -313,38 +328,48 @@ export function ShipOrderDialog({
     ckTien: string;
   };
   const [lines, setLines] = useState<Line[]>(
-    // Đến từ đơn tái mua vừa ghi → dựng đúng từng dòng khách đã mua (canxi + D3…).
-    dongTaiMua && dongTaiMua.length > 0
-      ? dongTaiMua.map((d, i) => ({
-          key: `tm${i}`,
-          productId: d.nhanhId ? String(d.nhanhId) : "",
+    // SỬA ĐƠN: dòng lấy từ request đã gửi Nhanh (mã, SL, nguyên giá, CK tiền cả dòng).
+    bd && bd.lines.length > 0
+      ? bd.lines.map((d, i) => ({
+          key: `sd${i}`,
+          productId: d.productId,
           ckPct: "",
-          ckTien: "",
-          qty: String(d.sl),
-          price: String(d.gia),
+          ckTien: d.ckTien,
+          qty: d.qty,
+          price: d.price,
         }))
-      : [
-          {
-            key: "l0",
-            // Chọn sẵn mã khi server chắc chắn (tên hoặc giá khớp DUY NHẤT). Sale vẫn đổi
-            // được; mơ hồ thì để trống chứ không đoán bừa (chọn nhầm = giao nhầm hàng).
-            productId: goiY?.nhanhId ? String(goiY.nhanhId) : "",
+      : // Đến từ đơn tái mua vừa ghi → dựng đúng từng dòng khách đã mua (canxi + D3…).
+        dongTaiMua && dongTaiMua.length > 0
+        ? dongTaiMua.map((d, i) => ({
+            key: `tm${i}`,
+            productId: d.nhanhId ? String(d.nhanhId) : "",
             ckPct: "",
             ckTien: "",
-            // SỐ LƯỢNG THEO LEAD (soi 14/09/2026): lead ghi "Canxi × 2 · 990.000 ₫" mà
-            // dòng đầu mặc định SL 1 × 990.000 → sale quên sửa là Nhanh trừ kho 1 hộp,
-            // khách nhận 1 hộp trả tiền 2 hộp. Giá chốt là TỔNG đơn nên đơn giá = tổng / SL.
-            qty: String(defaultQty && defaultQty >= 1 ? defaultQty : 1),
-            price:
-              defaultCod != null
-                ? String(
-                    defaultQty && defaultQty > 1
-                      ? Math.round(defaultCod / defaultQty)
-                      : defaultCod,
-                  )
-                : "",
-          },
-        ],
+            qty: String(d.sl),
+            price: String(d.gia),
+          }))
+        : [
+            {
+              key: "l0",
+              // Chọn sẵn mã khi server chắc chắn (tên hoặc giá khớp DUY NHẤT). Sale vẫn đổi
+              // được; mơ hồ thì để trống chứ không đoán bừa (chọn nhầm = giao nhầm hàng).
+              productId: goiY?.nhanhId ? String(goiY.nhanhId) : "",
+              ckPct: "",
+              ckTien: "",
+              // SỐ LƯỢNG THEO LEAD (soi 14/09/2026): lead ghi "Canxi × 2 · 990.000 ₫" mà
+              // dòng đầu mặc định SL 1 × 990.000 → sale quên sửa là Nhanh trừ kho 1 hộp,
+              // khách nhận 1 hộp trả tiền 2 hộp. Giá chốt là TỔNG đơn nên đơn giá = tổng / SL.
+              qty: String(defaultQty && defaultQty >= 1 ? defaultQty : 1),
+              price:
+                defaultCod != null
+                  ? String(
+                      defaultQty && defaultQty > 1
+                        ? Math.round(defaultCod / defaultQty)
+                        : defaultCod,
+                    )
+                  : "",
+            },
+          ],
   );
   const [pending, startTransition] = useTransition();
 
@@ -473,7 +498,7 @@ export function ShipOrderDialog({
 
   function submit() {
     startTransition(async () => {
-      const res = await createShippingOrder({
+      const duLieu = {
         leadId,
         customerName: name,
         customerMobile: mobile,
@@ -513,7 +538,26 @@ export function ShipOrderDialog({
               };
             })
           : undefined,
-      });
+      };
+      if (suaDon) {
+        const r = await suaDonHang({ ...duLieu, orderId: suaDon.orderId });
+        if (r.ok) {
+          if (r.canhBao.length) {
+            toast.warning(
+              `Đã sửa đơn ${r.nhanhOrderId}, nhưng Nhanh CHƯA nhận: ${r.canhBao.join("; ")}. Kiểm lại trên Nhanh.`,
+              { duration: 12000 },
+            );
+          } else {
+            toast.success(`Đã sửa đơn ${r.nhanhOrderId} — Nhanh đã nhận đủ.`);
+          }
+          setOpen(false);
+          router.refresh();
+        } else {
+          toast.error(r.error, { duration: 8000 });
+        }
+        return;
+      }
+      const res = await createShippingOrder(duLieu);
       if (res.ok) {
         toast.success(
           `Đã lên đơn ${res.nhanhOrderId}${res.isMock ? " (chế độ thử)" : ""}`,
@@ -535,22 +579,32 @@ export function ShipOrderDialog({
       }}
     >
       <DialogTrigger asChild>
-        <Button
-          variant={reship ? "outline" : "default"}
-          className="h-11 w-full"
-        >
-          <Truck />
-          {reship ? "Lên đơn lại" : "Lên đơn Nhanh.vn"}
-        </Button>
+        {suaDon ? (
+          <Button variant="outline" size="sm" className="h-7 text-xs">
+            Sửa đơn
+          </Button>
+        ) : (
+          <Button
+            variant={reship ? "outline" : "default"}
+            className="h-11 w-full"
+          >
+            <Truck />
+            {reship ? "Lên đơn lại" : "Lên đơn Nhanh.vn"}
+          </Button>
+        )}
       </DialogTrigger>
       <DialogContent className="max-h-[88vh] max-w-md overflow-x-hidden overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="font-heading flex items-center gap-2">
             <Truck className="size-4" aria-hidden />
-            Lên đơn giao hàng
+            {suaDon
+              ? `Sửa đơn Nhanh ${suaDon.nhanhOrderId}`
+              : "Lên đơn giao hàng"}
           </DialogTitle>
           <DialogDescription>
-            Kiểm tra thông tin rồi đẩy sang Nhanh.vn.
+            {suaDon
+              ? "Chỉ sửa được khi đơn còn Mới trên Nhanh. Sửa xong CRM đọc lại đơn để chắc Nhanh đã nhận."
+              : "Kiểm tra thông tin rồi đẩy sang Nhanh.vn."}
             {isMock && (
               <span className="text-accent-warm font-medium">
                 {" "}
@@ -632,7 +686,7 @@ export function ShipOrderDialog({
                     setWardId("");
                     setWard("");
                   }}
-                  className="border-input bg-background h-9 w-full min-w-0 truncate rounded-md border px-2 text-sm pointer-coarse:min-h-11"
+                  className="border-input bg-card focus-visible:border-ring focus-visible:ring-ring/30 h-9 w-full min-w-0 truncate rounded-lg border px-2 text-sm shadow-[inset_0_1px_0_oklch(1_0_0/0.76)] outline-none transition-colors hover:border-foreground/20 focus-visible:ring-3 pointer-coarse:min-h-11"
                   aria-label="Tỉnh/TP"
                 >
                   <option value="">— chọn —</option>
@@ -657,7 +711,7 @@ export function ShipOrderDialog({
                     setWardId("");
                     setWard("");
                   }}
-                  className="border-input bg-background h-9 w-full min-w-0 truncate rounded-md border px-2 text-sm disabled:opacity-50 pointer-coarse:min-h-11"
+                  className="border-input bg-card focus-visible:border-ring focus-visible:ring-ring/30 h-9 w-full min-w-0 truncate rounded-lg border px-2 text-sm shadow-[inset_0_1px_0_oklch(1_0_0/0.76)] outline-none transition-colors hover:border-foreground/20 focus-visible:ring-3 disabled:opacity-50 pointer-coarse:min-h-11"
                   aria-label="Quận/Huyện"
                 >
                   <option value="">— chọn —</option>
@@ -680,7 +734,7 @@ export function ShipOrderDialog({
                     setWardId(e.target.value);
                     setWard(w?.ward ?? "");
                   }}
-                  className="border-input bg-background h-9 w-full min-w-0 truncate rounded-md border px-2 text-sm disabled:opacity-50 pointer-coarse:min-h-11"
+                  className="border-input bg-card focus-visible:border-ring focus-visible:ring-ring/30 h-9 w-full min-w-0 truncate rounded-lg border px-2 text-sm shadow-[inset_0_1px_0_oklch(1_0_0/0.76)] outline-none transition-colors hover:border-foreground/20 focus-visible:ring-3 disabled:opacity-50 pointer-coarse:min-h-11"
                   aria-label="Phường/Xã"
                 >
                   <option value="">— chọn —</option>
@@ -790,7 +844,7 @@ export function ShipOrderDialog({
                           // sale gửi nhầm COD thu thiếu. Sale tự nhập giá bán thật.
                           setLine(l.key, { productId: e.target.value });
                         }}
-                        className="border-input bg-background h-9 w-full min-w-0 flex-1 truncate rounded-md border px-2 text-sm pointer-coarse:min-h-11"
+                        className="border-input bg-card focus-visible:border-ring focus-visible:ring-ring/30 h-9 w-full min-w-0 flex-1 truncate rounded-lg border px-2 text-sm shadow-[inset_0_1px_0_oklch(1_0_0/0.76)] outline-none transition-colors hover:border-foreground/20 focus-visible:ring-3 pointer-coarse:min-h-11"
                         aria-label="Mã sản phẩm"
                       >
                         <option value="">— chọn mã sản phẩm —</option>
@@ -1100,7 +1154,7 @@ export function ShipOrderDialog({
                   setTuChonHang(true); // sale đã tự quyết → thôi gợi ý
                   setCarrierId(e.target.value);
                 }}
-                className="border-input bg-background h-9 w-full min-w-0 truncate rounded-md border px-2 text-sm pointer-coarse:min-h-11"
+                className="border-input bg-card focus-visible:border-ring focus-visible:ring-ring/30 h-9 w-full min-w-0 truncate rounded-lg border px-2 text-sm shadow-[inset_0_1px_0_oklch(1_0_0/0.76)] outline-none transition-colors hover:border-foreground/20 focus-visible:ring-3 pointer-coarse:min-h-11"
               >
                 {carriers.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -1115,7 +1169,7 @@ export function ShipOrderDialog({
                   value={serviceHieuDung}
                   onChange={(e) => setServiceId(e.target.value)}
                   aria-label="Dịch vụ vận chuyển"
-                  className="border-input bg-background mt-1.5 h-9 w-full min-w-0 truncate rounded-md border px-2 text-sm pointer-coarse:min-h-11"
+                  className="border-input bg-card focus-visible:border-ring focus-visible:ring-ring/30 mt-1.5 h-9 w-full min-w-0 truncate rounded-lg border px-2 text-sm shadow-[inset_0_1px_0_oklch(1_0_0/0.76)] outline-none transition-colors hover:border-foreground/20 focus-visible:ring-3 pointer-coarse:min-h-11"
                 >
                   {dichVu.map((sv) => (
                     <option key={sv.id} value={sv.id}>
@@ -1229,7 +1283,11 @@ export function ShipOrderDialog({
             className="h-11 w-full"
           >
             {pending && <LoaderCircle className="animate-spin" />}
-            {isMock ? "Tạo đơn thử" : "Đẩy đơn sang Nhanh.vn"}
+            {suaDon
+              ? "Lưu sửa đơn lên Nhanh.vn"
+              : isMock
+                ? "Tạo đơn thử"
+                : "Đẩy đơn sang Nhanh.vn"}
           </Button>
         </div>
       </DialogContent>
