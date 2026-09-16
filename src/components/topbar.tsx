@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Menu, Phone, Search } from "lucide-react";
+import { Bell, Menu, Phone, Search } from "lucide-react";
 import { AccountMenu } from "@/components/account-menu";
 import { navItemCount, type NavBadges } from "@/components/app-nav";
 import {
@@ -13,7 +13,12 @@ import {
 import { CommandPalette } from "@/components/command-palette";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import {
+  Sheet,
+  SheetContent,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
 
 export function Topbar({
   user,
@@ -32,7 +37,7 @@ export function Topbar({
   const hasRail = navItemCount(user.role) > 1;
 
   return (
-    <header className="bg-background/75 border-border sticky top-0 z-20 flex h-12 items-center gap-2 border-b px-2.5 backdrop-blur-xl md:px-4">
+    <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-white/70 bg-background/72 px-3 shadow-[0_1px_0_oklch(1_0_0/0.86),0_16px_42px_-34px_oklch(0.2_0.04_252/0.45)] backdrop-blur-xl md:px-6">
       {hasRail && (
         <Sheet open={open} onOpenChange={setOpen}>
           <SheetTrigger asChild>
@@ -59,7 +64,11 @@ export function Topbar({
       )}
 
       {!hasRail && (
-        <Link href="/" className="flex shrink-0 items-center gap-2" aria-label="HC CRM">
+        <Link
+          href="/"
+          className="flex shrink-0 items-center gap-2"
+          aria-label="HC CRM"
+        >
           <span className="bg-primary text-primary-foreground flex size-8 items-center justify-center rounded-xl shadow-[inset_0_1px_0_oklch(1_0_0/0.28),0_2px_8px_-1px_color-mix(in_oklab,var(--primary)_50%,transparent)] ring-1 ring-inset ring-white/10">
             <Phone className="size-3.5" aria-hidden />
           </span>
@@ -79,7 +88,7 @@ export function Topbar({
         </div>
       )}
 
-      <form action="/search" method="GET" className="relative max-w-md flex-1">
+      <form action="/search" method="GET" className="relative max-w-xl flex-1">
         <Search
           className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2"
           aria-hidden
@@ -92,12 +101,39 @@ export function Topbar({
           name="q"
           aria-label="Tìm khách theo số điện thoại hoặc tên"
           placeholder="Tìm SĐT hoặc tên khách…"
-          className="bg-muted/45 h-8 rounded-lg border-transparent pl-8 text-sm transition-colors focus-visible:bg-transparent pointer-coarse:h-11"
+          className="h-10 rounded-2xl border-white/75 bg-white/86 pl-9 pr-16 text-sm shadow-[inset_0_1px_0_rgba(255,255,255,.94),0_14px_36px_-30px_rgba(15,37,75,.45)] transition-colors focus-visible:bg-card pointer-coarse:h-11"
           autoComplete="off"
         />
+        <kbd className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded-lg bg-slate-100 px-2 py-1 font-mono text-[10px] font-semibold text-slate-500 shadow-inner sm:block">
+          Ctrl K
+        </kbd>
       </form>
 
-      <div className="ml-auto flex shrink-0 items-center gap-1">
+      <div className="ml-auto flex shrink-0 items-center gap-2">
+        {/* Bỏ nút đổi sáng/tối (app chưa có theme tối — nút vẽ bấm không ra gì).
+            Chuông: dẫn tới Việc của tôi, chấm đỏ CHỈ hiện khi thật sự có lead cần gọi
+            (trước đây chấm đỏ gắn cứng, người dùng tưởng luôn có thông báo mới). */}
+        <Link
+          href="/my"
+          className="relative hidden size-9 items-center justify-center rounded-2xl border border-white/80 bg-white/80 text-slate-600 shadow-[0_10px_24px_-18px_rgba(15,37,75,.42)] transition-colors hover:text-primary sm:flex"
+          aria-label={
+            badges?.needCall
+              ? `${badges.needCall} lead cần gọi — mở Việc của tôi`
+              : "Việc của tôi"
+          }
+          title={
+            badges?.needCall
+              ? `${badges.needCall} lead cần gọi`
+              : "Không có lead nào cần gọi"
+          }
+        >
+          <Bell className="size-4" aria-hidden />
+          {badges?.needCall ? (
+            <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white">
+              {badges.needCall > 99 ? "99+" : badges.needCall}
+            </span>
+          ) : null}
+        </Link>
         <AccountMenu displayName={user.displayName} role={user.role} />
       </div>
     </header>

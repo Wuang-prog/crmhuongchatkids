@@ -8,9 +8,8 @@ import {
   CalendarDays,
   HeartHandshake,
   Inbox,
-  LayoutDashboard,
   PhoneCall,
-  Timer,
+  Sparkles,
   TriangleAlert,
   Truck,
   type LucideIcon,
@@ -27,6 +26,7 @@ import { requireUser } from "@/lib/auth";
 import { donKetLau } from "@/lib/nhanh-order-status";
 import {
   formatMoney,
+  formatMoneyCompact,
   vnDateString,
   vnDayStart,
   vnEndOfToday,
@@ -37,15 +37,18 @@ import {
   getSelectedProject,
   requireRolePage,
 } from "@/lib/scope";
-import { importedOnlyFilter, landingOnlyFilter } from "@/lib/lead-source";
+import {
+  importedOnlyFilter,
+  landingOnlyCond,
+  landingOnlyFilter,
+} from "@/lib/lead-source";
 import { hideWholesaleCond } from "@/lib/wholesale";
 import { needCallCond } from "@/lib/call-queue";
 import { andAll, FORGOTTEN_HOURS, QUICK_FILTERS } from "@/lib/lead-filters";
 import { cn } from "@/lib/utils";
-import { Daily30Chart } from "@/components/charts";
+import { MonthlyRevenueChart } from "@/components/charts";
 import { StatTile } from "@/components/stat-tile";
 import { CountUp } from "@/components/count-up";
-import { PageHeader } from "@/components/page-header";
 import { SectionLabel } from "@/components/section-label";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -184,6 +187,394 @@ function RiskCard({
   );
 }
 
+function DashboardHero({
+  userName,
+  projectName,
+  now,
+  myNeedCall,
+  queue,
+}: {
+  userName: string;
+  projectName: string;
+  now: Date;
+  myNeedCall: number;
+  queue: number;
+}) {
+  const thu = new Intl.DateTimeFormat("vi-VN", {
+    weekday: "long",
+    timeZone: "Asia/Ho_Chi_Minh",
+  }).format(now);
+  const ngay = new Intl.DateTimeFormat("vi-VN", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    timeZone: "Asia/Ho_Chi_Minh",
+  }).format(now);
+  // Không hiện GIỜ: trang render phía server, số đứng im — dashboard thường để mở cả buổi,
+  // đồng hồ chết ở "13:17" lúc 15h trông như hệ thống treo. Ngày thì ổn định trong ngày.
+
+  return (
+    <section className="relative min-h-[6rem] overflow-hidden rounded-[1.15rem] border border-white/70 bg-[linear-gradient(135deg,rgba(255,255,255,.93),rgba(232,244,255,.82))] px-4 py-2 shadow-[0_18px_52px_-42px_rgba(15,37,75,.42),inset_0_1px_0_rgba(255,255,255,.9)] md:px-5">
+      <div className="pointer-events-none absolute inset-y-0 right-0 w-[42%] bg-[radial-gradient(circle_at_58%_44%,rgba(40,132,255,.2),transparent_30%),linear-gradient(90deg,transparent,rgba(183,222,255,.62))]" />
+      <div className="relative z-10 grid gap-4 lg:grid-cols-[1fr_auto_17rem] lg:items-center">
+        <div className="min-w-0">
+          <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-primary/12 bg-primary/7 px-3 py-1 text-xs font-bold text-primary">
+            <Sparkles className="size-3.5" aria-hidden />
+            Trung tâm vận hành · {projectName}
+          </div>
+          <h1 className="font-heading text-xl font-black tracking-tight text-[#071a44]">
+            Xin chào, {userName}
+          </h1>
+          <p className="mt-1 max-w-2xl text-xs font-semibold leading-5 text-slate-600">
+            Theo dõi lead, cuộc gọi, đơn hàng và chăm sóc khách trong một màn.
+          </p>
+        </div>
+
+        <div className="grid min-w-[16rem] grid-cols-2 overflow-hidden rounded-2xl border border-white/80 bg-white/76 shadow-[inset_0_1px_0_rgba(255,255,255,.9)]">
+          <div className="border-r border-slate-200/70 p-3">
+            <p className="text-xs font-bold text-slate-500 capitalize">{thu}</p>
+            <p className="font-heading mt-1 text-lg font-black text-[#071a44]">
+              {ngay}
+            </p>
+          </div>
+          {/* Hai con số việc — trước nằm trong khối chỉ hiện ≥lg, điện thoại không thấy. */}
+          <div className="flex flex-col justify-center gap-1.5 p-3">
+            <Link
+              href="/my"
+              className="rounded-full bg-primary/10 px-2.5 py-1 text-center text-xs font-bold text-primary hover:bg-primary/15"
+            >
+              {myNeedCall} cần gọi
+            </Link>
+            <Link
+              href="/queue"
+              className="rounded-full bg-cyan-500/10 px-2.5 py-1 text-center text-xs font-bold text-cyan-700 hover:bg-cyan-500/15"
+            >
+              {queue} chờ chia
+            </Link>
+          </div>
+        </div>
+
+        <div className="hidden items-center justify-end gap-3 lg:flex">
+          <div className="text-right">
+            <p className="font-heading text-lg font-black leading-tight text-primary">
+              Gọi đúng người
+            </p>
+            <p className="mt-1 text-sm font-semibold text-slate-500">
+              Tạo đúng giá trị
+            </p>
+          </div>
+          <div className="hc-orbit flex size-20 items-center justify-center">
+            <img
+              src="/brand/hc-crm-ai-telesale.webp"
+              alt=""
+              className="size-16 rounded-[1.25rem] object-cover object-[58%_18%] shadow-[0_18px_38px_-24px_rgba(8,123,255,.75)]"
+            />
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function ConversionPanel({
+  closeRate,
+  monthClosedLanding,
+  monthN,
+  phanBo,
+  totalRevenue,
+  shippedN,
+}: {
+  closeRate: number | null;
+  monthClosedLanding: number;
+  monthN: number;
+  /** Phân bố trạng thái THẬT của lead landing tạo trong tháng (không gõ tay). */
+  phanBo: { daMua: number; dangTuVan: number; tuChoi: number; choChia: number };
+  totalRevenue: number;
+  shippedN: number;
+}) {
+  const hasLanding = monthN > 0;
+  const pc = (n: number) => (hasLanding ? Math.round((n / monthN) * 100) : 0);
+  const bought = pc(phanBo.daMua);
+  const consulting = pc(phanBo.dangTuVan);
+  const rejected = pc(phanBo.tuChoi);
+  // Mốc vòng tròn tính từ số thật (trước đây gõ cứng 73%/92% nên vòng không khớp chú giải).
+  const moc1 = Math.min(100, bought);
+  const moc2 = Math.min(100, moc1 + consulting);
+  const moc3 = Math.min(100, moc2 + rejected);
+  return (
+    <Card className="min-h-[10.25rem]">
+      <CardHeader className="flex-row items-center gap-2 space-y-0 pb-2">
+        <span className="flex size-9 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+          <BadgeCheck className="size-4.5" aria-hidden />
+        </span>
+        <CardTitle className="font-heading text-base">
+          Tỷ lệ chuyển đổi
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="grid grid-cols-[7.5rem_1fr] items-center gap-3">
+        <div
+          className={cn(
+            "relative grid aspect-square place-items-center rounded-full p-3.5",
+            hasLanding
+              ? "bg-[conic-gradient(var(--chart-2)_0_var(--moc1),var(--primary)_var(--moc1)_var(--moc2),var(--chart-3)_var(--moc2)_var(--moc3),var(--muted)_var(--moc3)_100%)]"
+              : "bg-muted",
+          )}
+          style={
+            {
+              "--moc1": `${moc1}%`,
+              "--moc2": `${moc2}%`,
+              "--moc3": `${moc3}%`,
+            } as React.CSSProperties
+          }
+        >
+          <div className="grid size-full place-items-center rounded-full bg-card text-center shadow-[inset_0_0_0_1px_rgba(15,37,75,.06)]">
+            <p className="font-heading text-2xl font-black text-foreground">
+              {hasLanding ? `${closeRate ?? 0}%` : "N/A"}
+            </p>
+            <p className="text-xs font-semibold text-muted-foreground">
+              {hasLanding ? "Chuyển đổi" : "không áp dụng"}
+            </p>
+          </div>
+        </div>
+        <div className="space-y-2 text-sm">
+          {hasLanding ? (
+            [
+              ["Đã mua", bought, "var(--chart-2)", phanBo.daMua],
+              ["Đang tư vấn", consulting, "var(--primary)", phanBo.dangTuVan],
+              ["Từ chối", rejected, "var(--chart-3)", phanBo.tuChoi],
+              [
+                "Chờ chia",
+                pc(phanBo.choChia),
+                "var(--muted-foreground)",
+                phanBo.choChia,
+              ],
+            ].map(([label, value, color, soLead]) => (
+              <div key={String(label)} className="flex items-center gap-3">
+                <span
+                  className="size-3 rounded-full"
+                  style={{ background: String(color) }}
+                />
+                <span className="min-w-0 flex-1 font-medium text-muted-foreground">
+                  {label}
+                </span>
+                <span className="font-heading font-black tabular-nums text-foreground">
+                  {value}%
+                  <span className="ml-1 text-xs font-medium text-muted-foreground">
+                    ({soLead})
+                  </span>
+                </span>
+              </div>
+            ))
+          ) : (
+            <>
+              <div className="flex items-center justify-between gap-3">
+                <span className="font-medium text-muted-foreground">
+                  Doanh thu
+                </span>
+                <span className="font-heading font-black tabular-nums text-foreground">
+                  {formatMoneyCompact(totalRevenue)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="font-medium text-muted-foreground">
+                  Đơn giao
+                </span>
+                <span className="font-heading font-black tabular-nums text-foreground">
+                  {shippedN}
+                </span>
+              </div>
+            </>
+          )}
+          <p className="rounded-xl bg-primary/7 px-2.5 py-1.5 text-xs font-semibold text-primary">
+            {monthN > 0
+              ? `${monthClosedLanding}/${monthN} lead landing đã chốt`
+              : "CRM đang đo theo doanh thu và đơn hàng"}
+          </p>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function ActivityPanel({
+  boQuen,
+  dungYen,
+  donKet,
+  queue,
+}: {
+  boQuen: number;
+  dungYen: number;
+  donKet: {
+    id: number;
+    leadId: number;
+    customerName: string;
+    soNgay: number;
+  }[];
+  queue: number;
+}) {
+  const rows = [
+    {
+      icon: TriangleAlert,
+      title: "Chưa ai gọi",
+      desc: `${boQuen} lead quá ${FORGOTTEN_HOURS}h`,
+      tag: "Xử lý",
+      tone: "text-rose-600 bg-rose-500/10",
+      href: "/leads?quick=bo_quen",
+    },
+    {
+      icon: CalendarClock,
+      title: "Đứng yên",
+      desc: `${dungYen} lead cần kéo lại`,
+      tag: "Lead",
+      tone: "text-amber-600 bg-amber-500/10",
+      href: "/leads?quick=dung_yen",
+    },
+    {
+      icon: Inbox,
+      title: "Hàng chờ",
+      desc: `${queue} khách chưa chia`,
+      tag: "Chia",
+      tone: "text-primary bg-primary/10",
+      href: "/queue",
+    },
+    {
+      icon: Truck,
+      title: "Kho chưa xác nhận",
+      desc: donKet[0]
+        ? `${donKet[0].customerName} · ${donKet[0].soNgay} ngày`
+        : "Không có đơn kẹt",
+      tag: donKet.length ? "Đơn" : "OK",
+      tone: "text-emerald-600 bg-emerald-500/10",
+      href: donKet[0] ? `/lead/${donKet[0].leadId}` : "/sales",
+    },
+  ];
+  return (
+    <Card className="min-h-[12rem]">
+      <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
+        <CardTitle className="font-heading text-base">
+          Hoạt động gần đây
+        </CardTitle>
+        <Link href="/leads" className="text-xs font-bold text-primary">
+          Xem tất cả
+        </Link>
+      </CardHeader>
+      <CardContent className="space-y-1.5">
+        {rows.map(({ icon: Icon, title, desc, tag, tone, href }) => (
+          <Link
+            key={title}
+            href={href}
+            className="flex items-center gap-2.5 rounded-2xl px-2 py-1.5 transition-colors hover:bg-muted/45"
+          >
+            <span
+              className={cn(
+                "flex size-9 shrink-0 items-center justify-center rounded-xl",
+                tone,
+              )}
+            >
+              <Icon className="size-4.5" aria-hidden />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-bold text-foreground">
+                {title}
+              </span>
+              <span className="block truncate text-xs font-medium text-muted-foreground">
+                {desc}
+              </span>
+            </span>
+            <span className="rounded-full bg-muted px-2 py-1 text-[11px] font-bold text-muted-foreground">
+              {tag}
+            </span>
+          </Link>
+        ))}
+      </CardContent>
+    </Card>
+  );
+}
+
+function SourcePanel({
+  rows,
+}: {
+  rows: { name: string; value: number; color: string }[];
+}) {
+  const bars =
+    rows.length > 0
+      ? rows
+      : [{ name: "Chưa có nguồn", value: 0, color: "bg-slate-300" }];
+  const max = Math.max(1, ...bars.map((b) => b.value));
+  return (
+    <Card className="min-h-[8.75rem]">
+      <CardHeader className="pb-2">
+        <CardTitle className="font-heading text-base">
+          Khách hàng theo nguồn
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="grid grid-cols-[1fr_11rem] items-end gap-4">
+        <div className="flex h-12 items-end gap-3">
+          {bars.map(({ name, value, color }) => (
+            <Link
+              key={name}
+              href={`/leads?q=${encodeURIComponent(name)}`}
+              className="flex flex-1 flex-col items-center gap-2"
+            >
+              <span className="text-xs font-bold tabular-nums text-primary">
+                {value}
+              </span>
+              <span
+                className={cn("w-full rounded-t-xl", color)}
+                style={{ height: `${Math.max(8, (value / max) * 38)}px` }}
+              />
+            </Link>
+          ))}
+        </div>
+        <div className="space-y-2">
+          {bars.map(({ name, value, color }) => (
+            <Link
+              key={name}
+              href={`/leads?q=${encodeURIComponent(name)}`}
+              className="flex items-center gap-2 text-xs"
+            >
+              <span className={cn("size-3 rounded-md", color)} />
+              <span className="min-w-0 flex-1 truncate text-muted-foreground hover:text-foreground">
+                {name}
+              </span>
+              <span className="font-bold tabular-nums">{value}</span>
+            </Link>
+          ))}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function AssistantPanel() {
+  return (
+    <Card className="relative min-h-[8.75rem] overflow-hidden bg-[linear-gradient(135deg,#dff1ff,#f8fbff)]">
+      <CardContent className="grid h-full grid-cols-[6rem_1fr] items-center gap-3 p-3">
+        <img
+          src="/brand/hc-crm-ai-telesale.webp"
+          alt=""
+          className="size-20 rounded-[1.25rem] object-cover object-[58%_18%] shadow-[0_24px_48px_-30px_rgba(8,123,255,.75)]"
+        />
+        <div className="min-w-0">
+          <p className="font-heading text-xl font-black text-primary">
+            Cần hỗ trợ?
+          </p>
+          <p className="mt-1 text-sm font-semibold text-slate-600">
+            Mở hộp thư hoặc gọi khách ngay.
+          </p>
+          <Link
+            href="/hop-thu"
+            className="mt-4 inline-flex items-center gap-2 rounded-2xl bg-primary px-4 py-2 text-sm font-bold text-white shadow-[0_18px_34px_-24px_color-mix(in_oklab,var(--primary)_92%,black)]"
+          >
+            <PhoneCall className="size-4" aria-hidden />
+            Mở hộp thư
+          </Link>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 export default async function DashboardPage() {
   const user = await requireUser();
   requireRolePage(user, ["admin", "ql"]);
@@ -215,7 +606,8 @@ export default async function DashboardPage() {
     todayR,
     monthR,
     monthClosedR,
-    dailyRows,
+    dailyLeadRevenueRows,
+    dailyResaleRevenueRows,
     queueR,
     henLaiR,
     resaleR,
@@ -225,6 +617,12 @@ export default async function DashboardPage() {
     shippedR,
     boQuenR,
     dungYenR,
+    sourceRows,
+    sourceRowsAll,
+    todayClosedR,
+    todayResaleRevR,
+    callsTodayTotalR,
+    trangThaiThangR,
   ] = await Promise.all([
     // "Lead hôm nay"/"Lead tháng này" đếm theo `created_at`. Với ĐƠN NHẬP TỪ NHANH, mốc
     // này là NGÀY CHẠY IMPORT (cron kéo đơn Nhanh mỗi 2h sáng) chứ không phải ngày khách
@@ -253,18 +651,29 @@ export default async function DashboardPage() {
       .where(
         and(inProj, isNotNull(leads.closedAt), gte(leads.closedAt, monthStart)),
       ),
-    // Biểu đồ 30 ngày: CHỈ lead landing. Đơn nhập từ Nhanh vào CRM theo mẻ (4.055 lead rơi
-    // đúng ngày 24/07/2026) → 1 cột dựng đứng làm mọi ngày còn lại đè phẳng ở đáy, trục
-    // Y vô dụng, không đọc được ngày nào quảng cáo chạy tốt.
     db
       .select({
-        pid: leads.projectId,
-        day: sql<string>`to_char(date_trunc('day', ${leads.createdAt} at time zone 'Asia/Ho_Chi_Minh'), 'YYYY-MM-DD')`,
-        n: landingOnlyFilter(),
+        day: sql<string>`to_char(date_trunc('day', ${leads.closedAt} at time zone 'Asia/Ho_Chi_Minh'), 'YYYY-MM-DD')`,
+        revenue: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})), 0)::bigint`,
       })
       .from(leads)
-      .where(and(inProj, gte(leads.createdAt, d30)))
-      .groupBy(leads.projectId, sql`2`),
+      .where(and(inProj, isNotNull(leads.closedAt), gte(leads.closedAt, d30)))
+      .groupBy(sql`1`),
+    db
+      .select({
+        day: sql<string>`to_char(date_trunc('day', ${resaleOrders.closedAt} at time zone 'Asia/Ho_Chi_Minh'), 'YYYY-MM-DD')`,
+        revenue: sql<number>`coalesce(sum(${resaleOrders.value}), 0)::bigint`,
+      })
+      .from(resaleOrders)
+      .innerJoin(leads, eq(leads.id, resaleOrders.leadId))
+      .where(
+        and(
+          eq(resaleOrders.projectId, project.id),
+          gte(resaleOrders.closedAt, d30),
+          hideWholesaleCond(user),
+        ),
+      )
+      .groupBy(sql`1`),
     // Số từ page chat nằm tab riêng ở /queue — không đếm ở đây (15/09, xem lib/nguon-inbox).
     db
       .select({ n: count() })
@@ -341,6 +750,75 @@ export default async function DashboardPage() {
       })
       .from(leads)
       .where(dungYenCond),
+    db
+      .select({
+        source: sql<string>`coalesce(nullif(${leads.sourceMeta}->>'utm_source', ''), nullif(${leads.sourceMeta}->>'nhanh_source', ''), case when ${leads.sourceMeta}->>'imported' = 'true' then 'Import/Nhanh' else 'Website' end)`,
+        n: count(),
+      })
+      .from(leads)
+      .where(and(inProj, gte(leads.createdAt, monthStart)))
+      .groupBy(sql`1`)
+      .orderBy(sql`count(*) desc`)
+      .limit(5),
+    db
+      .select({
+        source: sql<string>`coalesce(nullif(${leads.sourceMeta}->>'utm_source', ''), nullif(${leads.sourceMeta}->>'nhanh_source', ''), case when ${leads.sourceMeta}->>'imported' = 'true' then 'Import/Nhanh' else 'Website' end)`,
+        n: count(),
+      })
+      .from(leads)
+      .where(inProj)
+      .groupBy(sql`1`)
+      .orderBy(sql`count(*) desc`)
+      .limit(5),
+    db
+      .select({
+        n: count(),
+        revenue: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})), 0)::bigint`,
+      })
+      .from(leads)
+      .where(
+        and(
+          inProj,
+          isNotNull(leads.closedAt),
+          gte(leads.closedAt, dayStart),
+          lte(leads.closedAt, endToday),
+        ),
+      ),
+    db
+      .select({
+        revenue: sql<number>`coalesce(sum(${resaleOrders.value}), 0)::bigint`,
+      })
+      .from(resaleOrders)
+      .innerJoin(leads, eq(leads.id, resaleOrders.leadId))
+      .where(
+        and(
+          eq(resaleOrders.projectId, project.id),
+          gte(resaleOrders.closedAt, dayStart),
+          lte(resaleOrders.closedAt, endToday),
+          hideWholesaleCond(user),
+        ),
+      ),
+    db
+      .select({ n: count() })
+      .from(leadActivities)
+      .innerJoin(leads, eq(leads.id, leadActivities.leadId))
+      .where(
+        and(
+          eq(leads.projectId, project.id),
+          eq(leadActivities.type, "goi"),
+          gte(leadActivities.createdAt, dayStart),
+          lte(leadActivities.createdAt, endToday),
+        ),
+      ),
+    // PHÂN BỐ TRẠNG THÁI của lead landing TẠO TRONG THÁNG — cho ô "Tỷ lệ chuyển đổi".
+    // Cùng một tệp ở tử và mẫu: chốt/đang tư vấn/từ chối đều là lead sinh ra tháng này.
+    // (Trước đây tử là "lead chốt trong tháng" bất kể sinh ra khi nào → 3/2 = 150%, và
+    // "Từ chối 19%" là số gõ tay.)
+    db
+      .select({ status: leads.status, n: count() })
+      .from(leads)
+      .where(and(inProj, landingOnlyCond(), gte(leads.createdAt, monthStart)))
+      .groupBy(leads.status),
   ]);
   const myNeedCall = Number(myNeedCallR[0]?.n ?? 0);
   const resaleRevenue = Number(resaleRevR[0]?.revenue ?? 0);
@@ -470,220 +948,145 @@ export default async function DashboardPage() {
   const monthClosed = Number(monthClosedR[0]?.n ?? 0);
   const monthRevenue = Number(monthClosedR[0]?.revenue ?? 0);
   const totalRevenue = monthRevenue + resaleRevenue; // đơn đầu + tái mua (C1)
+  const todayRevenue =
+    Number(todayClosedR[0]?.revenue ?? 0) +
+    Number(todayResaleRevR[0]?.revenue ?? 0);
+  const callsTodayTotal = Number(callsTodayTotalR[0]?.n ?? 0);
   // Tỉ lệ chốt chỉ trên lead LANDING ở CẢ tử lẫn mẫu — nếu không, tháng chạy import
   // Nhanh sẽ thấy tỉ lệ nhảy vọt mà chẳng ai gọi thêm cuộc nào.
   const monthClosedLanding = Number(monthClosedR[0]?.landing ?? 0);
+  // Tỉ lệ chốt CÙNG TỆP: lead landing tạo trong tháng đã chốt / lead landing tạo trong tháng.
+  const dem = (ds: readonly string[]) =>
+    trangThaiThangR
+      .filter((r) => ds.includes(r.status))
+      .reduce((t, r) => t + Number(r.n), 0);
+  const phanBo = {
+    daMua: dem(["chot", "len_don"]),
+    dangTuVan: dem(["moi", "dang_goi", "hen_lai"]),
+    tuChoi: dem(["bo"]),
+    choChia: dem(["cho_chia"]),
+  };
   const closeRate =
-    monthN > 0 ? Math.round((monthClosedLanding / monthN) * 100) : null;
+    monthN > 0 ? Math.round((phanBo.daMua / monthN) * 100) : null;
   const shippedN = Number(shippedR[0]?.n ?? 0);
+  const sourceBaseRows = sourceRows.length > 0 ? sourceRows : sourceRowsAll;
+  const sourceChartRows = sourceBaseRows.map((r, i) => ({
+    name: r.source || "Website",
+    value: Number(r.n ?? 0),
+    color:
+      [
+        "bg-primary",
+        "bg-violet-500",
+        "bg-cyan-500",
+        "bg-amber-400",
+        "bg-slate-400",
+      ][i] ?? "bg-slate-400",
+  }));
 
-  // CHỈ vẽ job ĐANG CHỌN. `dailyRows` đã bị giới hạn theo `inProj` (một job), nên nếu
-  // vẫn liệt kê mọi job thì các job khác được vẽ thành ĐƯỜNG 0 SUỐT 30 NGÀY — khẳng
-  // định sai rằng job đó không có lead nào, trong khi thật ra chỉ là không được truy vấn.
-  // (Chú thích cũ ở đầu hàm nói biểu đồ "vẫn vẽ nhiều job" — không còn đúng từ khi
-  // KPI được bó theo job đang chọn.)
-  const chartProjects = projects.filter((p) => p.id === project.id);
-  const days: Record<string, number | string>[] = [];
+  const revenueDays: { label: string; revenue: number }[] = [];
   for (let i = 29; i >= 0; i--) {
     const d = new Date(dayStart.getTime() - i * 86400_000);
     const key = vnDateString(d);
-    const row: Record<string, number | string> = {
+    revenueDays.push({
       label: `${key.slice(8, 10)}/${key.slice(5, 7)}`,
-    };
-    for (const p of chartProjects) {
-      row[`p${p.id}`] =
-        dailyRows.find((r) => r.pid === p.id && r.day === key)?.n ?? 0;
-    }
-    days.push(row);
+      revenue:
+        Number(dailyLeadRevenueRows.find((r) => r.day === key)?.revenue ?? 0) +
+        Number(dailyResaleRevenueRows.find((r) => r.day === key)?.revenue ?? 0),
+    });
   }
+
+  const queueN = Number(queueR[0]?.n ?? 0);
 
   return (
     // MOBILE: đảo thứ tự bằng `order-*` — VIỆC PHẢI LÀM ("Cần xử lý hôm nay" + cảnh
     // báo lead bỏ quên) lên trước, 5 thẻ KPI (số để đọc, không bấm được) xuống dưới.
     // `lg:order-none` trả về đúng thứ tự DOM trên desktop. Dùng flex+gap thay `space-y-4`
     // vì `space-y-*` tính theo thứ tự DOM, đảo `order` là lề nhảy lung tung.
-    <div className="flex flex-col gap-4 lg:max-h-[calc(100dvh-6.5rem)] lg:overflow-y-auto lg:pr-1">
-      <PageHeader
-        icon={LayoutDashboard}
-        title="Dashboard"
-        description={`${project.name} · tổng quan tháng này`}
-        actions={
-          // Lối tắt tới báo cáo TỐC ĐỘ GỌI LEAD — chỉ số hạ chi phí/đơn mà không tốn thêm
-          // tiền quảng cáo, nên phải nằm ngay trên màn đầu tiên QL mở mỗi sáng.
-          <Link
-            href="/reports/speed"
-            className="border-border hover:bg-sidebar-accent inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors pointer-coarse:min-h-11"
-          >
-            <Timer className="text-primary size-3.5" aria-hidden />
-            Tốc độ gọi lead
-            <ArrowRight
-              className="text-muted-foreground size-3.5"
-              aria-hidden
-            />
-          </Link>
-        }
+    <div className="flex flex-col gap-3 lg:min-h-0 lg:max-h-[calc(100dvh-4.75rem)] lg:overflow-y-auto lg:overflow-x-hidden lg:pr-1">
+      <DashboardHero
+        userName={user.displayName}
+        projectName={project.name}
+        now={nowTs}
+        myNeedCall={myNeedCall}
+        queue={queueN}
       />
 
       {/* Sức khỏe hệ thống — chỉ admin. Thu gọn khi bình thường (chỉ 1 thanh mảnh),
           tự bung + đỏ khi có cron trễ hoặc backup cũ. Mobile đẩy xuống cuối. */}
       {user.role === "admin" && (
-        <div className="order-last lg:order-none">
+        <div className="order-last hidden lg:order-none">
           <SystemHealth />
         </div>
       )}
 
-      {(boQuen > 0 || dungYen > 0 || donKetProj.length > 0) && (
-        <div className="order-2 grid gap-3 lg:order-none lg:grid-cols-3">
-          {/* CẢNH BÁO TIỀN CHẾT — lead đã tốn tiền quảng cáo, đã chia cho sale, mà quá
-              24h chưa ai chạm. Mỗi ô chỉ giữ 1 việc để QL quét nhanh buổi sáng. */}
-          {boQuen > 0 && (
-            <RiskCard
-              href="/leads?quick=bo_quen"
-              icon={TriangleAlert}
-              title="Chưa ai gọi"
-              value={boQuen}
-              meta={`>${FORGOTTEN_HOURS}h sau khi chia`}
-              tone="red"
-            />
-          )}
-
-          {dungYen > 0 && (
-            <RiskCard
-              href="/leads?quick=dung_yen"
-              icon={CalendarClock}
-              title="Đứng yên"
-              value={dungYen}
-              meta={`${formatMoney(dungYenTien)} nằm im`}
-              tone="amber"
-            />
-          )}
-
-          {donKetProj.length > 0 && (
-            <RiskCard
-              icon={Truck}
-              title="Kho chưa xác nhận"
-              value={donKetProj.length}
-              meta="đơn Nhanh >24h"
-              tone="red"
-            >
-              <ul className="text-muted-foreground mt-2 space-y-0.5 text-xs">
-                {donKetProj.slice(0, 2).map((d) => (
-                  <li key={d.id} className="truncate">
-                    <Link
-                      href={`/lead/${d.leadId}`}
-                      className="hover:text-foreground underline"
-                    >
-                      {d.customerName}
-                    </Link>
-                    {" · "}
-                    <span className="tabular-nums">{d.soNgay} ngày</span>
-                  </li>
-                ))}
-                {donKetProj.length > 2 && (
-                  <li>+{donKetProj.length - 2} đơn nữa</li>
-                )}
-              </ul>
-            </RiskCard>
-          )}
-        </div>
-      )}
-
-      {/* Hàng hành động — gộp "việc của tôi" + "cần chú ý" thành 1 dải 4 card.
-          order-3 trên mobile: nằm NGAY dưới cảnh báo, TRÊN 5 thẻ KPI. */}
-      <div className="order-3 lg:order-none">
-        <SectionLabel className="mb-2">Cần xử lý hôm nay</SectionLabel>
-        <div className="hc-stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <ActionCard
-            href="/my"
-            icon={PhoneCall}
-            value={myNeedCall}
-            label="Lead của tôi cần gọi"
-            tone="primary"
+      <div className="hc-stagger grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <Link href="/leads">
+          <StatTile
+            icon={CalendarDays}
+            label="Lead hôm nay"
+            count={todayN}
+            sub={
+              todayImported > 0
+                ? `+ ${todayImported} khách cũ nhập từ Nhanh`
+                : "lead từ landing"
+            }
           />
-          <ActionCard
-            href="/queue"
+        </Link>
+        <Link href="/leads">
+          <StatTile
             icon={Inbox}
-            value={Number(queueR[0]?.n ?? 0)}
-            label="Hàng chờ cần chia"
-            tone="slate"
+            tone="green"
+            label="Khách hàng mới"
+            count={monthN}
+            sub={
+              monthImported > 0
+                ? `+ ${monthImported} khách cũ nhập từ Nhanh`
+                : "lead từ landing"
+            }
           />
-          <ActionCard
-            href="/leads?status=hen_lai"
-            icon={CalendarClock}
-            value={Number(henLaiR[0]?.n ?? 0)}
-            label="Hẹn gọi tới hạn"
-            tone="amber"
-          />
-          <ActionCard
-            href="/resale"
-            icon={HeartHandshake}
-            value={Number(resaleR[0]?.n ?? 0)}
-            label="Chăm sóc tới hạn"
+        </Link>
+        <Link href="/sales">
+          <StatTile
+            icon={BadgeCheck}
             tone="primary"
+            label="Đơn chốt tháng"
+            count={monthClosed}
+            sub={`${monthClosedLanding} lead landing · ${shippedN} đơn giao`}
           />
-        </div>
+        </Link>
+        <Link href="/sales">
+          <StatTile
+            icon={Wallet}
+            tone="amber"
+            accent
+            label="Doanh số hôm nay"
+            count={todayRevenue}
+            countFormat="moneyCompact"
+            sub={
+              todayRevenue > 0
+                ? formatMoney(todayRevenue)
+                : "chưa phát sinh hôm nay"
+            }
+          />
+        </Link>
+        <Link href="/sales">
+          <StatTile
+            icon={Wallet}
+            tone="red"
+            label="Doanh thu tháng"
+            count={totalRevenue}
+            countFormat="moneyCompact"
+            sub={`${formatMoney(totalRevenue)} · ${shippedN} đơn giao thành công`}
+          />
+        </Link>
       </div>
 
-      <div className="hc-stagger order-4 grid grid-cols-2 gap-3 lg:order-none xl:grid-cols-5">
-        <StatTile
-          icon={CalendarDays}
-          label="Lead hôm nay"
-          count={todayN}
-          sub={
-            todayImported > 0
-              ? `+ ${todayImported} khách cũ nhập từ Nhanh`
-              : "lead từ landing"
-          }
-        />
-        <StatTile
-          icon={Inbox}
-          label="Lead tháng này"
-          count={monthN}
-          sub={
-            monthImported > 0
-              ? `+ ${monthImported} khách cũ nhập từ Nhanh`
-              : "lead từ landing"
-          }
-        />
-        <StatTile
-          icon={BadgeCheck}
-          tone="green"
-          label="Đơn chốt tháng"
-          count={monthClosed}
-          sub={
-            closeRate !== null
-              ? `tỉ lệ chốt ${closeRate}% (${monthClosedLanding}/${monthN} lead landing)`
-              : undefined
-          }
-        />
-        <StatTile
-          icon={Wallet}
-          tone="amber"
-          accent
-          label="Doanh số tháng"
-          count={totalRevenue}
-          countFormat="moneyCompact"
-          sub={
-            resaleRevenue > 0
-              ? `${formatMoney(totalRevenue)} · đơn đầu ${formatMoney(monthRevenue)} · tái mua ${formatMoney(resaleRevenue)}`
-              : formatMoney(totalRevenue)
-          }
-        />
-        <StatTile
-          icon={Truck}
-          tone="green"
-          label="Đơn thành công"
-          count={shippedN}
-          sub="giao thành công trong tháng"
-        />
-      </div>
-
-      {/* Biểu đồ + Đội ngũ cạnh nhau (gọn 1 màn) */}
-      <div className="order-5 grid gap-4 lg:order-none xl:grid-cols-5">
-        <Card className="xl:col-span-3">
+      <div className="grid gap-3 lg:grid-cols-[1fr_1fr_1fr]">
+        <Card className="min-h-[12rem] lg:col-span-2">
           <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="font-heading text-sm">
-              Lead landing về theo ngày · 30 ngày
+            <CardTitle className="font-heading flex items-center gap-2 text-base">
+              <Wallet className="size-5 text-primary" aria-hidden />
+              Doanh thu 30 ngày
             </CardTitle>
             <Link
               href="/reports/overview"
@@ -693,18 +1096,28 @@ export default async function DashboardPage() {
             </Link>
           </CardHeader>
           <CardContent>
-            <Daily30Chart
-              data={days}
-              series={chartProjects.map((p) => ({
-                key: `p${p.id}`,
-                name: p.name,
-              }))}
-            />
+            <MonthlyRevenueChart data={revenueDays} />
           </CardContent>
         </Card>
-        <div className="xl:col-span-2">
-          <TeamPanel projectName={project.name} rows={teamRows} />
-        </div>
+        <ActivityPanel
+          boQuen={boQuen}
+          dungYen={dungYen}
+          donKet={donKetProj}
+          queue={queueN}
+        />
+      </div>
+
+      <div className="grid gap-3 lg:grid-cols-3">
+        <SourcePanel rows={sourceChartRows} />
+        <TeamPanel rows={teamRows.slice(0, 5)} />
+        <ConversionPanel
+          closeRate={closeRate}
+          monthClosedLanding={phanBo.daMua}
+          monthN={monthN}
+          phanBo={phanBo}
+          totalRevenue={totalRevenue}
+          shippedN={shippedN}
+        />
       </div>
 
       <AutoRefresh seconds={60} />

@@ -1,4 +1,4 @@
-import { PhoneCall, TriangleAlert } from "lucide-react";
+import { Crown, TriangleAlert } from "lucide-react";
 import { UserAvatar } from "@/components/user-avatar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ROLE_LABEL } from "@/lib/format";
@@ -42,25 +42,19 @@ function Cell({
   );
 }
 
-export function TeamPanel({
-  projectName,
-  rows,
-}: {
-  projectName: string;
-  rows: TeamRow[];
-}) {
+export function TeamPanel({ rows }: { rows: TeamRow[] }) {
   const totalStaff = rows.length;
   const totalData = rows.reduce((s, r) => s + r.tong, 0);
 
   return (
-    <Card className="overflow-hidden">
+    <Card className="min-h-[8.75rem] overflow-hidden">
       <CardHeader className="flex-row items-start justify-between gap-3 space-y-0 pb-2">
-        <CardTitle className="font-heading flex items-center gap-1.5 text-sm">
-          <PhoneCall className="text-primary size-4" aria-hidden />
-          Đội ngũ · {projectName}
+        <CardTitle className="font-heading flex items-center gap-1.5 text-base">
+          <Crown className="size-4.5 text-amber-400" aria-hidden />
+          Top nhân viên
         </CardTitle>
         <span className="text-muted-foreground text-xs tabular-nums">
-          {totalStaff} người · {totalData} lead đang giữ
+          {totalStaff} người · {totalData} lead
         </span>
       </CardHeader>
       <CardContent className="p-0">
@@ -71,25 +65,27 @@ export function TeamPanel({
         )}
         {rows.length > 0 && (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[520px] text-sm">
+            <table className="w-full min-w-[22.5rem] text-sm">
               <thead className="bg-muted/40 text-muted-foreground">
-                <tr className="[&>th]:px-3 [&>th]:py-2 [&>th]:text-right [&>th]:text-[11px] [&>th]:font-semibold">
+                <tr className="[&>th]:px-2.5 [&>th]:py-1.5 [&>th]:text-right [&>th]:text-[11px] [&>th]:font-semibold">
+                  <th>#</th>
                   <th className="text-left">Nhân sự</th>
-                  <th>Gọi</th>
-                  <th>Hẹn</th>
-                  <th>Chăm</th>
+                  <th title="Cuộc gọi hôm nay">Gọi</th>
+                  <th>Chốt</th>
                   <th>Tổng</th>
-                  <th>Hôm nay</th>
                   <th>Quên</th>
                 </tr>
               </thead>
               <tbody className="divide-border/70 divide-y">
-                {rows.map((r) => (
+                {rows.slice(0, 3).map((r, index) => (
                   <tr
                     key={r.id}
                     className="hover:bg-muted/35 transition-colors"
                   >
-                    <td className="max-w-0 px-3 py-2">
+                    <td className="px-2.5 py-1.5 text-right text-xs font-bold text-muted-foreground">
+                      {index + 1}
+                    </td>
+                    <td className="w-full max-w-0 px-2.5 py-1.5">
                       <span className="flex min-w-0 items-center gap-2">
                         <UserAvatar name={r.name} className="size-7 shrink-0" />
                         <span className="min-w-0">
@@ -102,28 +98,16 @@ export function TeamPanel({
                         </span>
                       </span>
                     </td>
-                    <td className="px-3 py-2">
-                      <Cell n={r.dangGoi} cls="text-primary" muted />
+                    <td className="px-2.5 py-1.5">
+                      <Cell n={r.goiHomNay} cls="text-primary" muted />
                     </td>
-                    <td className="px-3 py-2">
-                      <Cell n={r.henLai} cls="text-status-hen-lai" muted />
+                    <td className="px-2.5 py-1.5">
+                      <Cell n={r.chotHomNay} cls="text-status-chot" muted />
                     </td>
-                    <td className="px-3 py-2">
-                      <Cell n={r.dangCham} cls="text-status-len-don" muted />
-                    </td>
-                    <td className="px-3 py-2">
+                    <td className="px-2.5 py-1.5">
                       <Cell n={r.tong} bold muted />
                     </td>
-                    <td className="px-3 py-2 text-right">
-                      <span className="text-primary tabular-nums">
-                        {r.goiHomNay}
-                      </span>
-                      <span className="text-muted-foreground mx-1">/</span>
-                      <span className="text-status-chot tabular-nums">
-                        {r.chotHomNay}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2 text-right">
+                    <td className="px-2.5 py-1.5 text-right">
                       {r.boQuen > 0 ? (
                         <span
                           className="bg-status-bo/12 text-status-bo inline-flex items-center gap-1 rounded-md px-1.5 py-0.5"

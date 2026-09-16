@@ -454,8 +454,11 @@ export default async function InboxPage({
           "md:h-[calc(100dvh-14rem)]",
           "md:grid-cols-[16rem_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)_auto]",
           "lg:grid-cols-[18rem_minmax(0,1fr)]",
-          "xl:grid-cols-[18rem_minmax(34rem,1fr)_18rem] xl:grid-rows-[minmax(0,1fr)]",
-          "2xl:grid-cols-[20rem_minmax(38rem,1fr)_19rem]",
+          // Cột giữa tối thiểu tính theo BỀ RỘNG CÒN LẠI sau thanh bên 256px + lề: ở xl
+          // (1280) main chỉ ~1.000px; đặt min 34rem thì 288+544+288 tràn → cột hồ sơ
+          // khách bị cắt và trang có thanh cuộn ngang (đo 16/09 ở 1.400px).
+          "xl:grid-cols-[17rem_minmax(26rem,1fr)_17rem] xl:grid-rows-[minmax(0,1fr)]",
+          "2xl:grid-cols-[19rem_minmax(32rem,1fr)_19rem]",
         )}
       >
         {/* Danh sách hội thoại */}

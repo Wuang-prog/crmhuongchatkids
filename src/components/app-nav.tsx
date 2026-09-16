@@ -3,18 +3,18 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  BadgeDollarSign,
   CalendarClock,
   ChartColumn,
   FileUp,
   Filter,
-  BadgeDollarSign,
   HandCoins,
   HeartHandshake,
   Inbox,
   LayoutDashboard,
-  Lock,
   LayoutGrid,
   Link2,
+  Lock,
   Megaphone,
   MessagesSquare,
   Package,
@@ -23,8 +23,8 @@ import {
   ShoppingCart,
   SquareKanban,
   Timer,
-  Trophy,
   TableProperties,
+  Trophy,
   Undo2,
   UsersRound,
   Webhook,
@@ -33,7 +33,30 @@ import {
 import { cn } from "@/lib/utils";
 
 type NavItem = { href: string; label: string; Icon: LucideIcon };
-type NavGroup = { title?: string; items: NavItem[] };
+/** `thuGon`: nhóm gấp lại mặc định (bấm tiêu đề để mở) — cho các màn dùng thưa. */
+type NavGroup = { title?: string; items: NavItem[]; thuGon?: boolean };
+
+/**
+ * 15/09/2026 — sếp: "sửa giao diện cho hợp lý, đừng phá". Bản rút gọn menu (Codex) làm
+ * gọn thật, nhưng bỏ hẳn COD (chị Hương lọc đơn theo ngày xác nhận/nhận ở đây), Thu hồi,
+ * Kênh chat (QL), Kanban và các báo cáo — trang vẫn có mà không đường nào tới. Giữ menu
+ * chính gọn, đưa phần còn lại vào nhóm GẤP "Thêm" thay vì xoá lối vào.
+ */
+const VAN_HANH_THEM: NavItem[] = [
+  { href: "/reconcile", label: "COD · đơn hàng", Icon: HandCoins },
+  { href: "/recall", label: "Thu hồi", Icon: Undo2 },
+  { href: "/board", label: "Kanban", Icon: SquareKanban },
+];
+const BAO_CAO_THEM: NavItem[] = [
+  { href: "/reports/calls", label: "Cuộc gọi", Icon: PhoneCall },
+  { href: "/reports/resale", label: "Resale", Icon: Repeat2 },
+  { href: "/reports/leaderboard", label: "Xếp hạng", Icon: Trophy },
+  { href: "/reports/nhan-su", label: "Nhân sự", Icon: BadgeDollarSign },
+  { href: "/reports/data-thang", label: "Data tháng", Icon: CalendarClock },
+  { href: "/reports/product", label: "Sản phẩm", Icon: Package },
+  { href: "/reports/tin-nhan", label: "Phễu tin nhắn", Icon: MessagesSquare },
+  { href: "/ads", label: "Quảng cáo", Icon: Megaphone },
+];
 
 // Badge đếm ở sidebar — 2 con số KHÁC nhau, khác màu để không lẫn:
 // needCall = lead CỦA TÔI cần gọi (primary); queue = hàng chờ CHƯA CHIA (amber).
@@ -42,53 +65,53 @@ export type NavBadges = { needCall: number; queue: number };
 const NAV_BY_ROLE: Record<string, NavGroup[]> = {
   admin: [
     {
-      items: [{ href: "/dashboard", label: "Dashboard", Icon: LayoutDashboard }],
+      items: [
+        { href: "/dashboard", label: "Dashboard", Icon: LayoutDashboard },
+      ],
     },
     {
       title: "Vận hành",
       items: [
         { href: "/queue", label: "Hàng chờ", Icon: Inbox },
-        { href: "/board", label: "Kanban", Icon: SquareKanban },
-        { href: "/leads", label: "Lead", Icon: TableProperties },
-        { href: "/sales", label: "Bán hàng", Icon: ShoppingCart },
-        { href: "/recall", label: "Thu hồi", Icon: Undo2 },
-        { href: "/resale", label: "Chăm sóc", Icon: HeartHandshake },
+        { href: "/leads", label: "Khách hàng", Icon: TableProperties },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
-        { href: "/settings/channels", label: "Kênh chat", Icon: Link2 },
-        { href: "/reconcile", label: "COD", Icon: HandCoins },
+        { href: "/sales", label: "Bán hàng", Icon: ShoppingCart },
+        { href: "/resale", label: "Chăm sóc", Icon: HeartHandshake },
       ],
     },
     {
       title: "Báo cáo",
       items: [
-        { href: "/reports/monthly", label: "Tháng", Icon: ChartColumn },
+        { href: "/reports/overview", label: "Tổng quan", Icon: LayoutGrid },
+        { href: "/reports/monthly", label: "Doanh số", Icon: ChartColumn },
         { href: "/reports/funnel", label: "Phễu", Icon: Filter },
         { href: "/reports/speed", label: "Tốc độ gọi", Icon: Timer },
-        { href: "/reports/calls", label: "Cuộc gọi", Icon: PhoneCall },
-        { href: "/reports/overview", label: "Tổng quan", Icon: LayoutGrid },
-        { href: "/reports/resale", label: "Resale", Icon: Repeat2 },
-        { href: "/reports/leaderboard", label: "Xếp hạng", Icon: Trophy },
-        { href: "/reports/nhan-su", label: "Nhân sự", Icon: BadgeDollarSign },
-        { href: "/reports/data-thang", label: "Data tháng", Icon: CalendarClock },
-        { href: "/reports/product", label: "Sản phẩm", Icon: Package },
-        { href: "/ads", label: "Quảng cáo", Icon: Megaphone },
+      ],
+    },
+    {
+      title: "Thêm",
+      thuGon: true,
+      items: [
+        ...VAN_HANH_THEM,
+        ...BAO_CAO_THEM,
+        { href: "/wholesale", label: "Khách sỉ", Icon: Lock },
       ],
     },
     {
       title: "Quản trị",
       items: [
         { href: "/users", label: "Người dùng", Icon: UsersRound },
-        // Khách sỉ CHỈ có trong menu admin — ql/sale/resale không được biết mục này tồn
-        // tại (trang vẫn tự chặn bằng requireAdmin, đây chỉ là lớp ngoài).
-        { href: "/wholesale", label: "Khách sỉ", Icon: Lock },
         { href: "/projects", label: "Project", Icon: Webhook },
         { href: "/import", label: "Import CSV", Icon: FileUp },
+        { href: "/settings/channels", label: "Kênh chat", Icon: Link2 },
       ],
     },
   ],
   ql: [
     {
-      items: [{ href: "/dashboard", label: "Dashboard", Icon: LayoutDashboard }],
+      items: [
+        { href: "/dashboard", label: "Dashboard", Icon: LayoutDashboard },
+      ],
     },
     {
       // QL vừa quản vừa gọi → việc gọi của mình đặt TRÊN nhóm điều phối
@@ -99,30 +122,19 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
       title: "Điều phối",
       items: [
         { href: "/queue", label: "Hàng chờ", Icon: Inbox },
-        { href: "/board", label: "Kanban", Icon: SquareKanban },
-        { href: "/leads", label: "Lead", Icon: TableProperties },
-        { href: "/sales", label: "Bán hàng", Icon: ShoppingCart },
-        { href: "/recall", label: "Thu hồi", Icon: Undo2 },
-        { href: "/resale", label: "Chăm sóc", Icon: HeartHandshake },
+        { href: "/leads", label: "Khách hàng", Icon: TableProperties },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
-        { href: "/settings/channels", label: "Kênh chat", Icon: Link2 },
-        { href: "/reconcile", label: "COD", Icon: HandCoins },
+        { href: "/sales", label: "Bán hàng", Icon: ShoppingCart },
+        { href: "/resale", label: "Chăm sóc", Icon: HeartHandshake },
       ],
     },
     {
       title: "Báo cáo",
       items: [
-        { href: "/reports/monthly", label: "Tháng", Icon: ChartColumn },
+        { href: "/reports/overview", label: "Tổng quan", Icon: LayoutGrid },
+        { href: "/reports/monthly", label: "Doanh số", Icon: ChartColumn },
         { href: "/reports/funnel", label: "Phễu", Icon: Filter },
         { href: "/reports/speed", label: "Tốc độ gọi", Icon: Timer },
-        { href: "/reports/calls", label: "Cuộc gọi", Icon: PhoneCall },
-        { href: "/reports/overview", label: "Tổng quan", Icon: LayoutGrid },
-        { href: "/reports/resale", label: "Resale", Icon: Repeat2 },
-        { href: "/reports/leaderboard", label: "Xếp hạng", Icon: Trophy },
-        { href: "/reports/nhan-su", label: "Nhân sự", Icon: BadgeDollarSign },
-        { href: "/reports/data-thang", label: "Data tháng", Icon: CalendarClock },
-        { href: "/reports/product", label: "Sản phẩm", Icon: Package },
-        { href: "/ads", label: "Quảng cáo", Icon: Megaphone },
       ],
     },
     {
@@ -130,7 +142,13 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
       items: [
         { href: "/users", label: "Người dùng", Icon: UsersRound },
         { href: "/projects", label: "Project", Icon: Webhook },
+        { href: "/settings/channels", label: "Kênh chat", Icon: Link2 },
       ],
+    },
+    {
+      title: "Thêm",
+      thuGon: true,
+      items: [...VAN_HANH_THEM, ...BAO_CAO_THEM],
     },
   ],
   sale: [
@@ -156,7 +174,11 @@ export function navItemsForRole(
   role: string,
 ): { href: string; label: string; nhom: string }[] {
   return (NAV_BY_ROLE[role] ?? []).flatMap((g) =>
-    g.items.map((i) => ({ href: i.href, label: i.label, nhom: g.title ?? "Chung" })),
+    g.items.map((i) => ({
+      href: i.href,
+      label: i.label,
+      nhom: g.title ?? "Chung",
+    })),
   );
 }
 
@@ -178,65 +200,88 @@ export function AppNav({
   const groups = NAV_BY_ROLE[role] ?? [];
 
   // href → badge (số + màu). needCall & queue khác màu để QL không lẫn 2 con số.
-  const badgeFor = (
-    href: string,
-  ): { n: number; cls: string } | null => {
+  const badgeFor = (href: string): { n: number; cls: string } | null => {
     if (href === "/my" && badges?.needCall)
       return {
         n: badges.needCall,
-        cls: "bg-primary/15 text-primary",
+        cls: "bg-primary text-primary-foreground",
       };
     if (href === "/queue" && badges?.queue)
       return {
         n: badges.queue,
-        cls: "bg-accent-warm/15 text-accent-warm",
+        cls: "bg-accent-warm text-accent-warm-foreground",
       };
     return null;
   };
 
   return (
     <nav className="flex flex-col gap-1">
-      {groups.map((group, gi) => (
-        <div key={group.title ?? gi} className="flex flex-col gap-0.5">
-          {group.title && (
-            <p className="text-muted-foreground px-2 pt-1.5 pb-0.5 text-[10px] font-semibold tracking-[0.05em] uppercase">
-              {group.title}
-            </p>
-          )}
-          {group.items.map(({ href, label, Icon }) => {
-            const active =
-              pathname === href ||
-              (href !== "/" && pathname.startsWith(href + "/"));
-            const badge = badgeFor(href);
-            return (
-              <Link
-                key={href}
-                href={href}
-                onClick={onNavigate}
-                className={cn(
-                  "relative flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors pointer-coarse:min-h-11",
-                  active
-                    ? "bg-primary/10 text-primary font-semibold before:absolute before:top-1/2 before:left-0 before:h-5 before:w-1 before:-translate-y-1/2 before:rounded-r-full before:bg-primary"
-                    : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground",
-                )}
-              >
-                <Icon className="size-4 shrink-0" aria-hidden />
-                <span className="min-w-0 flex-1 truncate">{label}</span>
-                {badge && (
-                  <span
-                    className={cn(
-                      "ml-auto inline-flex min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums",
-                      badge.cls,
-                    )}
-                  >
-                    {badge.n}
+      {groups.map((group, gi) => {
+        const dangTrong = group.items.some(
+          ({ href }) => pathname === href || pathname.startsWith(href + "/"),
+        );
+        const Wrap: React.ElementType = group.thuGon ? "details" : "div";
+        const wrapProps = group.thuGon ? { open: dangTrong || undefined } : {};
+        return (
+          <Wrap
+            key={group.title ?? gi}
+            className="flex flex-col gap-0.5"
+            {...wrapProps}
+          >
+            {group.title &&
+              (group.thuGon ? (
+                <summary className="text-sidebar-foreground/46 hover:text-sidebar-foreground/80 flex cursor-pointer list-none items-center gap-1 px-3 pt-4 pb-1.5 text-[10px] font-bold tracking-[0.08em] uppercase select-none">
+                  {group.title}
+                  <span className="text-[9px] font-normal normal-case tracking-normal">
+                    · {group.items.length} màn
                   </span>
-                )}
-              </Link>
-            );
-          })}
-        </div>
-      ))}
+                </summary>
+              ) : (
+                <p className="text-sidebar-foreground/46 px-3 pt-4 pb-1.5 text-[10px] font-bold tracking-[0.08em] uppercase">
+                  {group.title}
+                </p>
+              ))}
+            {group.items.map(({ href, label, Icon }) => {
+              const active =
+                pathname === href ||
+                (href !== "/" && pathname.startsWith(href + "/"));
+              const badge = badgeFor(href);
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  onClick={onNavigate}
+                  className={cn(
+                    "relative flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm transition-all pointer-coarse:min-h-11",
+                    active
+                      ? "bg-[linear-gradient(135deg,var(--primary),color-mix(in_oklab,var(--primary),black_10%))] text-primary-foreground font-bold shadow-[0_16px_34px_-22px_color-mix(in_oklab,var(--primary)_92%,black)] ring-1 ring-white/18"
+                      : "text-sidebar-foreground/78 hover:bg-white/[0.09] hover:text-sidebar-accent-foreground",
+                  )}
+                >
+                  <Icon
+                    className={cn(
+                      "size-4.5 shrink-0",
+                      active && "text-primary-foreground",
+                    )}
+                    aria-hidden
+                  />
+                  <span className="min-w-0 flex-1 truncate">{label}</span>
+                  {badge && (
+                    <span
+                      className={cn(
+                        "ml-auto inline-flex min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums",
+                        badge.cls,
+                      )}
+                    >
+                      {badge.n}
+                    </span>
+                  )}
+                </Link>
+              );
+            })}
+          </Wrap>
+        );
+      })}
     </nav>
   );
 }

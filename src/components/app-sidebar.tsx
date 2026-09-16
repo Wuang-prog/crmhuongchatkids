@@ -1,6 +1,6 @@
 "use client";
 
-import { Phone } from "lucide-react";
+import { Headset, Phone, Sparkles } from "lucide-react";
 import { AppNav, navItemCount, type NavBadges } from "@/components/app-nav";
 import { CommandPalette } from "@/components/command-palette";
 import { UserAvatar } from "@/components/user-avatar";
@@ -27,22 +27,24 @@ export function SidebarContent({
 }) {
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center gap-2 px-2.5 pt-2.5 pb-2">
-        <div className="bg-primary text-primary-foreground flex size-7 items-center justify-center rounded-lg shadow-[inset_0_1px_0_oklch(1_0_0/0.28),0_2px_8px_-1px_color-mix(in_oklab,var(--primary)_45%,transparent)] ring-1 ring-inset ring-white/10">
-          <Phone className="size-3.5" aria-hidden />
-        </div>
-        <div>
-          <p className="font-heading text-sm leading-none font-semibold tracking-tight">
-            HC CRM
-          </p>
-          <p className="text-muted-foreground mt-0.5 text-[10px] font-semibold tracking-[0.04em] uppercase">
-            {ROLE_LABEL[user.role] ?? user.role}
-          </p>
+      <div className="px-5 pt-5 pb-4">
+        <div className="flex items-center gap-2.5">
+          <div className="hc-sheen bg-primary text-primary-foreground flex size-12 items-center justify-center rounded-[1.05rem] shadow-[inset_0_1px_0_oklch(1_0_0/0.34),0_18px_40px_-24px_color-mix(in_oklab,var(--primary)_95%,black)] ring-1 ring-inset ring-white/25">
+            <Phone className="size-6" aria-hidden />
+          </div>
+          <div className="min-w-0">
+            <p className="font-heading text-sidebar-foreground text-2xl leading-none font-black tracking-tight">
+              HC CRM
+            </p>
+            <p className="mt-1.5 text-xs font-semibold text-sidebar-foreground/72">
+              Telesale · Khách hàng
+            </p>
+          </div>
         </div>
       </div>
 
       {projects.length > 0 && (
-        <div className="px-2.5 pb-2">
+        <div className="px-4 pb-4">
           {/* BẢNG LỆNH thay danh sách xổ: gõ tìm job hoặc nhảy thẳng màn hình.
               Đo trên bản dựng thử 100 job, danh sách xổ dài 2.800px và không có ô tìm
               — QL đa job đổi job hàng chục lần mỗi ngày thì không dùng nổi. */}
@@ -57,7 +59,7 @@ export function SidebarContent({
       {/* Mờ dần ở đáy = dấu hiệu "còn mục bên dưới". Thanh 19-20 mục tràn khỏi laptop
           1366×768; trước đây cuộn được nhưng không có gì báo, nên người dùng tưởng hết. */}
       <div className="relative min-h-0 flex-1">
-        <div className="h-full overflow-y-auto px-1.5 py-1">
+        <div className="h-full overflow-y-auto px-3 py-1">
           <AppNav role={user.role} badges={badges} onNavigate={onNavigate} />
         </div>
         <div
@@ -66,13 +68,40 @@ export function SidebarContent({
         />
       </div>
 
-      <div className="border-sidebar-border flex items-center gap-2 border-t p-2">
-        <UserAvatar name={user.displayName} className="size-8" />
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium">{user.displayName}</p>
-          <p className="text-muted-foreground text-[10px] font-semibold tracking-[0.04em] uppercase">
-            {ROLE_LABEL[user.role] ?? user.role}
-          </p>
+      <div className="px-4 pb-4">
+        {/* Thẻ trang trí: chỉ hiện khi màn đủ cao. Laptop 768-900px thì nó chiếm ~90px làm
+            menu phải cuộn sớm (Báo cáo/Quản trị bị đẩy khuất) — menu quan trọng hơn hình. */}
+        <div className="relative mb-3 hidden overflow-hidden rounded-2xl border border-white/12 bg-white/[0.07] p-3 shadow-[inset_0_1px_0_rgba(255,255,255,.12)] [@media(min-height:960px)]:block">
+          <div className="flex items-center gap-3">
+            <div className="hc-orbit flex size-14 shrink-0 items-center justify-center rounded-2xl bg-white/10">
+              <img
+                src="/brand/hc-crm-ai-telesale.webp"
+                alt=""
+                className="size-12 rounded-2xl object-cover object-[58%_18%]"
+              />
+            </div>
+            <div className="min-w-0">
+              <p className="flex items-center gap-1.5 text-sm font-bold text-white">
+                Đội sales online
+                <Sparkles className="size-3.5 text-cyan-200" aria-hidden />
+              </p>
+              <p className="mt-1 text-xs leading-snug text-white/62">
+                Lead, inbox và đơn hàng đang chạy.
+              </p>
+            </div>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.06] p-2.5">
+          <UserAvatar name={user.displayName} className="size-9" />
+          <div className="min-w-0 flex-1">
+            <p className="text-sidebar-foreground truncate text-sm font-semibold">
+              {user.displayName}
+            </p>
+            <p className="text-sidebar-foreground/62 flex items-center gap-1 text-[10px] font-semibold tracking-[0.04em] uppercase">
+              <Headset className="size-3" aria-hidden />
+              {ROLE_LABEL[user.role] ?? user.role}
+            </p>
+          </div>
         </div>
       </div>
     </div>
@@ -89,7 +118,7 @@ export function AppSidebar(props: {
   if (navItemCount(props.user.role) <= 1) return null;
 
   return (
-    <aside className="bg-sidebar border-sidebar-border sticky top-0 hidden h-dvh w-52 shrink-0 border-r md:block">
+    <aside className="hc-brand-surface border-sidebar-border sticky top-0 hidden h-dvh w-64 shrink-0 border-r md:block">
       <SidebarContent {...props} />
     </aside>
   );
