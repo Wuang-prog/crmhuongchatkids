@@ -21,12 +21,12 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "border-border/70 flex flex-col items-center justify-center rounded-lg border border-dashed px-4 py-8 text-center",
+        "hc-panel flex flex-col items-center justify-center border-dashed px-4 py-8 text-center",
         className,
       )}
     >
       {Icon && (
-        <span className="from-muted to-muted/40 text-muted-foreground mb-2 flex size-10 items-center justify-center rounded-lg bg-gradient-to-b ring-border/70 ring-1 ring-inset">
+        <span className="mb-2 flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary ring-1 ring-primary/18 ring-inset">
           <Icon className="size-4" aria-hidden />
         </span>
       )}

@@ -64,7 +64,7 @@ export function MobileTabbar({
   return (
     <nav
       aria-label="Điều hướng nhanh"
-      className="bg-background/95 border-border fixed inset-x-0 bottom-0 z-30 grid border-t pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden"
+      className="border-border/80 bg-card/96 fixed inset-x-0 bottom-0 z-30 grid border-t pb-[env(safe-area-inset-bottom)] shadow-[0_-16px_36px_-28px_oklch(0.23_0.02_252/0.45)] backdrop-blur-xl md:hidden"
       style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}
     >
       {tabs.map(({ href, label, Icon, badge }) => {
@@ -79,7 +79,7 @@ export function MobileTabbar({
             className={cn(
               "relative flex min-h-12 flex-col items-center justify-center gap-0.5 px-1 text-[10px] font-medium transition-colors",
               active
-                ? "text-primary"
+                ? "text-primary font-bold"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >

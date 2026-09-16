@@ -46,7 +46,7 @@ export function LeadTags({
   const ngoaiBo = hienTai.filter((t) => !(NHAN_SAN as readonly string[]).includes(t));
 
   return (
-    <div className="bg-card border-border rounded-lg border p-3">
+    <div className="hc-panel p-3">
       <p className="text-muted-foreground mb-2 flex items-center gap-1.5 text-[11px] font-medium tracking-wide uppercase">
         <Tag className="size-3.5" aria-hidden />
         Thẻ
@@ -65,8 +65,8 @@ export function LeadTags({
               className={cn(
                 "rounded-full border px-2.5 py-1 text-xs font-medium transition-colors disabled:cursor-default",
                 on
-                  ? "border-primary bg-primary/10 text-primary"
-                  : "border-border text-muted-foreground hover:bg-muted/50 disabled:opacity-60",
+                  ? "border-primary bg-primary text-primary-foreground shadow-[0_8px_22px_-16px_oklch(0.45_0.17_258/0.65)]"
+                  : "border-border bg-card text-muted-foreground hover:border-primary/35 hover:bg-primary/6 hover:text-primary disabled:opacity-60",
               )}
             >
               {t}

@@ -87,7 +87,7 @@ export function ProjectSwitcher({
               // Radix Select bắt phím để nhảy tới mục theo chữ cái; không chặn thì gõ
               // vào ô tìm là con trỏ nhảy lung tung trong danh sách bên dưới.
               onKeyDown={(e) => e.stopPropagation()}
-              className="border-input bg-background h-8 w-full rounded-md border px-2 text-sm"
+              className="border-input bg-card focus-visible:border-ring focus-visible:ring-ring/30 h-8 w-full rounded-lg border px-2 text-sm shadow-[inset_0_1px_0_oklch(1_0_0/0.76)] outline-none focus-visible:ring-3"
             />
           </div>
         )}

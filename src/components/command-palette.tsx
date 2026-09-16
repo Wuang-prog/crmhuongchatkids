@@ -151,14 +151,14 @@ export function CommandPalette({
       <button
         type="button"
         onClick={() => doiMo(true)}
-        className="border-input bg-background text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-ring/40 flex h-9 w-full items-center gap-2 rounded-md border px-2.5 text-sm transition-colors focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
+        className="border-sidebar-border bg-sidebar-accent/78 text-sidebar-foreground hover:bg-sidebar-accent focus-visible:ring-ring/35 flex h-9 w-full items-center gap-2 rounded-xl border px-2.5 text-sm shadow-[inset_0_1px_0_oklch(1_0_0/0.1),0_12px_28px_-22px_oklch(0.08_0.03_258/0.75)] transition-colors focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
         aria-label="Mở bảng lệnh — chuyển job hoặc nhảy màn hình"
       >
         <Search className="size-3.5 shrink-0" aria-hidden />
         <span className="min-w-0 flex-1 truncate text-left">
           {projects.find((p) => p.id === selectedProjectId)?.name ?? "Chọn job"}
         </span>
-        <kbd className="bg-muted text-muted-foreground hidden rounded px-1 py-0.5 font-mono text-[10px] md:inline">
+        <kbd className="bg-white/12 text-sidebar-foreground/72 hidden rounded px-1 py-0.5 font-mono text-[10px] md:inline">
           Ctrl K
         </kbd>
       </button>
@@ -175,7 +175,7 @@ export function CommandPalette({
             role="presentation"
           >
           <div
-            className="bg-popover text-popover-foreground border-border w-full max-w-[520px] overflow-hidden rounded-xl border shadow-2xl"
+            className="bg-popover text-popover-foreground border-border w-full max-w-[520px] overflow-hidden rounded-xl border shadow-[0_30px_90px_-45px_oklch(0.18_0.03_252/0.58),0_0_0_1px_oklch(1_0_0/0.72)_inset]"
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
@@ -298,15 +298,15 @@ function Dong({
       onClick={onClick}
       onMouseEnter={onMouseEnter}
       className={cn(
-        "flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-sm transition-colors",
-        dangChon ? "bg-primary/10 text-primary font-medium" : "hover:bg-accent",
+        "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition-colors",
+        dangChon ? "bg-primary text-primary-foreground font-semibold" : "hover:bg-accent",
       )}
     >
       <span className="flex size-4 shrink-0 items-center justify-center">
         {icon}
       </span>
       <span className="min-w-0 flex-1 truncate">{nhan}</span>
-      <span className="text-muted-foreground shrink-0 text-[11px]">{phu}</span>
+      <span className={cn("shrink-0 text-[11px]", dangChon ? "text-primary-foreground/75" : "text-muted-foreground")}>{phu}</span>
     </button>
   );
 }

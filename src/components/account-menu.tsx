@@ -30,11 +30,11 @@ export function AccountMenu({
         <DropdownMenuTrigger asChild>
           <button
             type="button"
-            className="hover:bg-accent flex items-center gap-2 rounded-md py-1 pr-1.5 pl-1 text-sm transition-colors"
+            className="hover:bg-accent flex items-center gap-2 rounded-lg py-1 pr-1.5 pl-1 text-sm transition-colors"
             aria-label="Tài khoản"
           >
             <UserAvatar name={displayName} className="size-7" />
-            <span className="hidden max-w-32 truncate font-medium sm:inline">
+            <span className="text-foreground hidden max-w-32 truncate font-semibold sm:inline">
               {displayName}
             </span>
             <ChevronDown className="text-muted-foreground size-4 shrink-0" aria-hidden />

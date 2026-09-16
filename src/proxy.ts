@@ -32,13 +32,13 @@ export const config = {
      * - /privacy, /data-deletion (Meta tự tải về kiểm khi duyệt app — phải công khai,
      *   trả 200; nếu chặn về /login thì Meta báo "URL không hợp lệ")
      * - /api/webhook/* (xác thực bằng x-webhook-secret riêng)
-     * - file tĩnh của Next, favicon, manifest, icons
+     * - file tĩnh của Next, favicon, manifest, icons, brand assets dùng ở login
      * (đã gỡ miễn trừ /api/ads/agent/* — route agent đã xóa 23/07/2026)
      * (đã gỡ miễn trừ /api/nhanh/oauth — route công cụ debug 1 lần, XÓA 23/07/2026:
      *  công khai + dùng NHANH_SECRET_KEY gọi Nhanh mà không cần đăng nhập. Token v3
      *  đã lấy xong và nằm ở env, không cần đổi lại.)
      * - /api/cron/* (Vercel Cron — xác thực bằng CRON_SECRET, KHÔNG cần session)
      */
-    "/((?!login(?:/|$)|privacy(?:/|$)|terms(?:/|$)|data-deletion(?:/|$)|api/webhook/|api/cron/|_next/static|_next/image|favicon\\.ico|manifest\\.webmanifest|icons/).*)",
+    "/((?!login(?:/|$)|privacy(?:/|$)|terms(?:/|$)|data-deletion(?:/|$)|api/webhook/|api/cron/|_next/static|_next/image|favicon\\.ico|manifest\\.webmanifest|icons/|brand/).*)",
   ],
 };

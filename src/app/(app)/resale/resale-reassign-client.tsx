@@ -107,7 +107,7 @@ export function ResaleReassignClient({
   }
 
   return (
-    <details className="group bg-card border-border mb-3 rounded-lg border p-2.5">
+    <details className="hc-panel group mb-3 p-2.5">
       <summary className="marker:content-none flex cursor-pointer list-none items-center gap-1.5 text-sm font-semibold select-none">
         <ChevronRight
           className="text-muted-foreground size-4 shrink-0 transition-transform duration-150 group-open:rotate-90"
@@ -127,7 +127,7 @@ export function ResaleReassignClient({
                 setFromId(e.target.value);
                 void loadFrom(e.target.value);
               }}
-              className="border-input bg-background h-9 min-w-40 rounded-md border px-2 text-sm pointer-coarse:min-h-11"
+              className="border-input bg-card focus-visible:border-ring focus-visible:ring-ring/30 h-9 min-w-40 rounded-lg border px-2 text-sm shadow-[inset_0_1px_0_oklch(1_0_0/0.76)] outline-none transition-colors hover:border-foreground/20 focus-visible:ring-3 pointer-coarse:min-h-11"
             >
               <option value="">— chọn —</option>
               {resaleStaff.map((s) => (
@@ -142,7 +142,7 @@ export function ResaleReassignClient({
             <select
               value={toId}
               onChange={(e) => setToId(e.target.value)}
-              className="border-input bg-background h-9 min-w-40 rounded-md border px-2 text-sm pointer-coarse:min-h-11"
+              className="border-input bg-card focus-visible:border-ring focus-visible:ring-ring/30 h-9 min-w-40 rounded-lg border px-2 text-sm shadow-[inset_0_1px_0_oklch(1_0_0/0.76)] outline-none transition-colors hover:border-foreground/20 focus-visible:ring-3 pointer-coarse:min-h-11"
             >
               <option value="">— chọn —</option>
               {resaleStaff
@@ -204,7 +204,7 @@ export function ResaleReassignClient({
             <ul className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
               {ofFrom.map((l) => (
                 <li key={l.id}>
-                  <label className="border-border hover:border-primary/40 flex cursor-pointer items-center gap-2.5 rounded-md border p-2 transition-colors">
+                  <label className="border-border/75 bg-card/72 hover:border-primary/40 flex cursor-pointer items-center gap-2.5 rounded-lg border p-2 shadow-[inset_0_1px_0_oklch(1_0_0/0.64)] transition-colors">
                     <Checkbox
                       checked={selected.has(l.id)}
                       onCheckedChange={() =>

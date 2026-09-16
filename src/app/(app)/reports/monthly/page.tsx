@@ -266,7 +266,7 @@ export default async function MonthlyReportPage({
             <select
               name="ts"
               defaultValue={ts ?? ""}
-              className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm outline-none focus-visible:ring-2 pointer-coarse:h-11"
+              className="border-input bg-card focus-visible:border-ring focus-visible:ring-ring/30 h-9 rounded-lg border px-2 text-sm shadow-[inset_0_1px_0_oklch(1_0_0/0.76)] outline-none transition-colors hover:border-foreground/20 focus-visible:ring-3 pointer-coarse:h-11"
               aria-label="Lọc theo sale"
             >
               <option value="">Mọi sale</option>
@@ -338,7 +338,7 @@ export default async function MonthlyReportPage({
       {/* KHỐI RIÊNG cho đơn khách cũ: không bị trộn vào lead nhận/tỉ lệ chốt nữa,
           nhưng KHÔNG biến mất — chủ vẫn thấy đủ số đơn và tiền thật. */}
       {hasImported && (
-        <div className="border-border bg-muted/30 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border p-4">
+        <div className="hc-panel bg-muted/30 flex flex-wrap items-center gap-x-6 gap-y-2 p-4">
           <span className="text-muted-foreground flex items-center gap-2 text-sm font-medium">
             <Package className="text-accent-warm size-4" aria-hidden />
             Đơn khách cũ (nhập từ Nhanh)
@@ -376,7 +376,7 @@ export default async function MonthlyReportPage({
       <section className="space-y-2">
         <SectionLabel>Biểu đồ</SectionLabel>
         <div className="grid gap-4 lg:grid-cols-2">
-          <Card>
+          <Card className="hc-panel">
           <CardHeader>
             <CardTitle className="font-heading text-sm">
               Lead nhận vs chốt theo tháng
@@ -408,7 +408,7 @@ export default async function MonthlyReportPage({
         </Card>
         {/* ĐƠN CHỐT — TẤT CẢ NGUỒN. Biểu đồ bên trên chỉ vẽ lead quảng cáo nên 10 tháng
             trước 07/2026 trống; biểu đồ này có đủ mọi tháng để lên mục tiêu. */}
-        <Card>
+        <Card className="hc-panel">
           <CardHeader>
             <CardTitle className="font-heading text-sm">
               Đơn chốt theo tháng — tất cả nguồn
@@ -427,7 +427,7 @@ export default async function MonthlyReportPage({
             />
           </CardContent>
         </Card>
-        <Card>
+        <Card className="hc-panel">
           <CardHeader>
             <CardTitle className="font-heading text-sm">
               Doanh số chốt theo tháng (₫)
@@ -453,7 +453,7 @@ export default async function MonthlyReportPage({
 
       <section className="space-y-2">
         <SectionLabel>Chi tiết theo tháng</SectionLabel>
-        <div className="border-border overflow-x-auto rounded-lg border">
+        <div>
         <Table className={showResale ? "min-w-[1000px]" : "min-w-[880px]"}>
           <TableHeader>
             <TableRow>

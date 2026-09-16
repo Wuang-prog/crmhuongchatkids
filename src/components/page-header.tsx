@@ -29,18 +29,18 @@ export function PageHeader({
       <div className="flex min-w-0 items-center gap-2.5">
         {Icon && (
           <span
-            className="bg-primary/10 text-primary ring-primary/20 flex size-8 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset"
+            className="bg-primary text-primary-foreground flex size-8 shrink-0 items-center justify-center rounded-lg shadow-[0_8px_18px_-13px_color-mix(in_oklab,var(--primary)_85%,black)] ring-1 ring-inset ring-white/15"
             aria-hidden
           >
             <Icon className="size-4" />
           </span>
         )}
         <div className="min-w-0">
-          <h1 className="font-heading truncate text-lg font-semibold tracking-tight">
+          <h1 className="font-heading text-foreground truncate text-lg font-bold tracking-tight">
             {title}
           </h1>
           {description && (
-            <p className="text-muted-foreground mt-0.5 line-clamp-1 text-xs">
+            <p className="text-muted-foreground mt-0.5 line-clamp-1 text-xs font-medium">
               {description}
             </p>
           )}

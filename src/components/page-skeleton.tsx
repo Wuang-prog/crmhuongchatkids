@@ -34,7 +34,7 @@ export function PageSkeleton({
         <Skeleton className="h-8 w-24" />
       </div>
 
-      {filters && <Skeleton className="h-[62px] w-full rounded-lg" />}
+      {filters && <Skeleton className="h-[62px] w-full rounded-lg shadow-tactile" />}
 
       {tiles > 0 && (
         <div className="grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(150px,1fr))]">
@@ -45,7 +45,7 @@ export function PageSkeleton({
       )}
 
       {/* Máy tính: khung bảng. Điện thoại: thẻ dọc — khớp cách các trang thật đổi bố cục. */}
-      <div className="border-border hidden rounded-lg border p-3 md:block">
+      <div className="hc-panel hidden p-3 md:block">
         <div className="space-y-3.5">
           {Array.from({ length: rows }).map((_, i) => (
             <div key={i} className="flex items-center gap-4">

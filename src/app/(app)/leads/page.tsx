@@ -234,7 +234,7 @@ export default async function LeadsPage({
           lọc, phải cuộn ~1000px mới thấy lead đầu tiên (đo trên iPhone 390px). Mà bộ lọc
           đang áp KHÔNG hề bị giấu — tên nó nằm ngay trên dòng "Lọc" ở summary. Đóng sẵn
           thì lead hiện ngay, vẫn biết đang lọc gì, muốn đổi thì bấm một cái. */}
-      <details className="border-border bg-card group mb-2 rounded-lg border p-2 md:hidden">
+      <details className="hc-panel group mb-2 p-2 md:hidden">
         <summary className="marker:content-none flex cursor-pointer list-none items-center gap-1.5 text-sm font-medium select-none pointer-coarse:min-h-11">
           <SlidersHorizontal className="text-primary size-4" aria-hidden />
           Lọc
@@ -266,7 +266,7 @@ export default async function LeadsPage({
 
       <form
         method="GET"
-        className="bg-card border-border mb-3 rounded-lg border p-2.5 lg:flex-none"
+          className="hc-panel mb-3 p-2.5 lg:flex-none"
       >
         {isQuickFilter(f.quick) && <input type="hidden" name="quick" value={f.quick} />}
         <div className="flex flex-wrap items-center gap-2">
@@ -326,7 +326,7 @@ export default async function LeadsPage({
             <select
               name="assigned"
               defaultValue={f.assigned ?? ""}
-              className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
+              className="border-input bg-card focus-visible:border-ring focus-visible:ring-ring/30 h-9 rounded-lg border px-2 text-sm shadow-[inset_0_1px_0_oklch(1_0_0/0.76)] transition-colors hover:border-foreground/20 focus-visible:ring-3 focus-visible:outline-none pointer-coarse:h-11"
               aria-label="Người được gán"
             >
               <option value="">Mọi người gán</option>
@@ -340,7 +340,7 @@ export default async function LeadsPage({
             <select
               name="act"
               defaultValue={f.act ?? ""}
-              className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
+              className="border-input bg-card focus-visible:border-ring focus-visible:ring-ring/30 h-9 rounded-lg border px-2 text-sm shadow-[inset_0_1px_0_oklch(1_0_0/0.76)] transition-colors hover:border-foreground/20 focus-visible:ring-3 focus-visible:outline-none pointer-coarse:h-11"
               aria-label="Hoạt động"
             >
               <option value="">Mọi hoạt động</option>
@@ -355,7 +355,7 @@ export default async function LeadsPage({
             <select
               name="src"
               defaultValue={f.src ?? ""}
-              className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
+              className="border-input bg-card focus-visible:border-ring focus-visible:ring-ring/30 h-9 rounded-lg border px-2 text-sm shadow-[inset_0_1px_0_oklch(1_0_0/0.76)] transition-colors hover:border-foreground/20 focus-visible:ring-3 focus-visible:outline-none pointer-coarse:h-11"
               aria-label="Nguồn lead"
             >
               <option value="">Mọi nguồn</option>
@@ -366,7 +366,7 @@ export default async function LeadsPage({
             <select
               name="nhan"
               defaultValue={f.nhan ?? ""}
-              className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
+              className="border-input bg-card focus-visible:border-ring focus-visible:ring-ring/30 h-9 rounded-lg border px-2 text-sm shadow-[inset_0_1px_0_oklch(1_0_0/0.76)] transition-colors hover:border-foreground/20 focus-visible:ring-3 focus-visible:outline-none pointer-coarse:h-11"
               aria-label="Thẻ khách"
             >
               <option value="">Mọi thẻ</option>
@@ -379,7 +379,7 @@ export default async function LeadsPage({
             <select
               name="sort"
               defaultValue={f.sort ?? ""}
-              className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
+              className="border-input bg-card focus-visible:border-ring focus-visible:ring-ring/30 h-9 rounded-lg border px-2 text-sm shadow-[inset_0_1px_0_oklch(1_0_0/0.76)] transition-colors hover:border-foreground/20 focus-visible:ring-3 focus-visible:outline-none pointer-coarse:h-11"
               aria-label="Sắp xếp"
             >
               <option value="">Mới nhất trước</option>
@@ -391,7 +391,7 @@ export default async function LeadsPage({
             <select
               name="dtype"
               defaultValue={f.dtype ?? "tao"}
-              className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 self-end rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
+              className="border-input bg-card focus-visible:border-ring focus-visible:ring-ring/30 h-9 self-end rounded-lg border px-2 text-sm shadow-[inset_0_1px_0_oklch(1_0_0/0.76)] transition-colors hover:border-foreground/20 focus-visible:ring-3 focus-visible:outline-none pointer-coarse:h-11"
               aria-label="Lọc theo loại ngày"
             >
               {Object.entries(DATE_FIELD_LABEL).map(([k, label]) => (

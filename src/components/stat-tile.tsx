@@ -43,39 +43,38 @@ export function StatTile({
   return (
     <div
       className={cn(
-        "hc-lift group/tile relative flex flex-col gap-1 overflow-hidden rounded-lg px-3 py-2.5 shadow-tactile",
+        "hc-lift group/tile relative flex min-h-[6.5rem] flex-col justify-between gap-1 overflow-hidden rounded-2xl px-3.5 py-2.5 shadow-tactile",
         accent && "hc-sheen",
       )}
       style={{
-        // Nền tile nhuốm nhẹ màu tone (không trắng phẳng) + viền màu tone → tương phản, rực.
-        backgroundImage: `linear-gradient(to bottom, color-mix(in oklab, ${cv} 8%, var(--card)), color-mix(in oklab, ${cv} 3%, var(--card)))`,
-        boxShadow: `inset 0 0 0 1px color-mix(in oklab, ${cv} 26%, transparent), var(--tactile)`,
+        backgroundImage: `linear-gradient(180deg, color-mix(in oklab, ${cv} 5%, var(--card)), var(--card) 58%)`,
+        boxShadow: `inset 0 0 0 1px color-mix(in oklab, ${cv} 18%, transparent), var(--tactile)`,
       }}
     >
       {/* Quầng màu ở góc — trên nền SÁNG dùng đậm-nhạt vừa phải, tránh bệt/lem. */}
       <span
         aria-hidden
-        className="pointer-events-none absolute -top-10 -right-8 size-28 rounded-full opacity-[0.18] blur-2xl transition-opacity duration-300 group-hover/tile:opacity-30"
+        className="pointer-events-none absolute -top-10 -right-8 size-28 rounded-full opacity-[0.1] blur-2xl transition-opacity duration-300 group-hover/tile:opacity-18"
         style={{ background: cv }}
       />
-      <div className="relative flex items-center gap-1.5">
+      <div className="relative flex items-start justify-between gap-2">
         {Icon && (
           <span
-            className="flex size-7 shrink-0 items-center justify-center rounded-md ring-1 ring-inset"
+            className="flex size-8 shrink-0 items-center justify-center rounded-xl ring-1 ring-inset"
             style={{
-              backgroundColor: `color-mix(in oklab, ${cv} 16%, transparent)`,
+              backgroundColor: `color-mix(in oklab, ${cv} 13%, transparent)`,
               color: cv,
               // @ts-expect-error — biến CSS cho ring theo màu tone
-              "--tw-ring-color": `color-mix(in oklab, ${cv} 30%, transparent)`,
+              "--tw-ring-color": `color-mix(in oklab, ${cv} 22%, transparent)`,
             }}
           >
-            <Icon className="size-3.5" aria-hidden />
+            <Icon className="size-4.5" aria-hidden />
           </span>
         )}
         {/* Nhãn XUỐNG DÒNG chứ không cắt cụt: ở lưới 2 cột trên điện thoại, `truncate`
             biến "Đơn chốt tháng" thành "ĐƠN CHỐT THÁ…" — nhãn cụt thì thẻ KPI hết nghĩa.
             Tối đa 2 dòng để 5 thẻ vẫn cao bằng nhau. */}
-        <span className="text-muted-foreground line-clamp-2 text-[11px] leading-tight font-semibold tracking-[0.03em] uppercase">
+        <span className="text-muted-foreground line-clamp-2 flex-1 pt-1 text-right text-xs leading-tight font-bold">
           {label}
         </span>
       </div>
@@ -87,7 +86,7 @@ export function StatTile({
           dòng thay vì mất chữ số. Số tiền lớn nên truyền `countFormat="moneyCompact"`
           để dòng chính gọn ("6,96 tỷ") và để số đầy đủ ở `sub`. */}
       <p
-        className="font-heading relative text-xl leading-tight font-bold tabular-nums [overflow-wrap:anywhere] sm:text-2xl"
+        className="font-heading relative text-[1.55rem] leading-none font-black tabular-nums tracking-tight [overflow-wrap:anywhere]"
         style={{ color: cv }}
       >
         {count !== undefined ? (
@@ -97,7 +96,7 @@ export function StatTile({
         )}
       </p>
       {sub && (
-        <p className="text-muted-foreground relative line-clamp-1 text-[11px] tabular-nums [overflow-wrap:anywhere]">
+        <p className="text-muted-foreground relative line-clamp-2 min-h-6 text-[11px] leading-snug tabular-nums [overflow-wrap:anywhere]">
           {sub}
         </p>
       )}

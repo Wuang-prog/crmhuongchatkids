@@ -109,7 +109,7 @@ function LeadCard({
     <div
       // MỤC 19 — nhóm tiến độ tư vấn, để thẻ lọc ẩn/hiện bằng CSS.
       data-cat={cat}
-      className="bg-card border-border hover:border-primary/40 hc-lift flex h-full items-center gap-2 rounded-lg border p-2.5 shadow-xs transition-colors"
+      className="hc-panel hc-lift hover:border-primary/40 flex h-full items-center gap-2 p-2.5 transition-colors"
       style={{
         borderLeftColor: `var(${STATUS_META[lead.status].cssVar})`,
         borderLeftWidth: 3,
@@ -614,16 +614,16 @@ export default async function MyLeadsPage({
           hẹn tới giờ nổi lên (tab Cần gọi) và số liệu cập nhật mà không cần F5. */}
       <AutoRefresh seconds={120} />
       <div className="mb-2.5 flex flex-wrap gap-1.5 lg:flex-none">
-        <div className="border-border bg-card flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5">
+        <div className="hc-panel flex items-center gap-1.5 px-2.5 py-1.5">
           <PhoneCall className="text-primary size-4" aria-hidden />
           <span className="text-muted-foreground text-xs">Hôm nay đã gọi</span>
           <span className="font-semibold tabular-nums">{callsToday}</span>
         </div>
-        <div className="border-border bg-card flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5">
+        <div className="hc-panel flex items-center gap-1.5 px-2.5 py-1.5">
           <span className="text-status-chot text-xs font-medium">Chốt</span>
           <span className="font-semibold tabular-nums">{closedToday}</span>
         </div>
-        <div className="border-border bg-card flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5">
+        <div className="hc-panel flex items-center gap-1.5 px-2.5 py-1.5">
           <span className="text-muted-foreground text-xs">Doanh số</span>
           <span className="text-status-chot font-semibold tabular-nums">
             {formatMoney(revToday)}

@@ -267,7 +267,7 @@ export function LeadsTable({
           còn tệ hơn nhiều so với lợi ích tiêu đề dính. Giữ `overflow-x-auto` ở MỌI kích
           thước. Muốn có sticky thật thì phải đổi sang khung cuộn dọc riêng (đổi hành vi
           cuộn của người dùng) — việc lớn, cần cân nhắc riêng. */}
-      <div className="border-border hidden overflow-x-auto rounded-lg border md:block">
+      <div className="hidden md:block">
         <Table className="min-w-[860px]">
           <TableHeader>
             <TableRow>

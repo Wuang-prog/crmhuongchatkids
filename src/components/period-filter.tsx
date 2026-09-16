@@ -44,7 +44,7 @@ export function PeriodFilter({
           name="period"
           value={ky}
           onChange={(e) => setKy(e.target.value)}
-          className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm outline-none focus-visible:ring-2 pointer-coarse:h-11"
+          className="border-input bg-card focus-visible:border-ring focus-visible:ring-ring/30 h-9 rounded-lg border px-2 text-sm shadow-[inset_0_1px_0_oklch(1_0_0/0.76)] outline-none transition-colors hover:border-foreground/20 focus-visible:ring-3 pointer-coarse:h-11"
         >
           {PERIOD_OPTIONS.map((o) => (
             <option key={o.value} value={o.value}>

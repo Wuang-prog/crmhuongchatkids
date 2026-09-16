@@ -190,7 +190,7 @@ function CreateDialog({
             <select
               value={role}
               onChange={(e) => setRole(e.target.value)}
-              className="border-input bg-background h-9 w-full rounded-md border px-2 text-sm pointer-coarse:min-h-11"
+              className="border-input bg-card focus-visible:border-ring focus-visible:ring-ring/30 h-9 w-full rounded-lg border px-2 text-sm shadow-[inset_0_1px_0_oklch(1_0_0/0.76)] outline-none transition-colors hover:border-foreground/20 focus-visible:ring-3 pointer-coarse:min-h-11"
             >
               <option value="sale">Sale (gọi lead)</option>
               <option value="resale">Resale (chăm sóc sau bán)</option>
@@ -296,7 +296,7 @@ function EditDialog({
               value={editRole}
               onChange={(e) => setEditRole(e.target.value)}
               disabled={isSelf}
-              className="border-input bg-background h-9 w-full rounded-md border px-2 text-sm disabled:opacity-60 pointer-coarse:min-h-11"
+              className="border-input bg-card focus-visible:border-ring focus-visible:ring-ring/30 h-9 w-full rounded-lg border px-2 text-sm shadow-[inset_0_1px_0_oklch(1_0_0/0.76)] outline-none transition-colors hover:border-foreground/20 focus-visible:ring-3 disabled:opacity-60 pointer-coarse:min-h-11"
             >
               {roleOptions.map((r) => (
                 <option key={r} value={r}>
@@ -452,7 +452,7 @@ export function UsersClient({
               .filter(Boolean)
               .join(", ") || "—";
           return (
-            <li key={u.id} className="border-border rounded-lg border p-3">
+            <li key={u.id} className="hc-panel p-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="flex min-w-0 items-center gap-2">
                   <UserAvatar name={u.displayName} className="size-8 shrink-0" />
@@ -516,7 +516,7 @@ export function UsersClient({
         })}
       </ul>
 
-      <div className="border-border hidden overflow-x-auto rounded-lg border md:block">
+      <div className="hidden md:block">
         <Table className="min-w-[640px]">
           <TableHeader>
             <TableRow>

@@ -108,7 +108,7 @@ function ProjectCard({
   const curlPageView = `curl -X POST "${pageViewUrl}" \\\n  -H "x-webhook-secret: ${p.webhookSecret}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"visitor_id":"test-0001","slug":"vang-sua","campaign_id":"120000000000","ad_id":"120000000001"}'`;
 
   return (
-    <Card>
+    <Card className="hc-panel">
       <CardHeader className="flex-row items-center justify-between space-y-0">
         <CardTitle className="font-heading text-base">
           {p.name}{" "}

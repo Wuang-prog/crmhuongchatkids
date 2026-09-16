@@ -83,7 +83,7 @@ export function CareTaskList({ rows }: { rows: ViecChamRow[] }) {
         return (
           <div
             key={v.id}
-            className="bg-card border-border hc-lift h-full rounded-lg border p-3"
+            className="hc-panel hc-lift h-full p-3"
             style={{
               borderLeftColor:
                 v.treNgay >= 2 ? "var(--destructive)" : "var(--accent-warm)",

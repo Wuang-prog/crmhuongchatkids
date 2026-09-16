@@ -70,7 +70,7 @@ function CareRow({
         // ?from=my-care → trang chi tiết hiện thanh "← Trước · Tiếp →" để chăm xong
         // nhảy nhanh sang khách kế, không phải quay lại danh sách.
         href={`/lead/${lead.id}?from=my-care`}
-        className="bg-card border-border hover:border-primary/40 focus-visible:ring-ring/40 hc-lift block h-full min-w-0 flex-1 rounded-lg border p-2.5 shadow-xs transition-colors focus-visible:ring-2 focus-visible:outline-none pointer-coarse:min-h-11"
+        className="hc-panel hc-lift hover:border-primary/40 focus-visible:ring-ring/35 block h-full min-w-0 flex-1 p-2.5 transition-colors focus-visible:ring-3 focus-visible:outline-none pointer-coarse:min-h-11"
         style={{
           borderLeftColor: `var(${STATUS_META[lead.status].cssVar})`,
           borderLeftWidth: 3,
@@ -256,7 +256,7 @@ export function CareTab({
           <h2 className="text-muted-foreground mb-1 text-xs font-semibold uppercase tracking-[0.03em]">
             Số được chia theo tháng
           </h2>
-          <div className="border-border overflow-x-auto rounded-lg border">
+          <div className="hc-panel overflow-x-auto">
             <table className="w-full min-w-[320px] text-sm">
               <thead>
                 <tr className="bg-muted/40 text-muted-foreground text-[11px] uppercase">
@@ -330,7 +330,7 @@ export function CareTab({
       <section>
         {/* Tìm SĐT/tên + lọc theo NGÀY GIAO SỐ (đợt được chia) — server-side, resale giữ
             hàng nghìn số vẫn tra được. tab=care ẩn để reload vẫn ở đúng tab. */}
-        <form method="GET" className="mb-2.5 flex flex-wrap items-end gap-2">
+        <form method="GET" className="hc-panel mb-2.5 flex flex-wrap items-end gap-2 p-2.5">
           <input type="hidden" name="tab" value="care" />
           <Input
             name="cq"
@@ -350,7 +350,7 @@ export function CareTab({
               <select
                 name="cmon"
                 defaultValue={month ?? ""}
-                className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
+                className="border-input bg-card focus-visible:border-ring focus-visible:ring-ring/30 h-9 rounded-lg border px-2 text-sm shadow-[inset_0_1px_0_oklch(1_0_0/0.76)] transition-colors hover:border-foreground/20 focus-visible:ring-3 focus-visible:outline-none pointer-coarse:h-11"
               >
                 <option value="">
                   Mọi tháng (
@@ -446,7 +446,7 @@ export function CareTab({
                 <select
                   name="cnhan"
                   defaultValue={nhan ?? ""}
-                  className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
+                  className="border-input bg-card focus-visible:border-ring focus-visible:ring-ring/30 h-9 rounded-lg border px-2 text-sm shadow-[inset_0_1px_0_oklch(1_0_0/0.76)] transition-colors hover:border-foreground/20 focus-visible:ring-3 focus-visible:outline-none pointer-coarse:h-11"
                 >
                   <option value="">Mọi thẻ</option>
                   {NHAN_SAN.map((t) => (

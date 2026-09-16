@@ -81,7 +81,7 @@ export function ResaleAssignClient({
 
   if (leads.length === 0) {
     return (
-      <p className="text-muted-foreground bg-card border-border rounded-lg border p-4 text-sm">
+      <p className="hc-panel text-muted-foreground p-4 text-sm">
         Không có khách nào khớp bộ lọc hàng chờ.
       </p>
     );
@@ -138,7 +138,7 @@ export function ResaleAssignClient({
         Chưa gán resale — trang {page}/{totalPages}
       </h2>
 
-      <div className="bg-card border-border mb-2 rounded-lg border p-2">
+      <div className="hc-panel mb-2 p-2">
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex cursor-pointer items-center gap-1.5 px-1 text-sm pointer-coarse:min-h-11">
             <Checkbox
@@ -212,7 +212,7 @@ export function ResaleAssignClient({
 
         {/* XEM TRƯỚC trước khi ghi — chia 200 khách là việc khó lùi. */}
         {confirming && staff && (
-          <div className="border-accent-warm/40 bg-accent-warm/8 mt-2 rounded-md border p-3">
+          <div className="border-accent-warm/40 bg-accent-warm/8 mt-2 rounded-lg border p-3 shadow-[inset_0_1px_0_oklch(1_0_0/0.72)]">
             <p className="flex items-start gap-2 text-sm">
               <TriangleAlert className="text-accent-warm mt-0.5 size-4 shrink-0" aria-hidden />
               <span>
@@ -243,7 +243,7 @@ export function ResaleAssignClient({
       <ul className="space-y-2">
         {leads.map((l) => (
           <li key={l.id}>
-            <label className="bg-card border-border hover:border-primary/40 flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition-colors">
+            <label className="hc-panel hc-lift hover:border-primary/40 flex cursor-pointer items-center gap-3 p-3 transition-colors">
               <Checkbox
                 checked={selected.has(l.id)}
                 onCheckedChange={() =>

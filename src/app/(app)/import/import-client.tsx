@@ -138,7 +138,7 @@ export function ImportClient({ projects }: { projects: ProjectOpt[] }) {
   return (
     <div className="space-y-4">
       {/* Bước 1: chọn file + project */}
-      <Card>
+      <Card className="hc-panel">
         <CardHeader>
           <CardTitle className="font-heading text-sm">1. Chọn file &amp; job</CardTitle>
         </CardHeader>
@@ -167,7 +167,7 @@ export function ImportClient({ projects }: { projects: ProjectOpt[] }) {
               if (f) processFile(f);
             }}
             className={
-              "border-input hover:border-primary/50 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-4 py-8 text-center transition-colors" +
+              "border-input bg-card/70 hover:border-primary/50 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-4 py-8 text-center shadow-[inset_0_1px_0_oklch(1_0_0/0.72)] transition-colors" +
               (dragOver ? " border-primary bg-primary/5" : "")
             }
           >
@@ -201,7 +201,7 @@ export function ImportClient({ projects }: { projects: ProjectOpt[] }) {
                 setPreview(null);
                 setDone(null);
               }}
-              className="border-input bg-background h-9 w-full rounded-md border px-2 text-sm pointer-coarse:min-h-11"
+              className="border-input bg-card focus-visible:border-ring focus-visible:ring-ring/30 h-9 w-full rounded-lg border px-2 text-sm shadow-[inset_0_1px_0_oklch(1_0_0/0.76)] outline-none transition-colors hover:border-foreground/20 focus-visible:ring-3 pointer-coarse:min-h-11"
             >
               <option value="">— chọn job —</option>
               {projects.map((p) => (
@@ -216,7 +216,7 @@ export function ImportClient({ projects }: { projects: ProjectOpt[] }) {
 
       {/* Bước 2: mapping cột */}
       {headers.length > 0 && (
-        <Card>
+        <Card className="hc-panel">
           <CardHeader>
             <CardTitle className="font-heading text-sm">
               2. Mapping cột (tự nhận diện, sửa được)
@@ -240,7 +240,7 @@ export function ImportClient({ projects }: { projects: ProjectOpt[] }) {
                       setPreview(null);
                       setDone(null);
                     }}
-                    className="border-input bg-background h-9 min-w-0 flex-1 rounded-md border px-2 text-sm pointer-coarse:min-h-11"
+                    className="border-input bg-card focus-visible:border-ring focus-visible:ring-ring/30 h-9 min-w-0 flex-1 rounded-lg border px-2 text-sm shadow-[inset_0_1px_0_oklch(1_0_0/0.76)] outline-none transition-colors hover:border-foreground/20 focus-visible:ring-3 pointer-coarse:min-h-11"
                   >
                     <option value="">— không map —</option>
                     {headers.map((h) => (
@@ -268,7 +268,7 @@ export function ImportClient({ projects }: { projects: ProjectOpt[] }) {
 
       {/* Bước 3: preview 10 dòng */}
       {rows.length > 0 && (
-        <Card>
+        <Card className="hc-panel">
           <CardHeader>
             <CardTitle className="font-heading text-sm">
               3. Xem trước 10 dòng đầu
@@ -301,7 +301,7 @@ export function ImportClient({ projects }: { projects: ProjectOpt[] }) {
 
       {/* Bước 4: dry-run + import */}
       {headers.length > 0 && (
-        <Card>
+        <Card className="hc-panel">
           <CardHeader>
             <CardTitle className="font-heading text-sm">4. Import</CardTitle>
           </CardHeader>
@@ -331,7 +331,7 @@ export function ImportClient({ projects }: { projects: ProjectOpt[] }) {
             </div>
 
             {preview && (
-              <div className="bg-muted rounded-lg p-3 text-sm">
+              <div className="hc-panel bg-muted/55 p-3 text-sm">
                 <p className="font-medium">Kết quả xem trước</p>
                 <ul className="mt-1.5 space-y-1">
                   <li className="text-muted-foreground flex items-center justify-between gap-2">

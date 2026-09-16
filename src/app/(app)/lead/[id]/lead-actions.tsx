@@ -273,7 +273,7 @@ export function LeadActions({
   }
 
   return (
-    <Card>
+    <Card className="hc-panel">
       <CardHeader className="flex-row items-center justify-between space-y-0">
         <CardTitle className="font-heading text-sm">Xử lý lead</CardTitle>
         {isManager && telesales.length > 0 && (
@@ -345,8 +345,8 @@ export function LeadActions({
                     "flex min-h-10 flex-col items-center justify-center gap-0.5 rounded-lg border px-1 py-1 text-xs font-medium transition-colors pointer-coarse:min-h-11",
                     "disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-border",
                     active
-                      ? "border-transparent"
-                      : "border-border bg-card text-muted-foreground hover:border-primary/40",
+                      ? "border-transparent shadow-[0_8px_22px_-18px_currentColor]"
+                      : "border-border bg-card text-muted-foreground shadow-[inset_0_1px_0_oklch(1_0_0/0.72)] hover:border-primary/40 hover:bg-primary/6",
                   )}
                   style={
                     active
@@ -420,7 +420,7 @@ export function LeadActions({
                   key={p.key}
                   type="button"
                   onClick={() => setHenLai(henPresetInput(p.key))}
-                  className="border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium transition-colors pointer-coarse:min-h-11"
+                  className="border-border bg-card text-muted-foreground hover:border-primary/40 hover:bg-primary/6 hover:text-primary inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium shadow-[inset_0_1px_0_oklch(1_0_0/0.72)] transition-colors pointer-coarse:min-h-11"
                 >
                   {p.label}
                 </button>

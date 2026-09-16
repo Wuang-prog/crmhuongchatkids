@@ -360,7 +360,7 @@ export default async function SalesPage({
           bán bao nhiêu phải tự cộng tay qua 500 dòng, mà 500 dòng đó lại đã bị cắt bớt.
           Số dưới đây gom nhóm thẳng ở CSDL nên đúng cả kỳ, không phụ thuộc bảng chi tiết. */}
       {dsNV.length > 0 && (
-        <details open className="border-border bg-card rounded-lg border">
+        <details open className="hc-panel">
           <summary className="flex cursor-pointer list-none items-center gap-2 p-3 text-sm font-semibold select-none">
             <Users2 className="text-primary size-4" aria-hidden />
             Doanh số theo nhân viên ({dsNV.length} người)
@@ -520,7 +520,7 @@ export default async function SalesPage({
           {rows.map((r, i) => (
             <li
               key={i}
-              className="bg-card border-border rounded-lg border p-3 shadow-xs"
+              className="hc-panel p-3"
               style={{
                 borderLeftColor:
                   r.kind === "resale"
@@ -563,7 +563,7 @@ export default async function SalesPage({
           ))}
         </ul>
 
-        <div className="border-border hidden overflow-auto rounded-lg border md:block lg:min-h-0 lg:flex-1">
+        <div className="hidden md:block lg:min-h-0 lg:flex-1">
           <Table className="min-w-[720px]">
             <TableHeader className="bg-card sticky top-0 z-10">
               <TableRow>

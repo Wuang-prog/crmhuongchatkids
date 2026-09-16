@@ -215,9 +215,9 @@ export function MonthlyRevenueChart({
 }: {
   data: { label: string; revenue: number }[];
 }) {
-  if (allZero(data, ["revenue"])) return <ChartEmpty height={185} />;
+  if (allZero(data, ["revenue"])) return <ChartEmpty height={128} />;
   return (
-    <ResponsiveContainer width="100%" height={185}>
+    <ResponsiveContainer width="100%" height={128}>
       <BarChart data={data} margin={{ top: 4, right: 4, left: -6, bottom: 0 }}>
         <defs>
           <BarGradient id="bar-revenue" color="var(--accent-warm)" />
