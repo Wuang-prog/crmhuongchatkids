@@ -6,13 +6,14 @@ CRM quản lý lead telesale, multi-project (job đầu: `hck`). Next.js 16 App 
 
 Nhiều người/nhiều AI sửa trên nhiều máy. Trước 22/09 mỗi máy tự build rồi đẩy file lên VPS → bản sau XOÁ việc của bản trước. Nay:
 
-- **Mã nguồn chung** = kho git trên VPS, remote `vps` = `ssh://root@162.4.176.40:24700/srv/git/hc-crm.git`. Nhánh **`main` = đúng bản đang chạy trên web**. SSH cần khoá: `GIT_SSH_COMMAND="ssh -i ~/.ssh/hc-vps_ed25519"` (hoặc khai trong `~/.ssh/config`).
+- **Mã nguồn chung** = kho git trên VPS, remote `vps` = `ssh://git@162.4.176.40:24700/srv/git/hc-crm.git`. Nhánh **`main` = đúng bản đang chạy trên web**. Tài khoản `git` CHỈ pull/push được — không vào được máy chủ, không đọc được `.env`.
+- **Mỗi người/máy MỘT khoá riêng** (thu hồi từng người được, nhật ký ghi ai đẩy): `ssh-keygen -t ed25519 -f ~/.ssh/hc-git -C <ten>` → gửi nội dung file **`.pub`** (KHÔNG gửi file không đuôi) cho admin chạy trên VPS `nguoi-git them <ten> "<nội dung .pub>"` → trong thư mục repo: `git config core.sshCommand "ssh -i ~/.ssh/hc-git"`. Xem/thu hồi: `nguoi-git ds` · `nguoi-git xoa <ten>`.
 - **Đầu phiên:** `git pull vps main`. **Cuối việc:** `git add -A && git commit -m "..."` → `git pull vps main` (gộp việc người khác, sửa xung đột nếu có) → `git push vps HEAD:main`.
 - Push vào `main` thì **VPS tự: chạy test → build → deploy → kiểm tra sức khoẻ**. Test/build hỏng → push bị TỪ CHỐI, `main` và web giữ nguyên (xem 40 dòng log in ra). Deploy lỗi → tự quay về bản tốt trước.
 - `main` **không ép đè được** (`receive.denyNonFastForwards`). Bị từ chối "non-fast-forward" = người khác vừa đẩy trước → `git pull vps main`, gộp, push lại. **KHÔNG dùng `--force`.**
 - **CẤM** build trên máy rồi scp file `.tgz` lên, **CẤM** gọi `redeploy-app.sh` tay (đã khoá với crm). Đó chính là thứ đã làm mất việc của nhau.
 - Nhánh phụ đẩy thoải mái, không build: `git push vps HEAD:refs/heads/<ten-nhanh>`.
-- Migration SQL (`drizzle/*.sql`) vẫn chạy TAY trên VPS (CREATE INDEX thì `CONCURRENTLY`), ghi một dòng vào `/srv/backup/deploy-log.txt`.
+- **Migration TỰ CHẠY** (từ 22/09/2026): thêm file `drizzle/NNNN_ten.sql` (số kế tiếp file lớn nhất) → khi push main, VPS chạy nó SAU khi build đạt, TRƯỚC khi deploy; lỗi → từ chối push, web giữ nguyên. Bảng `schema_migrations` ghi file nào đã chạy. **KHÔNG sửa file đã chạy** — viết file mới. File có `CONCURRENTLY` tự chạy ngoài transaction, còn lại gói trong 1 transaction. **Xoá/đổi tên cột làm 2 lần push** (lần 1: code thôi dùng cột; lần 2: migration xoá) vì migration chạy trước khi code mới lên web. Không dùng `drizzle-kit migrate/push` lên CSDL thật.
 - Nhật ký deploy: `/srv/backup/deploy-log.txt` · log build: `/srv/build/logs/` · commit đang chạy: `/srv/apps/crm/DEPLOYED_COMMIT`.
 
 ## Lệnh
