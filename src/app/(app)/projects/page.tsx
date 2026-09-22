@@ -3,7 +3,9 @@ import { inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { nhanhSettings, projectAdConfigs } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
-import { getProjectsForUser, requireRolePage } from "@/lib/scope";
+import { getProjectsForUser, getProjectTeam, requireRolePage } from "@/lib/scope";
+import { dsNguonNhanSu } from "@/lib/nhanh-nguon-nhan-su";
+import { ROLE_LABEL } from "@/lib/format";
 import { isAdsCryptoReady } from "@/lib/crypto";
 import { isNhanhConfigured } from "@/lib/nhanh";
 import { ProjectsClient } from "./projects-client";
@@ -53,14 +55,38 @@ export default async function ProjectsPage() {
     const nRows = await db.query.nhanhSettings.findMany({
       where: inArray(nhanhSettings.projectId, projectIds),
     });
-    for (const n of nRows) {
-      nhanhConfigs[n.projectId] = {
-        sourceDefault: n.sourceDefault || "TLsale",
-        staffName: n.nhanhStaffName || "TLsale",
-        staffId: n.nhanhStaffId ?? "",
+    // Nhân sự + ghi đè nguồn của từng job (21/09/2026). Hiện cho MỌI job có cấu hình
+    // Nhanh, kể cả job chưa có dòng nhanh_settings — nếu không thì job mới không có
+    // chỗ khai ghi đè.
+    const [teams, ghiDes] = await Promise.all([
+      Promise.all(projectIds.map((pid) => getProjectTeam(pid))),
+      Promise.all(projectIds.map((pid) => dsNguonNhanSu(pid))),
+    ]);
+    projectIds.forEach((pid, i) => {
+      const cu = nRows.find((n) => n.projectId === pid);
+      const theoUser = new Map(ghiDes[i].map((g) => [g.userId, g]));
+      nhanhConfigs[pid] = {
+        sourceDefault: cu?.sourceDefault || "TLsale",
+        sourceInbox: cu?.sourceInbox ?? "",
+        sourceInboxId: cu?.sourceInboxId ? String(cu.sourceInboxId) : "",
+        sourceCskh: cu?.sourceCskh || "CSKH",
+        sourceCskhId: String(cu?.sourceCskhId ?? 9),
+        staffName: cu?.nhanhStaffName || "TLsale",
+        staffId: cu?.nhanhStaffId ?? "",
         configured: nhanhConfigured,
+        nhanSu: teams[i].map((u) => {
+          const g = theoUser.get(u.id);
+          return {
+            userId: u.id,
+            name: u.displayName,
+            roleLabel: ROLE_LABEL[u.role] ?? u.role,
+            trafficSource: g?.trafficSource ?? "",
+            trafficSourceId: g?.trafficSourceId ? String(g.trafficSourceId) : "",
+            nhanhSaleId: g?.nhanhSaleId ? String(g.nhanhSaleId) : "",
+          };
+        }),
       };
-    }
+    });
   }
 
   return (

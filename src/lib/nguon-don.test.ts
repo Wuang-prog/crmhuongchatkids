@@ -33,11 +33,76 @@ describe("nguồn đơn Nhanh là cố định theo job", () => {
     expect(ACTIONS).not.toContain("trafficSource: input.source");
   });
 
-  it("cấu hình job mặc định về TLsale khi chưa khai gì", () => {
+  /**
+   * BỐN TẦNG ƯU TIÊN (21/09/2026), từ trên xuống:
+   *   1. ghi đè theo NGƯỜI  (bảng nhanh_nguon_nhan_su — vd Thuỷ Tiên → CSKH)
+   *   2. theo VAI TRÒ       (role `resale` = CSKH → source_cskh; telesale → mặc định)
+   *   3. theo LUỒNG         (bấm trong hộp thư = luồng sale → source_inbox;
+   *                          bấm ở trang khách = luồng telesale → source_default)
+   *   4. TLsale
+   * Không tầng nào đọc TÊN NGUỒN do trình duyệt gửi — chỉ cờ "bấm ở đâu".
+   */
+  it("bốn tầng ưu tiên nguồn, tầng cuối là TLsale", () => {
     expect(ACTIONS).toContain('const NHANH_DEFAULT_SOURCE = "TLsale"');
-    expect(ACTIONS).toContain(
-      "const cfgSource = settings?.sourceDefault?.trim() || NHANH_DEFAULT_SOURCE",
+    expect(ACTIONS).toContain("ghiDe?.trafficSource?.trim() ||");
+    expect(ACTIONS).toContain("nguonVaiTro ||");
+    expect(ACTIONS).toContain("nguonLuong ||");
+    expect(ACTIONS).toContain("settings?.sourceDefault?.trim() ||");
+    expect(ACTIONS).toContain("NHANH_DEFAULT_SOURCE");
+  });
+
+  /**
+   * CSKH ĐI NGUỒN RIÊNG — 21/09/2026 chủ chốt "đơn telesale bắn lên có mã TLsale còn
+   * cskh bắn lên phải đặt mã khác".
+   *
+   * Khoá bằng test vì từ khi BỎ cổng duyệt đơn CSKH (cùng ngày), đây là thứ DUY NHẤT
+   * còn tách doanh số hai đội. Ai gỡ nhầm tầng này thì đơn CSKH lặng lẽ chảy vào
+   * TLsale, báo cáo theo nguồn của chị QL sai mà không có dấu hiệu nào báo.
+   */
+  it("đơn CSKH (role resale) đi nguồn riêng, telesale giữ TLsale", () => {
+    expect(ACTIONS).toContain('const laCskh = user.role === "resale"');
+    expect(ACTIONS).toContain('settings?.sourceCskh?.trim() || "CSKH"');
+    // ID nguồn cũng phải theo vai trò, không thì Nhanh nhận id TLsale kèm tên CSKH.
+    expect(ACTIONS).toContain("settings?.sourceCskhId ?? 9");
+    expect(ACTIONS).toContain("idVaiTro ??");
+  });
+
+  /**
+   * 21/09/2026 — BỎ cổng duyệt đơn CSKH theo yêu cầu của chủ. Giữ khẳng định này để
+   * lần sau không ai vô tình dựng lại một nhánh "chờ duyệt" nửa vời: nếu cần duyệt
+   * trở lại thì phải làm cả trang duyệt + hàng chờ, chứ không phải chặn im trong lõi.
+   */
+  it("lên đơn KHÔNG còn nhánh chờ duyệt — bấm là gửi thẳng sang Nhanh", () => {
+    expect(ACTIONS).not.toContain("donChoDuyet");
+    expect(ACTIONS).not.toContain("choDuyet");
+    expect(ACTIONS).not.toContain("duyetDonCskh");
+  });
+
+  it("luồng hộp thư chỉ đổi NGUỒN theo cấu hình job, không nhận tên nguồn từ client", () => {
+    // Client chỉ gửi được cờ boolean `tuHopThu`; tên + ID lấy từ `settings`.
+    expect(ACTIONS).toContain("input.tuHopThu");
+    expect(ACTIONS).toContain("settings?.sourceInbox?.trim()");
+    expect(ACTIONS).not.toContain("input.sourceInbox");
+    expect(ACTIONS).not.toContain("input.trafficSource");
+  });
+
+  /**
+   * 21/09/2026 — ghi đè nguồn theo NGƯỜI (chủ: đơn Thuỷ Tiên phải vào nguồn CSKH).
+   * Ghi đè lấy từ CSDL theo id người lên đơn, tuyệt đối không phải từ input.
+   */
+  it("ghi đè theo người lấy từ CSDL, không lấy từ input", () => {
+    expect(ACTIONS).toContain("docNguonNhanSu(lead.projectId, user.id)");
+    expect(ACTIONS).not.toContain("input.trafficSource");
+    expect(ACTIONS).not.toContain("input.trafficSourceId");
+  });
+
+  it("sửa đơn giữ nguồn của NGƯỜI TẠO đơn, không phải người đang sửa", () => {
+    const SUA = readFileSync(
+      "src/app/(app)/lead/[id]/sua-don-action.ts",
+      "utf8",
     );
+    expect(SUA).toContain("docNguonNhanSu(lead.projectId, don.createdBy)");
+    expect(SUA).not.toContain("docNguonNhanSu(lead.projectId, user.id)");
   });
 
   it("màn lên đơn KHÔNG còn ô cho gõ nguồn", () => {

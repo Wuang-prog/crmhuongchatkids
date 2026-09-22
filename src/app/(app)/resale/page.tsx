@@ -68,7 +68,9 @@ import { Pagination } from "@/components/pagination";
 import { shippingOrders } from "@/db/schema";
 import { NHANH_IMPORT_PROJECT_SLUG } from "@/lib/nhanh-import-success";
 import { docViecCham } from "@/lib/viec-cham-doc";
-import { tomTatDonTheoLead } from "@/lib/tom-tat-don-khach";
+import { thongKeMuaTheoLead, type ThongKeMua } from "@/lib/ho-so-khach";
+import { HANG_KHACH_LOC, isHangKhach } from "@/lib/hang-khach";
+import { HangKhachBadge } from "@/components/hang-khach-badge";
 import { tongGiaTriDonGocSql } from "@/lib/gia-tri-goc";
 import { CareTaskList } from "@/components/care-task-list";
 import { ResaleAssignClient } from "./resale-assign-client";
@@ -92,6 +94,7 @@ type Filters = {
   qto?: string; // ngày giao đến
   qmin?: string; // số đơn đã mua tối thiểu
   qval?: string; // giá trị tích luỹ tối thiểu (VND)
+  qhang?: string; // hạng khách (lib/hang-khach) — cột cache leads.hang_khach
   qsort?: string; // recent | orders | stale
   qpage?: string;
 };
@@ -109,8 +112,8 @@ function ResaleRow({
 }: {
   lead: Lead;
   highlight?: boolean;
-  /** Tóm tắt đơn đã mua — QL chia số cần biết khách này giá trị thế nào. */
-  don?: { soDon: number; ganNhat: string | null; sanPham: string[] };
+  /** Tóm tắt đơn đã mua + hạng — QL chia số cần biết khách này giá trị thế nào. */
+  don?: ThongKeMua;
   /**
    * GHI CHÚ TAY GẦN NHẤT (note/cham_soc) của khách.
    *
@@ -139,6 +142,11 @@ function ResaleRow({
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="font-medium">{name}</span>
         <StatusBadge status={lead.status} />
+        <HangKhachBadge
+          hang={don?.hang.hang}
+          nguDong={don?.hang.nguDong}
+          coDonHong={don?.hang.coDonHong}
+        />
       </div>
       {/* Mã import Sheet cũ tách khỏi tên — để đối chiếu, không chen vào tên khách. */}
       {code && (
@@ -162,15 +170,20 @@ function ResaleRow({
         )}
       </div>
       {/* ĐƠN ĐÃ MUA — 26/08/2026, trước đây thẻ chỉ có tên + SĐT + một số tiền. */}
-      {don && don.soDon > 0 && (
+      {don && don.soDonGiao > 0 && (
         <div className="border-border/60 mt-1.5 border-t pt-1.5">
           <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 text-xs">
-            <span className="text-foreground font-medium">{don.soDon} đơn</span>
-            {don.ganNhat && <span>gần nhất {formatDate(don.ganNhat)}</span>}
+            <span className="text-foreground font-medium">
+              {don.soDonGiao} đơn · {formatMoney(don.tongTien)}
+            </span>
+            {don.donCuoiAt && <span>gần nhất {formatDate(don.donCuoiAt)}</span>}
+            {don.soDonHong > 0 && (
+              <span className="text-status-bo">{don.soDonHong} trả/hủy</span>
+            )}
           </div>
           {don.sanPham.length > 0 && (
             <p className="text-muted-foreground mt-0.5 line-clamp-2 text-xs">
-              {don.sanPham.join(" · ")}
+              {don.sanPham.map((s) => s.ten).join(" · ")}
             </p>
           )}
         </div>
@@ -243,6 +256,7 @@ export default async function ResalePage({
   const qToD = monRange?.to ?? vnDayEndOf(f.qto);
   const minOrders = parseMinOrders(f.qmin);
   const minValue = parseMinValue(f.qval);
+  const qhang = isHangKhach(f.qhang) ? f.qhang : "";
   const sort = parseResaleSort(f.qsort);
 
   // Số đơn + tổng COD của từng khách. CLAUDE.md: import Nhanh gom đơn THEO SĐT →
@@ -281,6 +295,14 @@ export default async function ResalePage({
     ...(qToD ? [lte(leads.deliveredAt, qToD)] : []),
     ...(minOrders > 0 ? [sql`${nOrdersExpr} >= ${minOrders}`] : []),
     ...(minValue > 0 ? [sql`${totalCodExpr} >= ${minValue}`] : []),
+    // HẠNG KHÁCH (18/09/2026) — cột cache; null coi như tiềm năng (cùng luật /leads).
+    ...(qhang
+      ? [
+          qhang === "tiem_nang"
+            ? sql`coalesce(${leads.hangKhach}, 'tiem_nang') = 'tiem_nang'`
+            : eq(leads.hangKhach, qhang),
+        ]
+      : []),
   );
 
   // Sắp xếp: mua gần nhất trước (mặc định) / mua nhiều đơn nhất / lâu chưa chăm nhất.
@@ -303,6 +325,7 @@ export default async function ResalePage({
     deliveredAt: leads.deliveredAt,
     resaleNote: leads.resaleNote,
     sourceMeta: leads.sourceMeta,
+    hangKhach: leads.hangKhach,
     nOrders: nOrdersExpr,
     totalCod: totalCodExpr,
   };
@@ -524,8 +547,9 @@ export default async function ResalePage({
       ...vcThieuNote.map((v) => v.leadId),
     ]),
   ]);
-  // Đơn đã mua của mọi khách đang hiện trên màn này.
-  const donTheoLead = await tomTatDonTheoLead([
+  // Đơn đã mua + HẠNG của mọi khách đang hiện trên màn này (18/09/2026: đổi sang
+  // lib/ho-so-khach — cùng nguồn với trang chi tiết; chỉ đếm đơn GIAO THÀNH CÔNG).
+  const donTheoLead = await thongKeMuaTheoLead([
     ...new Set([...dueToday, ...listRest].map((l) => l.id)),
   ]);
 
@@ -550,6 +574,7 @@ export default async function ResalePage({
       qto: f.qto,
       qmin: minOrders ? String(minOrders) : "",
       qval: minValue ? String(minValue) : "",
+      qhang,
       qsort: sort === "recent" ? "" : sort,
       qpage: f.qpage,
       ...over,
@@ -609,7 +634,7 @@ export default async function ResalePage({
 
             <form
               method="GET"
-              className="grid grid-cols-2 items-end gap-2 sm:grid-cols-3 lg:grid-cols-6"
+              className="grid grid-cols-2 items-end gap-2 sm:grid-cols-3 lg:grid-cols-7"
             >
               {/* Giữ bộ lọc của danh sách "Đã gán" khi submit form này */}
               <input type="hidden" name="from" value={f.from ?? ""} />
@@ -688,6 +713,23 @@ export default async function ResalePage({
                   ))}
                 </select>
               </label>
+              <label className="flex flex-col gap-0.5">
+                <span className="text-muted-foreground text-[11px]">
+                  Hạng khách
+                </span>
+                <select
+                  name="qhang"
+                  defaultValue={qhang}
+                  className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 h-9 rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
+                >
+                  <option value="">Mọi hạng</option>
+                  {HANG_KHACH_LOC.map((h) => (
+                    <option key={h.value} value={h.value}>
+                      {h.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <div className="flex items-end gap-2">
                 <label className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="text-muted-foreground text-[11px]">
@@ -757,6 +799,7 @@ export default async function ResalePage({
                 deliveredAt: l.deliveredAt ? l.deliveredAt.toISOString() : null,
                 nOrders: Number(l.nOrders ?? 0),
                 totalCod: Number(l.totalCod ?? 0),
+                hangKhach: isHangKhach(l.hangKhach) ? l.hangKhach : null,
                 resaleNote: l.resaleNote,
                 nhanhImport: (() => {
                   // Cùng ranh giới với ô đếm phía trên: `imported` VÀ KHÔNG phải nạp từ
@@ -914,6 +957,7 @@ export default async function ResalePage({
             <input type="hidden" name="qmon" value={qmon} />
             <input type="hidden" name="qmin" value={minOrders || ""} />
             <input type="hidden" name="qval" value={minValue || ""} />
+            <input type="hidden" name="qhang" value={qhang} />
             <input type="hidden" name="qsort" value={sort} />
             <label className="flex flex-col gap-0.5">
               <span className="text-muted-foreground text-[11px]">

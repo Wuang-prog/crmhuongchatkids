@@ -127,6 +127,7 @@ export function ShipOrderDialog({
   goiY,
   moSan = false,
   taiMua = false,
+  tuHopThu = false,
   dongTaiMua = null,
   suaDon = null,
 }: {
@@ -164,6 +165,11 @@ export function ShipOrderDialog({
   moSan?: boolean;
   /** Đây là đơn TÁI MUA — ghi doanh thu tái mua cùng lúc với vận đơn. */
   taiMua?: boolean;
+  /**
+   * Đơn lên TỪ HỘP THƯ (chat) chứ không phải trang khách (gọi điện) — máy chủ dùng nó
+   * để chọn nguồn đơn của luồng "sale" thay vì luồng "telesale" (21/09/2026).
+   */
+  tuHopThu?: boolean;
   /** Dòng sản phẩm lấy từ đơn tái mua vừa ghi (đã dò sẵn mã SP ở server). */
   dongTaiMua?:
     { nhanhId: number | null; ten: string; sl: number; gia: number }[] | null;
@@ -520,6 +526,11 @@ export function ShipOrderDialog({
         customerNote,
         internalNote,
         idempotencyKey: idemKey,
+        // LUỒNG ĐƠN (21/09/2026 — chủ: "2 luồng gửi lên Nhanh, telesale và sale tách
+        // bạch"). Đây là NƠI người bán bấm lên đơn: hộp thư (chat) hay trang khách
+        // (gọi điện). Máy chủ đổi nó thành nguồn đơn theo cấu hình job; ai đã khai
+        // nguồn riêng thì nguồn của người đó thắng. Xem ship-actions.ts.
+        tuHopThu,
         // Đơn tái mua: ghi doanh thu NGAY trong lần lên đơn này, không có bước hai.
         taiMua,
         // NHIỀU dòng SP (khi có danh mục): mỗi dòng mã + SL + giá. Chưa chọn mã → tên

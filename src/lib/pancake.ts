@@ -28,6 +28,37 @@ const PUBLIC_V2 = "https://pages.fm/api/public_api/v2";
 const HAN_CHO_MS = 15_000;
 
 /**
+ * MỐC THỜI GIAN PANCAKE TRẢ VỀ LÀ **UTC NHƯNG KHÔNG CÓ HẬU TỐ Z** (đo 21/09/2026).
+ *
+ * `new Date("2026-09-21T03:27:00")` — chuỗi không nhãn múi giờ — được JS hiểu theo múi
+ * giờ CỦA MÁY. Máy chủ đặt Asia/Ho_Chi_Minh (setup-base.sh) nên 03:27 UTC bị hiểu thành
+ * 03:27 giờ VN, tức LƯU SỚM HƠN SỰ THẬT ĐÚNG 7 TIẾNG. Hậu quả nhìn thấy trên hộp thư:
+ * tin khách gửi lúc 10:27 hiện "03:27", còn tin do CRM tự gửi (dùng `new Date()`) lại
+ * đúng giờ — hai loại tin trong cùng một khung chat lệch nhau 7 tiếng.
+ *
+ * Việt Nam không có giờ mùa hè nên chênh lệch luôn là +07:00, không cần bảng múi giờ.
+ * Chuỗi CÓ nhãn (Z hoặc ±hh:mm) thì để nguyên; số thì coi là epoch giây/mili-giây.
+ */
+export function docThoiGianPancake(v: unknown): Date | null {
+  if (v == null) return null;
+  if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : v;
+  if (typeof v === "number") {
+    // epoch giây (10 chữ số) hay mili-giây (13 chữ số)
+    const ms = v > 1e11 ? v : v * 1000;
+    const d = new Date(ms);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  const s = String(v).trim();
+  if (!s) return null;
+  if (/^\d+$/.test(s)) return docThoiGianPancake(Number(s));
+  // Đã có nhãn múi giờ → tin theo nhãn.
+  const coNhan = /(?:Z|z|[+-]\d{2}:?\d{2})$/.test(s);
+  const chuan = coNhan ? s : `${s.replace(" ", "T")}Z`;
+  const d = new Date(chuan);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/**
  * HẠN CHẾ TẦN SUẤT (đo 10:05 15/09/2026): sau vài chục lời gọi dồn, Pancake trả
  * "An error occurred. Please try again later." cho MỌI lời gọi trong nhiều phút. Gọi
  * tiếp chỉ kéo dài thời gian bị chặn. Ghi mốc "được gọi lại từ" ở cấp tiến trình; thời
@@ -327,7 +358,7 @@ export async function layHoiThoai(
         khachId: from.id ? String(from.id) : null,
         khachTen: from.name ? String(from.name) : null,
         tinCuoi: c.snippet ? String(c.snippet).slice(0, 500) : null,
-        tinCuoiAt: c.updated_at ? new Date(String(c.updated_at)) : null,
+        tinCuoiAt: docThoiGianPancake(c.updated_at),
         tinCuoiTuKhach: tuKhach,
         chuaDoc: c.seen === false,
         soTin: Number(c.message_count ?? 0),
@@ -397,7 +428,7 @@ export async function layTin(
           id: String(m.id),
           tuKhach: String(nguoi.id ?? "") !== pageId,
           noiDung: goc ? boHtml(String(goc)) || null : null,
-          guiLuc: new Date(String(m.inserted_at ?? Date.now())),
+          guiLuc: docThoiGianPancake(m.inserted_at) ?? new Date(),
           dinhKem: m.attachments ?? null,
         };
       }),

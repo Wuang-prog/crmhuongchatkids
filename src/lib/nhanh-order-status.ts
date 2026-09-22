@@ -5,6 +5,8 @@ import { hideWholesaleByLeadCond } from "@/lib/wholesale";
 import { leadActivities, leads, shippingOrders, type User } from "@/db/schema";
 import { isNhanhV3Configured, mapNhanhStatus, postV3 } from "@/lib/nhanh";
 import { SHIPPING_META, type ShippingStatusValue } from "@/lib/shipping-meta";
+import { capNhatHangMotLead } from "@/lib/ho-so-khach";
+import { nguonNhanhGhi } from "@/lib/nguon-don-lech";
 
 // ════════════════════════════════════════════════════════════════════════════
 // KÉO TRẠNG THÁI ĐƠN TỪ NHANH VỀ (không chờ webhook)
@@ -51,6 +53,9 @@ export type KetQuaDongBoTrangThai = {
   soKhongConTrenNhanh: number;
   khongConTrenNhanh: string[];
   doiCuThe: { nhanhOrderId: string; tu: string; sang: string }[];
+  /** Đọc lại được nguồn Nhanh cho bao nhiêu đơn / trong đó ghi mới bao nhiêu. */
+  nguonDaDoc?: number;
+  nguonDaGhi?: number;
   loi?: string;
 };
 
@@ -73,9 +78,15 @@ export async function apDungTrangThai(opts: {
 }): Promise<void> {
   const now = new Date();
   await db.transaction(async (tx) => {
+    // Nguồn Nhanh đang ghi — lưu lại để đối chiếu với nguồn CRM gửi (21/09/2026).
+    // Đọc được thì ghi; không đọc được thì GIỮ giá trị cũ, đừng xoá thành null.
+    const nguon = nguonNhanhGhi(opts.raw);
     await tx
       .update(shippingOrders)
       .set({
+        ...(nguon
+          ? { nhanhTrafficSource: nguon, nhanhTrafficSourceAt: now }
+          : {}),
         status: opts.trangThaiMoi,
         // Ngày xác nhận = lần đầu rời `cho_xac_nhan`. `coalesce` giữ mốc cũ nếu đã có
         // (đơn nhảy da_xac_nhan → dang_giao không được ghi đè).
@@ -110,6 +121,11 @@ export async function apDungTrangThai(opts: {
         .where(eq(leads.id, opts.leadId));
     }
   });
+  // Đơn kết thúc (giao xong / trả / hủy) là lúc HẠNG KHÁCH có thể đổi — tính lại ngay
+  // lead này (18/09/2026), không đợi cron đêm. Ngoài transaction, nuốt lỗi.
+  if ((TRANG_THAI_KET as readonly string[]).includes(opts.trangThaiMoi)) {
+    await capNhatHangMotLead(opts.leadId);
+  }
 }
 
 type DonNhanh = {
@@ -218,6 +234,8 @@ export async function dongBoTrangThaiDon(): Promise<KetQuaDongBoTrangThai> {
     }
   }
 
+  const nguon = await capNhatNguonNhanh();
+
   return {
     ok: true,
     soDonHoi: canHoi.length,
@@ -226,7 +244,77 @@ export async function dongBoTrangThaiDon(): Promise<KetQuaDongBoTrangThai> {
     soKhongConTrenNhanh: khongCon.length,
     khongConTrenNhanh: khongCon.slice(0, 50),
     doiCuThe: doiCuThe.slice(0, 50),
+    nguonDaDoc: nguon.daDoc,
+    nguonDaGhi: nguon.daGhi,
   };
+}
+
+/**
+ * ĐỌC LẠI NGUỒN ĐƠN TỪ NHANH cho các đơn CRM gần đây (21/09/2026).
+ *
+ * Vì sao tách khỏi vòng đồng bộ trạng thái ở trên: vòng đó chỉ hỏi đơn CHƯA kết thúc,
+ * nên đơn đã giao xong không bao giờ được đọc lại — mà đơn bị sửa nguồn trên Nhanh
+ * thường đã giao rồi. Hàm này quét cả đơn đã kết thúc miễn là chưa đọc được nguồn.
+ *
+ * Chỉ đơn do NGƯỜI TRONG CRM lên (created_by not null): đơn khách tự mua không có
+ * "nguồn CRM gửi" để mà so.
+ *
+ * Trần 200 đơn/lượt = 4 lời gọi API — Nhanh chặn tốc độ rất gắt (đã từng bị khoá 95
+ * phút vì gọi dồn), mà cron chạy 2 giờ một lần nên 200 là thừa sức theo kịp.
+ */
+export async function capNhatNguonNhanh(
+  soToiDa = 200,
+): Promise<{ daDoc: number; daGhi: number }> {
+  if (!isNhanhV3Configured()) return { daDoc: 0, daGhi: 0 };
+  const canDoc = await db
+    .select({
+      id: shippingOrders.id,
+      nhanhOrderId: shippingOrders.nhanhOrderId,
+      nguonCu: shippingOrders.nhanhTrafficSource,
+      status: shippingOrders.status,
+    })
+    .from(shippingOrders)
+    .where(
+      and(
+        isNotNull(shippingOrders.nhanhOrderId),
+        isNotNull(shippingOrders.createdBy),
+        eq(shippingOrders.isMock, false),
+        sql`${shippingOrders.createdAt} >= now() - interval '45 days'`,
+        // Chưa đọc được lần nào, HOẶC đơn còn đang chạy (còn sửa được bên Nhanh).
+        sql`(${shippingOrders.nhanhTrafficSource} is null or ${shippingOrders.status} <> 'da_giao')`,
+      ),
+    )
+    .orderBy(desc(shippingOrders.createdAt))
+    .limit(soToiDa);
+  if (canDoc.length === 0) return { daDoc: 0, daGhi: 0 };
+
+  const now = new Date();
+  let daDoc = 0;
+  let daGhi = 0;
+  for (let i = 0; i < canDoc.length; i += CO_MOI_ME) {
+    const me = canDoc.slice(i, i + CO_MOI_ME);
+    let ketQua: Map<string, DonNhanh>;
+    try {
+      ketQua = await hoiTrangThai(me.map((d) => d.nhanhOrderId!));
+    } catch (e) {
+      console.error("[nguon don] mẻ lỗi:", e);
+      continue;
+    }
+    for (const d of me) {
+      const o = ketQua.get(String(d.nhanhOrderId));
+      if (!o) continue;
+      const nguon = nguonNhanhGhi(o);
+      if (!nguon) continue;
+      daDoc += 1;
+      if (nguon === d.nguonCu) continue;
+      await db
+        .update(shippingOrders)
+        .set({ nhanhTrafficSource: nguon, nhanhTrafficSourceAt: now })
+        .where(eq(shippingOrders.id, d.id));
+      daGhi += 1;
+    }
+  }
+  return { daDoc, daGhi };
 }
 
 /**

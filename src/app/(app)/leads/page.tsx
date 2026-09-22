@@ -33,6 +33,8 @@ import { Pagination } from "@/components/pagination";
 import { LeadsTable, type LeadRow } from "./leads-table";
 import { NoProject } from "@/components/no-project";
 import { NHAN_SAN } from "@/lib/nhan-khach";
+import { HANG_KHACH_LOC } from "@/lib/hang-khach";
+import { thongKeMuaTheoLead } from "@/lib/ho-so-khach";
 
 export const metadata = { title: "Danh sách lead · HC CRM" };
 
@@ -99,7 +101,11 @@ export default async function LeadsPage({
     : [];
   const shipSet = new Set(shipRows.map((s) => s.leadId));
   // Hoạt động gần nhất + note mới nhất cho ~20 lead đang hiển thị (chống gọi trùng/bỏ sót)
-  const interactions = await getLeadInteractions(leadIds);
+  // + hạng khách tính LIVE từ đơn (18/09/2026) — cùng nguồn với trang chi tiết.
+  const [interactions, thongKe] = await Promise.all([
+    getLeadInteractions(leadIds),
+    thongKeMuaTheoLead(leadIds),
+  ]);
   // Nghi trùng (cùng tên + SĐT lệch 1-2 · ≤30 phút) trong trang đang hiển thị.
   const dupMap = findDuplicateSuspects(
     rows.map((l) => ({
@@ -130,6 +136,7 @@ export default async function LeadsPage({
     interaction: interactions.get(l.id),
     invalidPhone: !isValidVnPhone(l.phone),
     dupOf: dupMap.get(l.id) ?? null,
+    hang: thongKe.get(l.id)?.hang ?? null,
   }));
 
   // Đếm điều kiện đang bật để (a) hiện số trên nút "Xóa lọc", (b) tự bung khối nâng cao
@@ -139,6 +146,8 @@ export default async function LeadsPage({
     f.assigned,
     f.act,
     f.src,
+    f.nhan,
+    f.hang,
     f.sort,
     f.from,
     f.to,
@@ -373,6 +382,20 @@ export default async function LeadsPage({
               {NHAN_SAN.map((t) => (
                 <option key={t} value={t}>
                   {t}
+                </option>
+              ))}
+            </select>
+            {/* HẠNG KHÁCH (18/09/2026) — theo đơn Nhanh thật, xem lib/hang-khach.ts. */}
+            <select
+              name="hang"
+              defaultValue={f.hang ?? ""}
+              className="border-input bg-card focus-visible:border-ring focus-visible:ring-ring/30 h-9 rounded-lg border px-2 text-sm shadow-[inset_0_1px_0_oklch(1_0_0/0.76)] transition-colors hover:border-foreground/20 focus-visible:ring-3 focus-visible:outline-none pointer-coarse:h-11"
+              aria-label="Hạng khách"
+            >
+              <option value="">Mọi hạng khách</option>
+              {HANG_KHACH_LOC.map((h) => (
+                <option key={h.value} value={h.value}>
+                  {h.label}
                 </option>
               ))}
             </select>

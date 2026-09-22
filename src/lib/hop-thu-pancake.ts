@@ -481,9 +481,29 @@ export async function dongBoDuTinPancake(
 }
 
 /**
+ * Hội thoại VÔ DANH (chưa gắn lead) chỉ được kéo đủ tin khi còn trong ngần này ngày —
+ * đúng cửa sổ Pancake giữ tin, tức là cứu phần sắp mất. Cũ hơn thì chờ có người mở ra
+ * xem mới nạp (trang hộp thư tự nạp khi mở, xem `keoTinCuaHoiThoai`).
+ */
+const NGAY_CUU_TIN_VO_DANH = 7;
+
+/**
  * Mỗi lượt cron: chọn những hội thoại Pancake CÒN THIẾU TIN (chưa kéo đủ lần nào, hoặc
  * có hoạt động mới hơn mốc đã đồng bộ). MỚI NHẤT trước — đó là khách sale đang cần.
- * Không giới hạn 7 ngày (đo thật: Pancake vẫn trả tin cũ hơn; sếp muốn lưu toàn bộ).
+ *
+ * ⚠️ 21/09/2026 — THÊM ĐIỀU KIỆN LỌC, TRƯỚC ĐÂY KÉO TẤT.
+ * Luật cũ ("sếp muốn lưu toàn bộ") kéo đủ tin cho MỌI hội thoại, kể cả người nhắn một
+ * câu năm 2018 rồi thôi. Hậu quả đo ngày 21/09: `conversation_messages` phình từ 9 MB
+ * (14/09) lên 3,1 GB trong một tuần — 3,97 triệu tin, trong đó 2,59 triệu (65%) thuộc
+ * hội thoại KHÔNG gắn lead. Ổ đĩa 20 GB còn 6,5 GB, tiêu ~1,1 GB/ngày → đầy trong ~6
+ * ngày, và đĩa đầy thì Postgres ngừng ghi, CRM chết, lead không lưu được.
+ *
+ * Luật mới giữ đúng phần có giá trị:
+ *   • hội thoại ĐÃ GẮN LEAD  → kéo đủ, không giới hạn thời gian (đây là khách thật,
+ *     lịch sử chat của họ là tài sản);
+ *   • hội thoại vô danh CÒN NÓNG (≤ 7 ngày) → kéo đủ, vì Pancake sắp xoá;
+ *   • hội thoại vô danh CŨ → bỏ qua ở cron, nạp khi có người mở ra xem.
+ * Không xoá gì đã có; chỉ ngừng nạp thêm thứ chưa ai cần.
  */
 export async function dongBoTinConThieu(
   soHoiThoai = 40,
@@ -493,6 +513,9 @@ export async function dongBoTinConThieu(
   tinMoi: number;
 }> {
   const hetHan = Date.now() + nganSachMs;
+  const nguongNong = new Date(
+    Date.now() - NGAY_CUU_TIN_VO_DANH * 86_400_000,
+  );
   const ds = await db
     .select({ id: conversations.id })
     .from(conversations)
@@ -506,6 +529,7 @@ export async function dongBoTinConThieu(
         eq(channelAccounts.nhaCungCap, "pancake"),
         sql`${conversations.tinCuoiAt} is not null`,
         sql`(${conversations.tinDongBoLuc} is null or ${conversations.tinCuoiAt} > ${conversations.tinDongBoLuc})`,
+        sql`(${conversations.leadId} is not null or ${conversations.tinCuoiAt} > ${nguongNong})`,
       ),
     )
     .orderBy(sql`${conversations.tinCuoiAt} desc`)

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { and, desc, eq, ne, sql } from "drizzle-orm";
 import {
+  IdCard,
   MapPin,
   MessagesSquare,
   Package,
@@ -54,6 +55,10 @@ import { CallNavBar } from "./call-nav";
 import { CallHotkeys } from "./call-hotkeys";
 import { StarButton } from "@/components/star-button";
 import { Timeline } from "./timeline";
+import { HangKhachBadge } from "@/components/hang-khach-badge";
+import { danhTinhKhac, thongKeMuaTheoLead } from "@/lib/ho-so-khach";
+import { lienKetNgoai } from "@/lib/lien-ket-hoi-thoai";
+import { HoSoKhachCard } from "./ho-so-khach-card";
 
 export const metadata = { title: "Chi tiết lead · HC CRM" };
 
@@ -175,8 +180,12 @@ export default async function LeadDetailPage({
       tinCuoi: conversations.tinCuoi,
       tinCuoiAt: conversations.tinCuoiAt,
       tinCuoiTuKhach: conversations.tinCuoiTuKhach,
+      khachExternalId: conversations.khachExternalId,
+      externalId: conversations.externalId,
       page: channelAccounts.ten,
       kenh: channelAccounts.kenh,
+      nhaCungCap: channelAccounts.nhaCungCap,
+      pageExternalId: channelAccounts.externalId,
     })
     .from(conversations)
     .innerJoin(
@@ -187,17 +196,26 @@ export default async function LeadDetailPage({
     .orderBy(desc(conversations.tinCuoiAt))
     .limit(10);
 
-  const priorLeads = returning
-    ? await db.query.leads.findMany({
-        where: and(
-          eq(leads.projectId, lead.projectId),
-          eq(leads.phone, lead.phone),
-          ne(leads.id, lead.id),
-        ),
-        orderBy: desc(leads.createdAt),
-        limit: 5,
-      })
-    : [];
+  /**
+   * HỒ SƠ KHÁCH (18/09/2026): hạng + số đơn + tổng tiền + sản phẩm hay mua + tên/địa chỉ
+   * khác đã dùng trên đơn — gom về một khối trên cùng. Lead cũ cùng SĐT trong job: trước
+   * chỉ tra khi có cờ `returning` (landing đặt); khách nạp từ Nhanh/page không có cờ mà
+   * vẫn có thể có lead cũ → giờ LUÔN tra (index leads_phone_idx, rẻ).
+   */
+  const [thongKeMap, danhTinh, priorLeads] = await Promise.all([
+    thongKeMuaTheoLead([lead.id]),
+    danhTinhKhac(lead),
+    db.query.leads.findMany({
+      where: and(
+        eq(leads.projectId, lead.projectId),
+        eq(leads.phone, lead.phone),
+        ne(leads.id, lead.id),
+      ),
+      orderBy: desc(leads.createdAt),
+      limit: 5,
+    }),
+  ]);
+  const thongKe = thongKeMap.get(lead.id) ?? null;
 
   /**
    * Dropdown "Gán cho sale". `getProjectStaff` chỉ trả role `sale` — nhưng lead có thể
@@ -396,24 +414,27 @@ export default async function LeadDetailPage({
                 if (dong.length === 0) return null;
                 const tong = tongTienDong(dong);
                 return (
-                  <div className="border-border/60 mt-1.5 space-y-0.5 border-t pt-1.5">
+                  <div className="border-border/60 mt-1.5 space-y-1 border-t pt-1.5">
+                    {/* 18/09/2026: tên SP hiện ĐỦ, không truncate. Cột phải hẹp nên
+                        4 thứ trên 1 dòng ép tên còn "Gói Nước…" / "C…" / "s…" — CSKH
+                        không đọc nổi khách mua gì. Tách 2 hàng: tên (xuống dòng nếu
+                        dài) / mã + SL × giá + thành tiền. */}
                     {dong.map((d: DongSanPhamDon, i: number) => (
-                      <div
-                        key={`${d.ma ?? d.ten}-${i}`}
-                        className="flex flex-wrap items-baseline gap-x-2 text-xs"
-                      >
-                        <span className="min-w-0 flex-1 truncate">{d.ten}</span>
-                        {d.ma && (
-                          <span className="text-muted-foreground font-mono text-[10px]">
-                            {d.ma}
+                      <div key={`${d.ma ?? d.ten}-${i}`} className="text-xs">
+                        <div className="break-words">{d.ten}</div>
+                        <div className="flex items-baseline gap-x-2">
+                          {d.ma && (
+                            <span className="text-muted-foreground font-mono text-[10px]">
+                              {d.ma}
+                            </span>
+                          )}
+                          <span className="text-muted-foreground ml-auto tabular-nums">
+                            {d.soLuong} × {formatMoney(d.donGia)}
                           </span>
-                        )}
-                        <span className="text-muted-foreground tabular-nums">
-                          {d.soLuong} × {formatMoney(d.donGia)}
-                        </span>
-                        <span className="w-[92px] text-right font-medium tabular-nums">
-                          {formatMoney(d.thanhTien)}
-                        </span>
+                          <span className="w-[92px] text-right font-medium tabular-nums">
+                            {formatMoney(d.thanhTien)}
+                          </span>
+                        </div>
                       </div>
                     ))}
                     {/* Lệch với COD là dấu hiệu có phí ship hoặc cọc — nói ra để kế
@@ -507,6 +528,14 @@ export default async function LeadDetailPage({
               </h1>
               <StatusBadge status={lead.status} />
               {returning && <ReturningBadge />}
+              {/* Hạng khách ngay cạnh tên — chưa mua (tiềm năng) thì không hiện. */}
+              {thongKe && (
+                <HangKhachBadge
+                  hang={thongKe.hang.hang}
+                  nguDong={thongKe.hang.nguDong}
+                  coDonHong={thongKe.hang.coDonHong}
+                />
+              )}
             </div>
             {/* Đồng hồ SLA: lead về tay người xử lý bao lâu rồi (xanh <5' → đỏ đậm
                 >24h). Cùng một đồng hồ với thẻ lead ở /my · /queue · /leads. */}
@@ -523,16 +552,26 @@ export default async function LeadDetailPage({
             </div>
           </div>
         </div>
-        {user.role === "admin" && (
-          <DeleteLeadButton
-            leadId={lead.id}
-            name={lead.name}
-            phone={lead.phone}
-            statusLabel={STATUS_META[lead.status].label}
-            capiSent={lead.capiPurchaseSent}
-            hasShipping={shipOrders.length > 0}
-          />
-        )}
+        <div className="flex shrink-0 items-center gap-1.5">
+          {/* Hồ sơ 360 (18/09/2026) — toàn cảnh khách: hạng, điểm, kênh, hành trình. */}
+          <Link
+            href={`/khach-hang/${lead.id}`}
+            className="border-border bg-card text-muted-foreground hover:text-foreground inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium transition-colors pointer-coarse:h-11"
+          >
+            <IdCard className="size-3.5" aria-hidden />
+            <span className="hidden sm:inline">Hồ sơ 360</span>
+          </Link>
+          {user.role === "admin" && (
+            <DeleteLeadButton
+              leadId={lead.id}
+              name={lead.name}
+              phone={lead.phone}
+              statusLabel={STATUS_META[lead.status].label}
+              capiSent={lead.capiPurchaseSent}
+              hasShipping={shipOrders.length > 0}
+            />
+          )}
+        </div>
       </div>
 
       {/* Mobile: 1 cột theo thứ tự thao tác. Desktop: thông tin/nhật ký bên trái,
@@ -552,6 +591,7 @@ export default async function LeadDetailPage({
         <div
           className={`min-w-0 space-y-3 lg:max-h-[calc(100dvh-11rem)] lg:overflow-y-auto lg:pr-1${canShip ? " order-2 lg:order-none" : ""}`}
         >
+          <HoSoKhachCard leadId={lead.id} thongKe={thongKe} danhTinh={danhTinh} />
           <Card className="hc-panel">
             <CardContent className="space-y-2.5 pt-0">
               <PhoneChip
@@ -651,36 +691,63 @@ export default async function LeadDetailPage({
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-1.5 pt-0">
-                {hoiThoaiKhach.map((h) => (
-                  <Link
-                    key={h.id}
-                    href={`/hop-thu?c=${h.id}`}
-                    className="hover:bg-muted flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-sm"
-                  >
-                    <span className="min-w-0">
-                      <span className="bg-muted text-foreground mr-1.5 rounded px-1 py-px text-[9px] font-semibold">
-                        {h.kenh === "zalo_oa"
-                          ? "Zalo"
-                          : h.kenh === "instagram"
-                            ? "IG"
-                            : "FB"}
-                      </span>
-                      <span className="font-medium">
-                        {h.khachTen ?? "Khách"}
-                      </span>
-                      <span className="text-muted-foreground"> · {h.page}</span>
-                      {h.tinCuoi && (
-                        <span className="text-muted-foreground block truncate text-xs">
-                          {h.tinCuoiTuKhach ? "Khách: " : "Shop: "}
-                          {h.tinCuoi}
+                {hoiThoaiKhach.map((h) => {
+                  const ngoai = lienKetNgoai(h);
+                  return (
+                    <div
+                      key={h.id}
+                      className="hover:bg-muted rounded-md px-2 py-1.5 text-sm"
+                    >
+                      <Link
+                        href={`/hop-thu?c=${h.id}`}
+                        className="flex items-center justify-between gap-2"
+                      >
+                        <span className="min-w-0">
+                          <span className="bg-muted text-foreground mr-1.5 rounded px-1 py-px text-[9px] font-semibold">
+                            {h.kenh === "zalo_oa"
+                              ? "Zalo"
+                              : h.kenh === "instagram"
+                                ? "IG"
+                                : "FB"}
+                          </span>
+                          <span className="font-medium">
+                            {h.khachTen ?? "Khách"}
+                          </span>
+                          <span className="text-muted-foreground">
+                            {" "}
+                            · {h.page}
+                          </span>
+                          {h.tinCuoi && (
+                            <span className="text-muted-foreground block truncate text-xs">
+                              {h.tinCuoiTuKhach ? "Khách: " : "Shop: "}
+                              {h.tinCuoi}
+                            </span>
+                          )}
+                        </span>
+                        <span className="text-muted-foreground shrink-0 text-xs">
+                          {h.tinCuoiAt ? formatDateTime(h.tinCuoiAt) : ""} →
+                        </span>
+                      </Link>
+                      {/* Mở đúng cuộc trò chuyện ở nền tảng gốc (18/09/2026 — "link
+                          Facebook của khách"). Meta không cho ra trang cá nhân từ PSID. */}
+                      {ngoai.length > 0 && (
+                        <span className="mt-0.5 flex flex-wrap gap-x-2 text-[11px]">
+                          {ngoai.map((l) => (
+                            <a
+                              key={l.href}
+                              href={l.href}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-primary hover:underline"
+                            >
+                              Mở trên {l.label} ↗
+                            </a>
+                          ))}
                         </span>
                       )}
-                    </span>
-                    <span className="text-muted-foreground shrink-0 text-xs">
-                      {h.tinCuoiAt ? formatDateTime(h.tinCuoiAt) : ""} →
-                    </span>
-                  </Link>
-                ))}
+                    </div>
+                  );
+                })}
               </CardContent>
             </Card>
           )}

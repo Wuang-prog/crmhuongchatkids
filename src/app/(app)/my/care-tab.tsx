@@ -22,12 +22,17 @@ import { DateField } from "@/components/date-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NHAN_SAN } from "@/lib/nhan-khach";
+import type { KetQuaHang } from "@/lib/hang-khach";
+import { HangKhachBadge } from "@/components/hang-khach-badge";
 
-/** Tóm tắt đơn của khách — xem lib/tom-tat-don-khach.ts. */
+/** Tóm tắt đơn của khách — dựng từ lib/ho-so-khach.ts (đơn GIAO THÀNH CÔNG + hạng). */
 export type TomTatDonCard = {
   soDon: number;
+  tongTien: number;
+  soDonHong: number;
   ganNhat: string | null;
   sanPham: string[];
+  hang: KetQuaHang;
 };
 
 export type CareLead = {
@@ -91,6 +96,11 @@ function CareRow({
             {splitImportCode(lead.name).name}
           </span>
           <StatusBadge status={lead.status} />
+          <HangKhachBadge
+            hang={don?.hang.hang}
+            nguDong={don?.hang.nguDong}
+            coDonHong={don?.hang.coDonHong}
+          />
         </div>
         {splitImportCode(lead.name).code && (
           <span className="text-muted-foreground font-mono text-[10px]">
@@ -139,9 +149,12 @@ function CareRow({
           <div className="border-border/60 mt-1.5 border-t pt-1.5">
             <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 text-xs">
               <span className="text-foreground font-medium">
-                {don.soDon} đơn
+                {don.soDon} đơn · {formatMoney(don.tongTien)}
               </span>
               {don.ganNhat && <span>gần nhất {formatDate(don.ganNhat)}</span>}
+              {don.soDonHong > 0 && (
+                <span className="text-status-bo">{don.soDonHong} trả/hủy</span>
+              )}
             </div>
             {don.sanPham.length > 0 && (
               <p className="text-muted-foreground mt-0.5 line-clamp-2 text-xs">

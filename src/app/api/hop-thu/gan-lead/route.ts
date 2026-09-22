@@ -8,7 +8,7 @@ import { NextRequest, NextResponse, after } from "next/server";
 import { banLeadInbox } from "@/lib/capi-inbox";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { conversations, leads } from "@/db/schema";
+import { conversations, leadActivities, leads } from "@/db/schema";
 import { jsonError, requireApiUser } from "@/lib/api";
 import { getProjectRole } from "@/lib/scope";
 import { taoLeadThuCong } from "@/app/(app)/leads/create-lead-action";
@@ -23,7 +23,12 @@ export async function POST(req: NextRequest) {
   const phone = normalizePhone(
     typeof body?.phone === "string" ? body.phone : "",
   );
-  if (!Number.isInteger(conversationId) || phone.length < 9) {
+  // 18/09/2026 — NỐI THEO ID LEAD (gợi ý trùng tên ở panel khách, người dùng bấm xác
+  // nhận). Có leadId thì không cần SĐT; vẫn kiểm lead thuộc ĐÚNG job của hội thoại.
+  const leadIdChon = Number.isInteger(Number(body?.leadId))
+    ? Number(body.leadId)
+    : null;
+  if (!Number.isInteger(conversationId) || (!leadIdChon && phone.length < 9)) {
     return jsonError(400, "thieu_du_lieu");
   }
 
@@ -35,9 +40,12 @@ export async function POST(req: NextRequest) {
   if (!vaiTro) return jsonError(403, "khong_du_quyen");
 
   const lead = await db.query.leads.findFirst({
-    where: and(eq(leads.projectId, ht.projectId), eq(leads.phone, phone)),
+    where: leadIdChon
+      ? and(eq(leads.projectId, ht.projectId), eq(leads.id, leadIdChon))
+      : and(eq(leads.projectId, ht.projectId), eq(leads.phone, phone)),
     columns: { id: true },
   });
+  if (leadIdChon && !lead) return jsonError(404, "khong_thay");
   let leadId = lead?.id ?? null;
   let moi = false;
   if (!leadId) {
@@ -57,6 +65,15 @@ export async function POST(req: NextRequest) {
     .update(conversations)
     .set({ leadId })
     .where(eq(conversations.id, conversationId));
+  // Nối theo gợi ý tên là quyết định của NGƯỜI — ghi nhật ký lead để truy được ai nối.
+  if (leadIdChon) {
+    await db.insert(leadActivities).values({
+      leadId,
+      userId: user.id,
+      type: "note",
+      content: `Nối hội thoại "${ht.khachTen ?? "khách"}" (#${conversationId}) vào hồ sơ này theo gợi ý trùng tên.`,
+    });
+  }
   // Khách inbox đã có SĐT + hồ sơ → báo "Lead" kèm PSID cho Meta (sau khi trả lời).
   after(() => banLeadInbox(conversationId).catch(() => undefined));
   return NextResponse.json({ ok: true, leadId, moi });

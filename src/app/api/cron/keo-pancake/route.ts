@@ -43,6 +43,7 @@ export async function GET(req: NextRequest) {
   const leadInbox = await banLeadInboxConThieu(30).catch(() => ({
     quet: 0,
     gui: 0,
+    hong: 0,
   }));
 
   const hanConLai = pancakeDangBiHan();

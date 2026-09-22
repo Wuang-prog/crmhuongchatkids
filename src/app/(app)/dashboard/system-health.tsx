@@ -14,6 +14,7 @@ const CRONS: { name: string; label: string; maxPhut: number }[] = [
   { name: "sync-nhanh-products", label: "Đồng bộ sản phẩm Nhanh", maxPhut: 26 * 60 },
   { name: "sinh-viec-cham", label: "Sinh việc chăm sóc", maxPhut: 26 * 60 },
   { name: "cleanup-page-views", label: "Dọn pageview cũ", maxPhut: 26 * 60 },
+  { name: "tinh-hang-khach", label: "Tính hạng khách", maxPhut: 26 * 60 },
 ];
 
 const BACKUP_MAX_PHUT = 30 * 60; // backup dump 3h sáng → quá 30h là có vấn đề

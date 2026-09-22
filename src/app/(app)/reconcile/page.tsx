@@ -9,6 +9,8 @@ import { formatMoney, resolvePeriod } from "@/lib/format";
 import { PeriodFilter } from "@/components/period-filter";
 import { StatTile } from "@/components/stat-tile";
 import { PageHeader } from "@/components/page-header";
+import { donLechNguon } from "@/lib/nhanh-nguon-nhan-su";
+import { NguonLechPanel } from "./nguon-lech-panel";
 import { cn } from "@/lib/utils";
 import { ReconcileTable, type ReconcileOrder } from "./reconcile-table";
 import { SyncNhanhButton } from "./sync-button";
@@ -135,6 +137,10 @@ export default async function ReconcilePage({
     }),
   ]);
 
+  // Đơn CRM mà Nhanh đang ghi nguồn khác — không phụ thuộc bộ lọc kỳ/trạng thái ở trên
+  // (đây là cảnh báo dữ liệu hỏng, không phải một lát cắt báo cáo).
+  const lechNguonRows = await donLechNguon(user);
+
   const a = agg[0];
   const pendingTotal = Number(a?.totalPending ?? 0);
   const receivedTotal = Number(a?.totalReceived ?? 0);
@@ -255,6 +261,9 @@ export default async function ReconcilePage({
           sub={`${nLost} đơn · ${lostRate}% tổng đơn`}
         />
       </div>
+
+      {/* Đơn bị sửa nguồn bên Nhanh — báo trước khi QL đọc số doanh thu theo nguồn. */}
+      <NguonLechPanel rows={lechNguonRows} />
 
       <div className="flex flex-wrap items-center gap-2">
         {tab("pending", "Đang giao", nPending)}

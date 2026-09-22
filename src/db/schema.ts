@@ -172,6 +172,14 @@ export const leads = pgTable(
     // Dùng chung ở cấp lead (cả đội thấy) cho CRM nhỏ này. starred_at để sắp sao mới trước.
     starred: boolean("starred").notNull().default(false),
     starredAt: timestamp("starred_at", { withTimezone: true }),
+    /**
+     * HẠNG KHÁCH — CACHE (18/09/2026). Giá trị: vip | than_thiet | moi | tiem_nang | rui_ro
+     * (lib/hang-khach.ts). null = chưa tính (coi như tiem_nang). Chỉ để /leads, /resale
+     * LỌC theo hạng; màn hình tính live từ đơn qua lib/ho-so-khach.ts. Cron đêm tính lại
+     * cả job; đơn đổi sang giao/trả/hủy thì tính lại ngay lead đó.
+     */
+    hangKhach: text("hang_khach"),
+    hangKhachAt: timestamp("hang_khach_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -181,6 +189,7 @@ export const leads = pgTable(
   },
   (t) => [
     index("leads_project_status_idx").on(t.projectId, t.status),
+    index("leads_project_hang_idx").on(t.projectId, t.hangKhach),
     index("leads_assigned_status_idx").on(t.assignedTo, t.status),
     index("leads_resale_next_idx").on(t.resaleUserId, t.resaleNextAt),
     index("leads_project_created_idx").on(t.projectId, t.createdAt.desc()),
@@ -343,6 +352,20 @@ export const shippingOrders = pgTable(
      * mua · 0₫. Mỗi đơn Nhanh thành công = 1 Purchase có value, event_id theo mã đơn Nhanh.
      */
     capiSentAt: timestamp("capi_sent_at", { withTimezone: true }),
+    /**
+     * NGUỒN ĐƠN NHANH ĐANG GHI (21/09/2026) — đọc lại từ Nhanh khi đồng bộ, KHÁC với
+     * nguồn CRM gửi đi (`raw_request->channel->>sourceName`).
+     *
+     * Vì sao cần: nguồn CRM gửi đã khoá cứng từ 12/09, nhưng người có tài khoản Nhanh
+     * riêng vẫn sửa được đơn SAU KHI tạo — đo 20/09 thấy 3 đơn bị đổi TLsale → CSKH mà
+     * không ai biết, báo cáo doanh số theo nguồn của chị QL hụt im lặng. Lưu lại để so
+     * hai vế và cảnh báo (xem lib/nguon-don-lech.ts).
+     */
+    nhanhTrafficSource: text("nhanh_traffic_source"),
+    /** Lần cuối đọc được nguồn từ Nhanh — biết số liệu còn tươi không. */
+    nhanhTrafficSourceAt: timestamp("nhanh_traffic_source_at", {
+      withTimezone: true,
+    }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -593,6 +616,21 @@ export const nhanhSettings = pgTable("nhanh_settings", {
   lastImportAt: timestamp("last_import_at", { withTimezone: true }),
   sourceFacebook: text("source_facebook").notNull().default("Facebook Ads"),
   sourceDefault: text("source_default").notNull().default("Website"),
+  /**
+   * NGUỒN CHO ĐƠN LÊN TỪ HỘP THƯ (21/09/2026 — chủ: "2 luồng gửi lên Nhanh, telesale
+   * và sale tách bạch"). Đơn bấm ở trang khách (gọi điện) đi `source_default`; đơn bấm
+   * trong khung chat đi nguồn này. Bỏ trống = hai luồng chung một nguồn như trước.
+   * `source_inbox_id` bắt buộc khi có tên: v3 định danh nguồn bằng ID, gửi tên lạ mà
+   * thiếu ID thì Nhanh im lặng xếp vào nguồn cũ.
+   */
+  sourceInbox: text("source_inbox"),
+  sourceInboxId: integer("source_inbox_id"),
+  /**
+   * NGUỒN CHO ĐƠN DO CSKH (role `resale`) LÊN — chủ 21/09/2026: "đơn telesale mã
+   * TLsale, CSKH bắn lên phải mã khác". Mặc định CSKH = id 9 (đã tra thật trên Nhanh).
+   */
+  sourceCskh: text("source_cskh").notNull().default("CSKH"),
+  sourceCskhId: integer("source_cskh_id").notNull().default(9),
   sourceImported: text("source_imported").notNull().default("Khác"),
   // Mã nhân viên bán CỐ ĐỊNH cho mọi đơn (công ty dùng chung "TLsale"). Tên để tra id;
   // nhanh_staff_id = id NV Nhanh sau khi tra /api/user/index (có token mới lấy được).
@@ -959,6 +997,13 @@ export const conversations = pgTable(
      * "bắt đầu hội thoại". Một hội thoại chỉ bắn một lần.
      */
     capiLeadAt: timestamp("capi_lead_at", { withTimezone: true }),
+    /**
+     * Số lần bắn "Lead" hỏng LIÊN TIẾP (21/09/2026). Chạm trần thì `capi_lead_at` được
+     * đặt mốc 1970 = bỏ qua hẳn, để vài hội thoại hỏng vĩnh viễn không nghẽn đầu hàng
+     * đợi (đo 21/09: 0 event gửi được suốt 6 ngày, 74 hội thoại xếp hàng sau 30 cái
+     * hỏng đi hỏng lại). Xem `lib/capi-inbox.ts`.
+     */
+    nhanCapiHong: integer("nhan_capi_hong"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -1037,6 +1082,100 @@ export const conversationNotes = pgTable(
   (t) => [
     index("conversation_notes_conv_idx").on(t.conversationId, t.createdAt),
   ],
+);
+
+/**
+ * TIN NHẮN NHANH (21/09/2026 — chủ: "chỗ đoạn hội thoại thêm phần tin nhắn nhanh").
+ *
+ * Câu trả lời lặp đi lặp lại (bảng giá, CTKM, chính sách đổi trả, lời chào) gõ lại
+ * mỗi ngày hàng trăm lần, mỗi người gõ một kiểu. Lưu sẵn theo JOB để cả đội dùng chung
+ * một cách nói; `so_lan_dung` để cái hay dùng tự nổi lên đầu thay vì bắt người ta cuộn.
+ *
+ * Nội dung có thể chèn biến — xem `lib/tin-nhan-nhanh.ts`.
+ */
+export const tinNhanNhanh = pgTable(
+  "tin_nhan_nhanh",
+  {
+    id: serial("id").primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id),
+    /** Nhãn ngắn để tìm nhanh, vd "Bảng giá canxi". */
+    tieuDe: text("tieu_de").notNull(),
+    noiDung: text("noi_dung").notNull(),
+    nguoiTao: integer("nguoi_tao")
+      .notNull()
+      .references(() => users.id),
+    soLanDung: integer("so_lan_dung").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index("tin_nhan_nhanh_job_idx").on(t.projectId, t.soLanDung.desc())],
+);
+
+/**
+ * NGUỒN ĐƠN + MÃ NV NHANH RIÊNG CHO MỘT NGƯỜI (21/09/2026 — chủ: "sửa chỗ Thuỷ Tiên để
+ * nguồn CSKH").
+ *
+ * Nguồn đơn vốn CỐ ĐỊNH theo job (`nhanh_settings.source_default` = TLsale) và màn lên
+ * đơn không cho sửa — đúng, vì trước đây sale tự gõ "Resale" làm rơi 12 đơn khỏi báo cáo
+ * của chị QL. Nhưng có người (Thuỷ Tiên) CÓ tài khoản Nhanh riêng và đơn của họ phải nằm
+ * ở nguồn CSKH; trước khi có bảng này họ phải vào Nhanh sửa tay từng đơn — vừa mất công
+ * vừa không ai biết đơn nào đã bị sửa.
+ *
+ * Nay quản lý khai sẵn ở Project & webhook: người nào → nguồn nào + mã NV Nhanh nào.
+ * Vẫn KHÔNG ai sửa được lúc lên đơn — chỉ có bảng này quyết định.
+ */
+export const nhanhNguonNhanSu = pgTable(
+  "nhanh_nguon_nhan_su",
+  {
+    id: serial("id").primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id),
+    /** Tên nguồn đúng như Nhanh ghi (vd "CSKH"). */
+    trafficSource: text("traffic_source").notNull(),
+    /** ID nguồn trên Nhanh (CSKH = 9, TLsale = 31, Resale = 33) — v3 nhận ID. */
+    trafficSourceId: integer("traffic_source_id"),
+    /** Mã NV Nhanh của chính người đó (bỏ trống = dùng NV chung của job). */
+    nhanhSaleId: integer("nhanh_sale_id"),
+    updatedBy: integer("updated_by").references(() => users.id),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [uniqueIndex("nhanh_nguon_nhan_su_uniq").on(t.projectId, t.userId)],
+);
+
+/**
+ * MỤC TIÊU DOANH THU THÁNG theo job (18/09/2026 — chủ: dashboard cần mục tiêu + % đạt +
+ * cần bao nhiêu/ngày). Một dòng cho mỗi (job, tháng "YYYY-MM"); admin/QL đặt ngay trên
+ * dashboard, sửa lại thì ghi đè (giữ người sửa + lúc sửa).
+ */
+export const mucTieuThang = pgTable(
+  "muc_tieu_thang",
+  {
+    id: serial("id").primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id),
+    /** "YYYY-MM" theo giờ VN. */
+    thang: text("thang").notNull(),
+    /** Mục tiêu doanh thu (VND). */
+    doanhThu: bigint("doanh_thu", { mode: "number" }).notNull(),
+    updatedBy: integer("updated_by").references(() => users.id),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [uniqueIndex("muc_tieu_thang_uniq").on(t.projectId, t.thang)],
 );
 
 // Nhịp tim của các cron — để bảng "Sức khỏe hệ thống" biết cron nào lâu chưa chạy.

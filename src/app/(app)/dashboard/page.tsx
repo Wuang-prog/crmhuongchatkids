@@ -6,7 +6,6 @@ import {
   BadgeCheck,
   CalendarClock,
   CalendarDays,
-  HeartHandshake,
   Inbox,
   PhoneCall,
   Sparkles,
@@ -16,12 +15,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { db } from "@/db";
-import {
-  leadActivities,
-  leads,
-  resaleOrders,
-  shippingOrders,
-} from "@/db/schema";
+import { leadActivities, leads, resaleOrders, shippingOrders } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { donKetLau } from "@/lib/nhanh-order-status";
 import {
@@ -49,12 +43,16 @@ import { cn } from "@/lib/utils";
 import { MonthlyRevenueChart } from "@/components/charts";
 import { StatTile } from "@/components/stat-tile";
 import { CountUp } from "@/components/count-up";
-import { SectionLabel } from "@/components/section-label";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { TeamPanel, type TeamRow } from "./team-panel";
 import { SystemHealth } from "./system-health";
 import { NoProject } from "@/components/no-project";
+import { MucTieuPanel } from "./muc-tieu-panel";
+import { danhSachThang, laThangHopLe } from "@/lib/muc-tieu";
+import { tongKetThang } from "@/lib/muc-tieu-thang";
+import { donLechNguon } from "@/lib/nhanh-nguon-nhan-su";
+import { getProjectRole } from "@/lib/scope";
 
 export const metadata = { title: "Dashboard · HC CRM" };
 
@@ -401,6 +399,7 @@ function ActivityPanel({
   dungYen,
   donKet,
   queue,
+  lechNguon,
 }: {
   boQuen: number;
   dungYen: number;
@@ -411,8 +410,24 @@ function ActivityPanel({
     soNgay: number;
   }[];
   queue: number;
+  /** Đơn CRM bị đổi nguồn bên Nhanh (21/09/2026) — 0 thì không chiếm dòng. */
+  lechNguon: number;
 }) {
   const rows = [
+    // Chỉ hiện KHI CÓ: cảnh báo này hiếm, để dòng "0 đơn" thường trực là làm loãng
+    // ba cảnh báo còn lại (chúng luôn có số).
+    ...(lechNguon > 0
+      ? [
+          {
+            icon: TriangleAlert,
+            title: "Đơn bị đổi nguồn",
+            desc: `${lechNguon} đơn Nhanh ghi khác nguồn CRM gửi`,
+            tag: "Nguồn",
+            tone: "text-amber-600 bg-amber-500/10",
+            href: "/reconcile",
+          },
+        ]
+      : []),
     {
       icon: TriangleAlert,
       title: "Chưa ai gọi",
@@ -575,13 +590,22 @@ function AssistantPanel() {
   );
 }
 
-export default async function DashboardPage() {
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ thang?: string }>;
+}) {
   const user = await requireUser();
   requireRolePage(user, ["admin", "ql"]);
   const { projects, project } = await getSelectedProject(user);
   if (projects.length === 0 || !project) {
     return <NoProject coTheTao={user.role === "admin"} />;
   }
+  // Khối "Mục tiêu tháng" tra cứu được tháng cũ qua ?thang=YYYY-MM (18/09/2026). Các số
+  // còn lại của dashboard vẫn là THÁNG HIỆN TẠI — khối đó tự ghi rõ tháng đang xem.
+  const { thang: thangRaw } = await searchParams;
+  const dsThang = danhSachThang(12);
+  const thangChon = laThangHopLe(thangRaw) && dsThang.includes(thangRaw) ? thangRaw : dsThang[0];
 
   const dayStart = vnDayStart();
   const monthStart = vnMonthStart();
@@ -609,8 +633,6 @@ export default async function DashboardPage() {
     dailyLeadRevenueRows,
     dailyResaleRevenueRows,
     queueR,
-    henLaiR,
-    resaleR,
     myNeedCallR,
     resaleRevR,
     team,
@@ -621,7 +643,6 @@ export default async function DashboardPage() {
     sourceRowsAll,
     todayClosedR,
     todayResaleRevR,
-    callsTodayTotalR,
     trangThaiThangR,
   ] = await Promise.all([
     // "Lead hôm nay"/"Lead tháng này" đếm theo `created_at`. Với ĐƠN NHẬP TỪ NHANH, mốc
@@ -679,27 +700,9 @@ export default async function DashboardPage() {
       .select({ n: count() })
       .from(leads)
       .where(and(inProj, eq(leads.status, "cho_chia"), khongTuHopThuCond())),
-    db
-      .select({ n: count() })
-      .from(leads)
-      .where(
-        and(
-          inProj,
-          eq(leads.status, "hen_lai"),
-          isNotNull(leads.henLaiAt),
-          lte(leads.henLaiAt, endToday),
-        ),
-      ),
-    db
-      .select({ n: count() })
-      .from(leads)
-      .where(
-        and(
-          inProj,
-          isNotNull(leads.resaleNextAt),
-          lte(leads.resaleNextAt, endToday),
-        ),
-      ),
+    // 21/09/2026 — ĐÃ BỎ hai truy vấn "hẹn lại hôm nay" và "tới hạn chăm sóc": kết quả
+    // không chỗ nào trên trang đọc tới (giao diện đổi từ lâu, truy vấn ở lại). Mỗi lần
+    // mở dashboard là hai lần đếm thừa trên bảng leads 23k dòng.
     // Việc của tôi: lead gán cho chính mình đang cần gọi. Dùng CHUNG `needCallCond` với
     // badge sidebar + tab "Cần gọi" của /my (mới / hẹn ĐÃ TỚI GIỜ / đang gọi bỏ quên
     // >24h) — mỗi nơi tự dựng điều kiện là 3 con số lệch nhau cạnh nhau.
@@ -798,18 +801,8 @@ export default async function DashboardPage() {
           hideWholesaleCond(user),
         ),
       ),
-    db
-      .select({ n: count() })
-      .from(leadActivities)
-      .innerJoin(leads, eq(leads.id, leadActivities.leadId))
-      .where(
-        and(
-          eq(leads.projectId, project.id),
-          eq(leadActivities.type, "goi"),
-          gte(leadActivities.createdAt, dayStart),
-          lte(leadActivities.createdAt, endToday),
-        ),
-      ),
+    // 21/09/2026 — ĐÃ BỎ truy vấn "số cuộc gọi hôm nay": kết quả không hiện ở đâu trên
+    // trang. Nó join lead_activities (39k dòng) × leads mỗi lần mở dashboard.
     // PHÂN BỐ TRẠNG THÁI của lead landing TẠO TRONG THÁNG — cho ô "Tỷ lệ chuyển đổi".
     // Cùng một tệp ở tử và mẫu: chốt/đang tư vấn/từ chối đều là lead sinh ra tháng này.
     // (Trước đây tử là "lead chốt trong tháng" bất kể sinh ra khi nào → 3/2 = 150%, và
@@ -824,7 +817,6 @@ export default async function DashboardPage() {
   const resaleRevenue = Number(resaleRevR[0]?.revenue ?? 0);
   const boQuen = Number(boQuenR[0]?.n ?? 0);
   const dungYen = Number(dungYenR[0]?.n ?? 0);
-  const dungYenTien = Number(dungYenR[0]?.tien ?? 0);
   // ĐƠN KẸT "chờ xác nhận" quá 24h = đã đẩy sang Nhanh nhưng kho chưa xác nhận, hàng
   // chưa đi. Trước đây không ai thấy: CRM coi là xong việc, còn Nhanh thì nằm im.
   // 05/08/2026 hỏi Nhanh phát hiện 9 đơn thật đang kẹt, 8 đơn đã 2 TUẦN — khách đã
@@ -951,7 +943,6 @@ export default async function DashboardPage() {
   const todayRevenue =
     Number(todayClosedR[0]?.revenue ?? 0) +
     Number(todayResaleRevR[0]?.revenue ?? 0);
-  const callsTodayTotal = Number(callsTodayTotalR[0]?.n ?? 0);
   // Tỉ lệ chốt chỉ trên lead LANDING ở CẢ tử lẫn mẫu — nếu không, tháng chạy import
   // Nhanh sẽ thấy tỉ lệ nhảy vọt mà chẳng ai gọi thêm cuộc nào.
   const monthClosedLanding = Number(monthClosedR[0]?.landing ?? 0);
@@ -996,6 +987,17 @@ export default async function DashboardPage() {
   }
 
   const queueN = Number(queueR[0]?.n ?? 0);
+
+  // MỤC TIÊU THÁNG (18/09/2026) — tính sau các truy vấn chính vì đọc cả bảng nhân sự.
+  // + đếm đơn bị đổi nguồn bên Nhanh (21/09/2026) cho dòng cảnh báo.
+  const [tongKet, vaiTroJob, lechNguonRows] = await Promise.all([
+    tongKetThang(project.id, thangChon, user),
+    getProjectRole(user, project.id),
+    donLechNguon(user),
+  ]);
+  const soLechNguon = lechNguonRows.length;
+  const coQuyenDatMucTieu =
+    vaiTroJob === "admin" || vaiTroJob === "ql" || vaiTroJob === "project_admin";
 
   return (
     // MOBILE: đảo thứ tự bằng `order-*` — VIỆC PHẢI LÀM ("Cần xử lý hôm nay" + cảnh
@@ -1081,6 +1083,16 @@ export default async function DashboardPage() {
         </Link>
       </div>
 
+      {tongKet && (
+        <MucTieuPanel
+          projectId={project.id}
+          thang={thangChon}
+          danhSachThang={dsThang}
+          tk={tongKet}
+          coQuyenDat={coQuyenDatMucTieu}
+        />
+      )}
+
       <div className="grid gap-3 lg:grid-cols-[1fr_1fr_1fr]">
         <Card className="min-h-[12rem] lg:col-span-2">
           <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
@@ -1104,6 +1116,7 @@ export default async function DashboardPage() {
           dungYen={dungYen}
           donKet={donKetProj}
           queue={queueN}
+          lechNguon={soLechNguon}
         />
       </div>
 

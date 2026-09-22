@@ -18,6 +18,12 @@ export type DongDoanhSo = {
   dangCam: number;
   /** Lead được chia trong kỳ (theo ngày chia). */
   nhan: number;
+  /**
+   * Khách được GIAO CHĂM trong kỳ (resale_assigned_at) — 18/09/2026. Đội thực tế bán qua
+   * chăm sóc khách cũ (tháng 9: 812 khách giao, chỉ 2 lead chia), nên "mess nhận" của
+   * một CSKH chính là số này. Cộng với `nhan` ra tổng số khách người đó được đưa.
+   */
+  nhanCham: number;
   chot: number;
   revenue: number;
   /** Giá trị đơn trung bình = doanh thu ÷ đơn chốt. */
@@ -35,7 +41,7 @@ export async function doanhSoNhanSu(
   user?: Parameters<typeof hideWholesaleCond>[0],
 ): Promise<DongDoanhSo[]> {
   const locSi = user ? hideWholesaleCond(user) : undefined;
-  const [team, dangCam, camResale, nhan, closedDau, taiMua] = await Promise.all([
+  const [team, dangCam, camResale, nhan, nhanCham, closedDau, taiMua] = await Promise.all([
     getProjectTeam(projectId),
     db
       .select({ uid: leads.assignedTo, n: count() })
@@ -63,6 +69,20 @@ export async function doanhSoNhanSu(
         ),
       )
       .groupBy(leads.assignedTo),
+    db
+      .select({ uid: leads.resaleUserId, n: count() })
+      .from(leads)
+      .where(
+        and(
+          eq(leads.projectId, projectId),
+          isNotNull(leads.resaleUserId),
+          isNotNull(leads.resaleAssignedAt),
+          gte(leads.resaleAssignedAt, from),
+          lte(leads.resaleAssignedAt, to),
+          locSi,
+        ),
+      )
+      .groupBy(leads.resaleUserId),
     db
       .select({
         uid: leads.assignedTo,
@@ -101,6 +121,7 @@ export async function doanhSoNhanSu(
   const camBy = new Map(dangCam.map((r) => [r.uid, Number(r.n)]));
   const camResaleBy = new Map(camResale.map((r) => [r.uid, Number(r.n)]));
   const nhanBy = new Map(nhan.map((r) => [r.uid, Number(r.n)]));
+  const nhanChamBy = new Map(nhanCham.map((r) => [r.uid, Number(r.n)]));
   const dauBy = new Map(
     closedDau.map((r) => [r.uid, { n: Number(r.n), rev: Number(r.rev) }]),
   );
@@ -121,6 +142,7 @@ export async function doanhSoNhanSu(
         // Người kiêm nhiệm (vừa gọi vừa chăm) cộng cả hai — đó là tổng khách họ giữ.
         dangCam: (camBy.get(u.id) ?? 0) + (camResaleBy.get(u.id) ?? 0),
         nhan: nhanBy.get(u.id) ?? 0,
+        nhanCham: nhanChamBy.get(u.id) ?? 0,
         chot,
         revenue,
         aov: chot > 0 ? Math.round(revenue / chot) : 0,

@@ -19,6 +19,7 @@ import {
   NHANH_TRANG_THAI_MOI,
 } from "@/lib/nhanh";
 import { layCauHinhNhanh } from "@/lib/nhanh-cred";
+import { docNguonNhanSu } from "@/lib/nhanh-nguon-nhan-su";
 import {
   clampDeposit,
   computeCod,
@@ -210,10 +211,16 @@ export async function suaDonHang(input: SuaDonInput): Promise<SuaDonResult> {
   const settings = await db.query.nhanhSettings.findFirst({
     where: eq(nhanhSettings.projectId, lead.projectId),
   });
-  const cfgSource = settings?.sourceDefault?.trim() || "TLsale";
-  const cfgSaleId = settings?.nhanhStaffId
-    ? Number(settings.nhanhStaffId)
-    : 3666391;
+  // Ghi đè nguồn/NV theo NGƯỜI TẠO ĐƠN (không phải người đang sửa): QL sửa hộ một đơn
+  // của CSKH thì đơn vẫn phải nằm ở nguồn của CSKH đó, nếu không mỗi lần sửa là nguồn
+  // nhảy sang TLsale và báo cáo theo nguồn lại lệch.
+  const ghiDe = await docNguonNhanSu(lead.projectId, don.createdBy);
+  const cfgSource =
+    ghiDe?.trafficSource?.trim() || settings?.sourceDefault?.trim() || "TLsale";
+  const cfgSourceId = ghiDe?.trafficSourceId ?? 31;
+  const cfgSaleId =
+    ghiDe?.nhanhSaleId ??
+    (settings?.nhanhStaffId ? Number(settings.nhanhStaffId) : 3666391);
 
   // Khối lượng theo mã SP (server tra, không tin client) — như lúc tạo.
   const wantIds = [...new Set(items.map((it) => it.nhanhProductId as number))];
@@ -244,7 +251,7 @@ export async function suaDonHang(input: SuaDonInput): Promise<SuaDonResult> {
       nhanhSaleId: cfgSaleId,
       depotId: cauHinhNhanh.depotId ?? 216221,
       trafficSource: cfgSource,
-      trafficSourceId: 31,
+      trafficSourceId: cfgSourceId,
       codMoney: cod,
       shipFee,
       moneyDeposit: deposit,

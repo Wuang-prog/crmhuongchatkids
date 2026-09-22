@@ -7,6 +7,10 @@ import {
   conversationMessages,
   conversationNotes,
   conversations,
+  leads,
+  nhanhSettings,
+  shippingOrders,
+  tinNhanNhanh,
   users,
 } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
@@ -15,13 +19,20 @@ import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/page-header";
 import { ReplyBox } from "./reply-box";
-import { CustomerPanel } from "./customer-panel";
-import { mediaDinhKem } from "@/lib/media-tin";
+import { CustomerPanel, type DonTrongChat } from "./customer-panel";
+import { ThanhSale } from "./thanh-sale";
+import { TuDongMoi } from "./tu-dong-moi";
+import { UserAvatar } from "@/components/user-avatar";
+import { getNhanhCarriers, isNhanhMock } from "@/lib/nhanh";
+import { getNhanhProductPicks } from "@/lib/nhanh-catalog";
+import { goiYMaSP } from "@/lib/goi-y-ma-sp";
+import { docDinhKem } from "@/lib/media-tin";
 import { keoTinCuaHoiThoai } from "@/lib/hop-thu-meta";
 import { getProjectTeam, vaiTroDat } from "@/lib/scope";
 import { GiaoInline } from "./giao-inline";
 import { TheHoiThoai } from "./the-hoi-thoai";
 import { NoProject } from "@/components/no-project";
+import { goiYLeadTheoTen } from "@/lib/goi-y-ghep-lead";
 
 export const metadata = { title: "Hộp thư · HC CRM" };
 
@@ -428,17 +439,87 @@ export default async function InboxPage({
   // thị (xem khung tin nhắn bên dưới) — nhờ vậy trình duyệt TỰ NEO thanh cuộn ở tin mới
   // nhất, không cần thêm dòng mã client nào.
 
-  const ghiChu = await db
-    .select({
-      id: conversationNotes.id,
-      noiDung: conversationNotes.noiDung,
-      tacGia: users.displayName,
-      createdAt: conversationNotes.createdAt,
-    })
-    .from(conversationNotes)
-    .leftJoin(users, eq(users.id, conversationNotes.userId))
-    .where(eq(conversationNotes.conversationId, chon.id))
-    .orderBy(desc(conversationNotes.createdAt));
+  /**
+   * DỮ LIỆU LÊN ĐƠN NGAY TRONG CHAT (21/09/2026 — chủ: "ở phần chat chưa có phần tạo
+   * đơn"). Chỉ nạp khi hội thoại ĐÃ nối khách: danh mục 295 mã SP + hãng vận chuyển là
+   * khối nặng, không kéo về cho mọi lượt mở hộp thư.
+   */
+  const leadChat = chon.leadId
+    ? await db.query.leads.findFirst({ where: eq(leads.id, chon.leadId) })
+    : null;
+  let donTrongChat: DonTrongChat | null = null;
+  if (leadChat && vaiTro) {
+    const [carriers, products, nSet, soDon] = await Promise.all([
+      getNhanhCarriers(),
+      getNhanhProductPicks(),
+      db.query.nhanhSettings.findFirst({
+        where: eq(nhanhSettings.projectId, leadChat.projectId),
+      }),
+      db
+        .select({ n: sql<number>`count(*)::int` })
+        .from(shippingOrders)
+        .where(eq(shippingOrders.leadId, leadChat.id)),
+    ]);
+    const cod = leadChat.realValue ?? leadChat.value ?? null;
+    donTrongChat = {
+      leadId: leadChat.id,
+      ten: leadChat.name,
+      sdt: leadChat.phone,
+      diaChi: leadChat.address ?? "",
+      cod,
+      soLuong: leadChat.qty,
+      nhanSanPham: `${leadChat.product ?? "Sản phẩm"}${leadChat.qty ? ` × ${leadChat.qty}` : ""}`,
+      // Nguồn đơn theo cấu hình job — CHAT là luồng "sale", tách khỏi telesale ở bước sau.
+      nguonDon: nSet?.sourceDefault?.trim() || "TLsale",
+      laThu: isNhanhMock(),
+      daCoDon: Number(soDon[0]?.n ?? 0),
+      carriers,
+      products,
+      // Dò mã SP bằng GIÁ GỐC như trang khách (đo 88% đúng) — xem lib/goi-y-ma-sp.ts.
+      goiY: goiYMaSP(
+        leadChat.product,
+        leadChat.value ?? leadChat.realValue,
+        leadChat.qty,
+        products,
+      ),
+    };
+  }
+
+  // Gợi ý hồ sơ TRÙNG TÊN khi hội thoại chưa nối ai (18/09/2026) — người trả lời bấm
+  // xác nhận, KHÔNG tự nối. Xem lib/goi-y-ghep-lead.ts.
+  const [ghiChu, goiYLead, mauNhanh] = await Promise.all([
+    db
+      .select({
+        id: conversationNotes.id,
+        noiDung: conversationNotes.noiDung,
+        tacGia: users.displayName,
+        createdAt: conversationNotes.createdAt,
+      })
+      .from(conversationNotes)
+      .leftJoin(users, eq(users.id, conversationNotes.userId))
+      .where(eq(conversationNotes.conversationId, chon.id))
+      .orderBy(desc(conversationNotes.createdAt)),
+    chon.leadId || !vaiTro
+      ? Promise.resolve([])
+      : goiYLeadTheoTen(project.id, chon.khachTen),
+    // TIN NHẮN NHANH của job — câu hay dùng nổi lên đầu. Chỉ người trả lời được mới
+    // cần; người ngoài job chỉ xem nên không nạp.
+    vaiTro
+      ? db
+          .select({
+            id: tinNhanNhanh.id,
+            tieuDe: tinNhanNhanh.tieuDe,
+            noiDung: tinNhanNhanh.noiDung,
+            nguoiTao: tinNhanNhanh.nguoiTao,
+            tacGia: users.displayName,
+          })
+          .from(tinNhanNhanh)
+          .leftJoin(users, eq(users.id, tinNhanNhanh.nguoiTao))
+          .where(eq(tinNhanNhanh.projectId, project.id))
+          .orderBy(desc(tinNhanNhanh.soLanDung), desc(tinNhanNhanh.updatedAt))
+          .limit(200)
+      : Promise.resolve([]),
+  ]);
 
   return (
     <div className="space-y-3">
@@ -447,14 +528,19 @@ export default async function InboxPage({
         title="Hộp thư"
         description={moTa}
         actions={
-          laQuanLy ? (
-            <Link
-              href="/reports/tin-nhan"
-              className="text-primary rounded-lg px-2 py-1 text-xs font-semibold underline-offset-2 hover:bg-primary/10 hover:underline"
-            >
-              Phễu tin nhắn
-            </Link>
-          ) : null
+          <>
+            {/* Tin mới tự hiện, không phải F5 (21/09/2026). Chỉ hiện chữ khi MẤT kết
+                nối — lúc bình thường không thêm nhiễu lên màn hình. */}
+            <TuDongMoi conversationId={chon.id} />
+            {laQuanLy ? (
+              <Link
+                href="/reports/tin-nhan"
+                className="text-primary rounded-lg px-2 py-1 text-xs font-semibold underline-offset-2 hover:bg-primary/10 hover:underline"
+              >
+                Phễu tin nhắn
+              </Link>
+            ) : null}
+          </>
         }
       />
       <div className={cn(daChon && "hidden md:block")}>{boLoc}</div>
@@ -499,6 +585,16 @@ export default async function InboxPage({
                   : "hover:bg-muted/55",
               )}
             >
+              {/* ẢNH ĐẠI DIỆN khách (21/09/2026) — bám bố cục Pancake: ảnh bên trái,
+                  nội dung bên phải. Pancake không trả ảnh thật qua API nên dùng ảnh chữ
+                  cái (màu theo tên, ổn định) — vẫn giúp lướt danh sách bằng mắt nhanh
+                  hơn hẳn một khối chữ đặc. */}
+              <div className="flex gap-2">
+                <UserAvatar
+                  name={c.khachTen ?? "Khách"}
+                  className="mt-0.5 size-9 shrink-0 text-[11px]"
+                />
+                <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
                 <span className="text-foreground flex-1 truncate text-sm font-semibold">
                   {c.khachTen ?? "Khách"}
@@ -544,6 +640,8 @@ export default async function InboxPage({
                   ))}
                 </div>
               )}
+                </div>
+              </div>
             </Link>
           ))}
           {conNua &&
@@ -657,42 +755,112 @@ export default async function InboxPage({
                     {m.noiDung}
                   </span>
                 )}
-                {(() => {
-                  const media = mediaDinhKem(m.dinhKem);
-                  if (media.length === 0) {
-                    return m.noiDung ? null : (
-                      <span className="italic opacity-70">[tệp đính kèm]</span>
+                {/* ĐÍNH KÈM — ảnh, thẻ bài viết/quảng cáo, trích tin trả lời.
+                    Trước đây mọi thứ không phải ảnh đều hiện "[bài viết]" trống trơn;
+                    riêng ad_click là 107 nghìn tin bị vứt cả ảnh lẫn nội dung quảng
+                    cáo mà khách vừa bấm vào. Xem lib/media-tin.ts. */}
+                {docDinhKem(m.dinhKem).map((k, i) => {
+                  if (k.kieu === "anh") {
+                    return (
+                      <a
+                        key={i}
+                        href={k.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="relative mt-1 block w-fit"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={k.url}
+                          alt="ảnh đính kèm"
+                          loading="lazy"
+                          className="max-h-52 max-w-[13rem] rounded-md object-cover"
+                        />
+                        {k.video && (
+                          <span className="absolute inset-0 flex items-center justify-center rounded-md bg-black/25 text-2xl text-white">
+                            ▶
+                          </span>
+                        )}
+                      </a>
                     );
                   }
+                  if (k.kieu === "trich") {
+                    return (
+                      <span
+                        key={i}
+                        className={cn(
+                          "mt-1 block rounded-md border-l-2 py-0.5 pl-2 text-xs italic",
+                          m.tuKhach
+                            ? "border-border bg-muted/60 text-muted-foreground"
+                            : "border-white/40 bg-white/10 text-primary-foreground/85",
+                        )}
+                      >
+                        {k.ai && <b className="not-italic">{k.ai}: </b>}
+                        {k.noiDung}
+                      </span>
+                    );
+                  }
+                  if (k.kieu === "chu") {
+                    return (
+                      <span key={i} className="mt-0.5 block text-xs italic opacity-75">
+                        {k.noiDung}
+                      </span>
+                    );
+                  }
+                  // Thẻ xem trước: bài quảng cáo khách bấm, bài viết, thiệp CTKM.
+                  const noiDungThe = (
+                    <span className="flex gap-2">
+                      {k.anh && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={k.anh}
+                          alt=""
+                          loading="lazy"
+                          className="size-14 shrink-0 rounded object-cover"
+                        />
+                      )}
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[10px] font-semibold tracking-wide uppercase opacity-70">
+                          {k.nhan}
+                        </span>
+                        {k.tieuDe && (
+                          <span className="block truncate text-xs font-semibold">
+                            {k.tieuDe}
+                          </span>
+                        )}
+                        {k.mo && (
+                          <span className="line-clamp-3 block text-xs opacity-85">
+                            {k.mo}
+                          </span>
+                        )}
+                      </span>
+                    </span>
+                  );
                   return (
-                    <div className="mt-1 flex flex-wrap gap-1">
-                      {media.map((mm, i) => (
+                    <span
+                      key={i}
+                      className={cn(
+                        "mt-1 block rounded-md border p-1.5",
+                        m.tuKhach
+                          ? "border-border bg-muted/50"
+                          : "border-white/25 bg-white/10",
+                      )}
+                    >
+                      {k.url ? (
                         <a
-                          key={i}
-                          href={mm.url}
+                          href={k.url}
                           target="_blank"
                           rel="noreferrer"
-                          className="relative block"
+                          className="block hover:underline"
                         >
-                          {/* Ảnh từ CDN Facebook — URL có hạn dùng, tin cũ có thể hết
-                              hạn (hiện ô vỡ). Tin gần đây thì xem được. */}
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={mm.url}
-                            alt="ảnh đính kèm"
-                            loading="lazy"
-                            className="max-h-52 max-w-[13rem] rounded-md object-cover"
-                          />
-                          {mm.video && (
-                            <span className="absolute inset-0 flex items-center justify-center rounded-md bg-black/25 text-2xl text-white">
-                              ▶
-                            </span>
-                          )}
+                          {noiDungThe}
                         </a>
-                      ))}
-                    </div>
+                      ) : (
+                        noiDungThe
+                      )}
+                    </span>
                   );
-                })()}
+                })}
                 <span
                   className={cn(
                     "mt-0.5 block text-[10px]",
@@ -720,11 +888,33 @@ export default async function InboxPage({
               Bạn không thuộc job này nên chỉ xem, không trả lời được.
             </p>
           ) : chon.khachExternalId ? (
-            <ReplyBox conversationId={chon.id} />
+            <ReplyBox
+              conversationId={chon.id}
+              projectId={project.id}
+              mauNhanh={mauNhanh}
+              bien={{
+                ten: chon.khachTen,
+                sdt: leadChat?.phone ?? null,
+                sale: user.displayName,
+              }}
+              toiLaAi={user.id}
+              laQuanLy={laQuanLy}
+            />
           ) : (
             <p className="border-border text-muted-foreground border-t p-3 text-xs">
               Không xác định được người nhận — hội thoại này không trả lời được.
             </p>
+          )}
+
+          {/* THANH CHỌN SALE — hàng tên ngay dưới ô trả lời, giao một cú bấm. */}
+          {vaiTro && (
+            <ThanhSale
+              conversationId={chon.id}
+              assignedTo={chon.assignedTo}
+              staff={nhanSuJob}
+              laQuanLy={laQuanLy}
+              toiLaAi={user.id}
+            />
           )}
         </div>
 
@@ -740,6 +930,16 @@ export default async function InboxPage({
           nhan={chon.nhan}
           danhGia={chon.danhGia}
           coQuyen={Boolean(vaiTro)}
+          goiY={goiYLead.map((g) => ({
+            id: g.id,
+            name: g.name,
+            phone: g.phone,
+            nguon: g.nguon,
+            soDonGiao: g.soDonGiao,
+            tongTien: g.tongTien,
+            hang: g.hang?.hang ?? null,
+          }))}
+          don={donTrongChat}
           notes={ghiChu.map((g) => ({
             id: g.id,
             noiDung: g.noiDung,

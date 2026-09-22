@@ -22,6 +22,8 @@ import {
 import { PhoneChip } from "@/components/phone-chip";
 import { formatMoney, timeAgo } from "@/lib/format";
 import { MAX_ASSIGN_BATCH } from "@/lib/resale-queue";
+import type { HangKhach } from "@/lib/hang-khach";
+import { HangKhachBadge } from "@/components/hang-khach-badge";
 
 type UnassignedLead = {
   id: number;
@@ -37,6 +39,8 @@ type UnassignedLead = {
   nOrders: number;
   /** Tổng COD mọi đơn của khách. */
   totalCod: number;
+  /** Hạng khách (cột cache, cron đêm) — null khi chưa tính. */
+  hangKhach?: HangKhach | null;
   resaleNote?: string | null;
   nhanhImport?: boolean;
   /** Giao hàng trong 3 ngày gần đây — khách MỚI nhận, chia sớm kẻo nguội (mục 22). */
@@ -259,6 +263,7 @@ export function ResaleAssignClient({
               <div className="min-w-0 flex-1">
                 <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-medium">
                   {l.name}
+                  <HangKhachBadge hang={l.hangKhach} />
                   {l.nOrders >= 2 && (
                     <span className="bg-primary/15 text-primary inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold">
                       <Package className="size-3" aria-hidden />

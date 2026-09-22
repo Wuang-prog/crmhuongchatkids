@@ -3,11 +3,19 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Star, ShoppingCart } from "lucide-react";
+import { Star, ShoppingCart, UserSearch } from "lucide-react";
 import { toast } from "sonner";
 import { loiTiengViet } from "@/lib/loi-api";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { formatMoney } from "@/lib/format";
+import type { HangKhach } from "@/lib/hang-khach";
+import { HangKhachBadge } from "@/components/hang-khach-badge";
+import {
+  ShipOrderDialog,
+  type ProductPick,
+} from "@/app/(app)/lead/[id]/ship-order-dialog";
+import type { GoiYMaSP } from "@/lib/goi-y-ma-sp";
 
 // Nhãn dán có sẵn (kiểu Pancake). Nhân viên bật/tắt để phân loại nhanh khi lướt hộp thư.
 // Bộ nhãn dùng CHUNG với lead — xem lib/nhan-khach.ts.
@@ -20,6 +28,37 @@ type GhiChu = {
   luc: string;
 };
 
+/** Hồ sơ TRÙNG TÊN với khách trong hội thoại — người trả lời bấm để nối (lib/goi-y-ghep-lead). */
+export type GoiYNoi = {
+  id: number;
+  name: string;
+  phone: string;
+  nguon: string | null;
+  soDonGiao: number;
+  tongTien: number;
+  hang: HangKhach | null;
+};
+
+/**
+ * Mọi thứ cần để LÊN ĐƠN NHANH ngay trong khung chat. null = hội thoại chưa nối khách,
+ * hoặc job chưa cấu hình Nhanh.
+ */
+export type DonTrongChat = {
+  leadId: number;
+  ten: string;
+  sdt: string;
+  diaChi: string;
+  cod: number | null;
+  soLuong: number | null;
+  nhanSanPham: string;
+  nguonDon: string;
+  laThu: boolean;
+  daCoDon: number;
+  carriers: { id: number; name: string }[];
+  products: ProductPick[];
+  goiY?: GoiYMaSP;
+};
+
 export function CustomerPanel({
   conversationId,
   leadId,
@@ -27,6 +66,8 @@ export function CustomerPanel({
   danhGia,
   notes,
   coQuyen,
+  goiY = [],
+  don = null,
   className,
 }: {
   conversationId: number;
@@ -35,9 +76,18 @@ export function CustomerPanel({
   danhGia: number | null;
   notes: GhiChu[];
   coQuyen: boolean;
+  goiY?: GoiYNoi[];
+  /** Dữ liệu lên đơn — có thì hiện tab "Tạo đơn" ngay trong hộp thư. */
+  don?: DonTrongChat | null;
   /** Cho trang hộp thư ẩn panel này trên điện thoại khi đang xem danh sách hội thoại. */
   className?: string;
 }) {
+  /**
+   * HAI TAB như Pancake (chủ 21/09/2026: "ở phần chat chưa có phần tạo đơn").
+   * Trước đây muốn lên đơn cho khách đang nhắn phải mở trang khách ở tab khác, chép
+   * SĐT sang — vừa chậm vừa dễ lên nhầm người.
+   */
+  const [tab, setTab] = useState<"thong-tin" | "tao-don">("thong-tin");
   const router = useRouter();
   const [labels, setLabels] = useState<string[]>(nhan ?? []);
   const [rating, setRating] = useState<number | null>(danhGia);
@@ -88,14 +138,18 @@ export function CustomerPanel({
     setBusy(false);
   }
 
-  async function ganLead() {
+  async function ganLead(leadIdChon?: number) {
     const p = phone.trim();
-    if (!p) return;
+    if (!leadIdChon && !p) return;
     setBusy(true);
     const res = await fetch("/api/hop-thu/gan-lead", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ conversationId, phone: p }),
+      body: JSON.stringify(
+        leadIdChon
+          ? { conversationId, leadId: leadIdChon }
+          : { conversationId, phone: p },
+      ),
     });
     const d = await res.json().catch(() => null);
     setBusy(false);
@@ -118,10 +172,101 @@ export function CustomerPanel({
     <div
       className={cn(
         // Điện thoại: chiếm trọn bề ngang, xếp dưới khung tin nhắn. Máy tính: cột 256px.
-        "hc-panel w-full min-w-0 space-y-4 overflow-y-auto p-3",
+        "hc-panel flex w-full min-w-0 flex-col overflow-y-auto",
         className,
       )}
     >
+      {/* Hai tab kiểu Pancake — Thông tin | Tạo đơn */}
+      <div className="border-border/70 bg-muted/30 sticky top-0 z-10 flex shrink-0 border-b">
+        {(
+          [
+            ["thong-tin", "Thông tin"],
+            ["tao-don", "Tạo đơn"],
+          ] as const
+        ).map(([k, nhan]) => (
+          <button
+            key={k}
+            type="button"
+            onClick={() => setTab(k)}
+            aria-current={tab === k ? "page" : undefined}
+            className={cn(
+              "flex-1 border-b-2 px-2 py-2 text-sm font-semibold transition-colors pointer-coarse:min-h-11",
+              tab === k
+                ? "border-primary text-primary bg-card"
+                : "text-muted-foreground hover:text-foreground border-transparent",
+            )}
+          >
+            {nhan}
+            {k === "tao-don" && don && don.daCoDon > 0 && (
+              <span className="bg-primary/15 text-primary ml-1 rounded-full px-1.5 text-[10px]">
+                {don.daCoDon}
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+
+      {tab === "tao-don" ? (
+        <div className="space-y-3 p-3">
+          {don ? (
+            <>
+              <div className="border-border/70 bg-muted/40 rounded-lg border p-2 text-xs">
+                <p className="text-foreground font-semibold">{don.ten}</p>
+                <p className="text-muted-foreground tabular-nums">{don.sdt}</p>
+                {don.diaChi && (
+                  <p className="text-muted-foreground mt-0.5 break-words">
+                    {don.diaChi}
+                  </p>
+                )}
+                <p className="text-muted-foreground mt-1">
+                  Nguồn đơn: <b className="text-foreground">{don.nguonDon}</b>
+                  {don.laThu && " · chế độ thử"}
+                </p>
+              </div>
+              {/* Dùng LẠI đúng hộp thoại lên đơn của trang khách: cùng một đường ghi đơn
+                  nên giữ nguyên chống trùng đơn (idempotency), cách tính COD, chiết khấu,
+                  chọn Tỉnh/Huyện/Xã và mã SP thật. Viết mới một form thứ hai là sớm muộn
+                  hai bên lệch nhau về tiền. */}
+              <ShipOrderDialog
+                key={`chat-${don.leadId}-${don.cod ?? 0}`}
+                leadId={don.leadId}
+                defaultName={don.ten}
+                defaultMobile={don.sdt}
+                defaultAddress={don.diaChi}
+                defaultCod={don.cod}
+                defaultQty={don.soLuong}
+                productLabel={don.nhanSanPham}
+                isMock={don.laThu}
+                reship={don.daCoDon > 0}
+                carriers={don.carriers}
+                defaultSource={don.nguonDon}
+                products={don.products}
+                goiY={don.goiY}
+                tuHopThu
+              />
+              <Link
+                href={`/lead/${don.leadId}`}
+                className="text-primary block text-center text-xs hover:underline"
+              >
+                Mở hồ sơ khách để xem đơn cũ →
+              </Link>
+            </>
+          ) : leadId ? (
+            <p className="text-muted-foreground text-sm">
+              Job này chưa cấu hình Nhanh.vn nên chưa lên đơn được từ đây.{" "}
+              <Link href={`/lead/${leadId}`} className="text-primary hover:underline">
+                Mở hồ sơ khách
+              </Link>
+            </p>
+          ) : (
+            <p className="text-muted-foreground text-sm">
+              Hội thoại chưa nối với khách nào. Sang tab <b>Thông tin</b>, nhập SĐT rồi
+              bấm <b>Nối / tạo</b> — xong là tạo đơn được ngay tại đây.
+            </p>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-4 p-3">
       {/* Lên đơn / lead */}
       <section id="ho-so-khach" className="scroll-mt-20">
         <p className="text-muted-foreground mb-1.5 text-[10px] font-semibold uppercase">
@@ -140,16 +285,66 @@ export function CustomerPanel({
             </p>
           </div>
         ) : coQuyen ? (
-          <div className="flex gap-1.5">
-            <input
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="SĐT khách — có thì nối, chưa có thì tạo hồ sơ"
-              className="border-input bg-card min-w-0 flex-1 rounded-lg border px-2 py-1.5 text-base shadow-[inset_0_1px_0_oklch(1_0_0/0.75)] md:text-sm"
-            />
-            <Button size="sm" onClick={ganLead} disabled={busy}>
-              Nối / tạo
-            </Button>
+          <div className="space-y-2">
+            <div className="flex gap-1.5">
+              <input
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="SĐT khách — có thì nối, chưa có thì tạo hồ sơ"
+                className="border-input bg-card min-w-0 flex-1 rounded-lg border px-2 py-1.5 text-base shadow-[inset_0_1px_0_oklch(1_0_0/0.75)] md:text-sm"
+              />
+              <Button size="sm" onClick={() => ganLead()} disabled={busy}>
+                Nối / tạo
+              </Button>
+            </div>
+            {/* GỢI Ý TRÙNG TÊN (18/09/2026): 92% hội thoại chưa nối ai vì chỉ nối được
+                khi Pancake bắt được SĐT. Tên trùng thì bày ra kèm số đơn/tiền để người
+                trả lời tự quyết — KHÔNG tự nối (tên Việt trùng nhiều, nối sai = gọi nhầm). */}
+            {goiY.length > 0 && (
+              <div className="border-border/70 bg-muted/40 rounded-lg border p-2">
+                <p className="text-muted-foreground mb-1 flex items-center gap-1 text-[11px] font-medium">
+                  <UserSearch className="size-3.5" aria-hidden />
+                  Trùng tên với hồ sơ đã có — có phải khách này?
+                </p>
+                <ul className="space-y-1">
+                  {goiY.map((g) => (
+                    <li
+                      key={g.id}
+                      className="bg-card border-border/70 flex items-center gap-2 rounded-md border px-2 py-1.5 text-xs"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                          <Link
+                            href={`/lead/${g.id}`}
+                            target="_blank"
+                            className="font-medium hover:underline"
+                          >
+                            {g.name}
+                          </Link>
+                          <HangKhachBadge hang={g.hang} />
+                        </span>
+                        <span className="text-muted-foreground block truncate">
+                          {g.phone}
+                          {g.soDonGiao > 0
+                            ? ` · ${g.soDonGiao} đơn · ${formatMoney(g.tongTien)}`
+                            : " · chưa mua"}
+                          {g.nguon ? ` · ${g.nguon}` : ""}
+                        </span>
+                      </span>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 shrink-0 px-2 text-xs pointer-coarse:h-10"
+                        onClick={() => ganLead(g.id)}
+                        disabled={busy}
+                      >
+                        Nối
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
         ) : (
           <p className="text-muted-foreground text-xs">
@@ -256,6 +451,8 @@ export function CustomerPanel({
           </div>
         )}
       </section>
+        </div>
+      )}
     </div>
   );
 }

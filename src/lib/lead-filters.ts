@@ -15,6 +15,7 @@ import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { leads, type User } from "@/db/schema";
 import { importedOnlyCond, landingOnlyCond } from "@/lib/lead-source";
 import { hideWholesaleCond } from "@/lib/wholesale";
+import { isHangKhach } from "@/lib/hang-khach";
 import { LEAD_STATUSES, type LeadStatusValue } from "@/lib/status-meta";
 
 export type LeadFilters = {
@@ -27,6 +28,8 @@ export type LeadFilters = {
   dtype?: string; // loại ngày áp cho from/to: tao | chot | giao | hen
   /** Thẻ khách — lead phải có đúng thẻ này (lib/nhan-khach). */
   nhan?: string;
+  /** Hạng khách (lib/hang-khach) — đọc cột cache `hang_khach`. */
+  hang?: string;
   from?: string;
   to?: string;
   dfrom?: string;
@@ -273,6 +276,15 @@ export function buildLeadConditions(
   // THẺ KHÁCH — mảng text[] chứa đúng thẻ (so khớp nguyên văn, cùng bộ nhãn chung).
   if (f.nhan && f.nhan.trim()) {
     conds.push(sql`${leads.nhan} @> array[${f.nhan.trim()}]::text[]`);
+  }
+  // HẠNG KHÁCH (18/09/2026) — cột cache do cron đêm + đơn kết thúc điền. Lead chưa tính
+  // (null) là "tiềm năng" — không để lọt khỏi bộ lọc đó.
+  if (isHangKhach(f.hang)) {
+    conds.push(
+      f.hang === "tiem_nang"
+        ? sql`coalesce(${leads.hangKhach}, 'tiem_nang') = 'tiem_nang'`
+        : eq(leads.hangKhach, f.hang),
+    );
   }
   if (f.dtype === "ghichu_cuoi") {
     // GHI CHÚ GẦN NHẤT trong khoảng: max(created_at) của ghi chú do NGƯỜI viết — ghi chú

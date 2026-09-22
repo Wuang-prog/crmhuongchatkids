@@ -1,0 +1,271 @@
+import "server-only";
+import { sql } from "drizzle-orm";
+import { db } from "@/db";
+import { tinhHangKhach, type HangKhach, type KetQuaHang } from "@/lib/hang-khach";
+
+// ════════════════════════════════════════════════════════════════════════════
+// HỒ SƠ MUA HÀNG THEO KHÁCH + HẠNG KHÁCH (18/09/2026).
+//
+// Chủ: "match thông tin khách lại với nhau — SĐT, số đơn, số tiền, Facebook… để đánh giá
+// chất lượng khách". Dữ liệu vốn đã có ở shipping_orders / resale_orders / conversations,
+// chỉ là mỗi màn tự gom một kiểu. File này là NGUỒN DUY NHẤT cho "khách này mua bao
+// nhiêu" — trang chi tiết, card danh sách, cron cache hạng đều đi qua đây.
+//
+// Nguồn sự thật = ĐƠN NHANH (shipping_orders). Chỉ đếm đơn `da_giao` là "đã mua"; đơn
+// đang đi chưa tính; `huy`/`tra_hang` là đơn hỏng. Khách chốt mà chưa có đơn Nhanh nào
+// (lead nạp từ Sheet cũ, chốt tay) → tính 1 đơn với giá trị thực chốt, để khỏi bị coi là
+// "chưa mua". Đơn tái mua ghi tay (resale_orders) KHÔNG cộng vào hạng — luồng chuẩn là
+// ghi xong lên đơn Nhanh, cộng cả hai là đếm đôi; chỉ hiện riêng để tham khảo.
+//
+// Hồ sơ TÁCH THEO JOB (chủ chốt 18/09): 1 lead = 1 khách trong job đó.
+// ════════════════════════════════════════════════════════════════════════════
+
+export type SanPhamMua = { ten: string; soLan: number };
+
+export type ThongKeMua = {
+  soDonGiao: number;
+  soDonHong: number;
+  soDonDangDi: number;
+  tongTien: number;
+  donDauAt: string | null;
+  donCuoiAt: string | null;
+  /** Tối đa 3 sản phẩm mua nhiều lần nhất (theo số đơn có mặt). */
+  sanPham: SanPhamMua[];
+  /** Đơn tái mua ghi tay — tham khảo, không vào hạng. */
+  taiMua: { soDon: number; tongTien: number };
+  hang: KetQuaHang;
+};
+
+const IN = (ids: number[]) =>
+  sql.join(
+    ids.map((i) => sql`${i}`),
+    sql`, `,
+  );
+
+type DongThongKe = {
+  lead_id: number;
+  status: string;
+  closed_at: string | null;
+  real_value: string | number | null;
+  value: string | number | null;
+  co_don: boolean;
+  so_giao: number;
+  so_hong: number;
+  so_dang_di: number;
+  tong_tien: string | number | null;
+  don_dau: string | null;
+  don_cuoi: string | null;
+  sp: SanPhamMua[] | null;
+  tm_so: number;
+  tm_tien: string | number | null;
+};
+
+function docThongKe(x: DongThongKe, now: number): ThongKeMua {
+  let soDonGiao = Number(x.so_giao);
+  let tongTien = Number(x.tong_tien ?? 0);
+  let donDauAt = x.don_dau ? new Date(x.don_dau).toISOString() : null;
+  let donCuoiAt = x.don_cuoi ? new Date(x.don_cuoi).toISOString() : null;
+  // Chốt tay / nạp Sheet cũ — chưa có đơn Nhanh nào → 1 đơn theo giá trị thực chốt.
+  if (!x.co_don && (x.status === "chot" || x.status === "len_don")) {
+    soDonGiao = 1;
+    tongTien = Number(x.real_value ?? x.value ?? 0);
+    donDauAt = donCuoiAt = x.closed_at
+      ? new Date(x.closed_at).toISOString()
+      : null;
+  }
+  const soDonHong = Number(x.so_hong);
+  return {
+    soDonGiao,
+    soDonHong,
+    soDonDangDi: Number(x.so_dang_di),
+    tongTien,
+    donDauAt,
+    donCuoiAt,
+    sanPham: (x.sp ?? []).filter((s) => s && s.ten),
+    taiMua: { soDon: Number(x.tm_so), tongTien: Number(x.tm_tien ?? 0) },
+    hang: tinhHangKhach(
+      { soDonGiao, tongTien, soDonHong, donCuoiAt },
+      now,
+    ),
+  };
+}
+
+/**
+ * Một truy vấn cho N lead: đơn Nhanh gom theo trạng thái + top sản phẩm + tái mua.
+ * `where` truyền vào để cron tính cả job (theo project) hoặc màn hình tính vài chục id.
+ */
+async function truyVanThongKe(where: ReturnType<typeof sql>) {
+  return db.execute<DongThongKe>(sql`
+    with l as (
+      select id, status, closed_at, real_value, value from leads where ${where}
+    ),
+    don as (
+      select s.lead_id,
+             (count(*) filter (where s.status = 'da_giao'))::int as so_giao,
+             (count(*) filter (where s.status in ('huy','tra_hang')))::int as so_hong,
+             (count(*) filter (where s.status in ('cho_xac_nhan','da_xac_nhan','dang_giao')))::int as so_dang_di,
+             coalesce(sum(s.cod_amount) filter (where s.status = 'da_giao'), 0) as tong_tien,
+             min(coalesce(s.shipped_at, s.created_at)) filter (where s.status = 'da_giao') as don_dau,
+             max(coalesce(s.shipped_at, s.created_at)) filter (where s.status = 'da_giao') as don_cuoi
+      from shipping_orders s
+      where s.lead_id in (select id from l) and s.is_mock = false
+      group by s.lead_id
+    ),
+    sp as (
+      select s.lead_id, coalesce(p ->> 'name', p ->> 'productName') as ten, count(*)::int as so_lan
+      from shipping_orders s
+      cross join lateral jsonb_array_elements(
+        case when jsonb_typeof(s.raw_response -> 'products') = 'array'
+             then s.raw_response -> 'products' else '[]'::jsonb end
+      ) p
+      where s.lead_id in (select id from l) and s.is_mock = false and s.status = 'da_giao'
+      group by 1, 2
+    ),
+    sp_top as (
+      select lead_id,
+             jsonb_agg(jsonb_build_object('ten', ten, 'soLan', so_lan) order by so_lan desc, ten) as sp
+      from (
+        select *, row_number() over (partition by lead_id order by so_lan desc, ten) as rn
+        from sp where ten is not null and ten <> ''
+      ) t
+      where rn <= 3
+      group by lead_id
+    ),
+    tm as (
+      select lead_id, count(*)::int as tm_so, coalesce(sum(value), 0) as tm_tien
+      from resale_orders where lead_id in (select id from l)
+      group by lead_id
+    )
+    select l.id as lead_id, l.status, l.closed_at, l.real_value, l.value,
+           (don.lead_id is not null) as co_don,
+           coalesce(don.so_giao, 0) as so_giao,
+           coalesce(don.so_hong, 0) as so_hong,
+           coalesce(don.so_dang_di, 0) as so_dang_di,
+           coalesce(don.tong_tien, 0) as tong_tien,
+           don.don_dau, don.don_cuoi,
+           sp_top.sp,
+           coalesce(tm.tm_so, 0) as tm_so,
+           coalesce(tm.tm_tien, 0) as tm_tien
+    from l
+    left join don on don.lead_id = l.id
+    left join sp_top on sp_top.lead_id = l.id
+    left join tm on tm.lead_id = l.id
+  `);
+}
+
+/** Thống kê mua hàng + hạng cho các lead đang hiển thị (card, trang chi tiết). */
+export async function thongKeMuaTheoLead(
+  leadIds: number[],
+  now = Date.now(),
+): Promise<Map<number, ThongKeMua>> {
+  const ra = new Map<number, ThongKeMua>();
+  const ids = [...new Set(leadIds)].filter(Number.isInteger);
+  if (ids.length === 0) return ra;
+  const r = await truyVanThongKe(sql`id in (${IN(ids)})`);
+  for (const x of r.rows) ra.set(Number(x.lead_id), docThongKe(x, now));
+  return ra;
+}
+
+/**
+ * CACHE HẠNG vào `leads.hang_khach` — để /leads, /resale LỌC/SẮP theo hạng bằng một cột
+ * thay vì gom 7k đơn mỗi lần. Card và trang chi tiết vẫn tính LIVE qua thongKeMuaTheoLead
+ * (nguồn sự thật); cột này chỉ phục vụ WHERE. Gọi: cron đêm (cả job) + ngay khi đơn đổi
+ * sang giao/trả/hủy (một lead).
+ */
+export async function capNhatHangKhach(
+  opts: { projectId?: number; leadIds?: number[] },
+  now = Date.now(),
+): Promise<{ soLead: number; soDoi: number; theoHang: Record<HangKhach, number> }> {
+  const theoHang: Record<HangKhach, number> = {
+    vip: 0,
+    than_thiet: 0,
+    moi: 0,
+    tiem_nang: 0,
+    rui_ro: 0,
+  };
+  let where;
+  if (opts.leadIds && opts.leadIds.length > 0) {
+    where = sql`id in (${IN(opts.leadIds)})`;
+  } else if (opts.projectId != null) {
+    where = sql`project_id = ${opts.projectId}`;
+  } else {
+    return { soLead: 0, soDoi: 0, theoHang };
+  }
+  const r = await truyVanThongKe(where);
+  const ids: number[] = [];
+  const hangs: string[] = [];
+  for (const x of r.rows) {
+    const tk = docThongKe(x, now);
+    ids.push(Number(x.lead_id));
+    hangs.push(tk.hang.hang);
+    theoHang[tk.hang.hang] += 1;
+  }
+  let soDoi = 0;
+  // Chỉ ghi dòng có đổi — 23k lead mà đêm nào cũng ghi đè hết là bloat WAL vô ích.
+  // ⚠️ Drizzle bung mảng JS trong `sql` thành tuple ($1,$2,…) chứ KHÔNG phải 1 tham số
+  // mảng → unnest lỗi. Truyền literal '{1,2,3}' (vẫn là tham số) rồi ép ::int[] / ::text[].
+  const CO = 2000;
+  for (let i = 0; i < ids.length; i += CO) {
+    const idArr = `{${ids.slice(i, i + CO).join(",")}}`;
+    const hangArr = `{${hangs.slice(i, i + CO).join(",")}}`;
+    const u = await db.execute(sql`
+      update leads l
+         set hang_khach = v.hang, hang_khach_at = now()
+        from (select unnest(${idArr}::int[]) as id,
+                     unnest(${hangArr}::text[]) as hang) v
+       where l.id = v.id and l.hang_khach is distinct from v.hang
+    `);
+    soDoi += Number(u.rowCount ?? 0);
+  }
+  return { soLead: ids.length, soDoi, theoHang };
+}
+
+/**
+ * Tính lại hạng cho MỘT lead sau khi đơn đổi trạng thái — nuốt lỗi (hạng lệch 1 đêm
+ * không được làm hỏng webhook/cron đồng bộ đơn).
+ */
+export async function capNhatHangMotLead(leadId: number): Promise<void> {
+  try {
+    await capNhatHangKhach({ leadIds: [leadId] });
+  } catch (e) {
+    console.error(`[hang-khach] lead #${leadId} lỗi:`, e);
+  }
+}
+
+/**
+ * DANH TÍNH KHÁC của khách trong job: tên/địa chỉ đã dùng khi lên đơn (khác với hồ sơ),
+ * để CSKH nhận ra "Dung Nguyen" trên FB chính là "Nguyễn Thị Dung" trên đơn.
+ */
+export async function danhTinhKhac(lead: {
+  id: number;
+  name: string;
+  address: string | null;
+}): Promise<{ ten: string[]; diaChi: string[] }> {
+  const r = await db.execute<{ loai: string; gia_tri: string }>(sql`
+    select 'ten' as loai, customer_name as gia_tri
+      from shipping_orders where lead_id = ${lead.id} and is_mock = false
+    union
+    select 'dia_chi', customer_address
+      from shipping_orders where lead_id = ${lead.id} and is_mock = false and customer_address is not null
+  `);
+  // Đơn kéo từ Nhanh hay ghi "Địa chỉ: …" — bỏ tiền tố trước khi so, nếu không địa chỉ
+  // y hệt hồ sơ vẫn bị coi là "địa chỉ khác".
+  const boTienTo = (s: string) => s.replace(/^\s*địa\s*chỉ\s*:\s*/i, "").trim();
+  const chuan = (s: string) => boTienTo(s).toLowerCase().replace(/\s+/g, " ");
+  const tenGoc = chuan(lead.name);
+  const diaChiGoc = lead.address ? chuan(lead.address) : "";
+  const ten = new Map<string, string>();
+  const diaChi = new Map<string, string>();
+  for (const x of r.rows) {
+    const v = boTienTo(x.gia_tri ?? "");
+    if (!v) continue;
+    const k = chuan(v);
+    if (x.loai === "ten") {
+      if (k !== tenGoc && !ten.has(k)) ten.set(k, v);
+    } else if (k !== diaChiGoc && !diaChi.has(k)) diaChi.set(k, v);
+  }
+  return {
+    ten: [...ten.values()].slice(0, 4),
+    diaChi: [...diaChi.values()].slice(0, 3),
+  };
+}

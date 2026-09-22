@@ -36,6 +36,8 @@ import { CallButton } from "@/components/call-button";
 import { LeadQualityBadges } from "@/components/lead-quality-badges";
 import type { LeadInteraction } from "@/lib/lead-interactions";
 import type { DupSuspect } from "@/lib/lead-quality";
+import type { KetQuaHang } from "@/lib/hang-khach";
+import { HangKhachBadge } from "@/components/hang-khach-badge";
 import { deleteLeads } from "./delete-actions";
 
 export type LeadRow = {
@@ -56,6 +58,8 @@ export type LeadRow = {
   interaction?: LeadInteraction;
   invalidPhone?: boolean;
   dupOf?: DupSuspect | null;
+  /** Hạng khách tính live từ đơn (lib/ho-so-khach) — null khi chưa tải. */
+  hang?: KetQuaHang | null;
 };
 
 export function LeadsTable({
@@ -210,6 +214,11 @@ export function LeadsTable({
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="font-medium">{l.name}</span>
                   {l.returning && <ReturningBadge />}
+                  <HangKhachBadge
+                    hang={l.hang?.hang}
+                    nguDong={l.hang?.nguDong}
+                    coDonHong={l.hang?.coDonHong}
+                  />
                 </div>
                 <StatusBadge status={l.status} />
               </div>
@@ -314,6 +323,12 @@ export function LeadsTable({
                     {l.name}
                   </Link>{" "}
                   {l.returning && <ReturningBadge />}
+                  <HangKhachBadge
+                    hang={l.hang?.hang}
+                    nguDong={l.hang?.nguDong}
+                    coDonHong={l.hang?.coDonHong}
+                    className="ml-1"
+                  />
                 </TableCell>
                 <TableCell>
                   <span className="flex items-center gap-1.5">

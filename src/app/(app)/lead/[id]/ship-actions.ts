@@ -17,6 +17,7 @@ import { blockedWholesale } from "@/lib/wholesale";
 import { getMemberProjectIds } from "@/lib/api";
 import { createShipOrder, datPhiShipBaoKhach } from "@/lib/nhanh";
 import { layCauHinhNhanh } from "@/lib/nhanh-cred";
+import { docNguonNhanSu } from "@/lib/nhanh-nguon-nhan-su";
 import { firePurchaseForLead, fireResalePurchase } from "@/lib/purchase-capi";
 import { clampDeposit, computeCod, isValidMoney, sumOrderLines } from "@/lib/money";
 import { ckPhanTramHopLe, ckTienHopLe, tinhCkTungDong } from "@/lib/chiet-khau";
@@ -57,6 +58,11 @@ export type ShipInput = {
    * không ai biết. Nguồn giờ do cấu hình job quyết định, màn hình chỉ hiện để đọc.
    */
   source?: string;
+  /**
+   * Đơn bấm TỪ HỘP THƯ (chat) thay vì trang khách — chọn nguồn của luồng "sale".
+   * Chỉ là cờ NƠI BẤM; tên/ID nguồn vẫn do cấu hình job quyết định (21/09/2026).
+   */
+  tuHopThu?: boolean;
   customerNote?: string; // ghi chú khách (in đơn)
   internalNote?: string; // ghi chú nội bộ (kèm tên sale)
   note?: string; // tương thích cũ (ghi vào note bản ghi + customerNote)
@@ -93,7 +99,14 @@ export type ShipResult =
   | { ok: true; isMock: boolean; nhanhOrderId: string; status: string }
   | { ok: false; error: string };
 
-/** Lên đơn giao hàng (Nhanh.vn) cho 1 lead đã chốt. */
+/**
+ * Lên đơn giao hàng (Nhanh.vn) cho 1 lead đã chốt. Người chịu trách nhiệm đơn (doanh
+ * số, nguồn đơn, tên sale in trên đơn) LUÔN là người đang đăng nhập.
+ *
+ * 21/09/2026 — bỏ cổng duyệt đơn CSKH theo yêu cầu của chủ: CSKH bắn thẳng sang Nhanh
+ * như telesale, chỉ khác NGUỒN ĐƠN (CSKH/id 9 thay vì TLsale/31 — xem khối chọn nguồn
+ * bên dưới), nên doanh số hai đội vẫn tách bạch trong báo cáo.
+ */
 export async function createShippingOrder(input: ShipInput): Promise<ShipResult> {
   const user = await requireUser();
   // Phase 0 (chẩn đoán lỗi đẩy đơn): log ĐIỂM BAIL + kết quả Nhanh vào log Vercel.
@@ -265,10 +278,40 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
   const NHANH_DEFAULT_SOURCE_ID = 31; // TLsale = 31 (v3 dùng ID; đã tra sẵn)
   const NHANH_DEFAULT_SALE_ID = 3666391;
   const NHANH_DEFAULT_DEPOT_ID = 216221;
-  const cfgSource = settings?.sourceDefault?.trim() || NHANH_DEFAULT_SOURCE;
-  const cfgSaleId = settings?.nhanhStaffId
-    ? Number(settings.nhanhStaffId)
-    : NHANH_DEFAULT_SALE_ID;
+  /**
+   * NGUỒN ĐƠN — BA TẦNG, ƯU TIÊN TỪ TRÊN XUỐNG (21/09/2026):
+   *
+   *  1. GHI ĐÈ THEO NGƯỜI (bảng `nhanh_nguon_nhan_su`) — người có tài khoản Nhanh
+   *     riêng, vd Thuỷ Tiên → CSKH. Trước đây họ phải vào Nhanh sửa tay từng đơn.
+   *  2. THEO VAI TRÒ — CSKH (role `resale`) đi `source_cskh` (mặc định "CSKH", id 9);
+   *     telesale đi `source_default` ("TLsale"). Chủ 21/09/2026: "đơn telesale bắn lên
+   *     có mã TLsale còn cskh bắn lên phải đặt mã khác". Đây là vế chính.
+   *  3. THEO LUỒNG — trường hợp còn lại: đơn bấm trong HỘP THƯ đi `source_inbox` nếu
+   *     job có khai (vd sale chat cũng muốn tách khỏi telesale gọi điện).
+   *  4. Mặc định TLsale.
+   *
+   * Không tầng nào đọc TÊN NGUỒN do trình duyệt gửi — chỉ cờ "bấm ở đâu"; tên và ID
+   * luôn lấy từ cấu hình phía máy chủ.
+   */
+  const ghiDe = await docNguonNhanSu(lead.projectId, user.id);
+  const laCskh = user.role === "resale";
+  const nguonVaiTro = laCskh ? settings?.sourceCskh?.trim() || "CSKH" : null;
+  const idVaiTro = laCskh ? (settings?.sourceCskhId ?? 9) : null;
+  const nguonLuong = input.tuHopThu
+    ? settings?.sourceInbox?.trim() || null
+    : null;
+  const idLuong = input.tuHopThu ? (settings?.sourceInboxId ?? null) : null;
+  const cfgSource =
+    ghiDe?.trafficSource?.trim() ||
+    nguonVaiTro ||
+    nguonLuong ||
+    settings?.sourceDefault?.trim() ||
+    NHANH_DEFAULT_SOURCE;
+  const cfgSourceId =
+    ghiDe?.trafficSourceId ?? idVaiTro ?? idLuong ?? NHANH_DEFAULT_SOURCE_ID;
+  const cfgSaleId =
+    ghiDe?.nhanhSaleId ??
+    (settings?.nhanhStaffId ? Number(settings.nhanhStaffId) : NHANH_DEFAULT_SALE_ID);
   const customerNote = (input.customerNote ?? input.note)?.trim() || undefined;
   const keyRaw = input.idempotencyKey?.trim();
   const idempotencyKey = keyRaw ? keyRaw.slice(0, 100) : null;
@@ -378,7 +421,7 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
       // Trình duyệt gửi gì cũng mặc kệ: chặn ở màn hình thôi thì một lệnh gọi API
       // thẳng vẫn nhét được nguồn lạ, mà báo cáo theo nguồn của chị QL thì hỏng im.
       trafficSource: cfgSource,
-      trafficSourceId: NHANH_DEFAULT_SOURCE_ID, // v3 (TLsale=31)
+      trafficSourceId: cfgSourceId, // v3 dùng ID (TLsale=31, CSKH=9) — theo ghi đè nếu có
       codMoney: cod,
       shipFee,
       moneyDeposit: deposit,

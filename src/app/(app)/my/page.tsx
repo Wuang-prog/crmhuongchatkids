@@ -72,8 +72,8 @@ import { LeadFilter } from "./lead-filter";
 import { CreateLeadDialog } from "@/app/(app)/leads/create-lead-dialog";
 import { docViecCham } from "@/lib/viec-cham-doc";
 import { tongGiaTriDonGocSql } from "@/lib/gia-tri-goc";
-import { tomTatDonTheoLead } from "@/lib/tom-tat-don-khach";
-import { CareTab, type CareLead } from "./care-tab";
+import { thongKeMuaTheoLead } from "@/lib/ho-so-khach";
+import { CareTab, type CareLead, type TomTatDonCard } from "./care-tab";
 
 export const metadata = { title: "Lead của tôi · HC CRM" };
 
@@ -519,12 +519,26 @@ export default async function MyLeadsPage({
   // Lấy khách CỦA MÌNH + khách chưa ai chăm (3.153 khách đã giao hiện không thuộc về
   // ai; khoá lại thì không ai gọi được). Không tự gán — ai gọi thì bấm "Đã gọi".
   // Đơn đã mua của các khách đang hiện — CSKH cần biết trước khi bấm gọi.
-  const donTheoLead = Object.fromEntries(
-    (
-      await tomTatDonTheoLead([
-        ...new Set([...careDueRows, ...careListRows].map((l) => l.id)),
-      ])
-    ).entries(),
+  // 18/09/2026: đổi sang lib/ho-so-khach (chỉ đếm đơn GIAO THÀNH CÔNG + hạng khách),
+  // cùng nguồn với trang chi tiết và /resale. Ép về khối phẳng để đưa sang client.
+  const donTheoLead: Record<number, TomTatDonCard> = Object.fromEntries(
+    [
+      ...(
+        await thongKeMuaTheoLead([
+          ...new Set([...careDueRows, ...careListRows].map((l) => l.id)),
+        ])
+      ).entries(),
+    ].map(([id, t]) => [
+      id,
+      {
+        soDon: t.soDonGiao,
+        tongTien: t.tongTien,
+        soDonHong: t.soDonHong,
+        ganNhat: t.donCuoiAt,
+        sanPham: t.sanPham.map((s) => s.ten),
+        hang: t.hang,
+      },
+    ]),
   );
 
   const viecCham = await docViecCham({
