@@ -1,6 +1,19 @@
 # HC CRM
 
-CRM quản lý lead telesale, multi-project (job đầu: `hck`). Next.js 16 App Router + TS + Tailwind 4 + shadcn/ui, Postgres (Neon prod / Docker local) + Drizzle, deploy Vercel. Trả lời tiếng Việt.
+CRM quản lý lead telesale, multi-project (job đầu: `hck`). Next.js 16 App Router + TS + Tailwind 4 + shadcn/ui, Postgres 17 trên VPS (Docker local cho dev) + Drizzle, chạy trên **VPS** (không còn Vercel/Neon). Trả lời tiếng Việt.
+
+## ⚠️ LÀM CHUNG NHIỀU MÁY & DEPLOY — QUY TRÌNH DUY NHẤT (22/09/2026)
+
+Nhiều người/nhiều AI sửa trên nhiều máy. Trước 22/09 mỗi máy tự build rồi đẩy file lên VPS → bản sau XOÁ việc của bản trước. Nay:
+
+- **Mã nguồn chung** = kho git trên VPS, remote `vps` = `ssh://root@162.4.176.40:24700/srv/git/hc-crm.git`. Nhánh **`main` = đúng bản đang chạy trên web**. SSH cần khoá: `GIT_SSH_COMMAND="ssh -i ~/.ssh/hc-vps_ed25519"` (hoặc khai trong `~/.ssh/config`).
+- **Đầu phiên:** `git pull vps main`. **Cuối việc:** `git add -A && git commit -m "..."` → `git pull vps main` (gộp việc người khác, sửa xung đột nếu có) → `git push vps HEAD:main`.
+- Push vào `main` thì **VPS tự: chạy test → build → deploy → kiểm tra sức khoẻ**. Test/build hỏng → push bị TỪ CHỐI, `main` và web giữ nguyên (xem 40 dòng log in ra). Deploy lỗi → tự quay về bản tốt trước.
+- `main` **không ép đè được** (`receive.denyNonFastForwards`). Bị từ chối "non-fast-forward" = người khác vừa đẩy trước → `git pull vps main`, gộp, push lại. **KHÔNG dùng `--force`.**
+- **CẤM** build trên máy rồi scp file `.tgz` lên, **CẤM** gọi `redeploy-app.sh` tay (đã khoá với crm). Đó chính là thứ đã làm mất việc của nhau.
+- Nhánh phụ đẩy thoải mái, không build: `git push vps HEAD:refs/heads/<ten-nhanh>`.
+- Migration SQL (`drizzle/*.sql`) vẫn chạy TAY trên VPS (CREATE INDEX thì `CONCURRENTLY`), ghi một dòng vào `/srv/backup/deploy-log.txt`.
+- Nhật ký deploy: `/srv/backup/deploy-log.txt` · log build: `/srv/build/logs/` · commit đang chạy: `/srv/apps/crm/DEPLOYED_COMMIT`.
 
 ## Lệnh
 
@@ -41,6 +54,8 @@ CRM quản lý lead telesale, multi-project (job đầu: `hck`). Next.js 16 App 
 - Security headers ở `next.config.ts` (HSTS/X-Frame/X-Content-Type/Referrer/Permissions + ẩn X-Powered-By).
 
 ## Deploy
+
+- ⚠️ Mục Vercel/Neon dưới đây là LỊCH SỬ — production chạy trên VPS, deploy theo mục "LÀM CHUNG NHIỀU MÁY & DEPLOY" ở đầu file.
 
 - Vercel: team `hccrm` (account tueccbsn-7738), project `hc-crm`. Domain chính **https://crm.huongchatkids.com** (đã gắn + verify TXT `_vercel`, cert Vercel tự cấp; apex `huongchatkids.com` DNS ở nhà cung cấp ngoài, chỉ `crm` CNAME → `cname.vercel-dns.com`). Dự phòng: **https://hc-crm-eta.vercel.app**. Deploy: `npx vercel deploy --prod --yes`. URL webhook/baseUrl tính theo `host` request nên tự đúng theo domain (không hardcode).
 - DB prod: Neon qua Vercel Marketplace (resource `neon-cinereous-diamond`, region us-east-1 — cùng region function iad1; cân nhắc Singapore khi lên chính thức). Env tự inject; migrate/seed từ local: lấy `DATABASE_URL_UNPOOLED` trong `.env.local` (`vercel env pull`).

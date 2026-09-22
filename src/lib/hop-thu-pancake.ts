@@ -18,6 +18,7 @@ import {
 import { leadActivities, leads } from "@/db/schema";
 import { normalizePhone } from "@/lib/phone";
 import { isValidVnPhone } from "@/lib/lead-quality";
+import { isWholesalePhone } from "@/lib/wholesale";
 import { inArray } from "drizzle-orm";
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -599,6 +600,10 @@ async function taoLeadTuPage(
   });
   if (daCo) return daCo.id;
   const the = `Từ page: ${tk.ten}`.slice(0, 40);
+  // KHÁCH SỈ / KHÁCH RIÊNG (22/09/2026): số nằm trong danh sách admin giữ riêng thì lead
+  // tạo ra phải ẨN ngay — trước đây đường này không kiểm, khách riêng nhắn page là số
+  // hiện lại ở tab "Số từ page" cho telesale chia nhau gọi.
+  const laKhachSi = await isWholesalePhone(phone);
   const [moi] = await db
     .insert(leads)
     .values({
@@ -606,6 +611,7 @@ async function taoLeadTuPage(
       name: c.khachTen?.trim() || "Khách inbox",
       phone,
       status: "cho_chia",
+      wholesale: laKhachSi,
       nhan: [the],
       createdAt: c.tinCuoiAt ?? new Date(),
       sourceMeta: {

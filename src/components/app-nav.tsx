@@ -92,13 +92,15 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
       ],
     },
     {
+      // NỘI BỘ — chỉ admin (22/09/2026, sếp: "tách bạch menu khách sỉ riêng"). Trước đây
+      // Khách sỉ nằm lẫn trong nhóm gấp "Thêm", admin phải mở ra mới thấy.
+      title: "Nội bộ",
+      items: [{ href: "/wholesale", label: "Khách sỉ", Icon: Lock }],
+    },
+    {
       title: "Thêm",
       thuGon: true,
-      items: [
-        ...VAN_HANH_THEM,
-        ...BAO_CAO_THEM,
-        { href: "/wholesale", label: "Khách sỉ", Icon: Lock },
-      ],
+      items: [...VAN_HANH_THEM, ...BAO_CAO_THEM],
     },
     {
       title: "Quản trị",
@@ -174,7 +176,11 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/my", label: "Chăm sóc", Icon: HeartHandshake },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
         { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
-        { href: "/doanh-so-cua-toi", label: "Doanh số của tôi", Icon: BadgeDollarSign },
+        {
+          href: "/doanh-so-cua-toi",
+          label: "Doanh số của tôi",
+          Icon: BadgeDollarSign,
+        },
       ],
     },
   ],
@@ -225,63 +231,9 @@ export function AppNav({
     return null;
   };
 
-  /**
-   * DẢI BIỂU TƯỢNG (21/09/2026 — chủ: "tối ưu giao diện cho tất cả nền tảng").
-   *
-   * Dưới 1280px (máy tính bảng, cửa sổ hẹp) thanh bên co còn 72px: thanh 256px ăn hết
-   * bề ngang mà màn hộp thư đang cần — đo trên iPad ngang 1194px, khung chat chỉ còn
-   * ~190px cao và ~420px rộng, đúng 2 tin nhắn.
-   *
-   * Dựng HAI cây DOM, CSS chọn cây theo bề rộng, KHÔNG dùng JS đo màn hình: đo bằng JS
-   * thì lần kết xuất đầu luôn ra cây sai rồi nháy sang cây đúng, mỗi lần mở trang.
-   * Cây rail cố tình PHẲNG (bỏ nhóm, bỏ <details> thu gọn): ở 72px không còn chỗ cho
-   * tiêu đề nhóm, mà <details> đóng thì các mục bên trong biến mất luôn.
-   */
-  const tatCaMuc = groups.flatMap((g) => g.items);
-
   return (
-    <>
-      <nav
-        className="flex flex-col items-center gap-1 xl:hidden"
-        aria-label="Điều hướng"
-      >
-        {tatCaMuc.map(({ href, label, Icon }) => {
-          const active =
-            pathname === href || (href !== "/" && pathname.startsWith(href + "/"));
-          const badge = badgeFor(href);
-          return (
-            <Link
-              key={href}
-              href={href}
-              onClick={onNavigate}
-              // title = mách nước khi di chuột; aria-label vì không có chữ nào hiện ra.
-              title={label}
-              aria-label={label}
-              className={cn(
-                "relative flex size-11 shrink-0 items-center justify-center rounded-2xl transition-all",
-                active
-                  ? "bg-[linear-gradient(135deg,var(--primary),color-mix(in_oklab,var(--primary),black_10%))] text-primary-foreground shadow-[0_16px_34px_-22px_color-mix(in_oklab,var(--primary)_92%,black)] ring-1 ring-white/18"
-                  : "text-sidebar-foreground/78 hover:bg-white/[0.09] hover:text-sidebar-accent-foreground",
-              )}
-            >
-              <Icon className="size-5 shrink-0" aria-hidden />
-              {badge && (
-                <span
-                  className={cn(
-                    "absolute -top-0.5 -right-0.5 inline-flex min-w-4 items-center justify-center rounded-full px-1 py-0.5 font-mono text-[9px] leading-none font-semibold tabular-nums ring-2 ring-sidebar",
-                    badge.cls,
-                  )}
-                >
-                  {badge.n > 99 ? "99+" : badge.n}
-                </span>
-              )}
-            </Link>
-          );
-        })}
-      </nav>
-
-      <nav className="hidden flex-col gap-1 xl:flex" aria-label="Điều hướng">
-        {groups.map((group, gi) => {
+    <nav className="flex flex-col gap-1">
+      {groups.map((group, gi) => {
         const dangTrong = group.items.some(
           ({ href }) => pathname === href || pathname.startsWith(href + "/"),
         );
@@ -347,7 +299,6 @@ export function AppNav({
           </Wrap>
         );
       })}
-      </nav>
-    </>
+    </nav>
   );
 }

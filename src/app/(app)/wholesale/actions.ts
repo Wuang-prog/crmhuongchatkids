@@ -6,6 +6,7 @@ import {
   addWholesalePhones,
   parsePhoneList,
   removeWholesalePhone,
+  suaThongTinKhachSi,
 } from "@/lib/wholesale";
 
 export type WholesaleActionState = {
@@ -57,4 +58,26 @@ export async function removeWholesaleAction(
   return {
     ok: `Đã bỏ ${phone} khỏi khách sỉ. ${r.leadsUnflagged} lead hiện lại với telesale.`,
   };
+}
+
+/** Sửa tên gọi / ghi chú của một khách sỉ. */
+export async function suaKhachSiAction(
+  _prev: WholesaleActionState,
+  formData: FormData,
+): Promise<WholesaleActionState> {
+  await requireAdmin();
+  const id = Number(formData.get("id"));
+  if (!Number.isInteger(id) || id <= 0) return { error: "Thiếu mã khách." };
+  const name =
+    String(formData.get("name") ?? "")
+      .trim()
+      .slice(0, 120) || null;
+  const note =
+    String(formData.get("note") ?? "")
+      .trim()
+      .slice(0, 500) || null;
+  const ok = await suaThongTinKhachSi(id, { name, note });
+  if (!ok) return { error: "Không tìm thấy khách này (có thể vừa bị gỡ)." };
+  revalidatePath("/wholesale");
+  return { ok: "Đã lưu." };
 }

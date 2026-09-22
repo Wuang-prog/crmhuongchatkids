@@ -4,6 +4,8 @@ import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { leadActivities, leads, projects } from "@/db/schema";
 import { getMemberProjectIds, jsonError, requireApiUser } from "@/lib/api";
+import { wholesalePhoneSet } from "@/lib/wholesale";
+import { normPhone } from "@/lib/nhanh-sync-utils";
 import {
   isStatusKnown,
   transformRow,
@@ -75,10 +77,13 @@ export async function POST(req: NextRequest) {
         continue;
       }
       valid.push(r.lead);
-      const rawTs = map.timestamp ? String(row[map.timestamp] ?? "").trim() : "";
+      const rawTs = map.timestamp
+        ? String(row[map.timestamp] ?? "").trim()
+        : "";
       if (rawTs && !r.lead.createdAt) dateParseFail++;
       const rawStatus = map.status ? String(row[map.status] ?? "").trim() : "";
-      if (rawStatus && !isStatusKnown(rawStatus)) unmappedStatuses.add(rawStatus);
+      if (rawStatus && !isStatusKnown(rawStatus))
+        unmappedStatuses.add(rawStatus);
     }
 
     // Dedupe trong FILE theo phone (giữ dòng đầu)
@@ -100,7 +105,12 @@ export async function POST(req: NextRequest) {
         ? await db
             .select({ phone: leads.phone })
             .from(leads)
-            .where(and(eq(leads.projectId, project.id), inArray(leads.phone, phones)))
+            .where(
+              and(
+                eq(leads.projectId, project.id),
+                inArray(leads.phone, phones),
+              ),
+            )
         : [];
     const existingSet = new Set(existing.map((e) => e.phone));
     const toImport = afterFileDedupe.filter((l) => !existingSet.has(l.phone));
@@ -141,6 +151,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, dryRun: true, ...summary });
     }
 
+    // Khách sỉ / khách riêng trong file → vẫn nhập nhưng mang cờ ẩn (22/09/2026).
+    const soKhachSi = await wholesalePhoneSet(toImport.map((l) => l.phone));
+
     // Ghi thật theo lô (transaction)
     let imported = 0;
     const CHUNK = 500;
@@ -151,7 +164,9 @@ export async function POST(req: NextRequest) {
           .insert(leads)
           .values(
             chunk.map((l) => {
-              const createdAt = l.createdAt ? new Date(l.createdAt) : new Date();
+              const createdAt = l.createdAt
+                ? new Date(l.createdAt)
+                : new Date();
               const isClosed = l.status === "chot" || l.status === "len_don";
               return {
                 projectId: project.id,
@@ -163,6 +178,7 @@ export async function POST(req: NextRequest) {
                 value: l.value,
                 status: l.status,
                 realValue: l.realValue,
+                wholesale: soKhachSi.has(normPhone(l.phone)),
                 note: l.note,
                 sourceMeta: l.sourceMeta,
                 closedAt: isClosed ? createdAt : null,

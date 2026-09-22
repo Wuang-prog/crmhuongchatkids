@@ -27,14 +27,12 @@ export function SidebarContent({
 }) {
   return (
     <div className="flex h-full flex-col">
-      {/* Dưới xl thanh bên là DẢI BIỂU TƯỢNG 72px (xem app-nav.tsx): chữ nghĩa nhường
-          chỗ cho nội dung, chỉ còn logo — vẫn là nút về trang chủ. */}
-      <div className="px-2 pt-4 pb-3 xl:px-5 xl:pt-5 xl:pb-4">
-        <div className="flex items-center justify-center gap-2.5 xl:justify-start">
-          <div className="hc-sheen bg-primary text-primary-foreground flex size-11 shrink-0 items-center justify-center rounded-[1.05rem] shadow-[inset_0_1px_0_oklch(1_0_0/0.34),0_18px_40px_-24px_color-mix(in_oklab,var(--primary)_95%,black)] ring-1 ring-inset ring-white/25 xl:size-12">
-            <Phone className="size-5.5 xl:size-6" aria-hidden />
+      <div className="px-5 pt-5 pb-4">
+        <div className="flex items-center gap-2.5">
+          <div className="hc-sheen bg-primary text-primary-foreground flex size-12 items-center justify-center rounded-[1.05rem] shadow-[inset_0_1px_0_oklch(1_0_0/0.34),0_18px_40px_-24px_color-mix(in_oklab,var(--primary)_95%,black)] ring-1 ring-inset ring-white/25">
+            <Phone className="size-6" aria-hidden />
           </div>
-          <div className="hidden min-w-0 xl:block">
+          <div className="min-w-0">
             <p className="font-heading text-sidebar-foreground text-2xl leading-none font-black tracking-tight">
               HC CRM
             </p>
@@ -46,14 +44,11 @@ export function SidebarContent({
       </div>
 
       {projects.length > 0 && (
-        <div className="px-2 pb-3 xl:px-4 xl:pb-4">
+        <div className="px-4 pb-4">
           {/* BẢNG LỆNH thay danh sách xổ: gõ tìm job hoặc nhảy thẳng màn hình.
               Đo trên bản dựng thử 100 job, danh sách xổ dài 2.800px và không có ô tìm
-              — QL đa job đổi job hàng chục lần mỗi ngày thì không dùng nổi.
-              `rail`: ở dải hẹp nút co thành ô vuông biểu tượng — KHÔNG được bỏ hẳn, vì
-              máy tính bảng không có Ctrl+K nên đây là đường duy nhất để đổi job. */}
+              — QL đa job đổi job hàng chục lần mỗi ngày thì không dùng nổi. */}
           <CommandPalette
-            rail
             role={user.role}
             projects={projects}
             selectedProjectId={selectedProjectId}
@@ -64,7 +59,7 @@ export function SidebarContent({
       {/* Mờ dần ở đáy = dấu hiệu "còn mục bên dưới". Thanh 19-20 mục tràn khỏi laptop
           1366×768; trước đây cuộn được nhưng không có gì báo, nên người dùng tưởng hết. */}
       <div className="relative min-h-0 flex-1">
-        <div className="h-full overflow-y-auto px-2 py-1 xl:px-3">
+        <div className="h-full overflow-y-auto px-3 py-1">
           <AppNav role={user.role} badges={badges} onNavigate={onNavigate} />
         </div>
         <div
@@ -73,11 +68,10 @@ export function SidebarContent({
         />
       </div>
 
-      <div className="px-2 pb-3 xl:px-4 xl:pb-4">
-        {/* Thẻ trang trí: chỉ hiện khi màn đủ cao VÀ thanh bên đang mở rộng. Laptop
-            768-900px thì nó chiếm ~90px làm menu phải cuộn sớm (Báo cáo/Quản trị bị đẩy
-            khuất) — menu quan trọng hơn hình; ở dải 72px thì không có chỗ. */}
-        <div className="relative mb-3 hidden overflow-hidden rounded-2xl border border-white/12 bg-white/[0.07] p-3 shadow-[inset_0_1px_0_rgba(255,255,255,.12)] xl:[@media(min-height:960px)]:block">
+      <div className="px-4 pb-4">
+        {/* Thẻ trang trí: chỉ hiện khi màn đủ cao. Laptop 768-900px thì nó chiếm ~90px làm
+            menu phải cuộn sớm (Báo cáo/Quản trị bị đẩy khuất) — menu quan trọng hơn hình. */}
+        <div className="relative mb-3 hidden overflow-hidden rounded-2xl border border-white/12 bg-white/[0.07] p-3 shadow-[inset_0_1px_0_rgba(255,255,255,.12)] [@media(min-height:960px)]:block">
           <div className="flex items-center gap-3">
             <div className="hc-orbit flex size-14 shrink-0 items-center justify-center rounded-2xl bg-white/10">
               <img
@@ -97,12 +91,9 @@ export function SidebarContent({
             </div>
           </div>
         </div>
-        <div
-          className="flex items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/[0.06] p-1.5 xl:justify-start xl:p-2.5"
-          title={`${user.displayName} · ${ROLE_LABEL[user.role] ?? user.role}`}
-        >
-          <UserAvatar name={user.displayName} className="size-9 shrink-0" />
-          <div className="hidden min-w-0 flex-1 xl:block">
+        <div className="flex items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.06] p-2.5">
+          <UserAvatar name={user.displayName} className="size-9" />
+          <div className="min-w-0 flex-1">
             <p className="text-sidebar-foreground truncate text-sm font-semibold">
               {user.displayName}
             </p>
