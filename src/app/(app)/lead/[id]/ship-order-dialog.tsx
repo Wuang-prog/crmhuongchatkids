@@ -703,8 +703,14 @@ export function ShipOrderDialog({
             <div className="border-primary/25 bg-primary/5 space-y-1.5 rounded-lg border p-2 text-xs">
               <p>
                 Địa chỉ mới <b>“{goiYMoi.tenMoi}”</b> gộp từ các xã cũ dưới đây.
-                Hỏi khách trước đây thuộc xã nào; không rõ thì chọn dòng{" "}
-                <b>cùng tên</b>.
+                Hỏi khách trước đây thuộc xã nào (xem tên trên giấy tờ cũ, hoặc
+                hỏi tên thôn/xóm)
+                {goiYMoi.ds.some((r) => r.cungTen) ? (
+                  <>
+                    ; không rõ thì chọn dòng <b>cùng tên</b>
+                  </>
+                ) : null}
+                .
               </p>
               <div className="flex flex-wrap gap-1.5">
                 {goiYMoi.ds.map((r) => (
