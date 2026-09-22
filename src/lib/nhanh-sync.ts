@@ -2,6 +2,7 @@ import "server-only";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { leadActivities, leads, shippingOrders } from "@/db/schema";
+import { wholesalePhoneSet } from "@/lib/wholesale";
 import {
   listNhanhOrders,
   mapNhanhStatus,
@@ -68,7 +69,8 @@ async function listNhanhOrdersV3Money(
     let win = 0;
     while (curFrom <= toStr && win < 40) {
       win++;
-      const winTo = addDaysStr(curFrom, 30) > toStr ? toStr : addDaysStr(curFrom, 30);
+      const winTo =
+        addDaysStr(curFrom, 30) > toStr ? toStr : addDaysStr(curFrom, 30);
       let next: unknown = null;
       let page = 0;
       do {
@@ -101,7 +103,10 @@ async function listNhanhOrdersV3Money(
       curFrom = addDaysStr(winTo, 1);
     }
   } catch (e) {
-    console.error("[nhanh] listNhanhOrdersV3Money lỗi — lượt này bỏ đối chiếu v3:", e);
+    console.error(
+      "[nhanh] listNhanhOrdersV3Money lỗi — lượt này bỏ đối chiếu v3:",
+      e,
+    );
   }
   return map;
 }
@@ -165,7 +170,11 @@ export async function syncNhanhOrders(
     const p = normPhone(l.phone);
     if (!p) continue;
     const arr = phoneMap.get(p);
-    const entry = { leadId: l.id, projectId: l.projectId, createdAt: l.createdAt };
+    const entry = {
+      leadId: l.id,
+      projectId: l.projectId,
+      createdAt: l.createdAt,
+    };
     if (arr) arr.push(entry);
     else phoneMap.set(p, [entry]);
   }
@@ -195,7 +204,10 @@ export async function syncNhanhOrders(
   };
   const matched = new Map<string, Matched>(); // key = nhanhOrderId (dedup trong lượt)
   // Đơn KHÔNG khớp SĐT nào → sẽ tạo lead mới
-  const unmatched: Map<string, Awaited<ReturnType<typeof listNhanhOrders>>["orders"][number]> = new Map();
+  const unmatched: Map<
+    string,
+    Awaited<ReturnType<typeof listNhanhOrders>>["orders"][number]
+  > = new Map();
   let scanned = 0;
   let windows = 0;
   let cursor = startStr;
@@ -205,12 +217,18 @@ export async function syncNhanhOrders(
   const truncated: string[] = [];
 
   while (cursor <= endStr && windows < MAX_WINDOWS) {
-    const winEnd = addDaysStr(cursor, 9) > endStr ? endStr : addDaysStr(cursor, 9);
+    const winEnd =
+      addDaysStr(cursor, 9) > endStr ? endStr : addDaysStr(cursor, 9);
     windows++;
     let page = 1;
     let totalPages = 1;
     do {
-      const { orders, totalPages: tp } = await listNhanhOrders(cursor, winEnd, page, 100);
+      const { orders, totalPages: tp } = await listNhanhOrders(
+        cursor,
+        winEnd,
+        page,
+        100,
+      );
       totalPages = tp;
       for (const o of orders) {
         scanned++;
@@ -237,14 +255,25 @@ export async function syncNhanhOrders(
     cursor = addDaysStr(winEnd, 1);
   }
   if (cursor <= endStr) {
-    truncated.push(`chạm trần ${MAX_WINDOWS} cửa sổ — chưa quét từ ${cursor} tới ${endStr}`);
+    truncated.push(
+      `chạm trần ${MAX_WINDOWS} cửa sổ — chưa quét từ ${cursor} tới ${endStr}`,
+    );
   }
   const partial = truncated.length > 0;
   const partialNote = partial ? truncated.slice(0, 3).join(" · ") : undefined;
-  if (partial) console.warn(`[nhanh sync] QUÉT THIẾU: ${truncated.join(" · ")}`);
+  if (partial)
+    console.warn(`[nhanh sync] QUÉT THIẾU: ${truncated.join(" · ")}`);
 
   if (matched.size === 0 && unmatched.size === 0)
-    return { ...base, ok: true, scanned, windows, partial, partialNote, reason: "no_match" };
+    return {
+      ...base,
+      ok: true,
+      scanned,
+      windows,
+      partial,
+      partialNote,
+      reason: "no_match",
+    };
 
   // NGUỒN COD MỚI (v3 payment.codAmount) — kéo theo mã đơn, CHẠY SONG SONG với cách tính
   // cũ (v2) để log đối chiếu ≥5 ngày rồi mới gỡ nhánh v2. Lỗi/thiếu token → Map rỗng →
@@ -283,10 +312,14 @@ export async function syncNhanhOrders(
         console.warn(
           `[nhanh] order=${o.id} status=${status} thiếu v3 codAmount — giữ số cũ / để 0, sync lại lượt sau`,
         );
-      const note = [o.statusName || "—", o.saleName || "—", o.trafficSourceName || "—"]
-        .join(" · ");
+      const note = [
+        o.statusName || "—",
+        o.saleName || "—",
+        o.trafficSourceName || "—",
+      ].join(" · ");
       const createdAt = parseVn(o.createdDateTime) ?? new Date();
-      const shippedAt = status === "da_giao" ? parseVn(o.deliveryDate, true) : null;
+      const shippedAt =
+        status === "da_giao" ? parseVn(o.deliveryDate, true) : null;
       const rawWithV3 = { ...(o.raw as object), _v3: v3 ?? null };
       const found = existMap.get(o.id);
       if (found) {
@@ -333,16 +366,22 @@ export async function syncNhanhOrders(
     }
 
     // XỬ LÝ ĐƠN KHÔNG KHỚP LEAD → TẠO LEAD MỚI
+    // Khách sỉ / khách riêng: lead mới mang cờ ẩn (22/09/2026 — đường này chưa kiểm).
+    const soKhachSi = await wholesalePhoneSet(
+      [...unmatched.values()].map((o) => o.customerMobile),
+    );
     for (const [nhanhId, o] of unmatched) {
       const status = mapNhanhStatus(o.statusCode || o.statusName);
       if (status === "da_giao") successOrders++;
       const v3 = v3Money.get(nhanhId);
-      const cod = v3?.codAmount ?? Math.max(0, o.calcTotalMoney - o.moneyDeposit);
+      const cod =
+        v3?.codAmount ?? Math.max(0, o.calcTotalMoney - o.moneyDeposit);
       const product = extractNhanhProductNames(o.raw);
       const orderNote = buildNhanhImportNote(o, cod);
       const resaleNote = buildNhanhResaleNote(o);
       const createdAt = parseVn(o.createdDateTime) ?? new Date();
-      const shippedAt = status === "da_giao" ? parseVn(o.deliveryDate, true) : null;
+      const shippedAt =
+        status === "da_giao" ? parseVn(o.deliveryDate, true) : null;
       const deliveredAt = shippedAt ?? createdAt;
       const rawWithV3 = { ...(o.raw as object), _v3: v3 ?? null };
       const phone = normPhone(o.customerMobile);
@@ -379,6 +418,7 @@ export async function syncNhanhOrders(
           value: o.calcTotalMoney > 0 ? o.calcTotalMoney : cod,
           realValue: cod > 0 ? cod : o.calcTotalMoney,
           status: "len_don",
+          wholesale: soKhachSi.has(phone),
           closedAt: createdAt,
           deliveredAt,
           note: orderNote,

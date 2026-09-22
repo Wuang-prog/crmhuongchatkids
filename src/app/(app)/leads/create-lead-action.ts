@@ -8,6 +8,7 @@ import { requireUser } from "@/lib/auth";
 import { getProjectRole, vaiTroDat } from "@/lib/scope";
 import { isValidPhone, normalizePhone } from "@/lib/phone";
 import { isValidMoney } from "@/lib/money";
+import { canSeeWholesale, isWholesalePhone } from "@/lib/wholesale";
 
 /**
  * THÊM SỐ BẰNG TAY.
@@ -72,6 +73,18 @@ export async function taoLeadThuCong(
     return { ok: false, error: "Giá trị đơn phải là số nguyên ≥ 0." };
   }
 
+  // KHÁCH SỈ / KHÁCH RIÊNG: admin giữ riêng, nhân viên không thêm vào luồng của mình được
+  // (thêm xong lead cũng bị ẩn ngay — báo thẳng thay vì để họ tưởng mất số). Admin thêm
+  // thì lead mang cờ ẩn như mọi khách sỉ khác.
+  const laKhachSi = await isWholesalePhone(phone);
+  if (laKhachSi && !canSeeWholesale(user)) {
+    return {
+      ok: false,
+      error:
+        "Số này là khách sếp chăm riêng (khách sỉ) — bạn không cần thêm hay gọi.",
+    };
+  }
+
   // TRÙNG SỐ: cảnh báo chứ KHÔNG chặn. Khách cũ mua lại là chuyện thường, chặn cứng
   // thì nhân viên mất số. Nhưng phải trả về lead cũ để họ biết mà mở ra xem lịch sử.
   const daCo = await db.query.leads.findFirst({
@@ -112,6 +125,7 @@ export async function taoLeadThuCong(
       address: input.address?.trim() || null,
       note: input.note?.trim() || null,
       status: assignedTo ? "moi" : "cho_chia",
+      wholesale: laKhachSi,
       assignedTo,
       assignedAt: assignedTo ? now : null,
       ...(laCskh ? { resaleUserId: user.id, resaleAssignedAt: now } : {}),

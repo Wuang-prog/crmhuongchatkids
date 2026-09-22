@@ -89,13 +89,15 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
       ],
     },
     {
+      // NỘI BỘ — chỉ admin (22/09/2026, sếp: "tách bạch menu khách sỉ riêng"). Trước đây
+      // Khách sỉ nằm lẫn trong nhóm gấp "Thêm", admin phải mở ra mới thấy.
+      title: "Nội bộ",
+      items: [{ href: "/wholesale", label: "Khách sỉ", Icon: Lock }],
+    },
+    {
       title: "Thêm",
       thuGon: true,
-      items: [
-        ...VAN_HANH_THEM,
-        ...BAO_CAO_THEM,
-        { href: "/wholesale", label: "Khách sỉ", Icon: Lock },
-      ],
+      items: [...VAN_HANH_THEM, ...BAO_CAO_THEM],
     },
     {
       title: "Quản trị",

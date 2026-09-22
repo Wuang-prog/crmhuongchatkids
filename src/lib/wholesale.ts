@@ -71,9 +71,7 @@ export function blockedWholesale(
  * Điều kiện WHERE cần thêm vào MỌI truy vấn lead của màn hình thao tác.
  * Trả `undefined` với admin (thấy tất cả) để gọi kèm and(...) cho gọn.
  */
-export function hideWholesaleCond(
-  user: Pick<User, "role">,
-): SQL | undefined {
+export function hideWholesaleCond(user: Pick<User, "role">): SQL | undefined {
   return canSeeWholesale(user) ? undefined : eq(leads.wholesale, false);
 }
 
@@ -178,4 +176,17 @@ export async function wholesalePhoneSet(
     .from(wholesaleCustomers)
     .where(inArray(wholesaleCustomers.phone, list));
   return new Set(rows.map((r) => r.phone));
+}
+
+/** Sửa tên gọi / ghi chú của một khách sỉ (không đụng SĐT hay cờ ẩn). */
+export async function suaThongTinKhachSi(
+  id: number,
+  data: { name: string | null; note: string | null },
+): Promise<boolean> {
+  const r = await db
+    .update(wholesaleCustomers)
+    .set({ name: data.name, note: data.note })
+    .where(eq(wholesaleCustomers.id, id))
+    .returning({ id: wholesaleCustomers.id });
+  return r.length > 0;
 }
