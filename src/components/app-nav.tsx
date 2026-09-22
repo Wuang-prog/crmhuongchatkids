@@ -83,6 +83,13 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
       ],
     },
     {
+      // NỘI BỘ — chỉ admin (22/09/2026, sếp: "tách bạch menu khách sỉ riêng"). Trước đây
+      // Khách sỉ nằm lẫn trong nhóm gấp "Thêm", admin phải mở ra mới thấy. Đặt ngay dưới
+      // Vận hành: để cuối menu thì laptop 768–900px bị thẻ tài khoản che, phải cuộn.
+      title: "Nội bộ",
+      items: [{ href: "/wholesale", label: "Khách sỉ", Icon: Lock }],
+    },
+    {
       title: "Báo cáo",
       items: [
         { href: "/reports/overview", label: "Tổng quan", Icon: LayoutGrid },
@@ -90,12 +97,6 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/reports/funnel", label: "Phễu", Icon: Filter },
         { href: "/reports/speed", label: "Tốc độ gọi", Icon: Timer },
       ],
-    },
-    {
-      // NỘI BỘ — chỉ admin (22/09/2026, sếp: "tách bạch menu khách sỉ riêng"). Trước đây
-      // Khách sỉ nằm lẫn trong nhóm gấp "Thêm", admin phải mở ra mới thấy.
-      title: "Nội bộ",
-      items: [{ href: "/wholesale", label: "Khách sỉ", Icon: Lock }],
     },
     {
       title: "Thêm",
