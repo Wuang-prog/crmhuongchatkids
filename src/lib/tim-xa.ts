@@ -112,7 +112,11 @@ export function timXa(q: string, cay: CayXa, toiDa = 12): KetQuaTimXa[] {
         const d = Math.max(dMoi, dCu);
         if (d === 0) continue;
         const theoTenMoi = dMoi > 0 && dMoi >= dCu;
-        const cungTen = mois.some((m) => m === tenCu);
+        // "Cùng tên" tính theo ĐÚNG xã mới đang khớp, không phải bất kỳ xã mới nào: xã cũ
+        // bị chia (vd Thị trấn Đông Anh → Phúc Thịnh / Thư Lâm / Đông Anh) chỉ cùng tên
+        // với Xã Đông Anh — gắn nhãn khi tìm "Phúc Thịnh" là dắt sale chọn nhầm.
+        const cungTen =
+          theoTenMoi && mois.some((m) => m === tenCu && diem(m, ten) === dMoi);
         ds.push({
           cityId: c.cityId,
           districtId: dn.districtId,

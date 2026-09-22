@@ -102,6 +102,33 @@ describe("timXa", () => {
     });
   });
 
+  it("'cùng tên' chỉ tính theo xã mới đang tìm — xã cũ bị chia không được gắn nhầm", () => {
+    const cay: CayXa = [
+      {
+        cityId: 254,
+        city: "Hà Nội",
+        districts: [
+          {
+            districtId: 5387,
+            district: "Huyện Đông Anh",
+            wards: [
+              {
+                wardId: 7,
+                ward: "Thị trấn Đông Anh",
+                moi: "Xã Phúc Thịnh / Xã Thư Lâm / Xã Đông Anh",
+              },
+              { wardId: 8, ward: "Xã Bắc Hồng", moi: "Xã Phúc Thịnh" },
+            ],
+          },
+        ],
+      },
+    ];
+    const phucThinh = timXa("phúc thịnh, hà nội", cay);
+    expect(phucThinh.find((x) => x.wardId === 7)?.cungTen).toBe(false);
+    const dongAnh = timXa("xã đông anh, hà nội", cay);
+    expect(dongAnh.find((x) => x.wardId === 7)?.cungTen).toBe(true);
+  });
+
   it("gõ quá ngắn thì không tìm", () => {
     expect(timXa("x", CAY)).toEqual([]);
   });
