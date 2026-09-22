@@ -19,6 +19,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatMoney } from "@/lib/format";
 import { customerTag } from "@/lib/customer-tag";
 import { doDiaGioi } from "@/lib/do-dia-gioi";
+import { goiYTheoDiaChiMoi, timXa, type KetQuaTimXa } from "@/lib/tim-xa";
 import { tinhCkTungDong } from "@/lib/chiet-khau";
 import { createShippingOrder } from "./ship-actions";
 import { suaDonHang } from "./sua-don-action";
@@ -75,7 +76,8 @@ export type CityNode = {
   districts: {
     districtId: number;
     district: string;
-    wards: { wardId: number; ward: string }[];
+    // moi/tinhMoi: tên sau sáp nhập 01/07/2025 (lib/tim-xa.ts, migration 0048).
+    wards: { wardId: number; ward: string; moi?: string; tinhMoi?: string }[];
   }[];
 };
 
@@ -284,6 +286,26 @@ export function ShipOrderDialog({
     distNode?.district,
     cityNode?.city,
   ].filter(Boolean) as string[];
+  // TÌM XÃ THEO TÊN MỚI (22/09/2026 — "phần mềm thiếu nhiều huyện xã"): khách đọc địa chỉ
+  // sau sáp nhập (không có huyện, xã đã gộp) còn Nhanh vẫn nhận mã 3 cấp CŨ. Gõ tên mới →
+  // ra các xã cũ đã gộp vào để chọn. Xem lib/tim-xa.ts.
+  const [timXaQ, setTimXaQ] = useState("");
+  const ketQuaTimXa =
+    useAddr && timXaQ.trim().length >= 2 ? timXa(timXaQ, locs, 10) : [];
+  const goiYMoi =
+    useAddr && !wardId && address.trim()
+      ? goiYTheoDiaChiMoi(address, locs)
+      : null;
+  function chonXa(r: KetQuaTimXa) {
+    setCityId(String(r.cityId));
+    setCity(r.city);
+    setDistrictId(String(r.districtId));
+    setDistrict(r.district);
+    setWardId(String(r.wardId));
+    setWard(r.ward);
+    setTimXaQ("");
+    setTenDaDo([]);
+  }
   const [goods, setGoods] = useState(
     defaultCod != null ? String(defaultCod) : "",
   );
@@ -677,6 +699,81 @@ export function ShipOrderDialog({
               </p>
             )}
           </div>
+          {goiYMoi && (
+            <div className="border-primary/25 bg-primary/5 space-y-1.5 rounded-lg border p-2 text-xs">
+              <p>
+                Địa chỉ mới <b>“{goiYMoi.tenMoi}”</b> gộp từ các xã cũ dưới đây.
+                Hỏi khách trước đây thuộc xã nào; không rõ thì chọn dòng{" "}
+                <b>cùng tên</b>.
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {goiYMoi.ds.map((r) => (
+                  <button
+                    key={r.wardId}
+                    type="button"
+                    onClick={() => chonXa(r)}
+                    className="hc-chip rounded-lg px-2 py-1 text-left font-medium pointer-coarse:min-h-11"
+                  >
+                    {r.ward} · {r.district}
+                    {r.cungTen ? " · cùng tên" : ""}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {useAddr && (
+            <div className="space-y-1">
+              <Label htmlFor="tim-xa" className="text-xs">
+                Tìm xã/phường — gõ tên MỚI (sau sáp nhập) hoặc tên cũ
+              </Label>
+              <Input
+                id="tim-xa"
+                value={timXaQ}
+                onChange={(e) => setTimXaQ(e.target.value)}
+                // Ô này nằm TRONG form lên đơn: Enter mặc định = gửi đơn sang Nhanh.
+                // Chặn lại, Enter chỉ chọn kết quả đầu.
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    if (ketQuaTimXa[0]) chonXa(ketQuaTimXa[0]);
+                  }
+                }}
+                placeholder="VD: Phúc Thịnh, Hà Nội"
+                autoComplete="off"
+              />
+              {timXaQ.trim().length >= 2 && (
+                <ul className="bg-popover border-border max-h-64 overflow-y-auto rounded-lg border shadow-sm">
+                  {ketQuaTimXa.length === 0 ? (
+                    <li className="text-muted-foreground px-3 py-2 text-xs">
+                      Không thấy xã nào khớp — thử gõ ngắn hơn, hoặc thêm tỉnh
+                      sau dấu phẩy.
+                    </li>
+                  ) : (
+                    ketQuaTimXa.map((r) => (
+                      <li key={r.wardId}>
+                        <button
+                          type="button"
+                          onClick={() => chonXa(r)}
+                          className="hover:bg-muted w-full px-3 py-1.5 text-left pointer-coarse:py-2.5"
+                        >
+                          <span className="block text-sm">
+                            {r.ward} · {r.district} · {r.city}
+                          </span>
+                          {r.moi && (
+                            <span className="text-muted-foreground block text-xs">
+                              nay thuộc {r.moi}
+                              {r.tinhMoi ? `, ${r.tinhMoi}` : ""}
+                              {r.cungTen ? " · cùng tên" : ""}
+                            </span>
+                          )}
+                        </button>
+                      </li>
+                    ))
+                  )}
+                </ul>
+              )}
+            </div>
+          )}
           {useAddr ? (
             // Điện thoại: 3 ô xếp DỌC. Ép 3 cột trên màn 390px thì mỗi ô còn ~87px chữ,
             // "Thành phố Hồ Chí Minh" / "Phường Nguyễn Thái Bình" bị truncate cắt mất

@@ -58,7 +58,7 @@ export function chuanHoa(s: string): string {
  * Phải cắt vì khách gõ "Cống Vị" trần, hoặc "P. Cống Vị", hoặc "phuong cong vi" —
  * so nguyên tên có tiền tố thì gần như không bao giờ khớp.
  */
-function boTienTo(s: string): string {
+export function boTienTo(s: string): string {
   return chuanHoa(s)
     .replace(
       /^(tinh|thanh pho|tp|quan|huyen|thi xa|tx|phuong|xa|thi tran|tt|q|h|p)\s+/,

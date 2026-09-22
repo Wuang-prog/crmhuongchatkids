@@ -1,7 +1,8 @@
 import "server-only";
 import { asc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { nhanhLocations, nhanhProducts } from "@/db/schema";
+import { nhanhDiaGioiMoi, nhanhLocations, nhanhProducts } from "@/db/schema";
+import { boTienTo } from "@/lib/do-dia-gioi";
 
 // Đọc danh mục Nhanh ĐÃ SYNC sẵn trong DB (nhanh_products / nhanh_locations) cho các
 // picker lúc lên đơn. THUẦN ĐỌC DB — KHÔNG gọi API Nhanh. Chuẩn bị cho v3 order/add (cần
@@ -63,7 +64,14 @@ export type CityNode = {
   districts: {
     districtId: number;
     district: string;
-    wards: { wardId: number; ward: string }[];
+    wards: {
+      wardId: number;
+      ward: string;
+      /** Tên xã/phường MỚI sau sáp nhập 01/07/2025 (nhiều thì nối " / "). */
+      moi?: string;
+      /** Tỉnh mới — CHỈ có khi khác tên tỉnh cũ (vd Hà Giang → Tuyên Quang). */
+      tinhMoi?: string;
+    }[];
   }[];
 };
 
@@ -75,15 +83,33 @@ export async function getNhanhLocationTree(): Promise<CityNode[]> {
   if (locationCache && Date.now() - locationCache.at < CATALOG_TTL_MS) {
     return locationCache.data;
   }
-  const rows = await db
-    .select({
-      cityId: nhanhLocations.cityId,
-      districtId: nhanhLocations.districtId,
-      wardId: nhanhLocations.wardId,
-      location: nhanhLocations.location,
-    })
-    .from(nhanhLocations)
-    .orderBy(asc(nhanhLocations.location));
+  const [rows, moiRows] = await Promise.all([
+    db
+      .select({
+        cityId: nhanhLocations.cityId,
+        districtId: nhanhLocations.districtId,
+        wardId: nhanhLocations.wardId,
+        location: nhanhLocations.location,
+      })
+      .from(nhanhLocations)
+      .orderBy(asc(nhanhLocations.location)),
+    // Tên MỚI sau sáp nhập (22/09/2026): khách đọc "Xã Phúc Thịnh, Hà Nội" (không huyện)
+    // nên sale phải tìm được xã CŨ theo tên mới — xem lib/tim-xa.ts.
+    db
+      .select({
+        wardId: nhanhDiaGioiMoi.wardId,
+        xaMoi: nhanhDiaGioiMoi.xaMoi,
+        tinhMoi: nhanhDiaGioiMoi.tinhMoi,
+      })
+      .from(nhanhDiaGioiMoi)
+      .catch(() => [] as { wardId: number; xaMoi: string; tinhMoi: string }[]),
+  ]);
+  const moiTheoXa = new Map<number, { xa: string[]; tinh: string }>();
+  for (const m of moiRows) {
+    const cu = moiTheoXa.get(m.wardId);
+    if (cu) cu.xa.push(m.xaMoi);
+    else moiTheoXa.set(m.wardId, { xa: [m.xaMoi], tinh: m.tinhMoi });
+  }
 
   const cities = new Map<number, CityNode>();
   for (const r of rows) {
@@ -104,7 +130,15 @@ export async function getNhanhLocationTree(): Promise<CityNode[]> {
       cnode.districts.push(dnode);
     }
     if (!dnode.wards.some((w) => w.wardId === r.wardId)) {
-      dnode.wards.push({ wardId: r.wardId, ward });
+      const m = moiTheoXa.get(r.wardId);
+      dnode.wards.push({
+        wardId: r.wardId,
+        ward,
+        ...(m ? { moi: m.xa.join(" / ") } : {}),
+        ...(m && boTienTo(m.tinh) !== boTienTo(city)
+          ? { tinhMoi: m.tinh }
+          : {}),
+      });
     }
   }
   const tree = [...cities.values()].sort((a, b) =>

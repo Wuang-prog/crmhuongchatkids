@@ -706,6 +706,20 @@ export const nhanhLocations = pgTable(
   (t) => [primaryKey({ columns: [t.cityId, t.districtId, t.wardId] })],
 );
 
+// ĐỊA GIỚI SAU SÁP NHẬP 01/07/2025 → xã CŨ (v1) — migration 0048 (22/09/2026).
+// Nhanh vẫn khuyên lên đơn bằng mã 3 cấp cũ, nhưng khách đọc địa chỉ theo tên MỚI (không
+// có huyện). Mỗi xã cũ (ward_id v1) nay thuộc xã/tỉnh mới nào — để ô chọn địa chỉ tìm được
+// theo tên mới. Nguồn: VietMap (Administrative data provided by VietMap).
+export const nhanhDiaGioiMoi = pgTable(
+  "nhanh_dia_gioi_moi",
+  {
+    wardId: integer("ward_id").notNull(),
+    xaMoi: text("xa_moi").notNull(),
+    tinhMoi: text("tinh_moi").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.wardId, t.xaMoi] })],
+);
+
 // ─── ADS AGENT — ĐÃ GỠ (dọn rác 05/08/2026) ─────────────────────────────────────
 // `agent_config` (1 dòng) + `agent_decisions` (15 dòng, bản ghi cuối 23/07/2026) là dấu
 // vết của bản thử agent tối ưu ad chạy trong CRM. Bản thử đã dừng: KHÔNG code nào trong
