@@ -1,5 +1,10 @@
 import Link from "next/link";
-import { lamSachNhan } from "@/lib/nhan-khach";
+import {
+  dangLocCham,
+  docLocCham,
+  qsLocCham,
+  whereLocCham,
+} from "@/lib/loc-cham-soc";
 import {
   and,
   asc,
@@ -7,11 +12,9 @@ import {
   desc,
   eq,
   gte,
-  ilike,
   inArray,
   isNotNull,
   lte,
-  or,
   sql,
 } from "drizzle-orm";
 import {
@@ -25,7 +28,6 @@ import {
 import { db } from "@/db";
 import { leadActivities, leads, type Lead } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
-import { cuoiThangVn, dauThangVn } from "@/lib/thang-vn";
 import { getMemberProjectIds } from "@/lib/api";
 import {
   getProjectsForUser,
@@ -189,22 +191,12 @@ function LeadCard({
   );
 }
 
-function vnDayStartOf(s?: string): Date | null {
-  if (!s) return null;
-  const d = new Date(`${s}T00:00:00+07:00`);
-  return isNaN(d.getTime()) ? null : d;
-}
-function vnDayEndOf(s?: string): Date | null {
-  if (!s) return null;
-  const d = new Date(`${s}T23:59:59.999+07:00`);
-  return isNaN(d.getTime()) ? null : d;
-}
-
 export default async function MyLeadsPage({
   searchParams,
 }: {
   // cq = tìm SĐT/tên trong khách chăm · cdf/cdt = lọc theo NGÀY GIAO SỐ (ngày được chia)
-  // cgf/cgt = NGÀY GIAO HÀNG · cnf/cnt = NGÀY GHI CHÚ GẦN NHẤT · cnhan = THẺ
+  // cgf/cgt = NGÀY GIAO HÀNG · cnf/cnt = NGÀY GHI CHÚ GẦN NHẤT · ccf/cct = LẦN CHĂM SÓC
+  // GẦN NHẤT · chf/cht + chqh = HẸN CHĂM SÓC TIẾP (quá hạn) · cnhan = THẺ
   // (chị QL 14/09/2026: "Lọc ngày giao · Lọc ghi chú gần nhất · Gắn thẻ" cho màn chăm sóc)
   searchParams: Promise<{
     tab?: string;
@@ -216,6 +208,11 @@ export default async function MyLeadsPage({
     cgt?: string;
     cnf?: string;
     cnt?: string;
+    ccf?: string;
+    cct?: string;
+    chf?: string;
+    cht?: string;
+    chqh?: string;
     cnhan?: string;
   }>;
 }) {
@@ -224,32 +221,21 @@ export default async function MyLeadsPage({
   // admin cũng vào được (tránh ngõ cụt nếu admin tự nhận lead).
   requireRolePage(user, ["sale", "resale", "ql", "admin"]);
   const sp = await searchParams;
-  const careSearch = (sp.cq ?? "").trim();
+  // BỘ LỌC CHĂM SÓC — đọc MỘT CHỖ (lib/loc-cham-soc.ts) để thanh "← Trước · Tiếp →"
+  // ở trang khách dùng đúng bộ lọc này. 24/09/2026: lọc ra 97 khách mà thanh vẫn chạy
+  // 1/644 vì hai nơi tự dựng điều kiện riêng.
+  const loc = docLocCham(sp);
+  const locQs = qsLocCham(sp);
+  const careSearch = loc.q;
   // Lọc theo NGÀY GIAO SỐ (resale_assigned_at) — chị QL chia số theo đợt, CSKH lọc đúng
   // đợt mình vừa nhận (yêu cầu 27/07/2026).
-  const careFrom = vnDayStartOf(sp.cdf);
-  const careTo = vnDayEndOf(sp.cdt);
+
   // Lọc thêm cho CSKH (14/09/2026): ngày GIAO HÀNG, ngày GHI CHÚ GẦN NHẤT, THẺ. Ba thứ
   // này /leads đã có nhưng CSKH không vào được /leads — họ chỉ có màn này.
-  const giaoFrom = vnDayStartOf(sp.cgf);
-  const giaoTo = vnDayEndOf(sp.cgt);
-  const noteFrom = vnDayStartOf(sp.cnf);
-  const noteTo = vnDayEndOf(sp.cnt);
-  const careNhan = lamSachNhan(sp.cnhan ? [sp.cnhan] : [])[0] ?? "";
+  const careNhan = loc.nhan;
   // Ghi chú gần nhất = max(created_at) ghi chú TAY (note hoặc chăm sóc) — khách chưa
   // có ghi chú thì max = null → không khớp, tự rơi ra khi lọc theo ngày ghi chú.
-  const ghiChuCuoiSql = sql`(select max(la.created_at) from lead_activities la where la.lead_id = ${leads.id} and la.user_id is not null and la.type in ('note','cham_soc'))`;
-  const dangLocCare = Boolean(
-    careSearch ||
-    careFrom ||
-    careTo ||
-    sp.cmon ||
-    giaoFrom ||
-    giaoTo ||
-    noteFrom ||
-    noteTo ||
-    careNhan,
-  );
+  const dangLocCare = dangLocCham(loc);
   // admin thường không nằm project_members → scope theo mọi project admin thấy được
   // (để lead admin tự nhận vẫn hiện). ql/sale/resale scope theo project mình là member.
   const memberIds =
@@ -297,18 +283,15 @@ export default async function MyLeadsPage({
    * Dùng `delivered_at` (ngày khách nhận hàng) chứ không dùng ngày chia: khách mua
    * tháng nào là mốc gọi lại có ý nghĩa, còn ngày chia chỉ phản ánh lúc quản lý bấm nút.
    */
-  const cmon = /^\d{4}-\d{2}$/.test(sp.cmon ?? "") ? sp.cmon! : "";
+  const cmon = loc.thang;
   // Mốc đầu/cuối tháng tính THẲNG TỪ CHUỖI "YYYY-MM", không đi qua getUTCMonth().
   //
   // Bản đầu (11/08/2026) sai đúng chỗ này: `new Date("2026-08-01T00:00:00+07:00")` là
   // 2026-07-31T17:00Z, nên `getUTCMonth()` trả về THÁNG 7; cộng 1 ra lại tháng 8 và mốc
   // cuối rơi vào 31/07 16:59Z — tức KẾT THÚC TRƯỚC LÚC BẮT ĐẦU. Mọi tháng đều ra rỗng
   // trong khi ô chọn vẫn ghi "08/2026 (412)". Cả tính năng chết mà nhìn như không có lỗi.
-  const cmonFrom = cmon ? dauThangVn(cmon) : null;
-  const cmonTo = cmon ? cuoiThangVn(cmon) : null;
 
   const CARE_LIST_LIMIT = 200; // trang duyệt/kết quả tìm — có "đang xem X/Y" nếu vượt
-  const carePhoneLike = careSearch ? `%${careSearch}%` : "";
 
   const [
     myLeads,
@@ -378,26 +361,9 @@ export default async function MyLeadsPage({
           // Danh sách duyệt (gần nhất) HOẶC kết quả tìm SĐT/tên, có thể kèm lọc theo
           // NGÀY GIAO SỐ (resale_assigned_at).
           db.query.leads.findMany({
-            where: and(
-              careScope,
-              careSearch
-                ? or(
-                    ilike(leads.phone, carePhoneLike),
-                    ilike(leads.name, carePhoneLike),
-                  )
-                : undefined,
-              careFrom ? gte(leads.resaleAssignedAt, careFrom) : undefined,
-              careTo ? lte(leads.resaleAssignedAt, careTo) : undefined,
-              cmonFrom ? gte(leads.deliveredAt, cmonFrom) : undefined,
-              cmonTo ? lte(leads.deliveredAt, cmonTo) : undefined,
-              giaoFrom ? gte(leads.deliveredAt, giaoFrom) : undefined,
-              giaoTo ? lte(leads.deliveredAt, giaoTo) : undefined,
-              noteFrom ? sql`${ghiChuCuoiSql} >= ${noteFrom}` : undefined,
-              noteTo ? sql`${ghiChuCuoiSql} <= ${noteTo}` : undefined,
-              careNhan
-                ? sql`${leads.nhan} @> array[${careNhan}]::text[]`
-                : undefined,
-            ),
+            where: whereLocCham(loc, careScope),
+            // Thứ tự PHẢI khớp hàng "my-care" trong lib/call-queue.ts — lệch thứ tự là
+            // nút Tiếp nhảy sang khách khác với thứ tự trên danh sách.
             orderBy: desc(leads.closedAt),
             limit: CARE_LIST_LIMIT,
           }),
@@ -573,6 +539,12 @@ export default async function MyLeadsPage({
             giaoTo={sp.cgt}
             noteFrom={sp.cnf}
             noteTo={sp.cnt}
+            chamFrom={sp.ccf}
+            chamTo={sp.cct}
+            henFrom={sp.chf}
+            henTo={sp.cht}
+            henQuaHan={sp.chqh === "1"}
+            qs={locQs}
             nhan={careNhan || undefined}
             month={cmon || undefined}
             byMonth={careByMonth}
@@ -735,6 +707,12 @@ export default async function MyLeadsPage({
             giaoTo={sp.cgt}
             noteFrom={sp.cnf}
             noteTo={sp.cnt}
+            chamFrom={sp.ccf}
+            chamTo={sp.cct}
+            henFrom={sp.chf}
+            henTo={sp.cht}
+            henQuaHan={sp.chqh === "1"}
+            qs={locQs}
             nhan={careNhan || undefined}
             month={cmon || undefined}
             byMonth={careByMonth}

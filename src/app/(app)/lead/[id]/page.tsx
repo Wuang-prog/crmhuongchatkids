@@ -50,6 +50,7 @@ import { PhoneChip } from "@/components/phone-chip";
 import { LeadAge } from "@/components/lead-age";
 import { UserAvatar } from "@/components/user-avatar";
 import { getCallNav, getLeadListNav, isCallListKey } from "@/lib/call-queue";
+import { docLocCham, qsLocCham, type ThamSoLocCham } from "@/lib/loc-cham-soc";
 import type { LeadFilters } from "@/lib/lead-filters";
 import { CallNavBar } from "./call-nav";
 import { CallHotkeys } from "./call-hotkeys";
@@ -67,11 +68,14 @@ export default async function LeadDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<LeadFilters & { from?: string; lenDon?: string }>;
+  searchParams: Promise<
+    LeadFilters & { from?: string; lenDon?: string } & ThamSoLocCham
+  >;
 }) {
   const user = await requireUser();
   const { id } = await params;
-  const { from, lenDon, ...listFilters } = await searchParams;
+  const sp = await searchParams;
+  const { from, lenDon, ...listFilters } = sp;
   const leadId = Number(id);
   if (!Number.isInteger(leadId)) notFound();
 
@@ -500,7 +504,10 @@ export default async function LeadDetailPage({
     from === "leads"
       ? await getLeadListNav(user, lead.projectId, listFilters, lead.id)
       : isCallListKey(from)
-        ? await getCallNav(user, from, lead.id)
+        ? await getCallNav(user, from, lead.id, {
+            loc: docLocCham(sp),
+            qs: qsLocCham(sp),
+          })
         : null;
 
   return (
@@ -591,7 +598,11 @@ export default async function LeadDetailPage({
         <div
           className={`min-w-0 space-y-3 lg:max-h-[calc(100dvh-11rem)] lg:overflow-y-auto lg:pr-1${canShip ? " order-2 lg:order-none" : ""}`}
         >
-          <HoSoKhachCard leadId={lead.id} thongKe={thongKe} danhTinh={danhTinh} />
+          <HoSoKhachCard
+            leadId={lead.id}
+            thongKe={thongKe}
+            danhTinh={danhTinh}
+          />
           <Card className="hc-panel">
             <CardContent className="space-y-2.5 pt-0">
               <PhoneChip

@@ -61,11 +61,14 @@ function CareRow({
   lead,
   highlight,
   don,
+  qs,
 }: {
   lead: CareLead;
   highlight?: boolean;
   /** Đơn đã mua của khách — CSKH cần biết trước khi bấm gọi. */
   don?: TomTatDonCard;
+  /** Bộ lọc đang xem — mang sang trang khách để thanh Trước/Tiếp chạy đúng tập. */
+  qs?: string;
 }) {
   return (
     // Nút gọi đứng NGOÀI <Link> (không lồng <a> trong <a>) — chăm sóc sau bán cũng là
@@ -74,7 +77,7 @@ function CareRow({
       <Link
         // ?from=my-care → trang chi tiết hiện thanh "← Trước · Tiếp →" để chăm xong
         // nhảy nhanh sang khách kế, không phải quay lại danh sách.
-        href={`/lead/${lead.id}?from=my-care`}
+        href={`/lead/${lead.id}?from=my-care${qs ? `&${qs}` : ""}`}
         className="hc-panel hc-lift hover:border-primary/40 focus-visible:ring-ring/35 block h-full min-w-0 flex-1 p-2.5 transition-colors focus-visible:ring-3 focus-visible:outline-none pointer-coarse:min-h-11"
         style={{
           borderLeftColor: `var(${STATUS_META[lead.status].cssVar})`,
@@ -207,6 +210,12 @@ export function CareTab({
   giaoTo,
   noteFrom,
   noteTo,
+  chamFrom,
+  chamTo,
+  henFrom,
+  henTo,
+  henQuaHan,
+  qs,
   nhan,
 }: {
   /** Việc chăm tự sinh ở mốc 3/5/7/15/30 ngày sau giao hàng (bảng care_tasks). */
@@ -230,6 +239,18 @@ export function CareTab({
   thangNhanSo?: { mon: string; n: number; ds: number }[];
   /** leadId → tóm tắt đơn đã mua. */
   donTheoLead?: Record<number, TomTatDonCard>;
+  /** Lọc thêm (chị QL 24/09/2026): lần CHĂM SÓC gần nhất + HẸN chăm sóc tiếp. */
+  chamFrom?: string;
+  chamTo?: string;
+  henFrom?: string;
+  henTo?: string;
+  henQuaHan?: boolean;
+  /**
+   * Chuỗi tham số lọc hiện tại — gắn vào link sang trang khách để thanh
+   * "← Trước · Tiếp →" chạy trong ĐÚNG tập đang lọc (chị QL 24/09/2026: lọc 97 khách
+   * mà thanh vẫn đếm 644).
+   */
+  qs?: string;
   /** Lọc thêm (chị QL 14/09/2026): ngày GIAO HÀNG, ngày GHI CHÚ GẦN NHẤT, THẺ. */
   giaoFrom?: string;
   giaoTo?: string;
@@ -240,7 +261,18 @@ export function CareTab({
   // LỌC THEO THÁNG CŨNG LÀ ĐANG LỌC (03/09/2026). Thiếu `month` ở đây thì khi người
   // chăm chọn tháng: tiêu đề vẫn ghi như danh sách đầy đủ, nút "Xoá lọc" không hiện, và
   // khối "hôm nay cần chăm" vẫn nằm chen giữa kết quả lọc — nhìn không ra là đang lọc.
-  const locThem = Boolean(giaoFrom || giaoTo || noteFrom || noteTo || nhan);
+  const locThem = Boolean(
+    giaoFrom ||
+    giaoTo ||
+    noteFrom ||
+    noteTo ||
+    chamFrom ||
+    chamTo ||
+    henFrom ||
+    henTo ||
+    henQuaHan ||
+    nhan,
+  );
   const searching =
     Boolean(search && search.trim()) ||
     Boolean(dateFrom || dateTo) ||
@@ -334,6 +366,7 @@ export function CareTab({
                 lead={l}
                 highlight
                 don={donTheoLead?.[l.id]}
+                qs={qs}
               />
             ))}
           </div>
@@ -343,7 +376,10 @@ export function CareTab({
       <section>
         {/* Tìm SĐT/tên + lọc theo NGÀY GIAO SỐ (đợt được chia) — server-side, resale giữ
             hàng nghìn số vẫn tra được. tab=care ẩn để reload vẫn ở đúng tab. */}
-        <form method="GET" className="hc-panel mb-2.5 flex flex-wrap items-end gap-2 p-2.5">
+        <form
+          method="GET"
+          className="hc-panel mb-2.5 flex flex-wrap items-end gap-2 p-2.5"
+        >
           <input type="hidden" name="tab" value="care" />
           <Input
             name="cq"
@@ -415,7 +451,8 @@ export function CareTab({
               dùng. Chị QL 14/09/2026: "Lọc ngày giao · Lọc ghi chú gần nhất · Gắn thẻ". */}
           <details className="basis-full" open={locThem}>
             <summary className="text-primary cursor-pointer text-xs font-medium select-none">
-              Lọc thêm: ngày giao hàng · ghi chú gần nhất · thẻ
+              Lọc thêm: ngày giao hàng · ghi chú gần nhất · chăm sóc gần nhất ·
+              hẹn chăm · thẻ
             </summary>
             <div className="mt-2 flex flex-wrap items-end gap-2">
               <label className="flex flex-col gap-0.5">
@@ -453,6 +490,55 @@ export function CareTab({
                   defaultValue={noteTo ?? ""}
                   className="w-[140px]"
                 />
+              </label>
+              {/* LỊCH SỬ CHĂM SÓC — lần chăm sóc gần nhất (hẹp hơn "ghi chú gần
+                  nhất": chỉ tính lần ghi chăm sóc, không tính ghi chú thường). */}
+              <label className="flex flex-col gap-0.5">
+                <span className="text-muted-foreground text-[11px]">
+                  Chăm gần nhất từ
+                </span>
+                <DateField
+                  name="ccf"
+                  defaultValue={chamFrom ?? ""}
+                  className="w-[140px]"
+                />
+              </label>
+              <label className="flex flex-col gap-0.5">
+                <span className="text-muted-foreground text-[11px]">đến</span>
+                <DateField
+                  name="cct"
+                  defaultValue={chamTo ?? ""}
+                  className="w-[140px]"
+                />
+              </label>
+              {/* LỊCH CHĂM SÓC — hẹn chăm sóc tiếp đã đặt trên từng khách. */}
+              <label className="flex flex-col gap-0.5">
+                <span className="text-muted-foreground text-[11px]">
+                  Hẹn chăm từ
+                </span>
+                <DateField
+                  name="chf"
+                  defaultValue={henFrom ?? ""}
+                  className="w-[140px]"
+                />
+              </label>
+              <label className="flex flex-col gap-0.5">
+                <span className="text-muted-foreground text-[11px]">đến</span>
+                <DateField
+                  name="cht"
+                  defaultValue={henTo ?? ""}
+                  className="w-[140px]"
+                />
+              </label>
+              <label className="flex items-center gap-1.5 self-end pb-2 text-xs font-medium">
+                <input
+                  type="checkbox"
+                  name="chqh"
+                  value="1"
+                  defaultChecked={henQuaHan}
+                  className="size-4"
+                />
+                Chỉ hẹn đã tới/quá hạn
               </label>
               <label className="flex flex-col gap-0.5">
                 <span className="text-muted-foreground text-[11px]">Thẻ</span>
@@ -503,7 +589,12 @@ export function CareTab({
           <>
             <div className={GRID}>
               {list.map((l) => (
-                <CareRow key={l.id} lead={l} don={donTheoLead?.[l.id]} />
+                <CareRow
+                  key={l.id}
+                  lead={l}
+                  don={donTheoLead?.[l.id]}
+                  qs={qs}
+                />
               ))}
             </div>
             {/* CẢNH BÁO CẮT DANH SÁCH — kể cả khi ĐANG LỌC. Trước đây có `!searching`

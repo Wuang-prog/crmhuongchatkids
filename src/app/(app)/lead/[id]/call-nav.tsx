@@ -16,7 +16,7 @@ export function CallNavBar({ nav }: { nav: CallNav }) {
     nav.key === "leads"
       ? `/leads${nav.qs ? `?${nav.qs}` : ""}`
       : nav.key === "my-care"
-        ? "/my?tab=care"
+        ? `/my?tab=care${nav.qs ? `&${nav.qs}` : ""}`
         : "/my";
   return (
     <nav

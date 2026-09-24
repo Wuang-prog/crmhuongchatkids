@@ -21,6 +21,7 @@ import {
   type LeadFilters,
 } from "@/lib/lead-filters";
 import { hideWholesaleCond } from "@/lib/wholesale";
+import { dieuKienLocCham, type LocCham } from "@/lib/loc-cham-soc";
 
 /**
  * MỤC 18 + 20 — HÀNG GỌI TUẦN TỰ.
@@ -91,7 +92,10 @@ export function needCallCond(now: Date = new Date()): SQL {
       isNotNull(leads.henLaiAt),
       lte(leads.henLaiAt, now),
     ),
-    and(eq(leads.status, "dang_goi"), lte(leads.updatedAt, staleCallCutoff(now))),
+    and(
+      eq(leads.status, "dang_goi"),
+      lte(leads.updatedAt, staleCallCutoff(now)),
+    ),
   )!;
 }
 
@@ -137,20 +141,30 @@ export async function getCallQueueIds(
   user: User,
   key: CallListKey,
   now = Date.now(),
+  loc?: LocCham,
 ): Promise<number[]> {
   const memberIds = await scopeProjectIds(user);
   if (memberIds.length === 0) return [];
 
   if (key === "my-care") {
+    /**
+     * PHẢI KHỚP TỪNG ĐIỀU KIỆN với danh sách "Khách chăm sóc" ở /my (tab care):
+     *
+     * - KHÔNG lọc trạng thái nữa: từ 07/09/2026 danh sách đó nhận cả khách `moi` (QL
+     *   giao tay, CSKH tự thêm). Giữ `chot/len_don` ở đây làm hai bên đếm khác nhau.
+     * - Có `loc`: áp ĐÚNG bộ lọc đang xem (lib/loc-cham-soc.ts). Trước 24/09/2026 hàng
+     *   này bỏ qua bộ lọc nên chị QL lọc ra 97 khách mà thanh vẫn chạy "1/644" và bấm
+     *   Tiếp thì nhảy sang khách ngoài bộ lọc.
+     */
     const rows = await db.query.leads.findMany({
       columns: { id: true },
       where: and(
         eq(leads.resaleUserId, user.id),
-        inArray(leads.status, ["chot", "len_don"]),
         inArray(leads.projectId, memberIds),
         // Khách sỉ không nằm trong hàng gọi — nếu lọt vào, "Tiếp" nhảy tới lead bị
         // canViewLead chặn → redirect về trang chủ, mất chỗ. Khớp bộ lọc ở /my.
         hideWholesaleCond(user),
+        ...(loc ? dieuKienLocCham(loc) : []),
       ),
       orderBy: desc(leads.closedAt),
       limit: NAV_MAX, // resale có thể giữ hàng nghìn khách — phủ hết cho nút Trước/Tiếp
@@ -240,8 +254,15 @@ export async function getCallNav(
   user: User,
   key: CallListKey,
   leadId: number,
+  /** Bộ lọc màn "Khách chăm sóc" đang áp (chỉ dùng cho hàng my-care). */
+  cham?: { loc: LocCham; qs: string },
 ): Promise<CallNav | null> {
-  const ids = await getCallQueueIds(user, key);
+  const ids = await getCallQueueIds(
+    user,
+    key,
+    Date.now(),
+    key === "my-care" ? cham?.loc : undefined,
+  );
   const i = ids.indexOf(leadId);
   if (i === -1) return null;
   return {
@@ -251,5 +272,7 @@ export async function getCallNav(
     total: ids.length,
     prevId: i > 0 ? ids[i - 1] : null,
     nextId: i < ids.length - 1 ? ids[i + 1] : null,
+    // Mang bộ lọc sang lead kế + nút quay lại danh sách → vẫn đúng tập đang xem.
+    qs: key === "my-care" && cham?.qs ? cham.qs : undefined,
   };
 }
