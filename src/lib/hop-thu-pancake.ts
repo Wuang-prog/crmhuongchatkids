@@ -10,6 +10,7 @@ import { decryptSecret } from "@/lib/crypto";
 import {
   guiTin,
   layHoiThoai,
+  layThePage,
   layTin,
   pancakeDangBiHan,
   type HoiThoaiPancake,
@@ -728,4 +729,40 @@ export async function traLoiPancake(
     })
     .where(eq(conversations.id, conversationId));
   return { ok: true };
+}
+
+// ── MÀU THẺ PANCAKE (25/09/2026 — chủ: "chia màu sắc tên sale giống như bên pancake") ──
+// Đọc thẳng màu thẻ của từng page Pancake trong job, gộp lại theo tên thẻ đã chuẩn hoá.
+// Cache 1 giờ trong tiến trình: màu thẻ gần như không đổi, còn Pancake thì hay chặn tần
+// suất — không được gọi mỗi lần mở hộp thư. Lỗi → trả map rỗng, giao diện dùng màu mặc định.
+const mauCache = new Map<number, { luc: number; mau: Record<string, string> }>();
+const MAU_TTL_MS = 60 * 60_000;
+
+export async function layMauThePancake(projectId: number): Promise<Record<string, string>> {
+  const hit = mauCache.get(projectId);
+  if (hit && Date.now() - hit.luc < MAU_TTL_MS) return hit.mau;
+  const mau: Record<string, string> = {};
+  try {
+    const tks = await db.query.channelAccounts.findMany({
+      where: and(eq(channelAccounts.projectId, projectId), eq(channelAccounts.nhaCungCap, "pancake")),
+    });
+    for (const tk of tks) {
+      const token = tokenCua(tk);
+      if (!token || !tk.externalId) continue;
+      const r = await layThePage(token, tk.externalId);
+      if ("loi" in r) continue;
+      for (const t of r.the) {
+        const k = t.ten.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
+        if (!mau[k]) mau[k] = t.mau; // page đầu giữ màu khi 2 page đặt khác nhau
+      }
+    }
+  } catch {
+    // không có màu thì thôi — không được làm sập hộp thư
+  }
+  // Lấy được rỗng (Pancake đang chặn) thì chỉ giữ 5 phút rồi thử lại, không khoá 1 giờ.
+  mauCache.set(projectId, {
+    luc: Object.keys(mau).length ? Date.now() : Date.now() - MAU_TTL_MS + 5 * 60_000,
+    mau,
+  });
+  return mau;
 }

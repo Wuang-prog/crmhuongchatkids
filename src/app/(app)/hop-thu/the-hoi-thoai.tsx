@@ -6,6 +6,7 @@ import { Tag } from "lucide-react";
 import { toast } from "sonner";
 import { NHAN_SAN, NHAN_TOI_DA, NHAN_TOI_DA_KY_TU } from "@/lib/nhan-khach";
 import { loiTiengViet } from "@/lib/loi-api";
+import { khoaThe, kieuThe } from "@/lib/mau-the";
 import { cn } from "@/lib/utils";
 
 /**
@@ -19,10 +20,13 @@ export function TheHoiThoai({
   conversationId,
   nhan,
   coQuyen,
+  mauThe = {},
 }: {
   conversationId: number;
   nhan: string[] | null;
   coQuyen: boolean;
+  /** tên thẻ đã chuẩn hoá → màu Pancake (chip cùng màu với Pancake). */
+  mauThe?: Record<string, string>;
 }) {
   const router = useRouter();
   const [ds, setDs] = useState<string[]>(nhan ?? []);
@@ -82,6 +86,7 @@ export function TheHoiThoai({
           key={t}
           className="bg-primary/10 text-primary max-w-[9rem] truncate rounded px-1.5 py-0.5 text-[11px] font-medium"
           title={t}
+          style={kieuThe(mauThe[khoaThe(t)], true)}
         >
           {t}
         </span>

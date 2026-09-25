@@ -467,3 +467,25 @@ export function kenhTuNenTang(
   if (s.includes("facebook") || s === "fb") return "facebook";
   return "khac";
 }
+
+/**
+ * THẺ CỦA PAGE kèm MÀU (`GET public_api/v1/pages/{id}/tags`) — đo thật 25/09/2026:
+ * `{tags:[{id, text, color:"#d21190", lighten_color, is_deactive}]}`. Chữ thẻ có khi dính
+ * khoảng trắng cuối ("Thu Huyền ", "CLy ") — so khớp phải chuẩn hoá. Dùng để tô tên sale
+ * trong CRM đúng màu đội đã quen trên Pancake.
+ */
+export async function layThePage(
+  pageToken: string,
+  pageId: string,
+): Promise<{ the: { id: number; ten: string; mau: string }[] } | { loi: string }> {
+  const j = await goi(
+    `${PUBLIC_V1}/pages/${encodeURIComponent(pageId)}/tags?page_access_token=${encodeURIComponent(pageToken)}`,
+  );
+  const loi = loiCua(j);
+  if (loi) return { loi };
+  const ds = ((j.tags as Record<string, unknown>[] | undefined) ?? [])
+    .filter((t) => t && t.text && !t.is_deactive)
+    .map((t) => ({ id: Number(t.id), ten: String(t.text), mau: String(t.color ?? "") }))
+    .filter((t) => /^#[0-9a-f]{6}$/i.test(t.mau));
+  return { the: ds };
+}

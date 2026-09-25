@@ -23,6 +23,8 @@ import { CustomerPanel, type DonTrongChat } from "./customer-panel";
 import { ThanhSale } from "./thanh-sale";
 import { ThanhTheSale, type SaleTheo } from "./thanh-the-sale";
 import { docNhanSuBanHang } from "@/lib/so-lieu-ban-hang";
+import { layMauThePancake } from "@/lib/hop-thu-pancake";
+import { khoaThe, kieuThe } from "@/lib/mau-the";
 import { TuDongMoi } from "./tu-dong-moi";
 import { UserAvatar } from "@/components/user-avatar";
 import { getNhanhCarriers, isNhanhMock } from "@/lib/nhanh";
@@ -234,9 +236,11 @@ export default async function InboxPage({
     .where(dieuKien)
     .orderBy(desc(conversations.tinCuoiAt))
     .limit(soHien + 1);
-  const [nhanSuJob, nhanSuBan] = await Promise.all([
+  const [nhanSuJob, nhanSuBan, mauThe] = await Promise.all([
     getProjectTeam(project.id),
     docNhanSuBanHang(project.id),
+    // Màu thẻ thật trên Pancake (cache 1 giờ) — tên sale cùng màu như đội quen nhìn.
+    layMauThePancake(project.id),
   ]);
   // Thanh SALE theo THẺ PANCAKE (25/09/2026): đội Sale chat đang làm, có khai thẻ tên.
   const saleTheo: SaleTheo[] = nhanSuBan
@@ -247,14 +251,22 @@ export default async function InboxPage({
   const conNua = duLieu.length > soHien;
   const ds = conNua ? duLieu.slice(0, soHien) : duLieu;
 
-  const boLoc = (
-    <div className="hc-panel flex flex-wrap items-center gap-2 p-2">
+  // THANH CÔNG CỤ MỎNG (25/09/2026 — chủ: "các thanh ở trên cần ẩn hiện hợp lý hơn, chiếm
+  // diện tích quá nhiều, cần nổi bật đoạn chat"). Gộp tiêu đề + tìm + lọc + chọn page +
+  // (phải) trạng thái tự làm mới và link phễu vào MỘT khối, nút nhỏ lại — trước đây tiêu
+  // đề to + khối lọc 2 hàng ăn ~160px đầu màn iPad, khung chat còn 2 tin.
+  const boLoc = (phai?: React.ReactNode) => (
+    <div className="hc-panel flex flex-wrap items-center gap-1.5 p-1.5">
+      <h1 className="font-heading flex shrink-0 items-center gap-1.5 pr-1 pl-1 text-sm font-bold">
+        <MessagesSquare className="text-primary size-4" aria-hidden />
+        Hộp thư
+      </h1>
       {/* Biểu mẫu GET thuần: không cần mã trình duyệt, Enter là tìm, bấm Back là quay
           lại đúng kết quả cũ. */}
       <form
         action="/hop-thu"
         method="get"
-        className="flex min-w-[18rem] flex-1 items-center"
+        className="flex max-w-sm min-w-[11rem] flex-1 items-center"
       >
         {chiDangCho && <input type="hidden" name="chuaDoc" value="1" />}
         {loc && <input type="hidden" name="nv" value={loc} />}
@@ -272,7 +284,7 @@ export default async function InboxPage({
             defaultValue={q}
             placeholder="Tìm tên khách hoặc nội dung tin…"
             aria-label="Tìm hội thoại"
-            className="border-input bg-card h-9 w-full rounded-lg border pr-2 pl-8 text-sm shadow-[inset_0_1px_0_oklch(1_0_0/0.75)] pointer-coarse:min-h-11"
+            className="border-input bg-card h-8 w-full rounded-lg border pr-2 pl-8 text-sm shadow-[inset_0_1px_0_oklch(1_0_0/0.75)] pointer-coarse:min-h-9"
           />
         </div>
       </form>
@@ -284,7 +296,7 @@ export default async function InboxPage({
         })}
         title="Hội thoại mà người nói câu cuối là khách — shop chưa trả lời"
         className={cn(
-          "hc-chip rounded-lg px-2.5 py-1.5 text-xs font-semibold",
+          "hc-chip rounded-lg px-2 py-1 text-xs font-semibold",
           chiDangCho ? "border-primary bg-primary text-primary-foreground" : "",
         )}
       >
@@ -298,7 +310,7 @@ export default async function InboxPage({
           n: undefined,
         })}
         className={cn(
-          "hc-chip rounded-lg px-2.5 py-1.5 text-xs font-semibold",
+          "hc-chip rounded-lg px-2 py-1 text-xs font-semibold",
           loc === "me"
             ? "border-primary bg-primary text-primary-foreground"
             : "",
@@ -313,7 +325,7 @@ export default async function InboxPage({
           n: undefined,
         })}
         className={cn(
-          "hc-chip rounded-lg px-2.5 py-1.5 text-xs font-semibold",
+          "hc-chip rounded-lg px-2 py-1 text-xs font-semibold",
           loc === "chua"
             ? "border-primary bg-primary text-primary-foreground"
             : "",
@@ -331,8 +343,8 @@ export default async function InboxPage({
       )}
       {/* GỘP / TÁCH THEO PAGE — chỉ hiện khi job có từ 2 page. */}
       {theoPage.length > 1 && (
-        <div className="border-border/70 flex basis-full flex-wrap items-center gap-1.5 border-t pt-2 text-xs">
-          <span className="text-muted-foreground px-1 font-semibold">Page</span>
+        <div className="flex flex-wrap items-center gap-1 text-xs">
+          <span className="text-muted-foreground pl-1 font-semibold">Page</span>
           <Link
             href={duongDan({ page: undefined, c: undefined, n: undefined })}
             className={cn(
@@ -353,9 +365,9 @@ export default async function InboxPage({
                 c: undefined,
                 n: undefined,
               })}
-              title={`${p.cho} khách đang chờ`}
+              title={`${p.ten} — ${p.cho} khách đang chờ`}
               className={cn(
-                "hc-chip rounded-lg px-2 py-1 font-semibold",
+                "hc-chip max-w-[15rem] truncate rounded-lg px-2 py-1 font-semibold",
                 pageHopLe === p.id
                   ? "border-primary bg-primary text-primary-foreground"
                   : "",
@@ -367,6 +379,7 @@ export default async function InboxPage({
           ))}
         </div>
       )}
+      {phai && <div className="ml-auto flex items-center gap-1.5">{phai}</div>}
     </div>
   );
 
@@ -396,8 +409,7 @@ export default async function InboxPage({
   if (ds.length === 0) {
     return (
       <div className="space-y-3">
-        <PageHeader icon={MessagesSquare} title="Hộp thư" description={moTa} />
-        {boLoc}
+        {boLoc(<span className="text-muted-foreground text-[11px]">{moTa}</span>)}
         <p className="text-muted-foreground text-sm">
           Không có hội thoại nào khớp bộ lọc.
         </p>
@@ -544,12 +556,17 @@ export default async function InboxPage({
     // `100dvh − 14rem` = đoán chiều cao đầu trang; khối lọc có thêm hàng "Page" khi job
     // có 2 page nên đoán hụt → cả trang cuộn, đầu trang bị khuất (ảnh chủ gửi 25/09).
     <div className="space-y-3 md:flex md:h-[calc(100dvh-6.5rem)] md:flex-col md:gap-3 md:space-y-0 xl:h-[calc(100dvh-7rem)]">
-      <PageHeader
-        icon={MessagesSquare}
-        title="Hộp thư"
-        description={moTa}
-        actions={
+      {/* Tiêu đề to + mô tả nay gộp vào thanh công cụ mỏng (xem boLoc) — số liệu tóm
+          tắt để ở tooltip + chữ nhỏ màn rộng, nhường chỗ cho khung chat. */}
+      <div className={cn(daChon && "hidden md:block")}>
+        {boLoc(
           <>
+            <span
+              className="text-muted-foreground hidden text-[11px] 2xl:inline"
+              title={moTa}
+            >
+              {ds.length}/{tongHop.tong} hội thoại
+            </span>
             {/* Tin mới tự hiện, không phải F5 (21/09/2026). Chỉ hiện chữ khi MẤT kết
                 nối — lúc bình thường không thêm nhiễu lên màn hình. */}
             <TuDongMoi conversationId={chon.id} />
@@ -561,10 +578,9 @@ export default async function InboxPage({
                 Phễu tin nhắn
               </Link>
             ) : null}
-          </>
-        }
-      />
-      <div className={cn(daChon && "hidden md:block")}>{boLoc}</div>
+          </>,
+        )}
+      </div>
       {/* BA CỘT CHỈ KHI THẬT SỰ VỪA (04/09/2026).
           Trước đây bố cục bật 3 cột ngay từ md (768px) với hai cột hai bên KHOÁ CỨNG
           288px + 256px. Cửa sổ hẹp hơn ~1.150px là khung tin nhắn bị bóp còn vài chục
@@ -662,6 +678,7 @@ export default async function InboxPage({
                   {c.nhan.slice(0, 3).map((l) => (
                     <span
                       key={l}
+                      style={kieuThe(mauThe[khoaThe(l)], true)}
                       className="bg-primary/10 text-primary rounded-full px-1.5 py-px text-[9px] font-semibold"
                     >
                       {l}
@@ -698,11 +715,11 @@ export default async function InboxPage({
             // Điện thoại: khoá chiều cao 70dvh để TIN NHẮN cuộn bên trong và ô trả lời
             // luôn nằm trong tầm mắt — để cao tự do thì tin dài đẩy ô trả lời xuống tận
             // cuối trang, sale phải cuộn cả trang mới nhắn được.
-            "hc-panel flex h-[70dvh] min-h-0 min-w-0 flex-col md:col-start-2 md:row-start-1 md:h-auto",
+            "hc-panel flex h-[calc(100dvh-10.75rem)] min-h-[22rem] min-w-0 flex-col md:col-start-2 md:row-start-1 md:h-auto",
             !daChon && "hidden md:flex",
           )}
         >
-          <div className="border-border/75 bg-card/85 flex flex-wrap items-center gap-2 border-b p-3">
+          <div className="border-border/75 bg-card/85 flex flex-wrap items-center gap-x-2 gap-y-1 border-b px-2.5 py-1.5">
             {/* Quay lại danh sách — chỉ cần trên điện thoại (máy tính thấy cả 2 cột). */}
             <Link
               href={duongDan({ c: undefined })}
@@ -731,6 +748,19 @@ export default async function InboxPage({
                 Lên đơn
               </a>
             )}
+            {/* Gắn thẻ ngay đầu khung chat (chị QL 15/09) — cùng bộ thẻ, cùng API với bảng
+                thông tin khách; bảng đó nằm dưới/ngoài tầm mắt người đang trả lời.
+                25/09: nằm CÙNG HÀNG với tên khách (trước là một hàng riêng) — đầu khung
+                chat còn một dòng, nhường chiều cao cho tin nhắn. */}
+            <div className="min-w-0">
+              <TheHoiThoai
+                key={`the-${chon.id}`}
+                conversationId={chon.id}
+                nhan={chon.nhan}
+                coQuyen={Boolean(vaiTro)}
+                mauThe={mauThe}
+              />
+            </div>
             <span className="ml-auto flex items-center gap-2">
               <span className="text-muted-foreground hidden text-xs sm:inline">
                 Sale:
@@ -747,16 +777,6 @@ export default async function InboxPage({
                 {chon.page}
               </span>
             </span>
-            {/* Gắn thẻ ngay đầu khung chat (chị QL 15/09) — cùng bộ thẻ, cùng API với bảng
-                thông tin khách; bảng đó nằm dưới/ngoài tầm mắt người đang trả lời. */}
-            <div className="basis-full">
-              <TheHoiThoai
-                key={`the-${chon.id}`}
-                conversationId={chon.id}
-                nhan={chon.nhan}
-                coQuyen={Boolean(vaiTro)}
-              />
-            </div>
           </div>
 
           {/* flex-col-reverse + mảng tin theo thứ tự MỚI→CŨ: trình duyệt tự neo thanh
@@ -944,6 +964,7 @@ export default async function InboxPage({
               conversationId={chon.id}
               nhan={chon.nhan}
               ds={saleTheo}
+              mauThe={mauThe}
             />
           )}
           {vaiTro && saleTheo.length === 0 && (
