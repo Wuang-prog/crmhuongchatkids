@@ -49,10 +49,17 @@ export function CommandPalette({
   role,
   projects,
   selectedProjectId,
+  rail = false,
 }: {
   role: string;
   projects: Job[];
   selectedProjectId: number | null;
+  /**
+   * Nút mở nằm trong DẢI BIỂU TƯỢNG (thanh bên dưới 1280px): co thành ô vuông chỉ còn
+   * kính lúp. KHÔNG được bỏ hẳn nút — máy tính bảng không có Ctrl+K, đây là đường duy
+   * nhất để đổi job.
+   */
+  rail?: boolean;
 }) {
   const router = useRouter();
   const [mo, setMo] = useState(false);
@@ -151,14 +158,27 @@ export function CommandPalette({
       <button
         type="button"
         onClick={() => doiMo(true)}
-        className="border-sidebar-border bg-sidebar-accent/78 text-sidebar-foreground hover:bg-sidebar-accent focus-visible:ring-ring/35 flex h-9 w-full items-center gap-2 rounded-xl border px-2.5 text-sm shadow-[inset_0_1px_0_oklch(1_0_0/0.1),0_12px_28px_-22px_oklch(0.08_0.03_258/0.75)] transition-colors focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
+        className={cn(
+          "border-sidebar-border bg-sidebar-accent/78 text-sidebar-foreground hover:bg-sidebar-accent focus-visible:ring-ring/35 flex h-9 w-full items-center gap-2 rounded-xl border px-2.5 text-sm shadow-[inset_0_1px_0_oklch(1_0_0/0.1),0_12px_28px_-22px_oklch(0.08_0.03_258/0.75)] transition-colors focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11",
+          rail && "max-xl:mx-auto max-xl:size-11 max-xl:justify-center max-xl:px-0",
+        )}
         aria-label="Mở bảng lệnh — chuyển job hoặc nhảy màn hình"
+        title={
+          rail
+            ? `Job: ${projects.find((p) => p.id === selectedProjectId)?.name ?? "chưa chọn"} — bấm để đổi`
+            : undefined
+        }
       >
-        <Search className="size-3.5 shrink-0" aria-hidden />
-        <span className="min-w-0 flex-1 truncate text-left">
+        <Search className={cn("size-3.5 shrink-0", rail && "max-xl:size-4.5")} aria-hidden />
+        <span className={cn("min-w-0 flex-1 truncate text-left", rail && "max-xl:hidden")}>
           {projects.find((p) => p.id === selectedProjectId)?.name ?? "Chọn job"}
         </span>
-        <kbd className="bg-white/12 text-sidebar-foreground/72 hidden rounded px-1 py-0.5 font-mono text-[10px] md:inline">
+        <kbd
+          className={cn(
+            "bg-white/12 text-sidebar-foreground/72 hidden rounded px-1 py-0.5 font-mono text-[10px] md:inline",
+            rail && "max-xl:hidden",
+          )}
+        >
           Ctrl K
         </kbd>
       </button>

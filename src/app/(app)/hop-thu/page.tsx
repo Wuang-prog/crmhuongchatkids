@@ -522,7 +522,11 @@ export default async function InboxPage({
   ]);
 
   return (
-    <div className="space-y-3">
+    // Từ md: cả màn cao ĐÚNG bằng vùng nội dung (100dvh − topbar 64px − lề trên/dưới
+    // 20px, xl 24px) rồi để lưới ăn phần còn lại bằng flex-1. Trước đây lưới đặt cứng
+    // `100dvh − 14rem` = đoán chiều cao đầu trang; khối lọc có thêm hàng "Page" khi job
+    // có 2 page nên đoán hụt → cả trang cuộn, đầu trang bị khuất (ảnh chủ gửi 25/09).
+    <div className="space-y-3 md:flex md:h-[calc(100dvh-6.5rem)] md:flex-col md:gap-3 md:space-y-0 xl:h-[calc(100dvh-7rem)]">
       <PageHeader
         icon={MessagesSquare}
         title="Hộp thư"
@@ -548,25 +552,33 @@ export default async function InboxPage({
           Trước đây bố cục bật 3 cột ngay từ md (768px) với hai cột hai bên KHOÁ CỨNG
           288px + 256px. Cửa sổ hẹp hơn ~1.150px là khung tin nhắn bị bóp còn vài chục
           pixel — chữ rơi xuống mỗi dòng MỘT KÝ TỰ, đọc không nổi (đo thật: 72px ở cửa
-          sổ 929px). Nay dùng lưới: md–lg hai cột (danh sách + tin nhắn, thông tin khách
-          nằm dưới), từ xl mới tách cột thứ ba, bề rộng nới dần theo màn hình. */}
+          sổ 929px). Nay dùng lưới: md hai cột (danh sách + tin nhắn, thông tin khách nằm
+          dưới), từ lg tách cột thứ ba, bề rộng nới dần theo màn hình.
+
+          25/09/2026 — 3 cột từ LG (1024px), không còn đợi XL: thanh bên dưới 1280px đã co
+          thành dải 72px (app-nav.tsx) nên có thêm 184px. Trước đó iPad ngang 1194px rơi
+          vào 2 cột, panel khách bị kẹp 208px ở đáy → khung chat còn ~190px cao = 2 tin.
+          Bề rộng nội dung = màn − thanh bên − lề (md/lg: 72+40, xl+: 256+48). Mỗi mốc
+          đã cộng cột trái + cột giữa TỐI THIỂU + cột phải + 2 khe 12px cho vừa:
+            lg  1024 → 912:  224 + 288 + 240 + 24 = 776
+            xl  1280 → 976:  256 + 352 + 272 + 24 = 904  (bản cũ 984 → tràn 8px)
+            2xl 1536 → 1232: 304 + 512 + 304 + 24 = 1144 */}
       <div
         className={cn(
           "grid gap-3",
-          "md:h-[calc(100dvh-14rem)]",
-          "md:grid-cols-[16rem_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)_auto]",
-          "lg:grid-cols-[18rem_minmax(0,1fr)]",
-          // Cột giữa tối thiểu tính theo BỀ RỘNG CÒN LẠI sau thanh bên 256px + lề: ở xl
-          // (1280) main chỉ ~1.000px; đặt min 34rem thì 288+544+288 tràn → cột hồ sơ
-          // khách bị cắt và trang có thanh cuộn ngang (đo 16/09 ở 1.400px).
-          "xl:grid-cols-[17rem_minmax(26rem,1fr)_17rem] xl:grid-rows-[minmax(0,1fr)]",
+          // Sàn 24rem: màn quá thấp (điện thoại xoay ngang ≥768px, cao ~390px) thì thà
+          // để trang cuộn còn hơn bóp khung chat còn vài chục pixel.
+          "md:min-h-[24rem] md:flex-1",
+          "md:grid-cols-[15rem_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)_auto]",
+          "lg:grid-cols-[14rem_minmax(18rem,1fr)_15rem] lg:grid-rows-[minmax(0,1fr)]",
+          "xl:grid-cols-[16rem_minmax(22rem,1fr)_17rem]",
           "2xl:grid-cols-[19rem_minmax(32rem,1fr)_19rem]",
         )}
       >
         {/* Danh sách hội thoại */}
         <div
           className={cn(
-            "hc-panel max-h-[65dvh] min-w-0 overflow-y-auto md:row-span-2 md:max-h-none xl:row-span-1",
+            "hc-panel max-h-[65dvh] min-w-0 overflow-y-auto md:row-span-2 md:max-h-none lg:row-span-1",
             daChon && "hidden md:block",
           )}
         >
@@ -922,7 +934,9 @@ export default async function InboxPage({
         <CustomerPanel
           key={chon.id}
           className={cn(
-            "md:col-start-2 md:row-start-2 md:max-h-52 xl:col-start-3 xl:row-start-1 xl:max-h-none",
+            // md (máy tính bảng dọc): nằm dưới khung chat, cao tối đa 288px — màn dọc
+            // dư chiều cao, 208px cũ phải cuộn cả tab Tạo đơn. lg+: thành cột phải.
+            "md:col-start-2 md:row-start-2 md:max-h-72 lg:col-start-3 lg:row-start-1 lg:max-h-none",
             !daChon && "hidden md:block",
           )}
           conversationId={chon.id}

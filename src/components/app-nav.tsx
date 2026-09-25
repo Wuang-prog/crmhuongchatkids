@@ -1,11 +1,13 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   BadgeDollarSign,
   CalendarClock,
   ChartColumn,
+  Ellipsis,
   FileUp,
   Filter,
   HandCoins,
@@ -32,6 +34,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 type NavItem = { href: string; label: string; Icon: LucideIcon };
 /** `thuGon`: nhóm gấp lại mặc định (bấm tiêu đề để mở) — cho các màn dùng thưa. */
@@ -209,13 +212,22 @@ export function AppNav({
   role,
   badges,
   onNavigate,
+  dayDu = false,
 }: {
   role: string;
   badges?: NavBadges;
   onNavigate?: () => void;
+  /**
+   * Luôn hiện bản ĐẦY ĐỦ (có chữ) bất kể bề rộng màn — cho menu trượt trên điện thoại.
+   * Không có cờ này thì menu điện thoại (<768px) rơi vào dải biểu tượng và chỉ còn icon.
+   */
+  dayDu?: boolean;
 }) {
   const pathname = usePathname();
   const groups = NAV_BY_ROLE[role] ?? [];
+  const [moThem, setMoThem] = useState(false);
+  const dangO = (href: string) =>
+    pathname === href || (href !== "/" && pathname.startsWith(href + "/"));
 
   // href → badge (số + màu). needCall & queue khác màu để QL không lẫn 2 con số.
   const badgeFor = (href: string): { n: number; cls: string } | null => {
@@ -232,8 +244,112 @@ export function AppNav({
     return null;
   };
 
+  /**
+   * DẢI BIỂU TƯỢNG 72px dưới 1280px (25/09/2026 — chủ: "tối ưu giao diện cho tất cả
+   * các nền tảng", đưa ảnh Pancake làm mẫu). Đo trên iPad ngang 1194px: thanh bên 256px
+   * làm khung chat hộp thư chỉ còn ~190px cao, xem được đúng 2 tin.
+   *
+   * HAI cây DOM, CSS chọn theo bề rộng — KHÔNG đo màn bằng JS: đo bằng JS thì lần vẽ đầu
+   * luôn ra cây sai rồi nháy sang cây đúng, ở mọi lần mở trang.
+   * Nhóm GẤP ("Thêm", 11 màn dùng thưa) không trải thành 11 biểu tượng giống nhau không
+   * ai nhận ra, mà gom vào MỘT nút mở danh sách có chữ.
+   */
+  const nhomRail = groups.filter((g) => !g.thuGon);
+  const mucThem = groups.filter((g) => g.thuGon).flatMap((g) => g.items);
+  const dangTrongThem = mucThem.some(({ href }) => dangO(href));
+
+  const railItem = ({ href, label, Icon }: NavItem) => {
+    const active = dangO(href);
+    const badge = badgeFor(href);
+    return (
+      <Link
+        key={href}
+        href={href}
+        onClick={onNavigate}
+        // Không có chữ nào hiện ra: title để di chuột thấy tên, aria-label cho trình đọc.
+        title={label}
+        aria-label={label}
+        className={cn(
+          "relative flex size-11 shrink-0 items-center justify-center rounded-2xl transition-all",
+          active
+            ? "bg-[linear-gradient(135deg,var(--primary),color-mix(in_oklab,var(--primary),black_10%))] text-primary-foreground shadow-[0_16px_34px_-22px_color-mix(in_oklab,var(--primary)_92%,black)] ring-1 ring-white/18"
+            : "text-sidebar-foreground/78 hover:bg-white/[0.09] hover:text-sidebar-accent-foreground",
+        )}
+      >
+        <Icon className="size-5 shrink-0" aria-hidden />
+        {badge && (
+          <span
+            className={cn(
+              "ring-sidebar absolute -top-1 -right-1 inline-flex min-w-4 items-center justify-center rounded-full px-1 py-0.5 font-mono text-[9px] leading-none font-semibold tabular-nums ring-2",
+              badge.cls,
+            )}
+          >
+            {badge.n > 99 ? "99+" : badge.n}
+          </span>
+        )}
+      </Link>
+    );
+  };
+
+  const railNav = (
+    <nav className="flex flex-col items-center gap-1 xl:hidden" aria-label="Điều hướng">
+      {nhomRail.map((g, gi) => (
+        <div key={g.title ?? gi} className="flex flex-col items-center gap-1">
+          {/* Vạch ngăn nhóm thay cho tiêu đề nhóm — ở 72px không còn chỗ cho chữ. */}
+          {gi > 0 && <span className="bg-sidebar-foreground/12 my-1 h-px w-6" aria-hidden />}
+          {g.items.map(railItem)}
+        </div>
+      ))}
+      {mucThem.length > 0 && (
+        <Popover open={moThem} onOpenChange={setMoThem}>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              title={`Thêm · ${mucThem.length} màn`}
+              aria-label={`Thêm ${mucThem.length} màn`}
+              className={cn(
+                "mt-1 flex size-11 shrink-0 items-center justify-center rounded-2xl transition-all",
+                dangTrongThem
+                  ? "bg-white/[0.12] text-sidebar-accent-foreground ring-1 ring-white/18"
+                  : "text-sidebar-foreground/78 hover:bg-white/[0.09] hover:text-sidebar-accent-foreground",
+              )}
+            >
+              <Ellipsis className="size-5" aria-hidden />
+            </button>
+          </PopoverTrigger>
+          <PopoverContent side="right" align="end" className="w-56 gap-0.5 p-1.5">
+            {mucThem.map(({ href, label, Icon }) => (
+              <Link
+                key={href}
+                href={href}
+                onClick={() => {
+                  setMoThem(false);
+                  onNavigate?.();
+                }}
+                className={cn(
+                  "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm pointer-coarse:min-h-11",
+                  dangO(href)
+                    ? "bg-primary text-primary-foreground font-semibold"
+                    : "hover:bg-muted",
+                )}
+              >
+                <Icon className="size-4 shrink-0" aria-hidden />
+                <span className="truncate">{label}</span>
+              </Link>
+            ))}
+          </PopoverContent>
+        </Popover>
+      )}
+    </nav>
+  );
+
   return (
-    <nav className="flex flex-col gap-1">
+    <>
+      {!dayDu && railNav}
+      <nav
+        className={cn("flex-col gap-1", dayDu ? "flex" : "hidden xl:flex")}
+        aria-label="Điều hướng"
+      >
       {groups.map((group, gi) => {
         const dangTrong = group.items.some(
           ({ href }) => pathname === href || pathname.startsWith(href + "/"),
@@ -300,6 +416,7 @@ export function AppNav({
           </Wrap>
         );
       })}
-    </nav>
+      </nav>
+    </>
   );
 }

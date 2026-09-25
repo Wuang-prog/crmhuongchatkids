@@ -52,7 +52,9 @@ export function Topbar({
           </SheetTrigger>
           <SheetContent side="left" className="bg-sidebar w-72 p-0">
             <SheetTitle className="sr-only">Menu điều hướng</SheetTitle>
+            {/* dayDu: menu trượt rộng 288px — hiện đủ chữ, không dùng dải biểu tượng. */}
             <SidebarContent
+              dayDu
               user={user}
               projects={projects}
               selectedProjectId={selectedProjectId}
