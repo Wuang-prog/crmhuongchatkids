@@ -10,6 +10,7 @@ import {
   bigint,
   timestamp,
   jsonb,
+  numeric,
   primaryKey,
   index,
   uniqueIndex,
@@ -1246,3 +1247,64 @@ export const conversationMessagesRelations = relations(
     }),
   }),
 );
+
+/**
+ * NHÂN SỰ BÁN HÀNG (25/09/2026, migration 0047) — nối một NGƯỜI với dấu vết của họ ở
+ * từng hệ: thẻ tên trên hội thoại Pancake, tên NV trên đơn Nhanh, tài khoản CRM.
+ * Đội Sale chat KHÔNG có tài khoản CRM, và thẻ/tên Nhanh viết khác nhau ("Nhu quynh" vs
+ * "Quỳnh Như") — QL chốt ai là ai ở trang /sale. So khớp qua `chuanHoaTen` (không phân
+ * biệt hoa/thường, khoảng trắng thừa). Xem lib/nhan-su-ban-hang.ts.
+ */
+export const nhanSuBanHang = pgTable("nhan_su_ban_hang", {
+  id: serial("id").primaryKey(),
+  projectId: integer("project_id")
+    .notNull()
+    .references(() => projects.id),
+  ten: text("ten").notNull(),
+  /** 'sale' = chat Pancake, lên đơn trên Nhanh · 'cskh' = nhận khách giao chăm trong CRM. */
+  nhom: text("nhom").notNull().$type<"sale" | "cskh">(),
+  userId: integer("user_id").references(() => users.id),
+  thePancake: text("the_pancake").array().notNull().default(sql`'{}'::text[]`),
+  tenNhanh: text("ten_nhanh").array().notNull().default(sql`'{}'::text[]`),
+  dangLam: boolean("dang_lam").notNull().default(true),
+  updatedBy: integer("updated_by").references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * SỔ CHI PHÍ theo job (25/09/2026, migration 0047). Ads Meta KHÔNG nhập ở đây — tự kéo
+ * từ tài khoản quảng cáo đã nối (lib/chi-tieu-meta.ts); loại 'ads' chỉ để cộng THÊM.
+ */
+export const chiPhi = pgTable(
+  "chi_phi",
+  {
+    id: serial("id").primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id),
+    /** Ngày phát sinh (lịch VN) — cột `date` nên không dính múi giờ. */
+    ngay: date("ngay").notNull(),
+    loai: text("loai").notNull().$type<
+      "ads" | "kol" | "van_phong_pham" | "tien_nha" | "dien_nuoc" | "khac"
+    >(),
+    soTien: bigint("so_tien", { mode: "number" }).notNull(),
+    ghiChu: text("ghi_chu"),
+    nguoiNhap: integer("nguoi_nhap")
+      .notNull()
+      .references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("chi_phi_job_ngay_idx").on(t.projectId, t.ngay)],
+);
+
+/** % giá vốn trên doanh thu, theo job — cho "lợi nhuận tạm tính" (migration 0047). */
+export const cauHinhTaiChinh = pgTable("cau_hinh_tai_chinh", {
+  projectId: integer("project_id")
+    .primaryKey()
+    .references(() => projects.id),
+  /** numeric(5,2) — drizzle trả CHUỖI ("35.00"), phải Number() khi đọc. */
+  giaVonPhanTram: numeric("gia_von_phan_tram", { precision: 5, scale: 2 }),
+  updatedBy: integer("updated_by").references(() => users.id),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});

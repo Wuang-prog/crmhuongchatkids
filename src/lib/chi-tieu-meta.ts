@@ -1,0 +1,97 @@
+import "server-only";
+import { eq } from "drizzle-orm";
+import { db } from "@/db";
+import { projectAdConfigs } from "@/db/schema";
+import { decryptSecret } from "@/lib/crypto";
+import {
+  fetchCampaignInsights,
+  fetchCampaignList,
+  resolveTermsToCampaignIds,
+} from "@/lib/meta-ads";
+
+/**
+ * CHI TIÊU QUẢNG CÁO META CỦA MỘT JOB trong một khoảng ngày VN — cho tab Marketing · chi
+ * phí và khối lợi nhuận trên Dashboard (25/09/2026, chủ chọn "ads tự lấy từ Meta").
+ *
+ * ⚠️ `project_ad_configs.campaign_ids` đang lưu TỪ KHOÁ ("HCMAB", "KBHC"), không phải ID:
+ * 2 job dùng CHUNG một tài khoản ads, từ khoá là thứ tách camp của từng job. Phải đổi từ
+ * khoá → ID theo đúng cách `/api/ads` đang làm (khớp tên camp). Truyền thẳng "HCMAB" vào
+ * bộ lọc `campaign.id IN [...]` của Meta thì ra 0đ mà không báo lỗi gì.
+ *
+ * Cache 10 phút trong bộ nhớ tiến trình: Meta tính rate limit, Dashboard bị mở/F5 liên tục.
+ */
+
+export type ChiTieuMeta =
+  | { ok: true; spend: number; soCamp: number; tuKhoa: string[] }
+  | { ok: false; loi: string };
+
+const TTL_MS = 10 * 60_000;
+const cache = new Map<string, { at: number; data: ChiTieuMeta }>();
+
+export async function layChiTieuMetaJob(
+  projectId: number,
+  /** YYYY-MM-DD theo lịch VN, tính CẢ hai đầu (Meta time_range cũng tính cả hai đầu). */
+  tu: string,
+  den: string,
+): Promise<ChiTieuMeta> {
+  const key = `${projectId}:${tu}:${den}`;
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < TTL_MS) return hit.data;
+
+  const data = await layMoi(projectId, tu, den);
+  // Lỗi cũng cache (ngắn hơn) — Meta đang chặn thì đừng dội thêm mỗi lần F5.
+  cache.set(key, { at: data.ok ? Date.now() : Date.now() - TTL_MS + 60_000, data });
+  return data;
+}
+
+async function layMoi(projectId: number, tu: string, den: string): Promise<ChiTieuMeta> {
+  const cfg = await db.query.projectAdConfigs.findFirst({
+    where: eq(projectAdConfigs.projectId, projectId),
+  });
+  if (!cfg?.enabled || !cfg.fbAdAccountId || !cfg.fbTokenCipher) {
+    return { ok: false, loi: "Job chưa nối tài khoản quảng cáo Meta (Project & webhook)." };
+  }
+  let token: string;
+  try {
+    token = decryptSecret(cfg.fbTokenCipher);
+  } catch {
+    return { ok: false, loi: "Không giải mã được token Meta của job." };
+  }
+
+  const tuKhoa = (cfg.campaignIds || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  // Không khai từ khoá = cả tài khoản. Hai job chung tài khoản thì số này là TỔNG hai job
+  // — không được coi là chi phí của riêng job này.
+  if (tuKhoa.length === 0) {
+    return {
+      ok: false,
+      loi: "Job chưa khai từ khoá campaign (Project & webhook) — tài khoản ads dùng chung nhiều job nên không tách được chi tiêu.",
+    };
+  }
+
+  let campaignIds: string[];
+  if (tuKhoa.some((t) => !/^\d{5,}$/.test(t))) {
+    const list = await fetchCampaignList(cfg.fbAdAccountId, token);
+    if (!list.ok) return { ok: false, loi: `Meta: ${list.error}` };
+    campaignIds = resolveTermsToCampaignIds(tuKhoa, list.campaigns).ids;
+    // Từ khoá không khớp camp nào: chi tiêu kỳ này THẬT SỰ là 0 (không phải lỗi).
+    if (campaignIds.length === 0) return { ok: true, spend: 0, soCamp: 0, tuKhoa };
+  } else {
+    campaignIds = tuKhoa;
+  }
+
+  const r = await fetchCampaignInsights(cfg.fbAdAccountId, token, "last_30d", campaignIds, {
+    from: tu,
+    to: den,
+  });
+  if (!r.ok) return { ok: false, loi: `Meta: ${r.error}` };
+  const camps = Object.values(r.campaigns);
+  return {
+    ok: true,
+    spend: Math.round(camps.reduce((t, c) => t + c.spend, 0)),
+    soCamp: camps.filter((c) => c.spend > 0).length,
+    tuKhoa,
+  };
+}

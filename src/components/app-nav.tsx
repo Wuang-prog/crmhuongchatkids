@@ -7,6 +7,7 @@ import {
   BadgeDollarSign,
   CalendarClock,
   ChartColumn,
+  Contact,
   Ellipsis,
   FileUp,
   Filter,
@@ -22,6 +23,7 @@ import {
   MessagesSquare,
   Package,
   PhoneCall,
+  Receipt,
   Repeat2,
   ShoppingCart,
   SquareKanban,
@@ -97,6 +99,9 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
       items: [
         { href: "/reports/overview", label: "Tổng quan", Icon: LayoutGrid },
         { href: "/reports/monthly", label: "Doanh số", Icon: ChartColumn },
+        // 25/09/2026 — chủ: "tag riêng Sale" + "tab marketing-chi phí".
+        { href: "/sale", label: "Sale & CSKH", Icon: Contact },
+        { href: "/chi-phi", label: "Marketing · chi phí", Icon: Receipt },
         { href: "/reports/funnel", label: "Phễu", Icon: Filter },
         { href: "/reports/speed", label: "Tốc độ gọi", Icon: Timer },
       ],
@@ -143,6 +148,9 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
       items: [
         { href: "/reports/overview", label: "Tổng quan", Icon: LayoutGrid },
         { href: "/reports/monthly", label: "Doanh số", Icon: ChartColumn },
+        // 25/09/2026 — chủ: "tag riêng Sale" + "tab marketing-chi phí".
+        { href: "/sale", label: "Sale & CSKH", Icon: Contact },
+        { href: "/chi-phi", label: "Marketing · chi phí", Icon: Receipt },
         { href: "/reports/funnel", label: "Phễu", Icon: Filter },
         { href: "/reports/speed", label: "Tốc độ gọi", Icon: Timer },
       ],

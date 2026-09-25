@@ -1,0 +1,91 @@
+/**
+ * TÀI CHÍNH TẠM TÍNH — phần THUẦN (test ở tai-chinh.test.ts). 25/09/2026, chủ yêu cầu:
+ * "doanh thu / chi phí PR tính theo %", "lợi nhuận tạm tính", "tab marketing-chi phí:
+ * nhập ads, KOL, mua đồ văn phòng phẩm, tiền nhà, tiền điện nước".
+ *
+ * LỢI NHUẬN TẠM TÍNH = doanh thu − giá vốn (% khai ở tab chi phí) − chi phí PR − chi phí
+ * vận hành. "Tạm tính" vì giá vốn là một TỈ LỆ ước chứ không phải giá nhập từng đơn (Nhanh
+ * không lưu giá nhập đáng tin: avgCost = đúng giá bán), và chưa trừ phí ship/COD của hãng.
+ */
+
+export type LoaiChiPhi = "ads" | "kol" | "van_phong_pham" | "tien_nha" | "dien_nuoc" | "khac";
+
+/** pr = chi phí kéo khách (tính vào "% chi phí PR"); van_hanh = chi phí nuôi bộ máy. */
+export const LOAI_CHI_PHI: { loai: LoaiChiPhi; nhan: string; nhom: "pr" | "van_hanh" }[] = [
+  { loai: "ads", nhan: "Quảng cáo khác (ngoài Meta)", nhom: "pr" },
+  { loai: "kol", nhan: "KOL / KOC", nhom: "pr" },
+  { loai: "van_phong_pham", nhan: "Văn phòng phẩm", nhom: "van_hanh" },
+  { loai: "tien_nha", nhan: "Tiền nhà", nhom: "van_hanh" },
+  { loai: "dien_nuoc", nhan: "Điện nước", nhom: "van_hanh" },
+  { loai: "khac", nhan: "Khác", nhom: "van_hanh" },
+];
+
+export function laLoaiChiPhi(v: unknown): v is LoaiChiPhi {
+  return LOAI_CHI_PHI.some((l) => l.loai === v);
+}
+
+export function nhanLoaiChiPhi(loai: string): string {
+  return LOAI_CHI_PHI.find((l) => l.loai === loai)?.nhan ?? loai;
+}
+
+export type TongChiPhi = {
+  /** Chi tiêu Meta tự lấy; null = không lấy được (chưa nối / Meta lỗi) — KHÁC 0. */
+  adsMeta: number | null;
+  /** Cộng dồn theo loại từ sổ nhập tay. */
+  theoLoai: Partial<Record<LoaiChiPhi, number>>;
+};
+
+export type KetQuaTaiChinh = {
+  doanhThu: number;
+  chiPhiPr: number;
+  chiPhiVanHanh: number;
+  tongChiPhi: number;
+  /** null khi chưa khai % giá vốn. */
+  giaVon: number | null;
+  loiNhuan: number;
+  /** Chi phí PR ÷ doanh thu (%); null khi chưa có doanh thu. */
+  tiLePr: number | null;
+  /** Lợi nhuận ÷ doanh thu (%); null khi chưa có doanh thu. */
+  bienLoiNhuan: number | null;
+  /** Các lý do con số chưa đủ tin — hiện ngay dưới số, không giấu. */
+  canhBao: string[];
+};
+
+const pct = (tu: number, mau: number) =>
+  mau > 0 ? Math.round((tu / mau) * 1000) / 10 : null;
+
+export function tinhTaiChinh(v: {
+  doanhThu: number;
+  giaVonPhanTram: number | null;
+  chiPhi: TongChiPhi;
+}): KetQuaTaiChinh {
+  let pr = v.chiPhi.adsMeta ?? 0;
+  let vanHanh = 0;
+  for (const l of LOAI_CHI_PHI) {
+    const so = v.chiPhi.theoLoai[l.loai] ?? 0;
+    if (l.nhom === "pr") pr += so;
+    else vanHanh += so;
+  }
+  const giaVon =
+    v.giaVonPhanTram == null ? null : Math.round((v.doanhThu * v.giaVonPhanTram) / 100);
+  const tong = pr + vanHanh;
+  const loiNhuan = v.doanhThu - (giaVon ?? 0) - tong;
+
+  const canhBao: string[] = [];
+  if (v.giaVonPhanTram == null)
+    canhBao.push("Chưa khai % giá vốn — lợi nhuận đang CHƯA trừ tiền hàng, sẽ cao hơn thật.");
+  if (v.chiPhi.adsMeta == null)
+    canhBao.push("Không lấy được chi tiêu quảng cáo Meta — chi phí PR đang thiếu phần ads.");
+
+  return {
+    doanhThu: v.doanhThu,
+    chiPhiPr: pr,
+    chiPhiVanHanh: vanHanh,
+    tongChiPhi: tong,
+    giaVon,
+    loiNhuan,
+    tiLePr: pct(pr, v.doanhThu),
+    bienLoiNhuan: pct(loiNhuan, v.doanhThu),
+    canhBao,
+  };
+}

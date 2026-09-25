@@ -49,6 +49,8 @@ import { TeamPanel, type TeamRow } from "./team-panel";
 import { SystemHealth } from "./system-health";
 import { NoProject } from "@/components/no-project";
 import { MucTieuPanel } from "./muc-tieu-panel";
+import { TaiChinhPanel, TaiChinhPanelCho } from "./tai-chinh-panel";
+import { Suspense } from "react";
 import { danhSachThang, laThangHopLe } from "@/lib/muc-tieu";
 import { tongKetThang } from "@/lib/muc-tieu-thang";
 import { donLechNguon } from "@/lib/nhanh-nguon-nhan-su";
@@ -1091,6 +1093,19 @@ export default async function DashboardPage({
           tk={tongKet}
           coQuyenDat={coQuyenDatMucTieu}
         />
+      )}
+
+      {/* TÀI CHÍNH THÁNG (25/09/2026): doanh thu/chi phí PR %, lợi nhuận tạm tính, top 5
+          SP. Cùng tháng + cùng doanh thu với khối Mục tiêu ở trên. Suspense: có gọi Meta. */}
+      {tongKet && (
+        <Suspense fallback={<TaiChinhPanelCho />}>
+          <TaiChinhPanel
+            projectId={project.id}
+            thang={thangChon}
+            doanhThu={tongKet.donDau.rev + tongKet.taiMua.rev}
+            user={user}
+          />
+        </Suspense>
       )}
 
       <div className="grid gap-3 lg:grid-cols-[1fr_1fr_1fr]">

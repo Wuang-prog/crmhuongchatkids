@@ -1,0 +1,77 @@
+import "server-only";
+import { sql, type SQL } from "drizzle-orm";
+import { canSeeWholesale } from "@/lib/wholesale";
+import type { User } from "@/db/schema";
+
+/**
+ * TIỀN HÀNG CỦA ĐƠN NHANH — một chỗ duy nhất cho tab Sale & CSKH lẫn Top 5 sản phẩm
+ * (25/09/2026), để hai nơi không bao giờ lệch nhau.
+ *
+ * Tiền hàng = Σ dòng sản phẩm SAU chiết khấu, KHÔNG gồm phí ship (khớp nghĩa `real_value`
+ * ở các báo cáo khác). Hai loại đơn lưu dòng SP ở hai chỗ, hai dạng khác nhau — đã đối
+ * chiếu dữ liệu thật 09/2026 (352/352 đơn có dòng SP):
+ *   · đơn lên THẲNG trên Nhanh, kéo về (created_by null): `raw_response.products[]`, Nhanh
+ *     tính sẵn `totalAmount` từng dòng (= giá × SL − CK). Quà tặng giá 0.
+ *   · đơn CRM tạo (created_by = người bấm): `raw_request.products[]` là payload CRM gửi đi —
+ *     `price` NGUYÊN GIÁ, `discount` = tiền CK CẢ DÒNG (xem nhanh-order.ts), không có totalAmount.
+ * Không có dòng SP nào (đơn rất cũ) → lùi về `cod_amount`.
+ *
+ * Ép số AN TOÀN: `(p->>'price')::numeric` trên một giá trị lạ ("", "abc") sẽ làm SẬP CẢ
+ * truy vấn — một đơn hỏng là cả trang trắng. Không khớp dạng số thì coi là 0.
+ */
+const so = (expr: string) =>
+  `(case when (${expr}) ~ '^-?[0-9]+(\\.[0-9]+)?$' then (${expr})::numeric else 0 end)`;
+
+/** Mảng dòng SP của đơn (alias bảng shipping_orders = `a`). */
+export function dongSpSql(a: string): SQL {
+  return sql.raw(`(case when ${a}.created_by is null
+      then (case when jsonb_typeof(${a}.raw_response->'products') = 'array' then ${a}.raw_response->'products' else '[]'::jsonb end)
+      else (case when jsonb_typeof(${a}.raw_request->'products') = 'array' then ${a}.raw_request->'products' else '[]'::jsonb end)
+    end)`);
+}
+
+/** Tiền một DÒNG SP (alias đơn = `a`, alias dòng = `p`). */
+export function tienDongSql(a: string, p: string): SQL {
+  return sql.raw(`(case when ${a}.created_by is null
+      then ${so(`${p}->>'totalAmount'`)}
+      else ${so(`${p}->>'price'`)} * ${so(`${p}->>'quantity'`)} - ${so(`${p}->>'discount'`)}
+    end)`);
+}
+
+/** Số lượng một dòng SP. */
+export function slDongSql(p: string): SQL {
+  return sql.raw(so(`${p}->>'quantity'`));
+}
+
+/** Tiền hàng CẢ ĐƠN (alias `a`), lùi về cod_amount khi đơn không có dòng SP. */
+export function tienHangDonSql(a: string): SQL {
+  return sql`coalesce(
+    (select case when count(*) > 0 then sum(${tienDongSql(a, "p")}) end
+       from jsonb_array_elements(${dongSpSql(a)}) p),
+    ${sql.raw(`${a}.cod_amount`)}, 0)`;
+}
+
+/**
+ * Điều kiện "đơn TÍNH DOANH THU trong kỳ" (alias `a`): đơn Nhanh thật, trừ huỷ/hoàn, theo
+ * NGÀY LÊN ĐƠN. Khách sỉ ẩn với người không phải admin (giống mọi báo cáo khác).
+ */
+export function donTinhDoanhThuSql(
+  a: string,
+  projectId: number,
+  from: Date,
+  to: Date,
+  user: Pick<User, "role">,
+): SQL {
+  const col = (c: string) => sql.raw(`${a}.${c}`);
+  return sql`${col("project_id")} = ${projectId}
+    and ${col("nhanh_order_id")} is not null
+    and ${col("is_mock")} = false
+    and ${col("status")}::text not in ('huy', 'tra_hang')
+    and ${col("created_at")} >= ${from}
+    and ${col("created_at")} <= ${to}
+    ${
+      canSeeWholesale(user)
+        ? sql``
+        : sql`and not exists (select 1 from leads wl where wl.id = ${col("lead_id")} and wl.wholesale = true)`
+    }`;
+}

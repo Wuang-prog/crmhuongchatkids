@@ -1,0 +1,154 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { LoaderCircle, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { LOAI_CHI_PHI, type LoaiChiPhi } from "@/lib/tai-chinh";
+import { docSoTien } from "@/lib/doc-so-tien";
+import { formatMoney } from "@/lib/format";
+import { luuGiaVon, themChiPhi, xoaChiPhi } from "./actions";
+
+const oNhap =
+  "border-input bg-card h-9 w-full rounded-lg border px-2 text-sm outline-none focus:border-ring focus:ring-3 focus:ring-ring/30 pointer-coarse:h-11";
+
+export function ChiPhiForm({ projectId, homNay }: { projectId: number; homNay: string }) {
+  const router = useRouter();
+  const [ngay, setNgay] = useState(homNay);
+  const [loai, setLoai] = useState<LoaiChiPhi>("kol");
+  const [soTien, setSoTien] = useState("");
+  const [ghiChu, setGhiChu] = useState("");
+  const [pending, startTransition] = useTransition();
+  // Đọc trước để người nhập thấy ngay "1,5tr" được hiểu thành bao nhiêu.
+  const doc = soTien.trim() ? docSoTien(soTien) : null;
+
+  function luu(e: React.FormEvent) {
+    e.preventDefault();
+    startTransition(async () => {
+      const r = await themChiPhi({ projectId, ngay, loai, soTien, ghiChu });
+      if (r.ok) {
+        toast.success("Đã lưu khoản chi");
+        setSoTien("");
+        setGhiChu("");
+        router.refresh();
+      } else toast.error(r.error);
+    });
+  }
+
+  return (
+    <form onSubmit={luu} className="space-y-2">
+      <div className="grid grid-cols-2 gap-2">
+        <label className="space-y-1 text-xs">
+          <span className="text-muted-foreground font-semibold">Ngày</span>
+          <input type="date" className={oNhap} value={ngay} onChange={(e) => setNgay(e.target.value)} required />
+        </label>
+        <label className="space-y-1 text-xs">
+          <span className="text-muted-foreground font-semibold">Loại</span>
+          <select className={oNhap} value={loai} onChange={(e) => setLoai(e.target.value as LoaiChiPhi)}>
+            {LOAI_CHI_PHI.map((l) => (
+              <option key={l.loai} value={l.loai}>
+                {l.nhan}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <label className="block space-y-1 text-xs">
+        <span className="text-muted-foreground font-semibold">Số tiền</span>
+        <input
+          className={oNhap}
+          value={soTien}
+          onChange={(e) => setSoTien(e.target.value)}
+          placeholder="vd 1500000 · 1,5tr · 900k"
+          inputMode="decimal"
+          required
+        />
+        <span className={`block text-[11px] ${soTien.trim() && doc == null ? "text-destructive" : "text-muted-foreground"}`}>
+          {soTien.trim() ? (doc == null ? "Không đọc được số tiền" : `= ${formatMoney(doc)}`) : " "}
+        </span>
+      </label>
+      <label className="block space-y-1 text-xs">
+        <span className="text-muted-foreground font-semibold">Ghi chú</span>
+        <input
+          className={oNhap}
+          value={ghiChu}
+          onChange={(e) => setGhiChu(e.target.value)}
+          placeholder="vd KOL mẹ Bắp, tiền nhà tháng 9…"
+          maxLength={200}
+        />
+      </label>
+      {loai === "ads" && (
+        <p className="text-accent-warm text-[11px]">
+          Ads Meta đã TỰ LẤY — chỉ nhập ở đây quảng cáo nền tảng khác (TikTok, Google…) hoặc
+          khoản điều chỉnh, kẻo cộng trùng.
+        </p>
+      )}
+      <Button type="submit" size="sm" className="w-full" disabled={pending}>
+        {pending && <LoaderCircle className="animate-spin" />}
+        Lưu khoản chi
+      </Button>
+    </form>
+  );
+}
+
+export function GiaVonForm({ projectId, giaTri }: { projectId: number; giaTri: number | null }) {
+  const router = useRouter();
+  const [v, setV] = useState(giaTri == null ? "" : String(giaTri).replace(".", ","));
+  const [pending, startTransition] = useTransition();
+  return (
+    <form
+      className="flex items-center gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        startTransition(async () => {
+          const r = await luuGiaVon({ projectId, phanTram: v });
+          if (r.ok) {
+            toast.success(v.trim() ? `Giá vốn ${v}%` : "Đã xoá % giá vốn");
+            router.refresh();
+          } else toast.error(r.error);
+        });
+      }}
+    >
+      <div className="relative flex-1">
+        <input
+          className={`${oNhap} pr-7`}
+          value={v}
+          onChange={(e) => setV(e.target.value)}
+          placeholder="vd 35"
+          inputMode="decimal"
+          aria-label="% giá vốn trên doanh thu"
+        />
+        <span className="text-muted-foreground absolute top-1/2 right-2.5 -translate-y-1/2 text-sm">%</span>
+      </div>
+      <Button type="submit" size="sm" variant="outline" disabled={pending}>
+        Lưu
+      </Button>
+    </form>
+  );
+}
+
+export function NutXoaChiPhi({ projectId, id, moTa }: { projectId: number; id: number; moTa: string }) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  return (
+    <button
+      type="button"
+      disabled={pending}
+      title="Xoá khoản chi"
+      className="text-muted-foreground hover:text-destructive rounded p-1.5 disabled:opacity-50"
+      onClick={() => {
+        if (!confirm(`Xoá khoản chi ${moTa}?`)) return;
+        startTransition(async () => {
+          const r = await xoaChiPhi({ projectId, id });
+          if (r.ok) {
+            toast.success("Đã xoá");
+            router.refresh();
+          } else toast.error(r.error);
+        });
+      }}
+    >
+      {pending ? <LoaderCircle className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" aria-hidden />}
+    </button>
+  );
+}
