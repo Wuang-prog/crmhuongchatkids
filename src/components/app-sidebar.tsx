@@ -1,11 +1,13 @@
 "use client";
 
-import { Headset, Phone, Sparkles } from "lucide-react";
+import { useState } from "react";
+import { Headset, Menu, Phone, Sparkles } from "lucide-react";
 import { AppNav, navItemCount, type NavBadges } from "@/components/app-nav";
 import { CommandPalette } from "@/components/command-palette";
 import { UserAvatar } from "@/components/user-avatar";
 import { ROLE_LABEL } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 
 export type SidebarUser = {
   displayName: string;
@@ -20,6 +22,7 @@ export function SidebarContent({
   badges,
   onNavigate,
   dayDu = false,
+  onMoRong,
 }: {
   user: SidebarUser;
   projects: SidebarProject[];
@@ -27,6 +30,8 @@ export function SidebarContent({
   badges?: NavBadges;
   onNavigate?: () => void;
   /** Luôn bản đầy đủ (menu trượt điện thoại) — xem `AppNav`. */
+  /** Dải biểu tượng: bấm ☰ mở menu đầy đủ có tên (máy tính bảng, 25/09/2026). */
+  onMoRong?: () => void;
   dayDu?: boolean;
 }) {
   // Lớp `max-xl:` = DẢI BIỂU TƯỢNG 72px dưới 1280px (xem app-nav.tsx). Lớp gốc giữ
@@ -54,6 +59,25 @@ export function SidebarContent({
           </div>
         </div>
       </div>
+
+      {/* NÚT ☰ MỞ MENU ĐẦY ĐỦ — chỉ ở dải biểu tượng (máy tính bảng). Chủ 25/09/2026:
+          "thanh tab bên trái giao diện iPad cần tối ưu ẩn hiện để tìm tab cho dễ" — 20
+          biểu tượng không chữ thì không ai nhớ cái nào là gì. Bấm là trượt ra menu có
+          tên (y bản điện thoại), chọn xong tự đóng; dải biểu tượng vẫn ở đó để bấm nhanh. */}
+      {rail && onMoRong && (
+        <div className="px-2 pb-2 xl:hidden">
+          <button
+            type="button"
+            onClick={onMoRong}
+            aria-label="Mở menu đầy đủ"
+            title="Mở menu đầy đủ (có tên từng mục)"
+            className="text-sidebar-foreground/85 hover:text-sidebar-accent-foreground mx-auto flex size-11 flex-col items-center justify-center rounded-2xl border border-white/12 bg-white/[0.07] transition-colors hover:bg-white/[0.12]"
+          >
+            <Menu className="size-5" aria-hidden />
+            <span className="mt-0.5 text-[8.5px] leading-none font-semibold">Menu</span>
+          </button>
+        </div>
+      )}
 
       {projects.length > 0 && (
         <div className={cn("px-4 pb-4", rail && "max-xl:px-2 max-xl:pb-3")}>
@@ -144,13 +168,23 @@ export function AppSidebar(props: {
   selectedProjectId: number | null;
   badges?: NavBadges;
 }) {
+  const [moRong, setMoRong] = useState(false);
   // Role chỉ có 1 màn (sale) không cần side-rail — điều hướng gọn trên header.
   if (navItemCount(props.user.role) <= 1) return null;
 
   return (
-    // 768–1279px: dải biểu tượng 72px; từ 1280px: thanh đầy đủ 256px như cũ.
-    <aside className="hc-brand-surface border-sidebar-border sticky top-0 hidden h-dvh w-[4.5rem] shrink-0 border-r md:block xl:w-64">
-      <SidebarContent {...props} />
-    </aside>
+    <>
+      {/* 768–1279px: dải biểu tượng 72px; từ 1280px: thanh đầy đủ 256px như cũ. */}
+      <aside className="hc-brand-surface border-sidebar-border sticky top-0 hidden h-dvh w-[4.5rem] shrink-0 border-r md:block xl:w-64">
+        <SidebarContent {...props} onMoRong={() => setMoRong(true)} />
+      </aside>
+      {/* Menu đầy đủ trượt từ trái — chính bản điện thoại (dayDu), chọn xong tự đóng. */}
+      <Sheet open={moRong} onOpenChange={setMoRong}>
+        <SheetContent side="left" className="bg-sidebar w-72 p-0">
+          <SheetTitle className="sr-only">Menu điều hướng</SheetTitle>
+          <SidebarContent {...props} dayDu onNavigate={() => setMoRong(false)} />
+        </SheetContent>
+      </Sheet>
+    </>
   );
 }
