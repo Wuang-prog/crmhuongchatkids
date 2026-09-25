@@ -767,7 +767,7 @@ export default async function InboxPage({
               lopThe="max-md:order-2 max-md:flex-1 max-md:overflow-x-auto max-md:[scrollbar-width:none] md:flex-wrap"
             />
             <span className="ml-auto flex shrink-0 items-center gap-2 max-md:order-3">
-              <span className="text-muted-foreground hidden text-xs sm:inline">
+              <span className="text-muted-foreground hidden text-xs 2xl:inline">
                 Sale:
               </span>
               <GiaoInline

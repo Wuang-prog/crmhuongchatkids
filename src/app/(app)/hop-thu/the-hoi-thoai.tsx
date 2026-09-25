@@ -104,12 +104,12 @@ export function TheHoiThoai({
       {coQuyen && (
         <details className="relative shrink-0 max-md:static">
           <summary
-            className="text-muted-foreground hover:text-foreground flex cursor-pointer list-none items-center gap-1 rounded-md border px-2 py-1 text-xs select-none max-md:px-1.5 pointer-coarse:min-h-8"
+            className="text-muted-foreground hover:text-foreground flex cursor-pointer list-none items-center gap-1 rounded-md border px-2 py-1 text-xs select-none max-xl:px-1.5 pointer-coarse:min-h-8"
             aria-label="Gắn thẻ hội thoại"
             title="Gắn thẻ hội thoại"
           >
             <Tag className="size-3.5" aria-hidden />
-            <span className="max-md:sr-only">Gắn thẻ</span>
+            <span className="max-xl:sr-only">Gắn thẻ</span>
           </summary>
           <div className="bg-popover text-popover-foreground absolute right-0 z-20 mt-1 w-64 rounded-md border p-2 shadow-md max-md:inset-x-2 max-md:top-full max-md:w-auto">
             <div className="flex flex-wrap gap-1">
