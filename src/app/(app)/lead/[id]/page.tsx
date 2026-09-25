@@ -32,6 +32,7 @@ import {
 } from "@/lib/dong-san-pham-don";
 import { getNhanhProductPicks } from "@/lib/nhanh-catalog";
 import { nhanhSettings } from "@/db/schema";
+import { docNguonNhanSu } from "@/lib/nhanh-nguon-nhan-su";
 import { ReturningBadge } from "@/app/(app)/queue/queue-client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LeadActions } from "./lead-actions";
@@ -268,13 +269,19 @@ export default async function LeadDetailPage({
   // ngày bằng 4G, mà cây địa giới chỉ dùng khi MỞ hộp thoại lên đơn.
   // Nay hộp thoại tự gọi /api/nhanh/locations lúc mở (có cache cấp module + Cache-Control
   // 1 giờ), nên mở khách thứ hai trở đi là tức thì.
-  const nSet = hasShipping
-    ? await db.query.nhanhSettings.findFirst({
-        where: eq(nhanhSettings.projectId, lead.projectId),
-      })
-    : null;
-  // Nguồn đơn CRM cố định "TLsale" (config sửa được); sale chỉnh lại khi lên đơn.
-  const shipDefaultSource = nSet?.sourceDefault?.trim() || "TLsale";
+  const [nSet, nguonRieng] = hasShipping
+    ? await Promise.all([
+        db.query.nhanhSettings.findFirst({
+          where: eq(nhanhSettings.projectId, lead.projectId),
+        }),
+        docNguonNhanSu(lead.projectId, user.id),
+      ])
+    : [null, null];
+  // Nguồn HIỆN trên màn lên đơn phải là nguồn SẼ GỬI (cùng thứ tự với ship-actions):
+  // ghi đè theo người trước, rồi nguồn job. Trước 25/09 chỉ hiện nguồn job nên người
+  // được khai CSKH (Thuỷ Tiên) vẫn thấy chữ "TLsale" — màn hình nói sai với đơn thật.
+  const shipDefaultSource =
+    nguonRieng?.trafficSource?.trim() || nSet?.sourceDefault?.trim() || "TLsale";
   // CAPI: chỉ hiện cho đơn chốt KHÔNG phải import cũ (import đã bắn từ hệ kia).
   // 14/09/2026 — CHỈ QL/ADMIN. Sale/CSKH đọc "Purchase CAPI chưa gửi" không hiểu và
   // cũng không làm gì được với nó (nút gửi lại vốn chỉ admin). Với họ là chữ lạ gây lo.

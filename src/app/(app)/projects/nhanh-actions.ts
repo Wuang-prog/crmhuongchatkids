@@ -22,9 +22,6 @@ export async function saveNhanhConfig(input: {
   /** Nguồn cho đơn lên TỪ HỘP THƯ (luồng sale). Bỏ trống = dùng chung nguồn mặc định. */
   sourceInbox?: string;
   sourceInboxId?: string;
-  /** Nguồn cho đơn do nhân sự CSKH lập. Bỏ trống = "CSKH". */
-  sourceCskh?: string;
-  sourceCskhId?: string;
 }): Promise<Result> {
   const actor = await requireUser();
   if (actor.role !== "admin") {
@@ -56,14 +53,8 @@ export async function saveNhanhConfig(input: {
     };
   }
   const sourceInboxId = sourceInbox ? Number(sourceInboxIdRaw) : null;
-
-  // Luồng CSKH: luôn có giá trị (khác luồng hộp thư vốn cho phép để trống).
-  const sourceCskh = (input.sourceCskh ?? "").trim() || "CSKH";
-  const cskhIdRaw = (input.sourceCskhId ?? "").trim();
-  if (cskhIdRaw && !/^\d{1,9}$/.test(cskhIdRaw)) {
-    return { ok: false, error: "ID nguồn CSKH chỉ gồm chữ số." };
-  }
-  const sourceCskhId = cskhIdRaw ? Number(cskhIdRaw) : 9;
+  // (25/09/2026) Không còn ô "Nguồn đơn CSKH" theo vai trò — cột source_cskh* còn trong
+  // CSDL nhưng không ai đọc; CSKH khai đích danh ở nhanh_nguon_nhan_su.
 
   const existing = await db.query.nhanhSettings.findFirst({
     where: eq(nhanhSettings.projectId, projectId),
@@ -75,8 +66,6 @@ export async function saveNhanhConfig(input: {
         sourceDefault,
         sourceInbox,
         sourceInboxId,
-        sourceCskh,
-        sourceCskhId,
         nhanhStaffName: staffName,
         nhanhStaffId: staffId,
         updatedBy: actor.id,
@@ -89,8 +78,6 @@ export async function saveNhanhConfig(input: {
       sourceDefault,
       sourceInbox,
       sourceInboxId,
-      sourceCskh,
-      sourceCskhId,
       nhanhStaffName: staffName,
       nhanhStaffId: staffId,
       updatedBy: actor.id,

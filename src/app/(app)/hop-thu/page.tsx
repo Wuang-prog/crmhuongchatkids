@@ -33,6 +33,7 @@ import { GiaoInline } from "./giao-inline";
 import { TheHoiThoai } from "./the-hoi-thoai";
 import { NoProject } from "@/components/no-project";
 import { goiYLeadTheoTen } from "@/lib/goi-y-ghep-lead";
+import { docNguonNhanSu } from "@/lib/nhanh-nguon-nhan-su";
 
 export const metadata = { title: "Hộp thư · HC CRM" };
 
@@ -449,12 +450,13 @@ export default async function InboxPage({
     : null;
   let donTrongChat: DonTrongChat | null = null;
   if (leadChat && vaiTro) {
-    const [carriers, products, nSet, soDon] = await Promise.all([
+    const [carriers, products, nSet, nguonRieng, soDon] = await Promise.all([
       getNhanhCarriers(),
       getNhanhProductPicks(),
       db.query.nhanhSettings.findFirst({
         where: eq(nhanhSettings.projectId, leadChat.projectId),
       }),
+      docNguonNhanSu(leadChat.projectId, user.id),
       db
         .select({ n: sql<number>`count(*)::int` })
         .from(shippingOrders)
@@ -469,8 +471,13 @@ export default async function InboxPage({
       cod,
       soLuong: leadChat.qty,
       nhanSanPham: `${leadChat.product ?? "Sản phẩm"}${leadChat.qty ? ` × ${leadChat.qty}` : ""}`,
-      // Nguồn đơn theo cấu hình job — CHAT là luồng "sale", tách khỏi telesale ở bước sau.
-      nguonDon: nSet?.sourceDefault?.trim() || "TLsale",
+      // Nguồn HIỆN = nguồn SẼ GỬI, đúng thứ tự ship-actions (tab này gửi tuHopThu):
+      // ghi đè theo người → nguồn hộp thư của job → nguồn mặc định → TLsale.
+      nguonDon:
+        nguonRieng?.trafficSource?.trim() ||
+        nSet?.sourceInbox?.trim() ||
+        nSet?.sourceDefault?.trim() ||
+        "TLsale",
       laThu: isNhanhMock(),
       daCoDon: Number(soDon[0]?.n ?? 0),
       carriers,

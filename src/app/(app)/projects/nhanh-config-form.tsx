@@ -23,9 +23,6 @@ export type NhanhConfigView = {
   /** Nguồn cho đơn lên TỪ HỘP THƯ (luồng sale) — rỗng = chung nguồn với telesale. */
   sourceInbox: string;
   sourceInboxId: string;
-  /** Nguồn cho đơn do nhân sự CSKH lập (mặc định CSKH / id 9). */
-  sourceCskh: string;
-  sourceCskhId: string;
   staffName: string;
   staffId: string;
   configured: boolean; // đã cắm token thật (tắt mock) chưa
@@ -65,8 +62,6 @@ export function NhanhConfigForm({
   const [source, setSource] = useState(initial.sourceDefault);
   const [sourceInbox, setSourceInbox] = useState(initial.sourceInbox);
   const [sourceInboxId, setSourceInboxId] = useState(initial.sourceInboxId);
-  const [sourceCskh, setSourceCskh] = useState(initial.sourceCskh);
-  const [sourceCskhId, setSourceCskhId] = useState(initial.sourceCskhId);
   const [staffName, setStaffName] = useState(initial.staffName);
   const [staffId, setStaffId] = useState(initial.staffId);
   const [saving, startSave] = useTransition();
@@ -78,8 +73,6 @@ export function NhanhConfigForm({
         sourceDefault: source,
         sourceInbox,
         sourceInboxId,
-        sourceCskh,
-        sourceCskhId,
         staffName,
         staffId,
       });
@@ -178,40 +171,13 @@ export function NhanhConfigForm({
           (CSKH = 9 · TLsale = 31 · Resale = 33).
         </p>
 
-        {/* LUỒNG CSKH (21/09/2026) — đơn do nhân sự vai trò CSKH lập. */}
-        <div className="grid grid-cols-[minmax(0,1fr)_92px] gap-2">
-          <div className="space-y-1.5">
-            <Label htmlFor={`nhanh-src-cskh-${projectId}`}>Nguồn đơn CSKH</Label>
-            <Input
-              id={`nhanh-src-cskh-${projectId}`}
-              list={listId}
-              value={sourceCskh}
-              onChange={(e) => {
-                const v = e.target.value;
-                setSourceCskh(v);
-                const goiY = NGUON_ID_GOI_Y[v.trim()];
-                if (goiY) setSourceCskhId(goiY);
-              }}
-              placeholder="CSKH"
-              autoCapitalize="none"
-              className="pointer-coarse:min-h-11"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor={`nhanh-src-cskh-id-${projectId}`}>ID nguồn</Label>
-            <Input
-              id={`nhanh-src-cskh-id-${projectId}`}
-              value={sourceCskhId}
-              onChange={(e) => setSourceCskhId(e.target.value)}
-              placeholder="9"
-              inputMode="numeric"
-              className="font-mono tabular-nums pointer-coarse:min-h-11"
-            />
-          </div>
-        </div>
-        <p className="text-muted-foreground -mt-1 text-xs">
-          Mọi đơn do nhân sự <b>CSKH</b> lập gắn nguồn này (telesale vẫn TLsale) — chủ
-          chốt 21/09/2026.
+        {/* 25/09/2026 — gỡ ô "Nguồn đơn CSKH" (luật cũ: mọi tài khoản vai trò resale đi
+            CSKH). Đội bán TLsale cũng là tài khoản resale nên 21→25/09 cả đội bị bắn
+            sang CSKH. Nay CSKH chỉ khai đích danh từng người ở khối dưới. */}
+        <p className="border-border/70 bg-muted/30 text-muted-foreground rounded-lg border p-2.5 text-xs">
+          Ai lên đơn nguồn <b>CSKH</b> thì khai đích danh ở{" "}
+          <b>Nguồn riêng theo người</b> bên dưới (chọn nguồn CSKH, ID 9). Người không
+          khai đi nguồn mặc định ở trên — <b>vai trò tài khoản không quyết định nguồn</b>.
         </p>
 
         <div className="grid grid-cols-2 gap-2">

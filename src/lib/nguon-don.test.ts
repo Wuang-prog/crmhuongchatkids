@@ -34,37 +34,40 @@ describe("nguồn đơn Nhanh là cố định theo job", () => {
   });
 
   /**
-   * BỐN TẦNG ƯU TIÊN (21/09/2026), từ trên xuống:
+   * BA TẦNG ƯU TIÊN, từ trên xuống:
    *   1. ghi đè theo NGƯỜI  (bảng nhanh_nguon_nhan_su — vd Thuỷ Tiên → CSKH)
-   *   2. theo VAI TRÒ       (role `resale` = CSKH → source_cskh; telesale → mặc định)
-   *   3. theo LUỒNG         (bấm trong hộp thư = luồng sale → source_inbox;
+   *   2. theo LUỒNG         (bấm trong hộp thư = luồng sale → source_inbox;
    *                          bấm ở trang khách = luồng telesale → source_default)
-   *   4. TLsale
+   *   3. TLsale
    * Không tầng nào đọc TÊN NGUỒN do trình duyệt gửi — chỉ cờ "bấm ở đâu".
    */
-  it("bốn tầng ưu tiên nguồn, tầng cuối là TLsale", () => {
+  it("ba tầng ưu tiên nguồn, tầng cuối là TLsale", () => {
     expect(ACTIONS).toContain('const NHANH_DEFAULT_SOURCE = "TLsale"');
     expect(ACTIONS).toContain("ghiDe?.trafficSource?.trim() ||");
-    expect(ACTIONS).toContain("nguonVaiTro ||");
     expect(ACTIONS).toContain("nguonLuong ||");
     expect(ACTIONS).toContain("settings?.sourceDefault?.trim() ||");
     expect(ACTIONS).toContain("NHANH_DEFAULT_SOURCE");
+    expect(ACTIONS).toContain(
+      "ghiDe?.trafficSourceId ?? idLuong ?? NHANH_DEFAULT_SOURCE_ID",
+    );
   });
 
   /**
-   * CSKH ĐI NGUỒN RIÊNG — 21/09/2026 chủ chốt "đơn telesale bắn lên có mã TLsale còn
-   * cskh bắn lên phải đặt mã khác".
+   * KHÔNG SUY NGUỒN TỪ VAI TRÒ TÀI KHOẢN (25/09/2026).
    *
-   * Khoá bằng test vì từ khi BỎ cổng duyệt đơn CSKH (cùng ngày), đây là thứ DUY NHẤT
-   * còn tách doanh số hai đội. Ai gỡ nhầm tầng này thì đơn CSKH lặng lẽ chảy vào
-   * TLsale, báo cáo theo nguồn của chị QL sai mà không có dấu hiệu nào báo.
+   * Bản 21/09 cho mọi tài khoản role `resale` đi CSKH vì tưởng `resale` = đội CSKH.
+   * Sai: đội bán TLsale (Huyền, Hồng Chúc, Hằng, Phạm Anh…) cũng là tài khoản
+   * `resale` — trước 21/09 đơn họ đều TLsale — nên 21→25/09 toàn bộ đơn TLsale bị
+   * bắn sang CSKH, và Nhanh KHÔNG cho sửa nguồn đơn đã tạo qua API (phải sửa tay).
+   * Ai là CSKH thì khai đích danh ở "Nguồn riêng theo người".
    */
-  it("đơn CSKH (role resale) đi nguồn riêng, telesale giữ TLsale", () => {
-    expect(ACTIONS).toContain('const laCskh = user.role === "resale"');
-    expect(ACTIONS).toContain('settings?.sourceCskh?.trim() || "CSKH"');
-    // ID nguồn cũng phải theo vai trò, không thì Nhanh nhận id TLsale kèm tên CSKH.
-    expect(ACTIONS).toContain("settings?.sourceCskhId ?? 9");
-    expect(ACTIONS).toContain("idVaiTro ??");
+  it("nguồn đơn KHÔNG phụ thuộc vai trò tài khoản", () => {
+    // (user.role vẫn được dùng ở trên cho PHÂN QUYỀN lên đơn — cái đó đúng; chỉ cấm
+    // dùng vai trò để CHỌN NGUỒN.)
+    expect(ACTIONS).not.toContain("laCskh");
+    expect(ACTIONS).not.toContain("sourceCskh");
+    expect(ACTIONS).not.toContain("nguonVaiTro");
+    expect(ACTIONS).not.toContain("idVaiTro");
   });
 
   /**

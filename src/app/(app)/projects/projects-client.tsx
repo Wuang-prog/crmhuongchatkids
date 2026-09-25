@@ -60,8 +60,6 @@ const emptyNhanhConfig = (configured: boolean): NhanhConfigView => ({
   sourceDefault: "TLsale",
   sourceInbox: "",
   sourceInboxId: "",
-  sourceCskh: "CSKH",
-  sourceCskhId: "9",
   staffName: "TLsale",
   staffId: "",
   configured,

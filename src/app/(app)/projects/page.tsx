@@ -69,8 +69,6 @@ export default async function ProjectsPage() {
         sourceDefault: cu?.sourceDefault || "TLsale",
         sourceInbox: cu?.sourceInbox ?? "",
         sourceInboxId: cu?.sourceInboxId ? String(cu.sourceInboxId) : "",
-        sourceCskh: cu?.sourceCskh || "CSKH",
-        sourceCskhId: String(cu?.sourceCskhId ?? 9),
         staffName: cu?.nhanhStaffName || "TLsale",
         staffId: cu?.nhanhStaffId ?? "",
         configured: nhanhConfigured,

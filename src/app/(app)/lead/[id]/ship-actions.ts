@@ -279,36 +279,36 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
   const NHANH_DEFAULT_SALE_ID = 3666391;
   const NHANH_DEFAULT_DEPOT_ID = 216221;
   /**
-   * NGUỒN ĐƠN — BA TẦNG, ƯU TIÊN TỪ TRÊN XUỐNG (21/09/2026):
+   * NGUỒN ĐƠN — BA TẦNG, ƯU TIÊN TỪ TRÊN XUỐNG:
    *
-   *  1. GHI ĐÈ THEO NGƯỜI (bảng `nhanh_nguon_nhan_su`) — người có tài khoản Nhanh
-   *     riêng, vd Thuỷ Tiên → CSKH. Trước đây họ phải vào Nhanh sửa tay từng đơn.
-   *  2. THEO VAI TRÒ — CSKH (role `resale`) đi `source_cskh` (mặc định "CSKH", id 9);
-   *     telesale đi `source_default` ("TLsale"). Chủ 21/09/2026: "đơn telesale bắn lên
-   *     có mã TLsale còn cskh bắn lên phải đặt mã khác". Đây là vế chính.
-   *  3. THEO LUỒNG — trường hợp còn lại: đơn bấm trong HỘP THƯ đi `source_inbox` nếu
-   *     job có khai (vd sale chat cũng muốn tách khỏi telesale gọi điện).
-   *  4. Mặc định TLsale.
+   *  1. GHI ĐÈ THEO NGƯỜI (bảng `nhanh_nguon_nhan_su`, khai ở Project & webhook →
+   *     "Nguồn riêng theo người") — ĐÂY LÀ CÁCH DUY NHẤT để một người đi nguồn CSKH.
+   *     Vd Thuỷ Tiên → CSKH (id 9).
+   *  2. THEO LUỒNG — đơn bấm trong HỘP THƯ đi `source_inbox` nếu job có khai.
+   *  3. Mặc định TLsale.
+   *
+   * ⚠️ KHÔNG SUY NGUỒN TỪ VAI TRÒ TÀI KHOẢN (25/09/2026). Bản 21/09 cho mọi tài khoản
+   * role `resale` đi CSKH vì tưởng `resale` = đội CSKH. Sai: đội bán TLsale (Huyền, Hồng
+   * Chúc, Hằng, Phạm Anh…) CŨNG là tài khoản `resale` — trước 21/09 đơn họ đều TLsale
+   * (Huyền 46, Chúc 40 đơn trong tháng 9) — nên suốt 4 ngày toàn bộ đơn TLsale bị bắn
+   * sang CSKH, báo cáo theo nguồn của chị QL hụt im lặng. Vai trò CRM nói AI CHĂM khách
+   * nào, không nói đơn thuộc đội nào; ai là CSKH thì khai đích danh ở tầng 1.
    *
    * Không tầng nào đọc TÊN NGUỒN do trình duyệt gửi — chỉ cờ "bấm ở đâu"; tên và ID
    * luôn lấy từ cấu hình phía máy chủ.
    */
   const ghiDe = await docNguonNhanSu(lead.projectId, user.id);
-  const laCskh = user.role === "resale";
-  const nguonVaiTro = laCskh ? settings?.sourceCskh?.trim() || "CSKH" : null;
-  const idVaiTro = laCskh ? (settings?.sourceCskhId ?? 9) : null;
   const nguonLuong = input.tuHopThu
     ? settings?.sourceInbox?.trim() || null
     : null;
   const idLuong = input.tuHopThu ? (settings?.sourceInboxId ?? null) : null;
   const cfgSource =
     ghiDe?.trafficSource?.trim() ||
-    nguonVaiTro ||
     nguonLuong ||
     settings?.sourceDefault?.trim() ||
     NHANH_DEFAULT_SOURCE;
   const cfgSourceId =
-    ghiDe?.trafficSourceId ?? idVaiTro ?? idLuong ?? NHANH_DEFAULT_SOURCE_ID;
+    ghiDe?.trafficSourceId ?? idLuong ?? NHANH_DEFAULT_SOURCE_ID;
   const cfgSaleId =
     ghiDe?.nhanhSaleId ??
     (settings?.nhanhStaffId ? Number(settings.nhanhStaffId) : NHANH_DEFAULT_SALE_ID);
