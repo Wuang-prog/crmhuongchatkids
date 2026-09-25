@@ -360,15 +360,18 @@ export function CustomerPanel({
         </p>
         {/* Vùng chạm: sao vốn chỉ 20×20px cách nhau 2px — trên điện thoại bấm là trượt
             sang sao bên cạnh, mà đây là thao tác GHI THẲNG lên server (sai số sao khách).
-            Nới đệm + min 44px theo đúng chuẩn chạm dự án đang dùng. */}
-        <div className="flex gap-1">
+            Nới đệm + min 44px theo đúng chuẩn chạm dự án đang dùng.
+            25/09/2026: màn cảm ứng chia 5 ô LƯỚI đều nhau thay vì ép mỗi sao ≥44px —
+            5×44 + khe = 236px tràn cột khách 240px (còn 216px sau đệm) trên iPad ngang,
+            ngôi sao thứ 5 bị cắt. Ô lưới ở cột đó vẫn ~43px, ở điện thoại tới ~51px. */}
+        <div className="flex gap-1 pointer-coarse:grid pointer-coarse:max-w-[16rem] pointer-coarse:grid-cols-5 pointer-coarse:gap-0">
           {[1, 2, 3, 4, 5].map((n) => (
             <button
               key={n}
               onClick={() => coQuyen && chonSao(n)}
               disabled={!coQuyen}
               aria-label={`${n} sao`}
-              className="rounded-md p-1.5 disabled:cursor-default pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:flex pointer-coarse:items-center pointer-coarse:justify-center"
+              className="rounded-md p-1.5 disabled:cursor-default pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:items-center pointer-coarse:justify-center"
             >
               <Star
                 className={cn(

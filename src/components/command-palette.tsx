@@ -173,10 +173,12 @@ export function CommandPalette({
         <span className={cn("min-w-0 flex-1 truncate text-left", rail && "max-xl:hidden")}>
           {projects.find((p) => p.id === selectedProjectId)?.name ?? "Chọn job"}
         </span>
+        {/* Ở dải biểu tượng chỉ hiện từ xl: ghép `md:inline` với `max-xl:hidden` thì
+            md:inline thắng (thứ tự CSS) và chữ "Ctrl K" lòi ra ngoài ô vuông 44px. */}
         <kbd
           className={cn(
-            "bg-white/12 text-sidebar-foreground/72 hidden rounded px-1 py-0.5 font-mono text-[10px] md:inline",
-            rail && "max-xl:hidden",
+            "bg-white/12 text-sidebar-foreground/72 hidden rounded px-1 py-0.5 font-mono text-[10px]",
+            rail ? "xl:inline" : "md:inline",
           )}
         >
           Ctrl K

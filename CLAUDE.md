@@ -127,14 +127,11 @@ Phase 2: cron nhắc quá hạn (CHƯA có kênh gửi — Zalo notify vẫn Pha
 - ⚠️ **Đơn chốt ở đây đo theo COHORT NGÀY LEAD VỀ**, khác `/ads` (mặc định theo NGÀY CHỐT) — cố ý, để cả phễu đi cùng một nhóm khách. Hai trang lệch cột "Đơn chốt" là ĐÚNG.
 - **Mẫu nhỏ**: `MAU_NHO_LUOT_XEM = 30` lượt xem → làm mờ dòng + hiện "mẫu nhỏ (n=X)" thay cho %. Tỉ lệ điền form **không kẹp trần 100%**: >100% = đang đếm HỤT lượt xem (chặn JS/cookie, xem hôm trước điền hôm sau), giấu đi là giấu lỗi đo.
 
-## CSKH tự lên đơn + duyệt đơn (21/09/2026)
+## CSKH tự lên đơn (21/09/2026)
 
 - **Vai trò `resale` = CSKH** giờ có 4 màn: `/my` (chăm sóc) · `/hop-thu` · `/khach-hang` (hồ sơ 360, tự lọc về khách của mình) · **`/doanh-so-cua-toi`** (doanh số bản thân theo tháng — cùng công thức với báo cáo QL: đơn đầu theo `closed_at` + `resale_orders`, nên hai bên không lệch số).
-- **CỔNG DUYỆT ĐƠN CSKH** (`don_cho_duyet`, migration 0044): CSKH bấm lên đơn → **KHÔNG gọi Nhanh**, ghi vào hàng chờ; QL/admin mở `/duyet-don` soát rồi bấm Duyệt thì CRM mới bắn thật. Công tắc `nhanh_settings.duyet_don_cskh` (mặc định **BẬT**), tắt ở Project & webhook.
-  - Cổng đặt SAU toàn bộ lớp kiểm tra (quyền, trạng thái lead, đủ địa giới 3 cấp, có mã SP, tiền hợp lệ, job có tài khoản Nhanh) và TRƯỚC khi chạm Nhanh → đơn vào hàng chờ là đơn đã sạch, còn đơn sai thì người lập biết lỗi ngay lúc bấm.
-  - **KHÔNG tạo `shipping_orders` ở bước chờ**: mọi báo cáo COD/doanh số đếm bảng đó, thêm trạng thái "chưa gửi" vào là tiền của cả hệ lệch.
-  - Duyệt xong chạy LẠI đúng lõi `thucHienLenDon` nhưng **thay mặt người lập** → doanh số, nguồn đơn, tên sale trên đơn vẫn về đúng CSKH.
-  - `thucHienLenDon` **không export** (server action nào export là client gọi thẳng được kèm tham số tuỳ ý — sẽ bỏ qua được cổng duyệt). Khoá nguyên tử `where trang_thai='cho'` khi duyệt: hai QL bấm cùng lúc thì chỉ một người thắng, nếu không khách nhận hai kiện. Bắn hỏng → trả đơn về hàng chờ kèm lý do. Test: `lib/duyet-don-cskh.test.ts`.
+- ⚠️ **CỔNG DUYỆT ĐƠN CSKH ĐÃ GỠ HẲN** (chủ 21/09/2026: "bỏ phần duyệt đơn CSKH") — **đừng dựng lại**. CSKH bấm lên đơn là bắn thẳng sang Nhanh như telesale; hai đội chỉ khác NGUỒN ĐƠN (dòng dưới). Đã gỡ: trang `/duyet-don`, `duyetDon`/`tuChoiDon`, nhánh chờ trong `createShippingOrder`, công tắc ở Project & webhook; migration 0046 đã DROP `don_cho_duyet` + enum `trang_thai_duyet_don` + cột `nhanh_settings.duyet_don_cskh` (bản lưu `/srv/backups/don_cho_duyet_truoc_khi_xoa.sql`). Lúc gỡ còn 1 đơn thật kẹt trong hàng chờ — đã đẩy sang Nhanh (851891364) đứng tên người lập trước khi xoá bảng. `lib/nguon-don.test.ts` khoá: `ship-actions.ts` không còn chữ `choDuyet`/`donChoDuyet`/`duyetDonCskh`.
+- ⚠️ **Nhanh v3 KHÔNG đổi được nguồn của đơn ĐÃ TẠO.** Đo 21/09 trên đơn thật trạng thái 54 (Mới): `/order/edit` với `info.trafficSourceId`, `info.trafficSourceName`, `channel.sourceName|trafficSource|trafficSourceId`, `trafficSourceId` ở gốc, và cả trọn payload gốc + `info.id` — đều trả `code:1` mà nguồn giữ nguyên. Đơn lên sai nguồn chỉ sửa TAY trên web Nhanh (danh sách 14 đơn cần sửa đã giao chủ 21/09).
 - **NGUỒN ĐƠN — 4 TẦNG** (`ship-actions.ts`): ① ghi đè theo NGƯỜI → ② **theo VAI TRÒ: CSKH → `source_cskh` (mặc định "CSKH", id 9), telesale → `source_default` ("TLsale")** → ③ theo LUỒNG (bấm ở hộp thư → `source_inbox`) → ④ TLsale.
 
 ## Hộp thư — đợt 21/09/2026
@@ -152,8 +149,19 @@ Phase 2: cron nhắc quá hạn (CHƯA có kênh gửi — Zalo notify vẫn Pha
   · `reaction`/`address`/`request_customer_address_info` → nhãn chữ
   `docDinhKem` trả 4 kiểu khối: `anh` · `the` (xem trước) · `trich` · `chu`. Test dùng JSON thật: `lib/media-tin.test.ts`.
 - **Lên đơn ngay trong chat**: panel phải có 2 tab *Thông tin | Tạo đơn*; tab Tạo đơn **dùng lại `ShipOrderDialog`** của trang khách — cùng một đường ghi đơn nên giữ nguyên chống trùng, cách tính COD/chiết khấu, picker địa giới và mã SP. Viết form thứ hai là sớm muộn hai bên lệch tiền. Danh mục SP + hãng VC chỉ nạp khi hội thoại ĐÃ nối lead.
-- **NGUỒN ĐƠN NHANH — BA TẦNG** (`ship-actions.ts`): ① ghi đè theo NGƯỜI (`nhanh_nguon_nhan_su`) → ② theo LUỒNG: bấm ở hộp thư = luồng *sale* dùng `nhanh_settings.source_inbox`, bấm ở trang khách = luồng *telesale* dùng `source_default` → ③ `TLsale`. Client chỉ gửi cờ boolean `tuHopThu`; **tên + ID nguồn luôn lấy từ cấu hình máy chủ**. Khai nguồn hộp thư BẮT BUỘC kèm ID (v3 định danh bằng ID). Test: `lib/nguon-don.test.ts`.
+- **NGUỒN ĐƠN NHANH** (`ship-actions.ts`) — nay là **4 tầng**, tầng VAI TRÒ (CSKH → `source_cskh`) chen giữa, xem mục "CSKH tự lên đơn". Phần luồng: ① ghi đè theo NGƯỜI (`nhanh_nguon_nhan_su`) → ② theo LUỒNG: bấm ở hộp thư = luồng *sale* dùng `nhanh_settings.source_inbox`, bấm ở trang khách = luồng *telesale* dùng `source_default` → ③ `TLsale`. Client chỉ gửi cờ boolean `tuHopThu`; **tên + ID nguồn luôn lấy từ cấu hình máy chủ**. Khai nguồn hộp thư BẮT BUỘC kèm ID (v3 định danh bằng ID). Test: `lib/nguon-don.test.ts`.
 - **Thanh chọn sale** dưới ô trả lời (`thanh-sale.tsx`): một cú bấm là giao/bỏ giao, quyền vẫn do `giao-hoi-thoai-action` quyết (nhân viên chỉ tự nhận/tự bỏ). Ảnh đại diện khách trong danh sách là **ảnh chữ cái** — Pancake không trả ảnh thật qua API.
+
+## Giao diện đa thiết bị (25/09/2026)
+
+- **Thanh bên 3 dạng theo bề rộng**: <768px không có (menu trượt ☰ ở topbar + thanh tab đáy) · **768–1279px DẢI BIỂU TƯỢNG 72px** · ≥1280px đầy đủ 256px. Chủ đưa ảnh iPad ngang 1194px: thanh 256px làm khung chat hộp thư còn ~190px cao = 2 tin.
+  - `AppNav` dựng **HAI cây DOM** (rail `xl:hidden` / đầy đủ `hidden xl:flex`), CSS chọn — **đừng đổi sang đo màn bằng JS** (lần vẽ đầu ra cây sai rồi nháy, mọi lần mở trang). Rail PHẲNG, không `<details>` (đóng lại là mục bên trong biến mất); nhóm gấp "Thêm" gom vào 1 nút ⋯ mở Popover có chữ.
+  - Menu trượt điện thoại dùng chung `SidebarContent` → **PHẢI truyền `dayDu`**, không thì <768px rơi vào rail, menu chỉ còn icon. `CommandPalette rail` co thành ô vuông — **không được bỏ**: máy tính bảng không có Ctrl+K, đó là đường duy nhất đổi job.
+  - Lớp thu gọn viết bằng `max-xl:` chồng lên lớp gốc (bản đầy đủ). ⚠️ **`md:inline` + `max-xl:hidden` trên cùng phần tử thì `md:inline` THẮNG** (thứ tự CSS) → dùng `rail ? "xl:inline" : "md:inline"`, đừng ghép hai variant ngược chiều.
+- **Hộp thư 3 cột từ `lg` (1024px)**, không đợi `xl`. Mỗi mốc lưới đã cộng cột trái + giữa TỐI THIỂU + phải + 2 khe cho vừa bề rộng nội dung (màn − thanh bên − lề) — bảng số ghi trong `hop-thu/page.tsx`; đổi cột thì cộng lại, bản cũ tràn 8px ở đúng 1280px. Chiều cao: cả màn `md:h-[calc(100dvh-6.5rem)]` (xl `7rem`) = 100dvh − topbar 64 − lề, lưới `flex-1` — **đừng đoán chiều cao đầu trang** (`100dvh-14rem` cũ đoán hụt khi có hàng lọc "Page").
+- **Vùng chạm 44px × nhiều ô trên một hàng** phải cộng lại so với cột hẹp nhất: 5 sao × 44 + khe = 236px tràn cột khách 240px (còn 216 sau đệm). Cảm ứng dùng lưới chia đều thay vì `min-w-11` từng ô.
+- **Cách kiểm giao diện**: chụp trang THẬT bằng Edge headless qua CDP ở 390 / 768 / 834 / 1024 / 1194 / 1280 / 1536px, kèm đoạn JS dò phần tử lòi quá mép phải (bỏ qua vùng `overflow-x:auto` có chủ ý) và `main.scrollHeight − clientHeight`. Phiên đăng nhập ký tạm trên VPS (HMAC `SESSION_SECRET`, hạn 15 phút). Rà 25/09: 15 trang × 5 cỡ, 0 trang tràn ngang.
+- 502 lẻ tẻ "connection reset by peer" ở Caddy (0,02s, app KHÔNG restart) = va chạm keep-alive giữa Caddy và Node, không phải sập. Chưa xử lý — hướng sửa: `KEEP_ALIVE_TIMEOUT` của Next standalone lớn hơn thời gian giữ kết nối rảnh của Caddy.
 
 ## Bài học rà soát 21/09/2026 (đừng lặp lại)
 
