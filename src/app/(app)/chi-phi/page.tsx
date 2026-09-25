@@ -123,7 +123,8 @@ export default async function ChiPhiPage({ searchParams }: { searchParams: Promi
           </table>
           {!meta.ok && (
             <p className="text-accent-warm mt-2 text-xs">
-              Ads Meta: {meta.loi} Có thể nhập tay vào loại &quot;Quảng cáo khác&quot; tạm thời.
+              {meta.loi}
+              {" — "}trong lúc chờ, có thể nhập tay số chi ads vào loại &quot;Quảng cáo khác&quot;.
             </p>
           )}
         </section>

@@ -66,7 +66,8 @@ export async function TaiChinhPanel({
         <O nhan="Doanh thu tháng" so={formatMoney(kq.doanhThu)} phu="cùng số thẻ Doanh thu tháng" />
         <O
           nhan="Chi phí PR / doanh thu"
-          so={pt(kq.tiLePr)}
+          // Không lấy được Meta mà cũng chưa nhập PR nào → "chưa biết", KHÔNG phải 0%.
+          so={tong.adsMeta == null && kq.chiPhiPr === 0 ? "—" : pt(kq.tiLePr)}
           phu={`${formatMoney(kq.chiPhiPr)} · ads${tong.adsMeta == null ? " (thiếu Meta)" : " Meta"} + KOL`}
           mau={kq.tiLePr != null && kq.tiLePr > 35 ? "do" : undefined}
         />
@@ -78,8 +79,9 @@ export async function TaiChinhPanel({
         <O
           nhan="Lợi nhuận tạm tính"
           so={formatMoney(kq.loiNhuan)}
-          phu={`biên ${pt(kq.bienLoiNhuan)}`}
-          mau={lai ? "xanh" : "do"}
+          phu={`biên ${pt(kq.bienLoiNhuan)}${kq.canhBao.length ? " · CHƯA ĐỦ số, xem cảnh báo" : ""}`}
+          // Thiếu giá vốn / thiếu ads thì con số chưa tin được — không tô xanh "lãi".
+          mau={kq.canhBao.length ? "vang" : lai ? "xanh" : "do"}
           noiBat
         />
       </div>
@@ -150,7 +152,7 @@ function O({
   nhan: string;
   so: string;
   phu: string;
-  mau?: "xanh" | "do";
+  mau?: "xanh" | "do" | "vang";
   noiBat?: boolean;
 }) {
   return (
@@ -160,6 +162,7 @@ function O({
         noiBat && "ring-1 ring-inset",
         noiBat && mau === "xanh" && "ring-emerald-500/30",
         noiBat && mau === "do" && "ring-rose-500/30",
+        noiBat && mau === "vang" && "ring-amber-500/35",
       )}
     >
       <p className="text-muted-foreground text-xs font-semibold">{nhan}</p>
@@ -168,6 +171,7 @@ function O({
           "font-heading mt-0.5 text-xl font-bold tabular-nums [overflow-wrap:anywhere]",
           mau === "xanh" && "text-emerald-700",
           mau === "do" && "text-rose-600",
+          mau === "vang" && "text-accent-warm",
         )}
       >
         {so}
