@@ -21,6 +21,8 @@ import { PageHeader } from "@/components/page-header";
 import { ReplyBox } from "./reply-box";
 import { CustomerPanel, type DonTrongChat } from "./customer-panel";
 import { ThanhSale } from "./thanh-sale";
+import { ThanhTheSale, type SaleTheo } from "./thanh-the-sale";
+import { docNhanSuBanHang } from "@/lib/so-lieu-ban-hang";
 import { TuDongMoi } from "./tu-dong-moi";
 import { UserAvatar } from "@/components/user-avatar";
 import { getNhanhCarriers, isNhanhMock } from "@/lib/nhanh";
@@ -232,7 +234,14 @@ export default async function InboxPage({
     .where(dieuKien)
     .orderBy(desc(conversations.tinCuoiAt))
     .limit(soHien + 1);
-  const nhanSuJob = await getProjectTeam(project.id);
+  const [nhanSuJob, nhanSuBan] = await Promise.all([
+    getProjectTeam(project.id),
+    docNhanSuBanHang(project.id),
+  ]);
+  // Thanh SALE theo THẺ PANCAKE (25/09/2026): đội Sale chat đang làm, có khai thẻ tên.
+  const saleTheo: SaleTheo[] = nhanSuBan
+    .filter((d) => d.nhom === "sale" && d.dangLam && d.thePancake.length > 0)
+    .map((d) => ({ id: d.id, nhan: d.thePancake[0], cacThe: d.thePancake, ten: d.ten }));
   const laQuanLy = vaiTroDat(vaiTro, ["project_admin", "ql"]);
   const tenNhanSu = new Map(nhanSuJob.map((u) => [u.id, u.displayName]));
   const conNua = duLieu.length > soHien;
@@ -925,8 +934,18 @@ export default async function InboxPage({
             </p>
           )}
 
-          {/* THANH CHỌN SALE — hàng tên ngay dưới ô trả lời, giao một cú bấm. */}
-          {vaiTro && (
+          {/* THANH SALE — tên THEO THẺ PANCAKE (đội Sale chat không có tài khoản CRM),
+              bấm là gắn/gỡ thẻ. Job chưa khai đội Sale ở trang Sale & CSKH thì giữ thanh
+              cũ (giao cho tài khoản CRM). */}
+          {vaiTro && saleTheo.length > 0 && (
+            <ThanhTheSale
+              key={`sale-${chon.id}`}
+              conversationId={chon.id}
+              nhan={chon.nhan}
+              ds={saleTheo}
+            />
+          )}
+          {vaiTro && saleTheo.length === 0 && (
             <ThanhSale
               conversationId={chon.id}
               assignedTo={chon.assignedTo}
