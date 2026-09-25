@@ -26,6 +26,7 @@ import { docNhanSuBanHang } from "@/lib/so-lieu-ban-hang";
 import { layMauThePancake } from "@/lib/hop-thu-pancake";
 import { khoaThe, kieuThe } from "@/lib/mau-the";
 import { TuDongMoi } from "./tu-dong-moi";
+import { KhoiLoc, KhungHopThu, NutMoLoc } from "./khung-gon";
 import { UserAvatar } from "@/components/user-avatar";
 import { getNhanhCarriers, isNhanhMock } from "@/lib/nhanh";
 import { getNhanhProductPicks } from "@/lib/nhanh-catalog";
@@ -555,10 +556,10 @@ export default async function InboxPage({
     // 20px, xl 24px) rồi để lưới ăn phần còn lại bằng flex-1. Trước đây lưới đặt cứng
     // `100dvh − 14rem` = đoán chiều cao đầu trang; khối lọc có thêm hàng "Page" khi job
     // có 2 page nên đoán hụt → cả trang cuộn, đầu trang bị khuất (ảnh chủ gửi 25/09).
-    <div className="space-y-3 md:flex md:h-[calc(100dvh-6.5rem)] md:flex-col md:gap-3 md:space-y-0 xl:h-[calc(100dvh-7rem)]">
+    <KhungHopThu className="space-y-3 md:flex md:h-[calc(100dvh-6.5rem)] md:flex-col md:gap-3 md:space-y-0 xl:h-[calc(100dvh-7rem)]">
       {/* Tiêu đề to + mô tả nay gộp vào thanh công cụ mỏng (xem boLoc) — số liệu tóm
           tắt để ở tooltip + chữ nhỏ màn rộng, nhường chỗ cho khung chat. */}
-      <div className={cn(daChon && "hidden md:block")}>
+      <KhoiLoc className={cn(daChon && "hidden md:block")}>
         {boLoc(
           <>
             <span
@@ -580,7 +581,7 @@ export default async function InboxPage({
             ) : null}
           </>,
         )}
-      </div>
+      </KhoiLoc>
       {/* BA CỘT CHỈ KHI THẬT SỰ VỪA (04/09/2026).
           Trước đây bố cục bật 3 cột ngay từ md (768px) với hai cột hai bên KHOÁ CỨNG
           288px + 256px. Cửa sổ hẹp hơn ~1.150px là khung tin nhắn bị bóp còn vài chục
@@ -615,6 +616,7 @@ export default async function InboxPage({
             daChon && "hidden md:block",
           )}
         >
+          <NutMoLoc soLoc={[q, chiDangCho, loc, pageHopLe].filter(Boolean).length} />
           {ds.map((c) => (
             <Link
               key={c.id}
@@ -719,7 +721,7 @@ export default async function InboxPage({
             !daChon && "hidden md:flex",
           )}
         >
-          <div className="border-border/75 bg-card/85 flex flex-wrap items-center gap-x-2 gap-y-1 border-b px-2.5 py-1.5">
+          <div className="border-border/75 bg-card/85 relative flex flex-wrap items-center gap-x-2 gap-y-1 border-b px-2.5 py-1.5">
             {/* Quay lại danh sách — chỉ cần trên điện thoại (máy tính thấy cả 2 cột). */}
             <Link
               href={duongDan({ c: undefined })}
@@ -728,7 +730,7 @@ export default async function InboxPage({
             >
               <ChevronLeft className="size-5" aria-hidden />
             </Link>
-            <span className="text-foreground truncate font-bold">
+            <span className="text-foreground truncate font-bold max-md:max-w-[48vw]">
               {chon.khachTen ?? "Khách"}
             </span>
             {chon.leadId ? (
@@ -752,16 +754,19 @@ export default async function InboxPage({
                 thông tin khách; bảng đó nằm dưới/ngoài tầm mắt người đang trả lời.
                 25/09: nằm CÙNG HÀNG với tên khách (trước là một hàng riêng) — đầu khung
                 chat còn một dòng, nhường chiều cao cho tin nhắn. */}
-            <div className="min-w-0">
-              <TheHoiThoai
-                key={`the-${chon.id}`}
-                conversationId={chon.id}
-                nhan={chon.nhan}
-                coQuyen={Boolean(vaiTro)}
-                mauThe={mauThe}
-              />
-            </div>
-            <span className="ml-auto flex items-center gap-2">
+            {/* Điện thoại (25/09, chủ khoanh đầu chat xuống 3 dòng): dòng 1 = tên + Lên
+                đơn + nút thẻ; dòng 2 = chip thẻ cuộn ngang + ô giao sale. Vạch ngắt này
+                ép xuống dòng đúng chỗ; từ md mọi thứ về lại một hàng. */}
+            <span className="order-1 h-0 basis-full md:hidden" aria-hidden />
+            <TheHoiThoai
+              key={`the-${chon.id}`}
+              conversationId={chon.id}
+              nhan={chon.nhan}
+              coQuyen={Boolean(vaiTro)}
+              mauThe={mauThe}
+              lopThe="max-md:order-2 max-md:flex-1 max-md:overflow-x-auto max-md:[scrollbar-width:none] md:flex-wrap"
+            />
+            <span className="ml-auto flex shrink-0 items-center gap-2 max-md:order-3">
               <span className="text-muted-foreground hidden text-xs sm:inline">
                 Sale:
               </span>
@@ -1010,6 +1015,6 @@ export default async function InboxPage({
           }))}
         />
       </div>
-    </div>
+    </KhungHopThu>
   );
 }

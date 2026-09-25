@@ -21,12 +21,15 @@ export function TheHoiThoai({
   nhan,
   coQuyen,
   mauThe = {},
+  lopThe,
 }: {
   conversationId: number;
   nhan: string[] | null;
   coQuyen: boolean;
   /** tên thẻ đã chuẩn hoá → màu Pancake (chip cùng màu với Pancake). */
   mauThe?: Record<string, string>;
+  /** Lớp thêm cho hàng chip (đầu khung chat dùng để xếp dòng trên điện thoại). */
+  lopThe?: string;
 }) {
   const router = useRouter();
   const [ds, setDs] = useState<string[]>(nhan ?? []);
@@ -79,28 +82,36 @@ export function TheHoiThoai({
     (t) => !(NHAN_SAN as readonly string[]).includes(t),
   );
 
+  // `contents`: hàng chip và nút "Gắn thẻ" là HAI phần tử con trực tiếp của đầu khung
+  // chat, để đầu khung (page.tsx) tự xếp — điện thoại đẩy hàng chip xuống dòng 2 cuộn
+  // ngang, nút Gắn thẻ ở lại dòng 1 cạnh tên khách (chủ 25/09: đầu chat xuống 3 dòng).
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-1">
-      {ds.map((t) => (
-        <span
-          key={t}
-          className="bg-primary/10 text-primary max-w-[9rem] truncate rounded px-1.5 py-0.5 text-[11px] font-medium"
-          title={t}
-          style={kieuThe(mauThe[khoaThe(t)], true)}
-        >
-          {t}
-        </span>
-      ))}
+    <div className="contents">
+      {ds.length > 0 && (
+        <div className={cn("flex min-w-0 items-center gap-1", lopThe)}>
+          {ds.map((t) => (
+            <span
+              key={t}
+              className="bg-primary/10 text-primary max-w-[9rem] shrink-0 truncate rounded px-1.5 py-0.5 text-[11px] font-medium"
+              title={t}
+              style={kieuThe(mauThe[khoaThe(t)], true)}
+            >
+              {t}
+            </span>
+          ))}
+        </div>
+      )}
       {coQuyen && (
-        <details className="relative">
+        <details className="relative shrink-0 max-md:static">
           <summary
-            className="text-muted-foreground hover:text-foreground flex cursor-pointer list-none items-center gap-1 rounded-md border px-2 py-1 text-xs select-none pointer-coarse:min-h-9"
+            className="text-muted-foreground hover:text-foreground flex cursor-pointer list-none items-center gap-1 rounded-md border px-2 py-1 text-xs select-none max-md:px-1.5 pointer-coarse:min-h-8"
             aria-label="Gắn thẻ hội thoại"
+            title="Gắn thẻ hội thoại"
           >
             <Tag className="size-3.5" aria-hidden />
-            Gắn thẻ
+            <span className="max-md:sr-only">Gắn thẻ</span>
           </summary>
-          <div className="bg-popover text-popover-foreground absolute right-0 z-20 mt-1 w-64 rounded-md border p-2 shadow-md">
+          <div className="bg-popover text-popover-foreground absolute right-0 z-20 mt-1 w-64 rounded-md border p-2 shadow-md max-md:inset-x-2 max-md:top-full max-md:w-auto">
             <div className="flex flex-wrap gap-1">
               {[...NHAN_SAN, ...ngoaiBo].map((t) => {
                 const on = ds.includes(t);
