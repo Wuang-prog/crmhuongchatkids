@@ -4,6 +4,7 @@ import {
   BadgeDollarSign,
   CalendarDays,
   HeartHandshake,
+  MessagesSquare,
   Package,
   Percent,
   Wallet,
@@ -21,6 +22,7 @@ import { EmptyState } from "@/components/empty-state";
 import { NoProject } from "@/components/no-project";
 import { ShippingBadge } from "@/lib/shipping-meta";
 import { ThangCuaToi } from "./thang-cua-toi";
+import { soLieuCaNhanPage } from "@/lib/so-lieu-ban-hang";
 
 export const metadata = { title: "Doanh số của tôi · HC CRM" };
 
@@ -40,7 +42,7 @@ export default async function DoanhSoCuaToiPage({
 }) {
   const user = await requireUser();
   // QL/admin đã có báo cáo đầy đủ ở /reports/nhan-su; màn này cho người trực tiếp bán.
-  requireRolePage(user, ["sale", "resale", "ql", "admin"]);
+  requireRolePage(user, ["sale", "resale", "cskh", "ql", "admin"]);
   const { project } = await getSelectedProject(user);
   if (!project) return <NoProject coTheTao={user.role === "admin"} />;
 
@@ -153,6 +155,10 @@ export default async function DoanhSoCuaToiPage({
   const nhanCham = Number(nhanChamR[0]?.n ?? 0);
   const giao = { n: Number(giaoR[0]?.n ?? 0), rev: Number(giaoR[0]?.rev ?? 0) };
   const hieuSuat = nhanCham > 0 ? Math.round((tongDon / nhanCham) * 1000) / 10 : null;
+  // CSKH page (25/09/2026): không có "đơn đầu / tái mua / khách giao chăm" — số của họ là
+  // đơn Nhanh + mess nhận, tính y như tab Sale & CSKH (lib/so-lieu-ban-hang.ts).
+  const soPage =
+    user.role === "cskh" ? await soLieuCaNhanPage(project.id, user.id, from, to, user) : null;
 
   return (
     <div className="lg:max-h-[calc(100dvh-6.5rem)] lg:overflow-y-auto lg:pr-1">
@@ -164,6 +170,46 @@ export default async function DoanhSoCuaToiPage({
         actions={<ThangCuaToi thang={thang} danhSach={ds} />}
       />
 
+      {soPage ? (
+        // CSKH PAGE: cùng cách tính với tab Sale & CSKH + Dashboard (đơn Nhanh).
+        <div className="hc-stagger mb-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <StatTile
+            icon={Wallet}
+            tone="green"
+            accent
+            label="Doanh số tháng"
+            count={soPage.doanhThu}
+            countFormat={soPage.doanhThu >= 100_000_000 ? "moneyCompact" : "money"}
+            sub={`${soPage.soDon} đơn Nhanh · trừ huỷ/hoàn`}
+          />
+          <StatTile
+            icon={Package}
+            label="Số đơn"
+            count={soPage.soDon}
+            sub={giao.n > 0 ? `${giao.n} đơn đã giao thành công` : "chưa có đơn giao xong"}
+          />
+          <StatTile
+            icon={MessagesSquare}
+            label="Mess nhận"
+            value={soPage.messNhan === null ? "—" : soPage.messNhan.toLocaleString("vi-VN")}
+            sub={
+              soPage.messNhan === null
+                ? "QL chưa nối thẻ Pancake của bạn (trang Sale & CSKH)"
+                : "hội thoại mang thẻ tên bạn, khách có nhắn trong tháng"
+            }
+          />
+          <StatTile
+            icon={Percent}
+            label="% đơn / mess"
+            value={
+              soPage.messNhan
+                ? `${(Math.round((soPage.soDon / soPage.messNhan) * 1000) / 10).toLocaleString("vi-VN")}%`
+                : "—"
+            }
+            sub={soPage.messNhan ? `${soPage.soDon} đơn / ${soPage.messNhan} mess` : "cần số mess nhận"}
+          />
+        </div>
+      ) : (
       <div className="hc-stagger mb-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile
           icon={Wallet}
@@ -198,6 +244,7 @@ export default async function DoanhSoCuaToiPage({
           }
         />
       </div>
+      )}
 
       <section className="hc-panel p-3">
         <h2 className="font-heading mb-2 flex items-center gap-1.5 text-sm">

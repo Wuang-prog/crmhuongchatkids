@@ -8,7 +8,7 @@ import { getProjectRole } from "@/lib/scope";
 import { guiTinTraLoi } from "@/lib/hop-thu-meta";
 
 export async function POST(req: NextRequest) {
-  const { user, error } = await requireApiUser("admin", "ql", "sale", "resale");
+  const { user, error } = await requireApiUser("admin", "ql", "sale", "resale", "cskh");
   if (error) return error;
 
   const body = await req.json().catch(() => null);

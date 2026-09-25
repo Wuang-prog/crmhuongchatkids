@@ -41,33 +41,39 @@ describe("nguồn đơn Nhanh là cố định theo job", () => {
    *   3. TLsale
    * Không tầng nào đọc TÊN NGUỒN do trình duyệt gửi — chỉ cờ "bấm ở đâu".
    */
-  it("ba tầng ưu tiên nguồn, tầng cuối là TLsale", () => {
+  it("bốn tầng ưu tiên nguồn, tầng cuối là TLsale", () => {
     expect(ACTIONS).toContain('const NHANH_DEFAULT_SOURCE = "TLsale"');
     expect(ACTIONS).toContain("ghiDe?.trafficSource?.trim() ||");
+    expect(ACTIONS).toContain("nguonCskhPage ||");
     expect(ACTIONS).toContain("nguonLuong ||");
     expect(ACTIONS).toContain("settings?.sourceDefault?.trim() ||");
     expect(ACTIONS).toContain("NHANH_DEFAULT_SOURCE");
     expect(ACTIONS).toContain(
-      "ghiDe?.trafficSourceId ?? idLuong ?? NHANH_DEFAULT_SOURCE_ID",
+      "ghiDe?.trafficSourceId ?? idCskhPage ?? idLuong ?? NHANH_DEFAULT_SOURCE_ID",
     );
   });
 
   /**
-   * KHÔNG SUY NGUỒN TỪ VAI TRÒ TÀI KHOẢN (25/09/2026).
+   * CHỈ TÀI KHOẢN CSKH PAGE (role `cskh`) MỚI ĐI NGUỒN CSKH (25/09/2026).
    *
-   * Bản 21/09 cho mọi tài khoản role `resale` đi CSKH vì tưởng `resale` = đội CSKH.
-   * Sai: đội bán TLsale (Huyền, Hồng Chúc, Hằng, Phạm Anh…) cũng là tài khoản
-   * `resale` — trước 21/09 đơn họ đều TLsale — nên 21→25/09 toàn bộ đơn TLsale bị
-   * bắn sang CSKH, và Nhanh KHÔNG cho sửa nguồn đơn đã tạo qua API (phải sửa tay).
-   * Ai là CSKH thì khai đích danh ở "Nguồn riêng theo người".
+   * Chủ: "chưa có loại tk cskh nên chưa chia được người theo id nguồn TLsale và CSKH".
+   * Telesale (`sale`) + resale là ĐỘI TLSALE. Bản 21/09 từng cho mọi tài khoản `resale`
+   * đi CSKH vì tưởng `resale` = đội CSKH → 21→25/09 toàn bộ đơn TLsale bị bắn sang CSKH,
+   * và Nhanh KHÔNG cho sửa nguồn đơn đã tạo qua API (phải sửa tay từng đơn).
    */
-  it("nguồn đơn KHÔNG phụ thuộc vai trò tài khoản", () => {
-    // (user.role vẫn được dùng ở trên cho PHÂN QUYỀN lên đơn — cái đó đúng; chỉ cấm
-    // dùng vai trò để CHỌN NGUỒN.)
-    expect(ACTIONS).not.toContain("laCskh");
-    expect(ACTIONS).not.toContain("sourceCskh");
+  it("nguồn CSKH chỉ theo vai trò `cskh`, KHÔNG BAO GIỜ theo `resale`", () => {
+    expect(ACTIONS).toContain('const laCskhPage = user.role === "cskh"');
+    expect(ACTIONS).toContain('laCskhPage ? settings?.sourceCskh?.trim() || "CSKH" : null');
+    expect(ACTIONS).toContain("laCskhPage ? (settings?.sourceCskhId ?? 9) : null");
+    // Không dòng nào vừa nhắc resale vừa chọn nguồn CSKH.
+    for (const dong of ACTIONS.split("\n")) {
+      if (/"resale"/.test(dong)) expect(dong).not.toMatch(/sourceCskh|CSKH/);
+    }
     expect(ACTIONS).not.toContain("nguonVaiTro");
-    expect(ACTIONS).not.toContain("idVaiTro");
+  });
+
+  it("CSKH page chỉ lên đơn cho khách ĐÃ NHẮN PAGE của job", () => {
+    expect(ACTIONS).toContain("laKhachNhanPage(lead.id, lead.projectId)");
   });
 
   /**

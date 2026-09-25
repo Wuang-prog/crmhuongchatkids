@@ -114,7 +114,7 @@ function CreateDialog({
         username: username.trim(),
         displayName: displayName.trim(),
         password,
-        role: role as "ql" | "sale" | "resale",
+        role: role as "ql" | "sale" | "resale" | "cskh",
         projectIds,
       });
       if (res.ok) {
@@ -194,6 +194,7 @@ function CreateDialog({
             >
               <option value="sale">Sale (gọi lead)</option>
               <option value="resale">Resale (chăm sóc sau bán)</option>
+              <option value="cskh">CSKH page (trực hộp thư, đơn đi nguồn CSKH)</option>
               {actorRole === "admin" && <option value="ql">Quản lý (leader)</option>}
             </select>
           </div>
@@ -239,8 +240,8 @@ function EditDialog({
   // Vai được phép đặt: admin đặt mọi vai; QL chỉ sale/resale (server chặn lại lần nữa).
   const roleOptions =
     actorRole === "admin"
-      ? (["admin", "ql", "sale", "resale"] as const)
-      : (["sale", "resale"] as const);
+      ? (["admin", "ql", "sale", "resale", "cskh"] as const)
+      : (["sale", "resale", "cskh"] as const);
 
   function submit(formData: FormData) {
     const password = String(formData.get("password") ?? "");
@@ -251,7 +252,7 @@ function EditDialog({
         ...(password ? { password } : {}),
         // NÂNG/GIẢM QUYỀN — chỉ gửi khi thực sự đổi (server vẫn tự kiểm whitelist).
         ...(editRole !== user.role
-          ? { role: editRole as "admin" | "ql" | "sale" | "resale" }
+          ? { role: editRole as "admin" | "ql" | "sale" | "resale" | "cskh" }
           : {}),
         projectIds,
       });
@@ -445,7 +446,7 @@ export function UsersClient({
           const editable =
             actorRole === "admin"
               ? u.role !== "admin" || u.id === actorId
-              : u.role === "sale" || u.role === "resale";
+              : u.role === "sale" || u.role === "resale" || u.role === "cskh";
           const projectNames =
             u.projectIds
               .map((id) => projects.find((p) => p.id === id)?.name)
@@ -533,7 +534,7 @@ export function UsersClient({
               const editable =
                 actorRole === "admin"
                   ? u.role !== "admin" || u.id === actorId
-                  : u.role === "sale" || u.role === "resale";
+                  : u.role === "sale" || u.role === "resale" || u.role === "cskh";
               return (
                 <TableRow key={u.id}>
                   <TableCell className="font-mono text-sm">{u.username}</TableCell>

@@ -127,6 +127,15 @@ Phase 2: cron nhắc quá hạn (CHƯA có kênh gửi — Zalo notify vẫn Pha
 - ⚠️ **Đơn chốt ở đây đo theo COHORT NGÀY LEAD VỀ**, khác `/ads` (mặc định theo NGÀY CHỐT) — cố ý, để cả phễu đi cùng một nhóm khách. Hai trang lệch cột "Đơn chốt" là ĐÚNG.
 - **Mẫu nhỏ**: `MAU_NHO_LUOT_XEM = 30` lượt xem → làm mờ dòng + hiện "mẫu nhỏ (n=X)" thay cho %. Tỉ lệ điền form **không kẹp trần 100%**: >100% = đang đếm HỤT lượt xem (chặn JS/cookie, xem hôm trước điền hôm sau), giấu đi là giấu lỗi đo.
 
+## Loại tài khoản CSKH PAGE — role `cskh` (25/09/2026, migration 0048)
+
+- **Ba nhóm, hai nguồn đơn Nhanh** (chủ chốt): telesale (`sale`) + **resale** → **TLsale** (id 31) · **CSKH page** (`cskh`, đội trực page chat: Quỳnh Như, Phương Ly, Thu Huyền…) → **CSKH** (id 9). ⚠️ `resale` KHÔNG phải CSKH — bản 21/09 hiểu nhầm đó bắn cả đội TLsale sang CSKH (xem mục dưới).
+- **Nguồn — 4 tầng** (`ship-actions.ts`): ① ghi đè theo người (`nhanh_nguon_nhan_su`, vd Thuỷ Tiên là resale nhưng đơn CSKH) → ② **role `cskh`** → `nhanh_settings.source_cskh` (mặc định "CSKH"/9) → ③ luồng hộp thư `source_inbox` → ④ TLsale. Test: `nguon-don.test.ts` (dòng nào nhắc `"resale"` không được chọn CSKH).
+- **Phạm vi** = khách **ĐÃ NHẮN PAGE** của job (có hội thoại `lead_id`): `laKhachNhanPage()` ở `lib/scope.ts` + trường `khachNhanPage` của `canViewLead` (không truyền = chặn, nên 26 chỗ gọi cũ vẫn chặn `cskh`). Áp ở `/lead/[id]`, `/khach-hang` (+`[id]`), `/search`, `createShippingOrder`. Không thấy khách telesale/resale chưa từng nhắn page.
+- **Lên đơn không đòi "Chốt"**: 1.664/3.457 khách nhắn page 30 ngày đang `cho_chia` (không qua bước chốt của telesale). Lên đơn thành công → lead sang `len_don` từ mọi trạng thái + `closed_at = coalesce(closed_at, now)` (chỉ nhánh `cskh`; telesale vẫn chỉ `chot → len_don`).
+- **Màn**: Hộp thư (trang chủ — `homePathForRole`), Thông tin khách hàng, Doanh số của tôi (nhánh riêng: đơn Nhanh + mess theo thẻ Pancake nếu QL đã nối tài khoản vào bảng nhân sự, `soLieuCaNhanPage`), Tìm. Không Dashboard/báo cáo/chia lead. 5 API hộp thư (`fb/reply`, `hop-thu/cap-nhat|gan-lead|ghi-chu|moi`) đã nhận `cskh`. Admin / project_admin / QL tạo được ở trang Người dùng. Chưa tạo tài khoản nào (chủ chưa cần).
+- ⚠️ Enum Postgres: `ALTER TYPE … ADD VALUE` chạy được trong transaction nhưng **không được DÙNG giá trị mới trong cùng transaction** ("unsafe use of new value") — migration chỉ thêm, không đọc.
+
 ## CSKH tự lên đơn (21/09/2026)
 
 - **Vai trò `resale` = CSKH** giờ có 4 màn: `/my` (chăm sóc) · `/hop-thu` · `/khach-hang` (hồ sơ 360, tự lọc về khách của mình) · **`/doanh-so-cua-toi`** (doanh số bản thân theo tháng — cùng công thức với báo cáo QL: đơn đầu theo `closed_at` + `resale_orders`, nên hai bên không lệch số).

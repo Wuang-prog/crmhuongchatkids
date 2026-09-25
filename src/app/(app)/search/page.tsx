@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { and, desc, eq, ilike, inArray, or } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import { Search, SearchX } from "lucide-react";
 import { db } from "@/db";
 import { leads } from "@/db/schema";
@@ -48,7 +48,14 @@ export default async function SearchPage({
       const scope =
         user.role === "ql"
           ? inMembers
-          : // sale: lead mình gọi HOẶC mình chăm, trong project mình là member
+          : user.role === "cskh"
+            ? // CSKH page (25/09/2026): khách ĐÃ NHẮN PAGE của job — cùng phạm vi với
+              // quyền xem khách (canViewLead + laKhachNhanPage ở lib/scope.ts).
+              and(
+                inMembers,
+                sql`exists (select 1 from conversations c where c.lead_id = ${leads.id} and c.project_id = ${leads.projectId})`,
+              )!
+            : // sale: lead mình gọi HOẶC mình chăm, trong project mình là member
             and(
               or(eq(leads.assignedTo, user.id), eq(leads.resaleUserId, user.id))!,
               inMembers,

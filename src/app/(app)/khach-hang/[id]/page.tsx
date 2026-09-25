@@ -31,7 +31,7 @@ import { db } from "@/db";
 import { leads } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getMemberProjectIds } from "@/lib/api";
-import { canViewLead } from "@/lib/scope";
+import { canViewLead, laKhachNhanPage } from "@/lib/scope";
 import { docHoSo360, type DeXuat } from "@/lib/ho-so-360";
 import { HANG_META } from "@/lib/hang-khach";
 import { formatDate, formatDateTime, formatMoney, timeAgo } from "@/lib/format";
@@ -85,13 +85,18 @@ export default async function KhachHang360Page({
   });
   if (!lead) notFound();
   const memberIds = user.role === "admin" ? [] : await getMemberProjectIds(user.id);
-  if (!canViewLead(user, lead, memberIds)) redirect("/");
+  const khachNhanPage =
+    user.role === "cskh" && (await laKhachNhanPage(lead.id, lead.projectId));
+  if (!canViewLead(user, { ...lead, khachNhanPage }, memberIds)) redirect("/");
 
   const hs = await docHoSo360(lead);
   const tk = hs.thongKe;
   const isManager = user.role === "admin" || user.role === "ql";
   const coQuyenThe =
-    isManager || lead.assignedTo === user.id || lead.resaleUserId === user.id;
+    isManager ||
+    lead.assignedTo === user.id ||
+    lead.resaleUserId === user.id ||
+    khachNhanPage;
   const tbDon = tk.soDonGiao > 0 ? Math.round(tk.tongTien / tk.soDonGiao) : null;
 
   return (

@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
+  conversations,
   projectMembers,
   projects,
   users,
@@ -61,7 +62,7 @@ export function requireRolePage(user: User, roles: User["role"][]): void {
 //   - ql / sale / resale → như cũ, nhưng chỉ trong job được gán
 // ════════════════════════════════════════════════════════════════════════════
 
-export type VaiTroJob = "project_admin" | "ql" | "sale" | "resale";
+export type VaiTroJob = "project_admin" | "ql" | "sale" | "resale" | "cskh";
 /** Vai trò hiệu dụng tại một job: vai trò job, hoặc "admin" nếu là admin hệ thống. */
 export type VaiTroHieuDung = VaiTroJob | "admin";
 
@@ -140,6 +141,8 @@ export class LoiQuyen extends Error {
 
 export function homePathForRole(role: User["role"]): string {
   if (role === "sale" || role === "resale") return "/my";
+  // CSKH page làm việc ở hộp thư, không có hàng gọi (/my) nào.
+  if (role === "cskh") return "/hop-thu";
   return "/dashboard";
 }
 
@@ -186,7 +189,7 @@ export async function getProjectTeam(
       and(
         eq(projectMembers.projectId, projectId),
         // vai trò TRONG JOB (23/08/2026) — xem chú thích ở getProjectStaff
-        inArray(projectMembers.role, ["project_admin", "ql", "sale", "resale"]),
+        inArray(projectMembers.role, ["project_admin", "ql", "sale", "resale", "cskh"]),
         eq(users.active, true),
       ),
     )
@@ -233,6 +236,12 @@ export function canViewLead(
     assignedTo: number | null;
     resaleUserId: number | null;
     wholesale?: boolean;
+    /**
+     * Khách này ĐÃ NHẮN PAGE của job (có hội thoại nối vào lead) — quyền xem của vai trò
+     * `cskh`. Không truyền = coi như không (CSKH page bị chặn), để 26 chỗ gọi cũ vẫn đúng:
+     * chỉ trang nào CẦN cho CSKH page vào mới tự tra rồi truyền (xem `laKhachNhanPage`).
+     */
+    khachNhanPage?: boolean;
   },
   /**
    * Vai trò của user theo TỪNG job (getMemberships). Vẫn nhận mảng id như cũ để
@@ -260,6 +269,24 @@ export function canViewLead(
   if (vaiTro === "project_admin" || vaiTro === "ql") return true;
   // resale: CHỈ thấy lead được giao chăm (resale_user_id) — không thấy lead gọi
   if (vaiTro === "resale") return lead.resaleUserId === user.id;
+  // cskh (25/09/2026): khách ĐÃ NHẮN PAGE của job — ai trực page cũng phục vụ được, như
+  // Pancake. Không thấy khách telesale/resale đang giữ mà chưa từng nhắn page.
+  if (vaiTro === "cskh") return lead.khachNhanPage === true;
   // sale: thấy lead mình gọi (assigned_to) HOẶC lead mình chăm (resale_user_id legacy)
   return lead.assignedTo === user.id || lead.resaleUserId === user.id;
+}
+
+/**
+ * Khách (lead) này ĐÃ NHẮN PAGE của đúng job chưa — có hội thoại nối vào lead. Quyền xem
+ * và lên đơn của tài khoản CSKH page (25/09/2026) dựa trên đây: ai trực page cũng phục vụ
+ * được khách đã nhắn page, như Pancake; khách telesale/resale đang giữ mà chưa từng nhắn
+ * page thì không đụng tới. Chỉ mục `conversations_lead_idx` → một lần dò.
+ */
+export async function laKhachNhanPage(leadId: number, projectId: number): Promise<boolean> {
+  const r = await db
+    .select({ id: conversations.id })
+    .from(conversations)
+    .where(and(eq(conversations.leadId, leadId), eq(conversations.projectId, projectId)))
+    .limit(1);
+  return r.length > 0;
 }

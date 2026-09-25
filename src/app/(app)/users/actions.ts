@@ -50,9 +50,9 @@ async function getActorScope() {
  */
 function vaiTroDuocGan(vaiTroCaoNhat: "admin" | "project_admin" | "ql"): string[] {
   if (vaiTroCaoNhat === "admin")
-    return ["admin", "project_admin", "ql", "sale", "resale"];
-  if (vaiTroCaoNhat === "project_admin") return ["ql", "sale", "resale"];
-  return ["sale", "resale"];
+    return ["admin", "project_admin", "ql", "sale", "resale", "cskh"];
+  if (vaiTroCaoNhat === "project_admin") return ["ql", "sale", "resale", "cskh"];
+  return ["sale", "resale", "cskh"];
 }
 
 /**
@@ -79,7 +79,7 @@ export async function createUser(input: {
   username: string;
   displayName: string;
   password: string;
-  role: "project_admin" | "ql" | "sale" | "resale";
+  role: "project_admin" | "ql" | "sale" | "resale" | "cskh";
   projectIds: number[];
 }): Promise<Result> {
   const { allowedProjects, error, vaiTroCaoNhat } = await getActorScope();
@@ -144,7 +144,7 @@ export async function updateUser(input: {
   password?: string;
   active?: boolean;
   /** NÂNG/GIẢM QUYỀN (chốt 24/07/2026) — trước đây không đổi được quyền sau khi tạo. */
-  role?: "admin" | "project_admin" | "ql" | "sale" | "resale";
+  role?: "admin" | "project_admin" | "ql" | "sale" | "resale" | "cskh";
   projectIds?: number[];
 }): Promise<Result> {
   const { actor, allowedProjects, error, laAdmin, vaiTroCaoNhat } =

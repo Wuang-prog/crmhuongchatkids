@@ -309,3 +309,45 @@ export async function soLieuBanHang(
     thieuTinNhan: from < new Date(`${MOC_DU_TIN_NHAN}T00:00:00+07:00`),
   };
 }
+
+/**
+ * SỐ CỦA MỘT TÀI KHOẢN CSKH PAGE cho trang "Doanh số của tôi" (25/09/2026) — CÙNG cách
+ * tính với tab Sale & CSKH và Dashboard (đơn Nhanh, tiền hàng), để ba nơi không lệch.
+ *   · Tài khoản ĐÃ được QL nối vào bảng nhân sự → lấy đúng dòng đó (gồm cả đơn người đó
+ *     lên thẳng trên Nhanh bằng tên NV, và mess nhận theo thẻ Pancake nếu có khai thẻ).
+ *   · CHƯA nối → chỉ đếm đơn tài khoản này tự lên từ CRM; mess nhận = null (chưa biết
+ *     thẻ nào là của họ, không bịa số).
+ */
+export async function soLieuCaNhanPage(
+  projectId: number,
+  userId: number,
+  from: Date,
+  to: Date,
+  user: Pick<User, "role">,
+): Promise<{ daNoi: boolean; coThe: boolean; messNhan: number | null; soDon: number; doanhThu: number }> {
+  const ds = await docNhanSuBanHang(projectId);
+  const dong = ds.find((d) => d.userId === userId);
+  if (dong) {
+    const so = await soLieuBanHang(projectId, from, to, user);
+    const r = so.sale.find((x) => x.id === dong.id);
+    const c = so.cskh.find((x) => x.id === dong.id);
+    return {
+      daNoi: true,
+      coThe: dong.thePancake.length > 0,
+      messNhan: dong.thePancake.length > 0 ? (r?.messNhan ?? 0) : null,
+      soDon: r?.soDon ?? c?.soDon ?? 0,
+      doanhThu: r?.doanhThu ?? c?.doanhThu ?? 0,
+    };
+  }
+  const q = await db.execute<{ so_don: number; doanh_thu: string | null }>(sql`
+    select count(*)::int as so_don, sum(${tienHangDonSql("s")})::bigint as doanh_thu
+    from shipping_orders s
+    where ${donTinhDoanhThuSql("s", projectId, from, to, user)} and s.created_by = ${userId}`);
+  return {
+    daNoi: false,
+    coThe: false,
+    messNhan: null,
+    soDon: Number(q.rows[0]?.so_don ?? 0),
+    doanhThu: Number(q.rows[0]?.doanh_thu ?? 0),
+  };
+}

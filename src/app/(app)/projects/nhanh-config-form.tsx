@@ -175,9 +175,10 @@ export function NhanhConfigForm({
             CSKH). Đội bán TLsale cũng là tài khoản resale nên 21→25/09 cả đội bị bắn
             sang CSKH. Nay CSKH chỉ khai đích danh từng người ở khối dưới. */}
         <p className="border-border/70 bg-muted/30 text-muted-foreground rounded-lg border p-2.5 text-xs">
-          Ai lên đơn nguồn <b>CSKH</b> thì khai đích danh ở{" "}
-          <b>Nguồn riêng theo người</b> bên dưới (chọn nguồn CSKH, ID 9). Người không
-          khai đi nguồn mặc định ở trên — <b>vai trò tài khoản không quyết định nguồn</b>.
+          Tài khoản loại <b>CSKH page</b> lên đơn là tự đi nguồn <b>CSKH</b> (ID 9).
+          Telesale và resale đi nguồn mặc định ở trên (TLsale). Người nào cần khác đi (vd
+          Thuỷ Tiên — resale nhưng đơn thuộc CSKH) thì khai ở <b>Nguồn riêng theo người</b>{" "}
+          bên dưới — khai riêng luôn thắng.
         </p>
 
         <div className="grid grid-cols-2 gap-2">

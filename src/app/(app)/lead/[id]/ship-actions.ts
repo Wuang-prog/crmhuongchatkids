@@ -14,6 +14,7 @@ import {
 import { requireUser } from "@/lib/auth";
 import { customerTag } from "@/lib/customer-tag";
 import { blockedWholesale } from "@/lib/wholesale";
+import { laKhachNhanPage } from "@/lib/scope";
 import { getMemberProjectIds } from "@/lib/api";
 import { createShipOrder, datPhiShipBaoKhach } from "@/lib/nhanh";
 import { layCauHinhNhanh } from "@/lib/nhanh-cred";
@@ -153,12 +154,27 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
         ? lead.resaleUserId === user.id
         : lead.assignedTo === user.id || lead.resaleUserId === user.id;
     if (!mine) return fail("sale_not_owner", "Chỉ lên đơn cho lead của bạn.");
+  } else if (user.role === "cskh") {
+    // CSKH PAGE (25/09/2026): lên đơn cho MỌI khách đã nhắn page của job (chủ chọn —
+    // ai trực page cũng phục vụ được, như Pancake). Không đụng khách telesale/resale
+    // đang giữ mà chưa từng nhắn page.
+    const memberIds = await getMemberProjectIds(user.id);
+    if (!memberIds.includes(lead.projectId)) {
+      return fail("cskh_not_member", "Bạn không thuộc job của khách này.");
+    }
+    if (!(await laKhachNhanPage(lead.id, lead.projectId))) {
+      return fail("cskh_khong_nhan_page", "Khách này chưa nhắn page — CSKH page chỉ lên đơn cho khách trong hộp thư.");
+    }
   } else {
     return fail("role_denied", "Không đủ quyền.");
   }
 
   // Chỉ lead đã chốt/đã lên đơn (cho phép lên lại khi giao lại/đổi trả).
-  if (lead.status !== "chot" && lead.status !== "len_don") {
+  // NGOẠI LỆ CSKH page: khách nhắn page không đi qua bước "Chốt" của telesale — đo
+  // 25/09: 1.664/3.457 khách nhắn page 30 ngày đang "Chờ chia". Chốt ngay trong chat là
+  // lên đơn luôn; lên đơn thành công thì lead tự sang "Đã lên đơn" (khối giao dịch dưới).
+  const laCskhPage = user.role === "cskh";
+  if (!laCskhPage && lead.status !== "chot" && lead.status !== "len_don") {
     return fail(`bad_status(${lead.status})`, "Chỉ lên đơn cho lead đã Chốt.");
   }
 
@@ -279,36 +295,39 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
   const NHANH_DEFAULT_SALE_ID = 3666391;
   const NHANH_DEFAULT_DEPOT_ID = 216221;
   /**
-   * NGUỒN ĐƠN — BA TẦNG, ƯU TIÊN TỪ TRÊN XUỐNG:
+   * NGUỒN ĐƠN — BỐN TẦNG, ƯU TIÊN TỪ TRÊN XUỐNG:
    *
    *  1. GHI ĐÈ THEO NGƯỜI (bảng `nhanh_nguon_nhan_su`, khai ở Project & webhook →
-   *     "Nguồn riêng theo người") — ĐÂY LÀ CÁCH DUY NHẤT để một người đi nguồn CSKH.
-   *     Vd Thuỷ Tiên → CSKH (id 9).
-   *  2. THEO LUỒNG — đơn bấm trong HỘP THƯ đi `source_inbox` nếu job có khai.
-   *  3. Mặc định TLsale.
+   *     "Nguồn riêng theo người"). Vd Thuỷ Tiên (tài khoản resale) → CSKH (id 9).
+   *  2. TÀI KHOẢN CSKH PAGE (role `cskh`, 25/09/2026) → `source_cskh` (mặc định "CSKH",
+   *     id 9). Chủ: "chưa có loại tk cskh nên chưa chia được người theo id nguồn TLsale
+   *     và CSKH". Telesale + resale KHÔNG vào tầng này — họ là đội TLsale.
+   *  3. THEO LUỒNG — đơn bấm trong HỘP THƯ đi `source_inbox` nếu job có khai.
+   *  4. Mặc định TLsale.
    *
-   * ⚠️ KHÔNG SUY NGUỒN TỪ VAI TRÒ TÀI KHOẢN (25/09/2026). Bản 21/09 cho mọi tài khoản
-   * role `resale` đi CSKH vì tưởng `resale` = đội CSKH. Sai: đội bán TLsale (Huyền, Hồng
-   * Chúc, Hằng, Phạm Anh…) CŨNG là tài khoản `resale` — trước 21/09 đơn họ đều TLsale
-   * (Huyền 46, Chúc 40 đơn trong tháng 9) — nên suốt 4 ngày toàn bộ đơn TLsale bị bắn
-   * sang CSKH, báo cáo theo nguồn của chị QL hụt im lặng. Vai trò CRM nói AI CHĂM khách
-   * nào, không nói đơn thuộc đội nào; ai là CSKH thì khai đích danh ở tầng 1.
+   * ⚠️ CHỈ vai trò `cskh` mới đổi nguồn. Bản 21/09 cho mọi tài khoản `resale` đi CSKH vì
+   * tưởng `resale` = đội CSKH. Sai: đội bán TLsale (Huyền, Hồng Chúc, Hằng, Phạm Anh…)
+   * CŨNG là tài khoản `resale` — nên 21→25/09 toàn bộ đơn TLsale bị bắn sang CSKH, báo
+   * cáo theo nguồn của chị QL hụt im lặng. Test khoá: lib/nguon-don.test.ts.
    *
    * Không tầng nào đọc TÊN NGUỒN do trình duyệt gửi — chỉ cờ "bấm ở đâu"; tên và ID
    * luôn lấy từ cấu hình phía máy chủ.
    */
   const ghiDe = await docNguonNhanSu(lead.projectId, user.id);
+  const nguonCskhPage = laCskhPage ? settings?.sourceCskh?.trim() || "CSKH" : null;
+  const idCskhPage = laCskhPage ? (settings?.sourceCskhId ?? 9) : null;
   const nguonLuong = input.tuHopThu
     ? settings?.sourceInbox?.trim() || null
     : null;
   const idLuong = input.tuHopThu ? (settings?.sourceInboxId ?? null) : null;
   const cfgSource =
     ghiDe?.trafficSource?.trim() ||
+    nguonCskhPage ||
     nguonLuong ||
     settings?.sourceDefault?.trim() ||
     NHANH_DEFAULT_SOURCE;
   const cfgSourceId =
-    ghiDe?.trafficSourceId ?? idLuong ?? NHANH_DEFAULT_SOURCE_ID;
+    ghiDe?.trafficSourceId ?? idCskhPage ?? idLuong ?? NHANH_DEFAULT_SOURCE_ID;
   const cfgSaleId =
     ghiDe?.nhanhSaleId ??
     (settings?.nhanhStaffId ? Number(settings.nhanhStaffId) : NHANH_DEFAULT_SALE_ID);
@@ -638,10 +657,24 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
 
     // chốt -> lên đơn (nếu chưa)
     if (lead.status !== "len_don") {
-      await tx
-        .update(leads)
-        .set({ status: "len_don", updatedAt: now })
-        .where(and(eq(leads.id, lead.id), eq(leads.status, "chot")));
+      if (laCskhPage) {
+        // CSKH page chốt ngay trong chat: khách từ bất kỳ trạng thái nào (thường "Chờ
+        // chia") sang thẳng "Đã lên đơn", ghi luôn mốc chốt nếu chưa có — để báo cáo
+        // theo ngày chốt và Purchase CAPI (chạy hậu-commit, tự kiểm lại) thấy đơn này.
+        await tx
+          .update(leads)
+          .set({
+            status: "len_don",
+            closedAt: sql`coalesce(${leads.closedAt}, ${now})`,
+            updatedAt: now,
+          })
+          .where(and(eq(leads.id, lead.id), sql`${leads.status} <> 'len_don'`));
+      } else {
+        await tx
+          .update(leads)
+          .set({ status: "len_don", updatedAt: now })
+          .where(and(eq(leads.id, lead.id), eq(leads.status, "chot")));
+      }
     }
 
     await tx.insert(leadActivities).values({

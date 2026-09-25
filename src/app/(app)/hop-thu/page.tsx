@@ -484,6 +484,7 @@ export default async function InboxPage({
       // ghi đè theo người → nguồn hộp thư của job → nguồn mặc định → TLsale.
       nguonDon:
         nguonRieng?.trafficSource?.trim() ||
+        (user.role === "cskh" ? nSet?.sourceCskh?.trim() || "CSKH" : null) ||
         nSet?.sourceInbox?.trim() ||
         nSet?.sourceDefault?.trim() ||
         "TLsale",

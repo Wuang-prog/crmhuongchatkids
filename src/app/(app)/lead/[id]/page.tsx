@@ -18,7 +18,7 @@ import {
 } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getMemberProjectIds } from "@/lib/api";
-import { canViewLead, getProjectStaff } from "@/lib/scope";
+import { canViewLead, getProjectStaff, laKhachNhanPage } from "@/lib/scope";
 import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
 import { stripPhoneFromAddress } from "@/lib/resale-queue";
 import { STATUS_META, StatusBadge } from "@/lib/status-meta";
@@ -133,7 +133,10 @@ export default async function LeadDetailPage({
 
   const memberIds =
     user.role === "admin" ? [] : await getMemberProjectIds(user.id);
-  if (!canViewLead(user, lead, memberIds)) redirect("/");
+  // CSKH page (25/09/2026) chỉ vào được khách ĐÃ NHẮN PAGE của job — tra một lần ở đây.
+  const laCskhPage = user.role === "cskh";
+  const khachNhanPage = laCskhPage && (await laKhachNhanPage(lead.id, lead.projectId));
+  if (!canViewLead(user, { ...lead, khachNhanPage }, memberIds)) redirect("/");
 
   const isManager = user.role === "admin" || user.role === "ql";
   // sale: xử lý lead mình gọi (assigned_to); chăm lead mình chăm (resale_user_id)
@@ -247,10 +250,13 @@ export default async function LeadDetailPage({
   // đơn Nhanh.vn" nên hàng không bao giờ đi — đúng cái lỗi "đơn chưa thấy về Nhanh".
   // Vẫn giới hạn ở lead họ ĐANG CHĂM, không mở cho mọi lead.
   const canShip =
-    (lead.status === "chot" || lead.status === "len_don") &&
-    (isManager ||
-      ((user.role === "sale" || user.role === "resale") &&
-        (lead.assignedTo === user.id || lead.resaleUserId === user.id)));
+    ((lead.status === "chot" || lead.status === "len_don") &&
+      (isManager ||
+        ((user.role === "sale" || user.role === "resale") &&
+          (lead.assignedTo === user.id || lead.resaleUserId === user.id)))) ||
+    // CSKH page: mọi khách đã nhắn page, KHÔNG đòi trạng thái "Chốt" (khách nhắn page
+    // không qua bước chốt của telesale — chốt trong chat là lên đơn luôn; server kiểm lại).
+    (laCskhPage && khachNhanPage);
   const shipOrders = lead.shippingOrders ?? [];
   // Ẩn nút "Lên đơn Nhanh.vn" khi CHƯA cấu hình Nhanh thật (chế độ mock) để
   // không gây rối lúc cutover — chỉ hiện khi đã cắm key thật hoặc đã có đơn.
@@ -281,7 +287,10 @@ export default async function LeadDetailPage({
   // ghi đè theo người trước, rồi nguồn job. Trước 25/09 chỉ hiện nguồn job nên người
   // được khai CSKH (Thuỷ Tiên) vẫn thấy chữ "TLsale" — màn hình nói sai với đơn thật.
   const shipDefaultSource =
-    nguonRieng?.trafficSource?.trim() || nSet?.sourceDefault?.trim() || "TLsale";
+    nguonRieng?.trafficSource?.trim() ||
+    (laCskhPage ? nSet?.sourceCskh?.trim() || "CSKH" : null) ||
+    nSet?.sourceDefault?.trim() ||
+    "TLsale";
   // CAPI: chỉ hiện cho đơn chốt KHÔNG phải import cũ (import đã bắn từ hệ kia).
   // 14/09/2026 — CHỈ QL/ADMIN. Sale/CSKH đọc "Purchase CAPI chưa gửi" không hiểu và
   // cũng không làm gì được với nó (nút gửi lại vốn chỉ admin). Với họ là chữ lạ gây lo.

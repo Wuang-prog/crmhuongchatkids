@@ -3,8 +3,11 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  BadgeDollarSign,
   HeartHandshake,
+  IdCard,
   Inbox,
+  MessagesSquare,
   PhoneCall,
   Search,
   TableProperties,
@@ -42,6 +45,14 @@ const TABS_BY_ROLE: Record<string, Tab[]> = {
   ],
   sale: [
     { href: "/my", label: "Việc", Icon: PhoneCall, badge: "needCall" },
+    { href: "/search", label: "Tìm", Icon: Search },
+  ],
+  // CSKH page (25/09/2026): làm việc ở hộp thư, không có hàng gọi. Ô Tìm chỉ ra khách
+  // ĐÃ NHẮN PAGE (search/page.tsx) — cùng phạm vi quyền xem.
+  cskh: [
+    { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
+    { href: "/khach-hang", label: "Khách", Icon: IdCard },
+    { href: "/doanh-so-cua-toi", label: "Doanh số", Icon: BadgeDollarSign },
     { href: "/search", label: "Tìm", Icon: Search },
   ],
   resale: [

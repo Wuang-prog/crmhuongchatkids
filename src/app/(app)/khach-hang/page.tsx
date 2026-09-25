@@ -51,6 +51,12 @@ export default async function KhachHangListPage({
       or(eq(leads.assignedTo, user.id), eq(leads.resaleUserId, user.id))!,
     );
   }
+  if (user.role === "cskh") {
+    // CSKH page (25/09/2026): khách ĐÃ NHẮN PAGE của job — cùng phạm vi quyền xem.
+    conds.push(
+      sql`exists (select 1 from conversations c where c.lead_id = ${leads.id} and c.project_id = ${leads.projectId})`,
+    );
+  }
   if (q.length >= 2) {
     const t = `%${q}%`;
     conds.push(or(ilike(leads.phone, t), ilike(leads.name, t))!);

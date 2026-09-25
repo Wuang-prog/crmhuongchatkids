@@ -19,7 +19,7 @@ import {
 // admin = toàn quyền; ql = leader quản lý job được phân;
 // sale = gọi lead mới (assigned_to); resale = chăm khách sau bán + up đơn tái mua
 // (được QL chia tay qua resale_user_id). Tách lại resale khỏi sale theo quy trình công ty.
-export const userRole = pgEnum("user_role", ["admin", "ql", "sale", "resale"]);
+export const userRole = pgEnum("user_role", ["admin", "ql", "sale", "resale", "cskh"]);
 
 // cho_chia = nằm hàng chờ QL chia tay (mặc định khi webhook tạo)
 export const leadStatus = pgEnum("lead_status", [
@@ -95,6 +95,8 @@ export const projectRole = pgEnum("project_role", [
   "ql",
   "sale",
   "resale",
+  // 25/09/2026 — đội trực page chat; đơn lên từ CRM tự đi nguồn Nhanh CSKH (migration 0048).
+  "cskh",
 ]);
 
 export const projectMembers = pgTable(

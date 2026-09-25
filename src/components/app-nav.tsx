@@ -182,6 +182,25 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
    * khách và trực hộp thư, họ cần xem được DATA KHÁCH (hồ sơ 360, chỉ khách của mình)
    * và DOANH SỐ BẢN THÂN. Đơn họ lên bắn thẳng sang Nhanh, chỉ khác nguồn (CSKH).
    */
+  /**
+   * CSKH PAGE (25/09/2026 — chủ: "crm chỉ đang phục vụ telesale và resale, cskh page thì
+   * chưa dùng được"). Đội trực page chat: làm việc ở HỘP THƯ (trả lời, tin nhanh, gắn
+   * thẻ, lên đơn — đơn tự đi nguồn Nhanh CSKH), xem hồ sơ khách đã nhắn page, và doanh
+   * số của mình. Không có hàng gọi / chia lead / báo cáo.
+   */
+  cskh: [
+    {
+      items: [
+        { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
+        { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
+        {
+          href: "/doanh-so-cua-toi",
+          label: "Doanh số của tôi",
+          Icon: BadgeDollarSign,
+        },
+      ],
+    },
+  ],
   resale: [
     {
       items: [

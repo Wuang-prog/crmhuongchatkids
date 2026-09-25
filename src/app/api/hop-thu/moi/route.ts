@@ -18,7 +18,7 @@ import { getProjectRole, getSelectedProject } from "@/lib/scope";
 // ════════════════════════════════════════════════════════════════════════════
 
 export async function GET(req: NextRequest) {
-  const { user, error } = await requireApiUser("admin", "ql", "sale", "resale");
+  const { user, error } = await requireApiUser("admin", "ql", "sale", "resale", "cskh");
   if (error) return error;
 
   const { project } = await getSelectedProject(user);
