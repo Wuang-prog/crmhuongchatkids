@@ -2,7 +2,7 @@ import Link from "next/link";
 import { CalendarRange, Crown, Target, TrendingUp, Zap } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { UserAvatar } from "@/components/user-avatar";
-import { formatDateTime, formatMoney, formatMoneyCompact, ROLE_LABEL } from "@/lib/format";
+import { formatDateTime, formatMoney, formatMoneyCompact } from "@/lib/format";
 import { nhanThang } from "@/lib/muc-tieu";
 import { HIEU_QUA_MESS_TOI_THIEU, type TongKetThang } from "@/lib/muc-tieu-thang";
 import { cn } from "@/lib/utils";
@@ -76,7 +76,7 @@ export function MucTieuPanel({
           <O
             nhan="Doanh thu tháng"
             gia={formatMoneyCompact(td.daDat)}
-            phu={`${formatMoney(td.daDat)} · ${tk.donDau.n} đơn đầu · ${tk.taiMua.n} tái mua`}
+            phu={`${formatMoney(td.daDat)} · ${tk.donNhanh.n} đơn Nhanh`}
             mau="var(--status-chot)"
           />
           <O
@@ -182,10 +182,13 @@ export function MucTieuPanel({
               <tr className="text-left">
                 <th className="py-1.5 pr-2 font-medium">#</th>
                 <th className="py-1.5 pr-2 font-medium">Sale</th>
-                <th className="py-1.5 pr-2 text-right font-medium" title="Lead được chia + khách được giao chăm trong tháng">
+                <th
+                  className="py-1.5 pr-2 text-right font-medium"
+                  title="Sale: hội thoại mang thẻ tên có tin khách trong tháng · CSKH: khách được giao chăm trong tháng"
+                >
                   Mess nhận
                 </th>
-                <th className="py-1.5 pr-2 text-right font-medium" title="Lead chốt + đơn tái mua trong tháng">
+                <th className="py-1.5 pr-2 text-right font-medium" title="Đơn Nhanh lên trong tháng, trừ huỷ/hoàn">
                   Đơn
                 </th>
                 <th className="py-1.5 pr-2 text-right font-medium">% đơn/mess</th>
@@ -209,7 +212,7 @@ export function MucTieuPanel({
                       <span className="min-w-0">
                         <span className="block truncate font-medium">{s.name}</span>
                         <span className="text-muted-foreground block text-[10px] uppercase">
-                          {ROLE_LABEL[s.role] ?? s.role}
+                          {s.nhom === "sale" ? "Sale" : "CSKH"}
                         </span>
                       </span>
                     </span>
@@ -258,12 +261,19 @@ export function MucTieuPanel({
           </table>
         </div>
         <p className="text-muted-foreground text-[11px]">
-          Doanh thu tháng = lead chốt + đơn tái mua trong tháng (cùng công thức với{" "}
-          <Link href="/reports/monthly" className="text-primary hover:underline">
-            Doanh số
+          Doanh thu tháng = tiền hàng mọi đơn Nhanh lên trong tháng (sau chiết khấu, không gồm
+          phí ship), trừ đơn huỷ/hoàn — cùng cách tính với{" "}
+          <Link href="/sale" className="text-primary hover:underline">
+            Sale &amp; CSKH
           </Link>
-          ). Doanh số từng sale cộng lại có thể nhỏ hơn tổng tháng vì đơn khách tự mua qua
-          Nhanh không thuộc về ai.
+          .
+          {tk.chuaGan.n > 0 && (
+            <>
+              {" "}
+              {tk.chuaGan.n} đơn ({formatMoney(tk.chuaGan.rev)}) chưa gán cho ai vẫn tính vào tổng
+              — gán ở mục &quot;Chưa nối&quot; trang Sale &amp; CSKH.
+            </>
+          )}
         </p>
       </CardContent>
     </Card>

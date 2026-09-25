@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { khongTuHopThuCond } from "@/lib/nguon-inbox";
-import { and, count, eq, gte, inArray, isNotNull, lte, sql } from "drizzle-orm";
+import { and, count, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
 import {
   ArrowRight,
   BadgeCheck,
@@ -15,7 +15,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { db } from "@/db";
-import { leadActivities, leads, resaleOrders, shippingOrders } from "@/db/schema";
+import { leadActivities, leads, shippingOrders } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { donKetLau } from "@/lib/nhanh-order-status";
 import {
@@ -50,6 +50,7 @@ import { SystemHealth } from "./system-health";
 import { NoProject } from "@/components/no-project";
 import { MucTieuPanel } from "./muc-tieu-panel";
 import { TaiChinhPanel, TaiChinhPanelCho } from "./tai-chinh-panel";
+import { doanhThuDonNhanh, doanhThuDonTheoNgay } from "@/lib/doanh-thu-don";
 import { Suspense } from "react";
 import { danhSachThang, laThangHopLe } from "@/lib/muc-tieu";
 import { tongKetThang } from "@/lib/muc-tieu-thang";
@@ -632,19 +633,17 @@ export default async function DashboardPage({
     todayR,
     monthR,
     monthClosedR,
-    dailyLeadRevenueRows,
-    dailyResaleRevenueRows,
+    donTheoNgay30,
     queueR,
     myNeedCallR,
-    resaleRevR,
+    donThang,
     team,
     shippedR,
     boQuenR,
     dungYenR,
     sourceRows,
     sourceRowsAll,
-    todayClosedR,
-    todayResaleRevR,
+    donHomNay,
     trangThaiThangR,
   ] = await Promise.all([
     // "Lead hôm nay"/"Lead tháng này" đếm theo `created_at`. Với ĐƠN NHẬP TỪ NHANH, mốc
@@ -666,37 +665,15 @@ export default async function DashboardPage({
         // Nhanh vào CRM đã ở trạng thái chốt sẵn: trộn vào là tỉ lệ vọt lên vô lý.
         // (Lead nạp từ CSV Sheet cũ VẪN là landing — xem `lead-source.ts`.)
         landing: landingOnlyFilter(),
-        // coalesce(real_value, value): chốt bỏ trống giá trị thật → lấy value gốc
-        // (khớp đúng số CAPI đã bắn = real_value ?? value).
-        revenue: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})), 0)::bigint`,
       })
       .from(leads)
       .where(
         and(inProj, isNotNull(leads.closedAt), gte(leads.closedAt, monthStart)),
       ),
-    db
-      .select({
-        day: sql<string>`to_char(date_trunc('day', ${leads.closedAt} at time zone 'Asia/Ho_Chi_Minh'), 'YYYY-MM-DD')`,
-        revenue: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})), 0)::bigint`,
-      })
-      .from(leads)
-      .where(and(inProj, isNotNull(leads.closedAt), gte(leads.closedAt, d30)))
-      .groupBy(sql`1`),
-    db
-      .select({
-        day: sql<string>`to_char(date_trunc('day', ${resaleOrders.closedAt} at time zone 'Asia/Ho_Chi_Minh'), 'YYYY-MM-DD')`,
-        revenue: sql<number>`coalesce(sum(${resaleOrders.value}), 0)::bigint`,
-      })
-      .from(resaleOrders)
-      .innerJoin(leads, eq(leads.id, resaleOrders.leadId))
-      .where(
-        and(
-          eq(resaleOrders.projectId, project.id),
-          gte(resaleOrders.closedAt, d30),
-          hideWholesaleCond(user),
-        ),
-      )
-      .groupBy(sql`1`),
+    // DOANH THU = ĐƠN NHANH (25/09/2026 — chủ chốt). Mọi số tiền trên trang này đi qua
+    // lib/doanh-thu-don.ts: trước đây lead chốt + resale_orders bỏ sót đơn khách cũ mua
+    // lại mà đội Sale lên thẳng trên Nhanh (T9: 543tr so với 774tr thật).
+    doanhThuDonTheoNgay(project.id, d30, endToday, user),
     // Số từ page chat nằm tab riêng ở /queue — không đếm ở đây (15/09, xem lib/nguon-inbox).
     db
       .select({ n: count() })
@@ -712,21 +689,8 @@ export default async function DashboardPage({
       .select({ n: count() })
       .from(leads)
       .where(and(inProj, eq(leads.assignedTo, user.id), needCallCond(nowTs))),
-    // Doanh thu ĐƠN TÁI MUA tháng này (theo resale_orders.closed_at). Join leads để loại
-    // khách sỉ khỏi số của QL (đồng bộ inProj) — admin vẫn thấy hết (hideWholesaleCond=∅).
-    db
-      .select({
-        revenue: sql<number>`coalesce(sum(${resaleOrders.value}), 0)::bigint`,
-      })
-      .from(resaleOrders)
-      .innerJoin(leads, eq(leads.id, resaleOrders.leadId))
-      .where(
-        and(
-          eq(resaleOrders.projectId, project.id),
-          gte(resaleOrders.closedAt, monthStart),
-          hideWholesaleCond(user),
-        ),
-      ),
+    // Doanh thu tháng này theo đơn Nhanh (khách sỉ ẩn với QL, như mọi số khác).
+    doanhThuDonNhanh(project.id, monthStart, endToday, user),
     // Đội ngũ job đang chọn — không phụ thuộc các query trên nên gộp vào cùng Promise.all
     // (bớt 1 round-trip DB so với await tuần tự sau đó).
     getProjectTeam(project.id),
@@ -775,34 +739,8 @@ export default async function DashboardPage({
       .groupBy(sql`1`)
       .orderBy(sql`count(*) desc`)
       .limit(5),
-    db
-      .select({
-        n: count(),
-        revenue: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})), 0)::bigint`,
-      })
-      .from(leads)
-      .where(
-        and(
-          inProj,
-          isNotNull(leads.closedAt),
-          gte(leads.closedAt, dayStart),
-          lte(leads.closedAt, endToday),
-        ),
-      ),
-    db
-      .select({
-        revenue: sql<number>`coalesce(sum(${resaleOrders.value}), 0)::bigint`,
-      })
-      .from(resaleOrders)
-      .innerJoin(leads, eq(leads.id, resaleOrders.leadId))
-      .where(
-        and(
-          eq(resaleOrders.projectId, project.id),
-          gte(resaleOrders.closedAt, dayStart),
-          lte(resaleOrders.closedAt, endToday),
-          hideWholesaleCond(user),
-        ),
-      ),
+    // Doanh số hôm nay theo đơn Nhanh lên hôm nay.
+    doanhThuDonNhanh(project.id, dayStart, endToday, user),
     // 21/09/2026 — ĐÃ BỎ truy vấn "số cuộc gọi hôm nay": kết quả không hiện ở đâu trên
     // trang. Nó join lead_activities (39k dòng) × leads mỗi lần mở dashboard.
     // PHÂN BỐ TRẠNG THÁI của lead landing TẠO TRONG THÁNG — cho ô "Tỷ lệ chuyển đổi".
@@ -816,7 +754,6 @@ export default async function DashboardPage({
       .groupBy(leads.status),
   ]);
   const myNeedCall = Number(myNeedCallR[0]?.n ?? 0);
-  const resaleRevenue = Number(resaleRevR[0]?.revenue ?? 0);
   const boQuen = Number(boQuenR[0]?.n ?? 0);
   const dungYen = Number(dungYenR[0]?.n ?? 0);
   // ĐƠN KẸT "chờ xác nhận" quá 24h = đã đẩy sang Nhanh nhưng kho chưa xác nhận, hàng
@@ -940,11 +877,8 @@ export default async function DashboardPage({
   const monthN = Number(monthR[0]?.landing ?? 0);
   const monthImported = Number(monthR[0]?.imported ?? 0);
   const monthClosed = Number(monthClosedR[0]?.n ?? 0);
-  const monthRevenue = Number(monthClosedR[0]?.revenue ?? 0);
-  const totalRevenue = monthRevenue + resaleRevenue; // đơn đầu + tái mua (C1)
-  const todayRevenue =
-    Number(todayClosedR[0]?.revenue ?? 0) +
-    Number(todayResaleRevR[0]?.revenue ?? 0);
+  const totalRevenue = donThang.doanhThu;
+  const todayRevenue = donHomNay.doanhThu;
   // Tỉ lệ chốt chỉ trên lead LANDING ở CẢ tử lẫn mẫu — nếu không, tháng chạy import
   // Nhanh sẽ thấy tỉ lệ nhảy vọt mà chẳng ai gọi thêm cuộc nào.
   const monthClosedLanding = Number(monthClosedR[0]?.landing ?? 0);
@@ -982,9 +916,7 @@ export default async function DashboardPage({
     const key = vnDateString(d);
     revenueDays.push({
       label: `${key.slice(8, 10)}/${key.slice(5, 7)}`,
-      revenue:
-        Number(dailyLeadRevenueRows.find((r) => r.day === key)?.revenue ?? 0) +
-        Number(dailyResaleRevenueRows.find((r) => r.day === key)?.revenue ?? 0),
+      revenue: donTheoNgay30.get(key)?.doanhThu ?? 0,
     });
   }
 
@@ -1068,8 +1000,8 @@ export default async function DashboardPage({
             countFormat="moneyCompact"
             sub={
               todayRevenue > 0
-                ? formatMoney(todayRevenue)
-                : "chưa phát sinh hôm nay"
+                ? `${formatMoney(todayRevenue)} · ${donHomNay.soDon} đơn Nhanh`
+                : "chưa có đơn Nhanh hôm nay"
             }
           />
         </Link>
@@ -1080,7 +1012,7 @@ export default async function DashboardPage({
             label="Doanh thu tháng"
             count={totalRevenue}
             countFormat="moneyCompact"
-            sub={`${formatMoney(totalRevenue)} · ${shippedN} đơn giao thành công`}
+            sub={`${formatMoney(totalRevenue)} · ${donThang.soDon} đơn Nhanh · ${shippedN} đã giao`}
           />
         </Link>
       </div>
@@ -1102,7 +1034,7 @@ export default async function DashboardPage({
           <TaiChinhPanel
             projectId={project.id}
             thang={thangChon}
-            doanhThu={tongKet.donDau.rev + tongKet.taiMua.rev}
+            doanhThu={tongKet.tienDo.daDat}
             user={user}
           />
         </Suspense>

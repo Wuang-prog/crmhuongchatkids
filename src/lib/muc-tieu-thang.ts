@@ -1,29 +1,31 @@
 import "server-only";
-import { and, eq, gte, isNotNull, lte, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { leads, mucTieuThang, resaleOrders, type User } from "@/db/schema";
-import { hideWholesaleCond } from "@/lib/wholesale";
-import { doanhSoNhanSu, type DongDoanhSo } from "@/lib/doanh-so-nhan-su";
+import { mucTieuThang, type User } from "@/db/schema";
+import { soLieuBanHang } from "@/lib/so-lieu-ban-hang";
+import { phanTram } from "@/lib/nhan-su-ban-hang";
 import { cuoiThangVn, dauThangVn } from "@/lib/thang-vn";
 import { tinhTienDoThang, type TienDoThang } from "@/lib/muc-tieu";
 
 // ════════════════════════════════════════════════════════════════════════════
 // MỤC TIÊU THÁNG + BẢNG SALE trên dashboard (18/09/2026, chủ yêu cầu 7 mục).
 //
-// DOANH THU THÁNG = lead chốt trong tháng (closed_at, coalesce(real_value, value)) +
-// đơn tái mua ghi trong tháng (resale_orders.closed_at) — ĐÚNG công thức tile "Doanh thu
-// tháng" của dashboard và /reports/monthly, để một con số ở mọi chỗ.
+// 25/09/2026 — ĐỔI SANG TÍNH THEO ĐƠN NHANH (chủ: "Dashboard tính theo đơn Nhanh, không
+// cần đặt lại mục tiêu 600tr"). Bản cũ = lead chốt (real_value ĐƠN ĐẦU) + resale_orders,
+// bỏ sót đơn khách cũ mua lại mà đội Sale lên thẳng trên Nhanh (T9: 543tr vs 774tr thật).
 //
-// MESS NHẬN của một người = lead được CHIA (assigned_at) + khách được GIAO CHĂM
-// (resale_assigned_at) trong tháng. Đo 18/09: tháng 9 có 812 khách giao chăm, 2 lead
-// chia; `conversations.assigned_to` không ai dùng (0/300k) nên không lấy số hộp thư.
-// ĐƠN + DOANH SỐ từng người = `doanhSoNhanSu` (cùng hàm với /reports/nhan-su).
+// DOANH THU THÁNG = tiền hàng MỌI đơn Nhanh lên trong tháng, trừ huỷ/hoàn — kể cả đơn
+// chưa gán cho ai (tiền là thật dù chưa biết của ai). Cùng số với thẻ "Doanh thu tháng",
+// khối Tài chính, tab Sale & CSKH (lib/tien-hang-don.ts).
+// BẢNG TỪNG NGƯỜI = số liệu tab Sale & CSKH (lib/so-lieu-ban-hang.ts), gồm CẢ đội Sale chat
+// (không có tài khoản CRM — trước đây vắng mặt khỏi bảng). "Mess nhận": Sale = hội thoại
+// có thẻ tên có tin khách trong tháng; CSKH = khách được giao chăm trong tháng.
 // ════════════════════════════════════════════════════════════════════════════
 
 export type DongSale = {
   id: number;
   name: string;
-  role: DongDoanhSo["role"];
+  nhom: "sale" | "cskh";
   messNhan: number;
   soDon: number;
   /** % đơn / mess nhận; null khi chưa nhận ai. */
@@ -33,9 +35,9 @@ export type DongSale = {
 
 export type TongKetThang = {
   tienDo: TienDoThang;
-  /** Tách nguồn để giải thích con số tổng. */
-  donDau: { n: number; rev: number };
-  taiMua: { n: number; rev: number };
+  /** Tổng đơn Nhanh của tháng + tách theo đội để giải thích con số tổng. */
+  donNhanh: { n: number; rev: number };
+  chuaGan: { n: number; rev: number };
   sale: DongSale[];
   saleDoanhSoCaoNhat: DongSale | null;
   saleHieuQuaNhat: DongSale | null;
@@ -85,64 +87,44 @@ export async function tongKetThang(
   const from = dauThangVn(thang);
   const to = cuoiThangVn(thang);
   if (!from || !to) return null;
-  const anSi = hideWholesaleCond(user);
 
-  const [dauR, tmR, mucTieu, nhanSu] = await Promise.all([
-    db
-      .select({
-        n: sql<number>`count(*)::int`,
-        rev: sql<number>`coalesce(sum(coalesce(${leads.realValue}, ${leads.value})), 0)::bigint`,
-      })
-      .from(leads)
-      .where(
-        and(
-          eq(leads.projectId, projectId),
-          anSi,
-          isNotNull(leads.closedAt),
-          gte(leads.closedAt, from),
-          lte(leads.closedAt, to),
-        ),
-      ),
-    db
-      .select({
-        n: sql<number>`count(*)::int`,
-        rev: sql<number>`coalesce(sum(${resaleOrders.value}), 0)::bigint`,
-      })
-      .from(resaleOrders)
-      .innerJoin(leads, eq(leads.id, resaleOrders.leadId))
-      .where(
-        and(
-          eq(resaleOrders.projectId, projectId),
-          anSi,
-          gte(resaleOrders.closedAt, from),
-          lte(resaleOrders.closedAt, to),
-        ),
-      ),
+  const [so, mucTieu] = await Promise.all([
+    soLieuBanHang(projectId, from, to, user),
     docMucTieu(projectId, thang),
-    doanhSoNhanSu(projectId, from, to, user),
   ]);
 
-  const donDau = { n: Number(dauR[0]?.n ?? 0), rev: Number(dauR[0]?.rev ?? 0) };
-  const taiMua = { n: Number(tmR[0]?.n ?? 0), rev: Number(tmR[0]?.rev ?? 0) };
-  const daDat = donDau.rev + taiMua.rev;
+  const donNhanh = { n: so.tongDon.soDon, rev: so.tongDon.doanhThu };
+  const daDat = donNhanh.rev;
 
-  const sale: DongSale[] = nhanSu
-    .map((r) => {
-      const messNhan = r.nhan + r.nhanCham;
-      return {
-        id: r.id,
-        name: r.name,
-        role: r.role,
-        messNhan,
-        soDon: r.chot,
-        hieuSuat: messNhan > 0 ? Math.round((r.chot / messNhan) * 1000) / 10 : null,
-        doanhSo: r.revenue,
-      };
-    })
-    // Chỉ người CÓ hoạt động trong tháng (nhận hoặc bán) — QL/admin không bán hàng thì
-    // không chiếm dòng; đủ 14 CSKH mà 8 người 0/0/0 là bảng toàn số 0.
+  const sale: DongSale[] = [
+    ...so.sale.map((r) => ({
+      id: r.id,
+      name: r.ten,
+      nhom: "sale" as const,
+      messNhan: r.messNhan,
+      soDon: r.soDon,
+      hieuSuat: r.hieuSuat,
+      doanhSo: r.doanhThu,
+    })),
+    ...so.cskh.map((r) => ({
+      id: r.id,
+      name: r.ten,
+      nhom: "cskh" as const,
+      messNhan: r.nhan,
+      soDon: r.soDon,
+      hieuSuat: phanTram(r.soDon, r.nhan),
+      doanhSo: r.doanhThu,
+    })),
+  ]
+    // Chỉ người CÓ hoạt động trong tháng (nhận hoặc bán) — đủ 23 người mà nửa số 0/0/0 là
+    // bảng toàn số 0.
     .filter((r) => r.messNhan > 0 || r.soDon > 0)
     .sort((a, b) => b.doanhSo - a.doanhSo || b.soDon - a.soDon);
+  const daGan = sale.reduce(
+    (t, r) => ({ n: t.n + r.soDon, rev: t.rev + r.doanhSo }),
+    { n: 0, rev: 0 },
+  );
+  const chuaGan = { n: donNhanh.n - daGan.n, rev: donNhanh.rev - daGan.rev };
 
   const saleDoanhSoCaoNhat = sale.find((s) => s.doanhSo > 0) ?? null;
   const saleHieuQuaNhat =
@@ -166,8 +148,8 @@ export async function tongKetThang(
 
   return {
     tienDo: tinhTienDoThang({ thang, daDat, mucTieu: mucTieu?.doanhThu ?? null, now }),
-    donDau,
-    taiMua,
+    donNhanh,
+    chuaGan,
     sale,
     saleDoanhSoCaoNhat,
     saleHieuQuaNhat,

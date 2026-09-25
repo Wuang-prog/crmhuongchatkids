@@ -297,9 +297,8 @@ export default async function SaleCskhPage({ searchParams }: { searchParams: Pro
         <p>
           <b>Doanh thu</b> = tiền hàng các đơn Nhanh lên trong kỳ (sau chiết khấu, không gồm phí
           ship), trừ đơn huỷ/hoàn. Đơn lên từ CRM tính cho người bấm; đơn lên thẳng trên Nhanh
-          tính theo tên nhân viên Nhanh. Số này <b>khác &quot;Doanh thu tháng&quot; ở Dashboard</b>:
-          Dashboard tính theo ngày chốt khách + đơn tái mua ghi trong CRM, không gồm đơn mua lại
-          lên thẳng trên Nhanh.
+          tính theo tên nhân viên Nhanh. <b>Cùng cách tính với &quot;Doanh thu tháng&quot; ở
+          Dashboard</b> (tổng mọi đơn, kể cả đơn chưa gán cho ai).
         </p>
         <p>
           <b>Nhận số</b> = khách được giao chăm trong kỳ. <b>Đã chăm</b> = trong số đó, khách đã có
