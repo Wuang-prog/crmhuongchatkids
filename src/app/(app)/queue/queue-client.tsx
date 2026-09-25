@@ -6,11 +6,13 @@ import Link from "next/link";
 import {
   Inbox,
   LoaderCircle,
+  MessageCircle,
   UserRoundCheck,
   UserRoundPlus,
 } from "lucide-react";
 import { toast } from "sonner";
 import { loiTiengViet } from "@/lib/loi-api";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -52,7 +54,58 @@ type QueueLead = {
    * thái thật, không thì QL tưởng là lead mới về.
    */
   status?: LeadStatusValue;
+  /** Hội thoại page mới nhất của khách (nếu khách đã nhắn page) — cho nút nhắn tin. */
+  hoiThoaiId?: number | null;
 };
+
+/**
+ * NHẮN TIN CHO KHÁCH từ hàng chờ (25/09/2026 — chủ: "thêm lựa chọn nhắn tin cho khách").
+ *   · Khách đã nhắn page → mở ĐÚNG hội thoại đó trong Hộp thư CRM (trả lời qua page,
+ *     cùng lịch sử tin, không phải tìm lại tên khách).
+ *   · Khách chưa từng nhắn page (lead quảng cáo/landing) → mở Zalo theo SĐT — kênh nhắn
+ *     duy nhất có được từ một số điện thoại. SĐT sai định dạng thì không hiện nút.
+ * `stopPropagation`: thẻ nằm trong <label> của ô chọn — không chặn thì bấm là tick ô.
+ */
+function NutNhanTin({
+  hoiThoaiId,
+  phone,
+  coSo,
+}: {
+  hoiThoaiId: number | null;
+  phone: string;
+  coSo: boolean;
+}) {
+  const lop =
+    "flex size-12 items-center justify-center rounded-full border shadow-sm transition-colors";
+  if (hoiThoaiId) {
+    return (
+      <Link
+        href={`/hop-thu?c=${hoiThoaiId}`}
+        onClick={(e) => e.stopPropagation()}
+        title="Nhắn tin — mở hội thoại page của khách trong Hộp thư"
+        aria-label="Nhắn tin cho khách qua page"
+        className={cn(lop, "border-primary/30 bg-primary/10 text-primary hover:bg-primary/15")}
+      >
+        <MessageCircle className="size-5" aria-hidden />
+      </Link>
+    );
+  }
+  if (!coSo) return null;
+  const so = phone.replace(/\D/g, "");
+  return (
+    <a
+      href={`https://zalo.me/${so}`}
+      target="_blank"
+      rel="noreferrer"
+      onClick={(e) => e.stopPropagation()}
+      title={`Nhắn Zalo ${phone} — khách chưa từng nhắn page`}
+      aria-label={`Nhắn Zalo cho ${phone}`}
+      className={cn(lop, "border-sky-500/30 bg-sky-500/10 text-sky-700 hover:bg-sky-500/15")}
+    >
+      <span className="text-[11px] font-bold tracking-tight">Zalo</span>
+    </a>
+  );
+}
 
 export function ReturningBadge() {
   return (
@@ -270,12 +323,15 @@ export function QueueClient({
                 </p>
               </div>
             </label>
-            <CallButton
-              leadId={l.id}
-              phone={l.phone}
-              size="icon"
-              className="size-12 shrink-0 self-start rounded-full"
-            />
+            <div className="flex shrink-0 flex-col gap-2 self-start">
+              <CallButton
+                leadId={l.id}
+                phone={l.phone}
+                size="icon"
+                className="size-12 rounded-full"
+              />
+              <NutNhanTin hoiThoaiId={l.hoiThoaiId ?? null} phone={l.phone} coSo={!l.invalidPhone} />
+            </div>
           </li>
         ))}
       </ul>

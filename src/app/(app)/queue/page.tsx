@@ -1,7 +1,7 @@
 import { and, count, desc, eq, inArray, isNull } from "drizzle-orm";
 import { Inbox, UserRoundX } from "lucide-react";
 import { db } from "@/db";
-import { leads } from "@/db/schema";
+import { conversations, leads } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import {
   getProjectStaff,
@@ -101,6 +101,28 @@ export default async function QueuePage({
     ]);
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
+  // NHẮN TIN CHO KHÁCH ngay ở hàng chờ (25/09/2026 — chủ: "thêm lựa chọn nhắn tin cho
+  // khách"). Khách đã nhắn page → mở ĐÚNG hội thoại mới nhất của khách trong Hộp thư.
+  // Một truy vấn cho cả trang (chỉ mục conversations_lead_idx), không dò từng thẻ.
+  const idsTrang = [...rows, ...orphanRows].map((l) => l.id);
+  const hoiThoaiTheoLead = new Map<number, number>();
+  if (idsTrang.length > 0) {
+    const ht = await db
+      .selectDistinctOn([conversations.leadId], {
+        leadId: conversations.leadId,
+        id: conversations.id,
+      })
+      .from(conversations)
+      .where(
+        and(
+          inArray(conversations.leadId, idsTrang),
+          eq(conversations.projectId, project.id),
+        ),
+      )
+      .orderBy(conversations.leadId, desc(conversations.tinCuoiAt));
+    for (const h of ht) if (h.leadId != null) hoiThoaiTheoLead.set(h.leadId, h.id);
+  }
+
   const dupMap = findDuplicateSuspects(
     rows.map((l) => ({
       id: l.id,
@@ -167,6 +189,7 @@ export default async function QueuePage({
             nhan: l.nhan ?? [],
             invalidPhone: !isValidVnPhone(l.phone),
             dupOf: dupMap.get(l.id) ?? null,
+            hoiThoaiId: hoiThoaiTheoLead.get(l.id) ?? null,
           }))}
           telesales={telesales}
           currentUser={{ id: user.id, displayName: user.displayName }}
@@ -218,6 +241,7 @@ export default async function QueuePage({
                 ),
                 invalidPhone: !isValidVnPhone(l.phone),
                 dupOf: orphanDupMap.get(l.id) ?? null,
+                hoiThoaiId: hoiThoaiTheoLead.get(l.id) ?? null,
               }))}
               telesales={telesales}
               currentUser={{ id: user.id, displayName: user.displayName }}
