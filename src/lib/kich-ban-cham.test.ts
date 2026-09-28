@@ -19,7 +19,17 @@ describe("kịch bản chăm theo sản phẩm", () => {
     expect(chonKichBan([{ ...MAC_DINH, daDuyet: false }], ["Canxi"])).toBeNull();
   });
   it("thay {ten}", () => {
-    expect(noiDungMoc(CANXI, 3, "Lan")).toEqual({ cauHoi: ["Bé dùng chưa?"], tinNhan: "Chào chị Lan" });
+    expect(noiDungMoc(CANXI, 3, "Nguyễn Thị Lan")).toEqual({ cauHoi: ["Bé dùng chưa?"], tinNhan: "Chào chị Lan" });
     expect(noiDungMoc(CANXI, 5, "Lan")).toBeNull();
+  });
+});
+
+describe("tên gọi khách", () => {
+  it("bỏ mã import, nhãn nội bộ, lấy tên riêng", async () => {
+    const { tenGoi } = await import("@/lib/kich-ban-cham");
+    expect(tenGoi("CS07.047.15 CSKH (ưu tiên) Nguyễn Thị Hồng")).toBe("Hồng");
+    expect(tenGoi("KT07.222/6 ads mới Trương Phương Ni")).toBe("Ni");
+    expect(tenGoi("Mẹ Cao Ngân")).toBe("Ngân");
+    expect(tenGoi("0987")).toBe("");
   });
 });

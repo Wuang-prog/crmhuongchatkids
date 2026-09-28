@@ -43,11 +43,25 @@ export function chonKichBan(dsKichBan: KichBan[], tenSanPham: string[]): KichBan
   return duyet.find((k) => k.macDinh) ?? null;
 }
 
-/** Nội dung của một mốc, thay {ten} bằng tên khách (bỏ số/ký hiệu mã import ở đầu tên). */
+/**
+ * TÊN GỌI của khách để chèn vào tin: tên riêng (chữ cuối) sau khi bỏ mã import và phần
+ * ghi chú. Tên trong CRM hay kèm mã và nhãn nội bộ — "CS07.047.15 CSKH (ưu tiên) Nguyễn Thị
+ * Hồng" → "Hồng"; "Mẹ Cao Ngân" → "Ngân". Không rút được thì để trống.
+ */
+export function tenGoi(tenKhach: string): string {
+  const sach = tenKhach
+    .replace(/\([^)]*\)/g, " ")
+    .replace(/[^\p{L}\s]/gu, " ")
+    .split(/\s+/)
+    .filter((w) => w && !/^(cskh|kh|ads|sale|mới|cũ|mẹ|chị|anh|em|bé|cs|km|kt)$/iu.test(w));
+  return sach.at(-1) ?? "";
+}
+
+/** Nội dung của một mốc, thay {ten} bằng tên gọi của khách. */
 export function noiDungMoc(k: KichBan | null, moc: number, tenKhach: string): NoiDungMoc | null {
   const nd = k?.theoMoc?.[String(moc)];
   if (!nd) return null;
-  const ten = tenKhach.trim() || "chị";
+  const ten = tenGoi(tenKhach) || "chị";
   return {
     cauHoi: (nd.cauHoi ?? []).filter((c) => c.trim()),
     tinNhan: (nd.tinNhan ?? "").replaceAll("{ten}", ten),
