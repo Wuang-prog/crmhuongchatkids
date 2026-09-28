@@ -1069,6 +1069,9 @@ export const conversationMessages = pgTable(
     /** Nhân viên gửi (chỉ tin đi). */
     guiBoi: integer("gui_boi").references(() => users.id),
     guiLuc: timestamp("gui_luc", { withTimezone: true }).notNull(),
+    /** Ghim tin (28/09/2026, migration 0049) — chỉ ở CRM, hiện thành dải đầu khung chat. */
+    ghimLuc: timestamp("ghim_luc", { withTimezone: true }),
+    ghimBoi: integer("ghim_boi").references(() => users.id),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

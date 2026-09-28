@@ -22,6 +22,7 @@ export function TheHoiThoai({
   coQuyen,
   mauThe = {},
   lopThe,
+  anThe = [],
 }: {
   conversationId: number;
   nhan: string[] | null;
@@ -30,6 +31,9 @@ export function TheHoiThoai({
   mauThe?: Record<string, string>;
   /** Lớp thêm cho hàng chip (đầu khung chat dùng để xếp dòng trên điện thoại). */
   lopThe?: string;
+  /** Thẻ KHÔNG hiện thành chip (vẫn giữ khi lưu) — thẻ tên sale đã có ở thanh SALE
+   *  dưới khung chat, hiện cả hai chỗ là trùng (chủ 28/09). Khoá đã chuẩn hoá (khoaThe). */
+  anThe?: string[];
 }) {
   const router = useRouter();
   const [ds, setDs] = useState<string[]>(nhan ?? []);
@@ -82,14 +86,16 @@ export function TheHoiThoai({
     (t) => !(NHAN_SAN as readonly string[]).includes(t),
   );
 
+  const an = new Set(anThe);
+  const chip = ds.filter((t) => !an.has(khoaThe(t)));
   // `contents`: hàng chip và nút "Gắn thẻ" là HAI phần tử con trực tiếp của đầu khung
   // chat, để đầu khung (page.tsx) tự xếp — điện thoại đẩy hàng chip xuống dòng 2 cuộn
   // ngang, nút Gắn thẻ ở lại dòng 1 cạnh tên khách (chủ 25/09: đầu chat xuống 3 dòng).
   return (
     <div className="contents">
-      {ds.length > 0 && (
+      {chip.length > 0 && (
         <div className={cn("flex min-w-0 items-center gap-1", lopThe)}>
-          {ds.map((t) => (
+          {chip.map((t) => (
             <span
               key={t}
               className="bg-primary/10 text-primary max-w-[9rem] shrink-0 truncate rounded px-1.5 py-0.5 text-[11px] font-medium"

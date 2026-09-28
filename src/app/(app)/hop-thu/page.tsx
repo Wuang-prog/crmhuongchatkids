@@ -1,4 +1,4 @@
-import { and, count, desc, eq, ilike, isNull, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, ilike, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { ChevronLeft, MessagesSquare, Search } from "lucide-react";
 import Link from "next/link";
 import { db } from "@/db";
@@ -27,6 +27,7 @@ import { layMauThePancake } from "@/lib/hop-thu-pancake";
 import { khoaThe, kieuThe } from "@/lib/mau-the";
 import { TuDongMoi } from "./tu-dong-moi";
 import { KhoiLoc, KhungHopThu, NutMoLoc } from "./khung-gon";
+import { DaiGhim, NutGhim } from "./ghim-tin";
 import { UserAvatar } from "@/components/user-avatar";
 import { getNhanhCarriers, isNhanhMock } from "@/lib/nhanh";
 import { getNhanhProductPicks } from "@/lib/nhanh-catalog";
@@ -432,6 +433,7 @@ export default async function InboxPage({
         noiDung: conversationMessages.noiDung,
         dinhKem: conversationMessages.dinhKem,
         guiLuc: conversationMessages.guiLuc,
+        ghimLuc: conversationMessages.ghimLuc,
         // Tên nhân viên đã trả lời (chỉ tin gửi QUA CRM mới có gui_boi; trả lời ngoài
         // Business Suite thì Facebook không cho biết ai gửi → hiện "Shop").
         nhanVien: users.displayName,
@@ -517,7 +519,7 @@ export default async function InboxPage({
 
   // Gợi ý hồ sơ TRÙNG TÊN khi hội thoại chưa nối ai (18/09/2026) — người trả lời bấm
   // xác nhận, KHÔNG tự nối. Xem lib/goi-y-ghep-lead.ts.
-  const [ghiChu, goiYLead, mauNhanh] = await Promise.all([
+  const [ghiChu, goiYLead, mauNhanh, tinGhim] = await Promise.all([
     db
       .select({
         id: conversationNotes.id,
@@ -549,6 +551,23 @@ export default async function InboxPage({
           .orderBy(desc(tinNhanNhanh.soLanDung), desc(tinNhanNhanh.updatedAt))
           .limit(200)
       : Promise.resolve([]),
+    // TIN ĐÃ GHIM (28/09/2026) — đọc riêng vì tin ghim có thể cũ hơn 60 tin đang nạp.
+    db
+      .select({
+        id: conversationMessages.id,
+        noiDung: conversationMessages.noiDung,
+        tuKhach: conversationMessages.tuKhach,
+        nhanVien: users.displayName,
+      })
+      .from(conversationMessages)
+      .leftJoin(users, eq(users.id, conversationMessages.guiBoi))
+      .where(
+        and(
+          eq(conversationMessages.conversationId, chon.id),
+          isNotNull(conversationMessages.ghimLuc),
+        ),
+      )
+      .orderBy(desc(conversationMessages.ghimLuc)),
   ]);
 
   return (
@@ -556,7 +575,7 @@ export default async function InboxPage({
     // 20px, xl 24px) rồi để lưới ăn phần còn lại bằng flex-1. Trước đây lưới đặt cứng
     // `100dvh − 14rem` = đoán chiều cao đầu trang; khối lọc có thêm hàng "Page" khi job
     // có 2 page nên đoán hụt → cả trang cuộn, đầu trang bị khuất (ảnh chủ gửi 25/09).
-    <KhungHopThu className="space-y-3 md:flex md:h-[calc(100dvh-6.5rem)] md:flex-col md:gap-3 md:space-y-0 xl:h-[calc(100dvh-7rem)]">
+    <KhungHopThu khoa={sp.c ?? ""} className="space-y-3 md:flex md:h-[calc(100dvh-6.5rem)] md:flex-col md:gap-3 md:space-y-0 xl:h-[calc(100dvh-7rem)]">
       {/* Tiêu đề to + mô tả nay gộp vào thanh công cụ mỏng (xem boLoc) — số liệu tóm
           tắt để ở tooltip + chữ nhỏ màn rộng, nhường chỗ cho khung chat. */}
       <KhoiLoc className={cn(daChon && "hidden md:block")}>
@@ -714,10 +733,11 @@ export default async function InboxPage({
         {/* Thread + trả lời */}
         <div
           className={cn(
-            // Điện thoại: khoá chiều cao 70dvh để TIN NHẮN cuộn bên trong và ô trả lời
+            // Điện thoại: khoá chiều cao = cả màn trừ lề + thanh tab dưới (thanh trên cùng đã ẩn
+            // ở chế độ gọn, xem khung-gon.tsx) để TIN NHẮN cuộn bên trong và ô trả lời
             // luôn nằm trong tầm mắt — để cao tự do thì tin dài đẩy ô trả lời xuống tận
             // cuối trang, sale phải cuộn cả trang mới nhắn được.
-            "hc-panel flex h-[calc(100dvh-10.75rem)] min-h-[22rem] min-w-0 flex-col md:col-start-2 md:row-start-1 md:h-auto",
+            "hc-panel flex h-[calc(100dvh-6.75rem)] min-h-[22rem] min-w-0 flex-col md:col-start-2 md:row-start-1 md:h-auto",
             !daChon && "hidden md:flex",
           )}
         >
@@ -764,6 +784,7 @@ export default async function InboxPage({
               nhan={chon.nhan}
               coQuyen={Boolean(vaiTro)}
               mauThe={mauThe}
+              anThe={saleTheo.length > 0 && vaiTro ? saleTheo.flatMap((s) => s.cacThe.map(khoaThe)) : []}
               lopThe="max-md:order-2 max-md:flex-1 max-md:overflow-x-auto max-md:[scrollbar-width:none] md:flex-wrap"
             />
             <span className="ml-auto flex shrink-0 items-center gap-2 max-md:order-3">
@@ -783,6 +804,15 @@ export default async function InboxPage({
               </span>
             </span>
           </div>
+          <DaiGhim
+            key={`ghim-${chon.id}`}
+            ds={tinGhim.map((t) => ({
+              id: t.id,
+              noiDung: t.noiDung,
+              tuKhach: t.tuKhach,
+              nguoi: t.tuKhach ? (chon.khachTen ?? "Khách") : (t.nhanVien ?? "Shop"),
+            }))}
+          />
 
           {/* flex-col-reverse + mảng tin theo thứ tự MỚI→CŨ: trình duyệt tự neo thanh
               cuộn ở đáy (tin mới nhất) và GIỮ nguyên đáy khi có tin mới về. Trước đây
@@ -797,8 +827,10 @@ export default async function InboxPage({
             {tin.map((m) => (
               <div
                 key={m.id}
+                id={`tin-${m.id}`}
                 className={cn(
-                  "max-w-[88%] rounded-lg px-3 py-2 text-sm leading-relaxed break-words whitespace-pre-wrap md:max-w-[78%] xl:max-w-[72%]",
+                  // Điện thoại chữ 15px (chủ 28/09: "font chữ to ra, dễ nhìn"); `group` cho nút ghim hiện khi rê chuột.
+                  "group max-w-[88%] scroll-my-2 rounded-lg px-3 py-2 text-[15px] leading-relaxed break-words whitespace-pre-wrap transition-shadow md:max-w-[78%] md:text-sm xl:max-w-[72%]",
                   m.tuKhach
                     ? "self-start border border-border bg-card text-foreground shadow-[0_10px_24px_-22px_oklch(0.23_0.02_252/0.42)]"
                     : "bg-primary text-primary-foreground self-end shadow-[0_12px_26px_-18px_color-mix(in_oklab,var(--primary)_90%,black)]",
@@ -932,6 +964,13 @@ export default async function InboxPage({
                       : (m.nhanVien ?? "Shop")}
                   </b>{" "}
                   · {formatDateTime(m.guiLuc)}
+                  {vaiTro && (
+                    <NutGhim
+                      messageId={m.id}
+                      daGhim={Boolean(m.ghimLuc)}
+                      tuKhach={m.tuKhach}
+                    />
+                  )}
                 </span>
               </div>
             ))}
