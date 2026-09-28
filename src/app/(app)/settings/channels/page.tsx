@@ -23,6 +23,7 @@ import { FbTokenPaste } from "./fb-token-paste";
 import { FbPageRemove } from "./fb-page-actions";
 import { PancakeConnect } from "./pancake-connect";
 import { pancakeTinhTrang } from "@/lib/pancake";
+import { laLoiKhoaPage, loiKeoPage } from "@/lib/hop-thu-pancake";
 import { Button } from "@/components/ui/button";
 import { SectionLabel } from "@/components/section-label";
 import { NoProject } from "@/components/no-project";
@@ -229,6 +230,39 @@ export default async function ChannelsPage({
                 );
               })()}
               {noiDuoc && <FbPageRemove id={c.id} ten={c.ten} />}
+              {/* KHOÁ PAGE HỎNG (28/09/2026 — sự cố page Kids 15:08): nói đúng lý do +
+                  cách sửa ngay dưới page. Nối lại bằng ô Pancake bên dưới = CẬP NHẬT khoá,
+                  giữ nguyên dữ liệu; nút × thì XOÁ page (15/09 từng mất 69k hội thoại). */}
+              {(() => {
+                const loi = loiKeoPage.get(c.id);
+                if (!loi || c.nhaCungCap !== "pancake" || !laLoiKhoaPage(loi.loi)) return null;
+                return (
+                  <div className="border-destructive/30 bg-destructive/5 text-foreground mt-1.5 w-full rounded-lg border p-2.5 text-xs">
+                    <p className="text-destructive font-semibold">
+                      Khoá kết nối của page này đã hỏng (Pancake báo: “{loi.loi.slice(0, 120)}”) —
+                      tin nhắn của page KHÔNG về CRM.
+                    </p>
+                    <p className="text-muted-foreground mt-1">
+                      Thường do ai đó vừa tạo lại token / kết nối lại page bên Pancake. Cách sửa
+                      (giữ nguyên toàn bộ hội thoại):
+                    </p>
+                    <ol className="mt-1 list-decimal space-y-0.5 pl-5">
+                      <li>
+                        Pancake → ảnh đại diện → <b>Account</b> → <b>Personal Settings</b> → sao chép{" "}
+                        <b>Access token</b>.
+                      </li>
+                      <li>
+                        Dán vào ô <b>“Access token Pancake của bạn”</b> ngay bên dưới → bấm{" "}
+                        <b>Lấy danh sách page</b>.
+                      </li>
+                      <li>
+                        Page này đã được tick sẵn → bấm <b>Nối</b>. Tin bị lỡ tự kéo bù trong 1–2 phút.
+                      </li>
+                    </ol>
+                    <p className="text-destructive mt-1 font-semibold">KHÔNG bấm × — nút đó xoá page khỏi CRM.</p>
+                  </div>
+                );
+              })()}
             </div>
           ))}
         </div>

@@ -2,6 +2,8 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { guiThongBao } from "@/lib/thong-bao/gui";
+import { pancakeTinhTrang } from "@/lib/pancake";
+import { laLoiKhoaPage, loiKeoPage } from "@/lib/hop-thu-pancake";
 import {
   ngayGioVn,
   tbChiaKhach,
@@ -249,6 +251,50 @@ async function quetViecHomNay(bayGio: Date) {
   );
 }
 
+// ── 6. PAGE NGỪNG ĐỒNG BỘ (báo admin + QL của job) ─────────────────────────────────
+/**
+ * Sự cố 28/09: Pancake làm mới khoá page Kids 15:08, CRM im lặng 2 tiếng — không ai biết
+ * tin khách không về. Page Pancake quá 15 phút chưa kéo được → báo admin + QL của job,
+ * mỗi page tối đa 1 lần / ngày. Pancake đang lỗi PHÍA HỌ (bị hạn) thì không báo — CRM tự
+ * thử lại, nối lại page không giúp gì.
+ */
+async function quetPageHong(bayGio: Date) {
+  if (pancakeTinhTrang().biHan) return 0;
+  const r = await db.execute<{ id: number; ten: string; project_id: number; synced_at: string | null }>(sql`
+    select id, ten, project_id, synced_at from channel_accounts
+    where active and nha_cung_cap = 'pancake'
+      and (synced_at is null or synced_at < now() - interval '15 minutes')`);
+  if (r.rows.length === 0) return 0;
+  const { ngay } = ngayGioVn(bayGio);
+  const moi = await danhDauMoi(r.rows.map((p) => `page-hong:${p.id}:${ngay}`));
+  const ds: { userId: number; noiDung: NoiDungThongBao }[] = [];
+  for (const p of r.rows) {
+    if (!moi.has(`page-hong:${p.id}:${ngay}`)) continue;
+    const nguoi = await db.execute<{ id: number }>(sql`
+      select u.id from users u
+      where u.active and (u.role = 'admin'
+        or (u.role = 'ql' and exists (select 1 from project_members pm
+                                      where pm.user_id = u.id and pm.project_id = ${p.project_id})))`);
+    const loi = loiKeoPage.get(p.id);
+    const tu = p.synced_at
+      ? new Date(p.synced_at).toLocaleTimeString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit" })
+      : "?";
+    for (const u of nguoi.rows)
+      ds.push({
+        userId: u.id,
+        noiDung: {
+          tieuDe: `🚨 Page ${p.ten} ngừng nhận tin nhắn`,
+          noiDung: loi && laLoiKhoaPage(loi.loi)
+            ? `Từ ${tu}: khoá kết nối Pancake đã hỏng. Vào Kênh chat để nối lại.`
+            : `Từ ${tu} chưa kéo được tin. Vào Kênh chat để kiểm tra.`,
+          url: "/settings/channels",
+          tag: `page-hong-${p.id}`,
+        },
+      });
+  }
+  return guiThongBao(ds, null);
+}
+
 export async function quetThongBao(bayGio = new Date()) {
   const kq: Record<string, number | string> = {};
   const chay = async (ten: string, f: () => Promise<number>) => {
@@ -273,6 +319,7 @@ export async function quetThongBao(bayGio = new Date()) {
   await chay("don_hoan", () => quetDonHoan(!daCoMocDon));
   await datMoc("don_hoan", bayGio);
   await chay("viec_hom_nay", () => quetViecHomNay(bayGio));
+  await chay("page_hong", () => quetPageHong(bayGio));
   // Dọn khoá chống trùng cũ (> 60 ngày).
   await db.execute(sql`delete from thong_bao_da_gui where luc < now() - interval '60 days'`);
   return kq;

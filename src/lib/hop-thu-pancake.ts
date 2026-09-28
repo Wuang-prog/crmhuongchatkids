@@ -199,6 +199,19 @@ async function luuHoiThoaiPancake(
 }
 
 /**
+ * LỖI KÉO GẦN NHẤT của từng page (28/09/2026) — trong bộ nhớ tiến trình (app chạy một
+ * tiến trình, cron gọi vào đúng nó). Màn Kênh chat đọc để nói ĐÚNG lý do + cách sửa thay
+ * vì chỉ "132 phút chưa kéo được" (sự cố 28/09: Pancake làm mới khoá page Kids 15:08,
+ * CRM im lặng 2 tiếng). Kéo được lại thì xoá.
+ */
+export const loiKeoPage = new Map<number, { loi: string; luc: Date }>();
+
+/** Lỗi này nghĩa là KHOÁ PAGE hỏng → phải nối lại (không phải Pancake chập chờn). */
+export function laLoiKhoaPage(loi: string | null | undefined): boolean {
+  return /access_token|token|unauthori[sz]ed|invalid|expired|renewed|permission|403|401/i.test(loi ?? "");
+}
+
+/**
  * KÉO NÓNG hội thoại của MỘT page Pancake — phần vừa có hoạt động. `soTrang` × 60.
  * Cửa sổ: từ (lần kéo trước − 1 ngày) tới giờ; page mới nối thì 7 ngày. Phần cũ hơn do
  * `keoLichSuPancake` lấp dần. Nội dung tin đầy đủ: `dongBoTinConThieu` kéo về sau.
@@ -228,7 +241,10 @@ export async function keoPancakeMotPage(
       until: bayGio,
       lastConversationId: cuoi,
     });
-    if ("loi" in r) return { ...kq, ok: false, loi: r.loi };
+    if ("loi" in r) {
+      loiKeoPage.set(tk.id, { loi: r.loi, luc: new Date() });
+      return { ...kq, ok: false, loi: r.loi };
+    }
     for (const c of r.ds) await luuHoiThoaiPancake(tk, c, kq);
     if (!r.conNua || !r.cuoiId) break;
     cuoi = r.cuoiId;
@@ -238,6 +254,7 @@ export async function keoPancakeMotPage(
     .update(channelAccounts)
     .set({ syncedAt: new Date() })
     .where(eq(channelAccounts.id, tk.id));
+  loiKeoPage.delete(tk.id);
   return kq;
 }
 

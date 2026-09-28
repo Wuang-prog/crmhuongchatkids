@@ -16,6 +16,7 @@ type PageHien = {
   nenTang: string;
   avatar: string | null;
   daNoi: "job_nay" | "job_khac" | null;
+  hong?: boolean;
 };
 
 const TEN_NEN_TANG: Record<string, string> = {
@@ -50,8 +51,10 @@ export function PancakeConnect({ projectId }: { projectId: number }) {
         return;
       }
       setPages(r.pages);
-      // Chọn sẵn những page CHƯA nối ở đâu — đúng thứ người dùng thường muốn.
-      setChon(new Set(r.pages.filter((p) => p.daNoi === null).map((p) => p.id)));
+      // Chọn sẵn page CHƯA nối ở đâu + page của job này đang HỎNG KHOÁ (cần làm mới).
+      setChon(
+        new Set(r.pages.filter((p) => p.daNoi === null || p.hong).map((p) => p.id)),
+      );
     });
   }
 
@@ -142,11 +145,16 @@ export function PancakeConnect({ projectId }: { projectId: number }) {
                       <span className="font-mono">{p.id}</span>
                     </span>
                   </span>
-                  {p.daNoi === "job_nay" && (
-                    <span className="text-primary text-[11px] font-medium">
-                      đã nối job này · tick để chuyển sang Pancake
-                    </span>
-                  )}
+                  {p.daNoi === "job_nay" &&
+                    (p.hong ? (
+                      <span className="text-destructive text-[11px] font-semibold">
+                        khoá đang hỏng · đã tick để làm mới
+                      </span>
+                    ) : (
+                      <span className="text-primary text-[11px] font-medium">
+                        đã nối job này · tick để làm mới khoá
+                      </span>
+                    ))}
                   {khoa && (
                     <span className="text-muted-foreground text-[11px]">thuộc job khác</span>
                   )}

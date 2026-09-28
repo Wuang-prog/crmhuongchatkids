@@ -13,6 +13,7 @@ import {
   sinhPageToken,
   type PagePancake,
 } from "@/lib/pancake";
+import { laLoiKhoaPage, loiKeoPage } from "@/lib/hop-thu-pancake";
 
 /**
  * USER TỰ NỐI PANCAKE VÀO JOB — hai bước, không lưu token cá nhân.
@@ -29,7 +30,10 @@ import {
  */
 
 export type BuocLietKe =
-  | { ok: true; pages: (PagePancake & { daNoi: "job_nay" | "job_khac" | null })[] }
+  | {
+      ok: true;
+      pages: (PagePancake & { daNoi: "job_nay" | "job_khac" | null; hong?: boolean })[];
+    }
   | { ok: false; error: string };
 
 export async function lietKePagePancake(input: {
@@ -60,9 +64,18 @@ export async function lietKePagePancake(input: {
   // Page nào đã nối rồi (bằng bất kỳ đường nào) — để hiện đúng trạng thái, tránh nối đè
   // sang job khác.
   const daNoi = await db.query.channelAccounts.findMany({
-    columns: { externalId: true, projectId: true },
+    columns: { id: true, externalId: true, projectId: true },
   });
   const theoId = new Map(daNoi.map((c) => [c.externalId, c.projectId]));
+  // Page của job này đang HỎNG KHOÁ (28/09/2026) → tick sẵn để nối lại một cú bấm.
+  const hongId = new Set(
+    daNoi
+      .filter((c) => {
+        const l = loiKeoPage.get(c.id);
+        return c.projectId === input.projectId && l && laLoiKhoaPage(l.loi);
+      })
+      .map((c) => c.externalId),
+  );
 
   return {
     ok: true,
@@ -71,6 +84,7 @@ export async function lietKePagePancake(input: {
       return {
         ...p,
         daNoi: pid == null ? null : pid === input.projectId ? "job_nay" : "job_khac",
+        hong: hongId.has(p.id),
       };
     }),
   };
