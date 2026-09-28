@@ -63,7 +63,7 @@ export function ThuVienAnh({
         side={laDt ? "bottom" : "right"}
         className={cn("gap-0 p-0", laDt ? "max-h-[88dvh] rounded-t-2xl" : "w-[34rem] sm:max-w-[34rem]")}
       >
-        <div className="border-border/60 flex items-center gap-2 border-b px-4 py-3">
+        <div className="border-border/60 flex items-center gap-2 border-b py-3 pr-12 pl-4">
           <SheetTitle className="flex-1 text-base">Thư viện ảnh</SheetTitle>
           <Button
             size="sm"

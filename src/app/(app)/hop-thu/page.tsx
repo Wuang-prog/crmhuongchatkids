@@ -278,6 +278,20 @@ export default async function InboxPage({
     ...dsGhim,
     ...(conNua ? duLieu.slice(0, soHien) : duLieu).filter((c) => !idGhim.has(c.id)),
   ];
+  // MỞ ĐÚNG HỘI THOẠI ĐƯỢC CHỈ (28/09/2026). Link /hop-thu?c=… (Hàng chờ "Nhắn tin", Việc
+  // hôm nay, hồ sơ khách, menu ≡) trỏ tới hội thoại có thể KHÔNG nằm trong 60 hội thoại mới
+  // nhất đang tải — trước đây lặng lẽ rơi về hội thoại đầu danh sách (khách khác!). Nạp
+  // riêng hội thoại đó (đúng job) và đặt lên đầu.
+  const idCanMo = Number(sp.c);
+  if (Number.isInteger(idCanMo) && idCanMo > 0 && !ds.some((c) => c.id === idCanMo)) {
+    const [them] = await db
+      .select(cotDs)
+      .from(conversations)
+      .leftJoin(channelAccounts, eq(channelAccounts.id, conversations.channelAccountId))
+      .where(and(eq(conversations.id, idCanMo), eq(conversations.projectId, project.id)))
+      .limit(1);
+    if (them) ds.unshift(them);
+  }
 
   // THANH CÔNG CỤ MỎNG (25/09/2026 — chủ: "các thanh ở trên cần ẩn hiện hợp lý hơn, chiếm
   // diện tích quá nhiều, cần nổi bật đoạn chat"). Gộp tiêu đề + tìm + lọc + chọn page +
