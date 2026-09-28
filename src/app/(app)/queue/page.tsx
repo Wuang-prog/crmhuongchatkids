@@ -183,7 +183,7 @@ export default async function QueuePage({
             phone: l.phone,
             product: l.product,
             qty: l.qty,
-            value: xemHet ? l.value : null, // chia data: chỉ tên + SĐT (29/09/2026)
+            value: xemHet ? l.value : null, // chia data: chỉ tên + SĐT (28/09/2026)
             createdAt: l.createdAt.toISOString(),
             returning: Boolean(
               (l.sourceMeta as Record<string, unknown> | null)?.returning,
@@ -235,7 +235,7 @@ export default async function QueuePage({
                 phone: l.phone,
                 product: l.product,
                 qty: l.qty,
-                value: xemHet ? l.value : null, // chia data: chỉ tên + SĐT (29/09/2026)
+                value: xemHet ? l.value : null, // chia data: chỉ tên + SĐT (28/09/2026)
                 createdAt: l.createdAt.toISOString(),
                 status: l.status,
                 returning: Boolean(

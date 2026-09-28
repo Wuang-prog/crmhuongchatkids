@@ -1,10 +1,10 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { cheTien, xemTienLead, xemToanBoDon } from "@/lib/pham-vi-don";
+import { cheTien, maDonTrongChu, xemTienLead, xemToanBoDon } from "@/lib/pham-vi-don";
 
 /**
- * PHÂN QUYỀN ĐƠN & DOANH THU (29/09/2026) — khoá các quyết định để lần sửa sau không vô
+ * PHÂN QUYỀN ĐƠN & DOANH THU (28/09/2026) — khoá các quyết định để lần sửa sau không vô
  * tình mở lại: chỉ admin xem toàn bộ; mọi trang/API tổng hợp doanh thu chặn ở máy chủ.
  */
 describe("xemToanBoDon", () => {
@@ -80,5 +80,15 @@ describe("API xuất file / doanh thu toàn job chỉ admin", () => {
 describe("thống kê mua hàng luôn biết người xem", () => {
   it("thongKeMuaTheoLead bắt buộc tham số người xem", () => {
     expect(doc("lib/ho-so-khach.ts")).toMatch(/nguoiXem: Pick<User, "id" \| "role"> \| null,/);
+  });
+});
+
+describe("maDonTrongChu", () => {
+  it("bắt mã đơn Nhanh, không bắt SĐT", () => {
+
+    expect(maDonTrongChu("Nhanh cập nhật đơn 817332273: Đã giao")).toEqual(["817332273"]);
+    expect(maDonTrongChu("[Nhanh #854626891] · NV Vũ Phương Ly")).toEqual(["854626891"]);
+    expect(maDonTrongChu("Sửa đơn Nhanh 855522133 · COD 986.000₫")).toEqual(["855522133"]);
+    expect(maDonTrongChu("Bấm gọi 0987936187")).toEqual([]);
   });
 });

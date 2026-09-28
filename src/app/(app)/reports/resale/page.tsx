@@ -55,7 +55,7 @@ export default async function ResaleReportPage({
   searchParams: Promise<Filters>;
 }) {
   const user = await requireUser();
-  // Doanh thu / đơn TOÀN JOB — chỉ admin hệ thống (29/09/2026, lib/pham-vi-don.ts).
+  // Doanh thu / đơn TOÀN JOB — chỉ admin hệ thống (28/09/2026, lib/pham-vi-don.ts).
   requireRolePage(user, ["admin"]);
   const { project } = await getSelectedProject(user);
   if (!project) {

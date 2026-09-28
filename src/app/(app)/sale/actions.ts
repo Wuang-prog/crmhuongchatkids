@@ -12,7 +12,7 @@ type KetQua = { ok: true } | { ok: false; error: string };
 async function kiemQuyen(projectId: number): Promise<{ userId: number } | { error: string }> {
   const user = await requireUser();
   // Bảng nhân sự QUYẾT ĐỊNH ĐƠN NÀO LÀ CỦA AI (lib/pham-vi-don.ts) — ai sửa được nó là tự
-  // gán được đơn người khác cho mình để xem. Chỉ admin hệ thống (29/09/2026).
+  // gán được đơn người khác cho mình để xem. Chỉ admin hệ thống (28/09/2026).
   if (user.role !== "admin") return { error: "Chỉ admin mới sửa được danh sách nhân sự bán hàng." };
   void projectId;
   return { userId: user.id };

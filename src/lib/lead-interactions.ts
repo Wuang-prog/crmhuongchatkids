@@ -41,7 +41,7 @@ const EMPTY: LeadInteraction = {
  */
 export async function getLeadInteractions(
   leadIds: number[],
-  /** Người xem (29/09/2026): ghi chú của NGƯỜI KHÁC bị che số tiền nếu người xem không
+  /** Người xem (28/09/2026): ghi chú của NGƯỜI KHÁC bị che số tiền nếu người xem không
    *  phải admin — ghi chú hay có giá, COD của đơn người khác bán. */
   nguoiXem: Pick<User, "id" | "role">,
 ): Promise<Map<number, LeadInteraction>> {

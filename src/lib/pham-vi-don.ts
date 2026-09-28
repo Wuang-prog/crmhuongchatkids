@@ -6,7 +6,7 @@ import { nhanSuBanHang, nhanhSaleMap, type User } from "@/db/schema";
 import { chuanHoaTen } from "@/lib/nhan-su-ban-hang";
 
 // ════════════════════════════════════════════════════════════════════════════
-// PHẠM VI XEM ĐƠN & DOANH THU  (29/09/2026 — chủ yêu cầu siết phân quyền)
+// PHẠM VI XEM ĐƠN & DOANH THU  (28/09/2026 — chủ yêu cầu siết phân quyền)
 //
 //   1. CHỈ admin hệ thống (users.role = "admin") xem TOÀN BỘ đơn và doanh thu.
 //   2. Mọi người khác (QL/chia data, Telesale `sale`, CSKH `resale`, Sale Page `cskh`)
@@ -105,16 +105,28 @@ export function xemTienLead(
   return lead.assignedTo === user.id;
 }
 
+/** Mã đơn Nhanh nhắc tới trong một dòng nhật ký ("[Nhanh #854626891]", "cập nhật đơn
+ *  817332273", "Sửa đơn Nhanh 855522133"). Không bắt SĐT (không đứng sau #/"đơn"). */
+export function maDonTrongChu(s: string | null): string[] {
+  if (!s) return [];
+  return [...s.matchAll(/(?:#|đơn(?:\s+nhanh)?\s+)(\d{6,})/giu)].map((m) => m[1]);
+}
+
 /**
- * NHẬT KÝ KHÁCH: dòng "lên đơn" / "tái mua" là LỊCH SỬ MUA HÀNG. Người không phải admin chỉ
- * thấy dòng do chính mình tạo, hoặc dòng tự động từ Nhanh mà tên NV trên đơn là mình.
- * Ghi chú của người khác vẫn đọc được (cần để chăm tiếp) nhưng che số tiền.
+ * NHẬT KÝ KHÁCH — lọc theo người xem (admin thấy nguyên):
+ *   · dòng "lên đơn" / "tái mua" = LỊCH SỬ MUA: chỉ dòng mình tạo, hoặc dòng tự động từ
+ *     Nhanh mà tên NV trên đơn là mình;
+ *   · dòng NHẮC MÃ ĐƠN (trạng thái đơn Nhanh, sửa đơn…) mà mã đó KHÔNG thuộc `maDonCuaToi`
+ *     → ẩn (kiểm thử 28/09 bắt được "Nhanh cập nhật đơn 817332273: Đã giao" của đơn người
+ *     khác vẫn lộ ở trang khách);
+ *   · ghi chú người khác: đọc được (cần để chăm tiếp) nhưng che số tiền.
  */
 export async function locNhatKy<
   T extends { type: string; userId: number | null; content: string | null },
->(user: NguoiXem, ds: T[]): Promise<T[]> {
+>(user: NguoiXem, ds: T[], maDonCuaToi: Iterable<string | null> = []): Promise<T[]> {
   if (xemToanBoDon(user)) return ds;
   const ten = await tenNhanhCuaToi(user.id);
+  const donCuaToi = new Set([...maDonCuaToi].filter((x): x is string => !!x));
   const ra: T[] = [];
   for (const a of ds) {
     const laDon = a.type === "len_don" || a.type === "tai_mua";
@@ -126,6 +138,7 @@ export async function locNhatKy<
       }
       continue;
     }
+    if (maDonTrongChu(a.content).some((ma) => !donCuaToi.has(ma))) continue;
     ra.push(a.userId === user.id ? a : { ...a, content: cheTien(a.content) });
   }
   return ra;

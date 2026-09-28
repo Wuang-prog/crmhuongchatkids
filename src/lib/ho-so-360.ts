@@ -16,6 +16,7 @@ import {
   cheTien,
   dieuKienDonCuaToi,
   dieuKienTaiMuaCuaToi,
+  locNhatKy,
   xemToanBoDon,
 } from "@/lib/pham-vi-don";
 import { danhTinhKhac, thongKeMuaTheoLead, type ThongKeMua } from "@/lib/ho-so-khach";
@@ -137,7 +138,7 @@ function nguonCua(l: LeadDauVao): string {
 }
 
 /**
- * `nguoiXem` (29/09/2026 — phân quyền đơn): không phải admin thì lịch sử mua, tổng tiền,
+ * `nguoiXem` (28/09/2026 — phân quyền đơn): không phải admin thì lịch sử mua, tổng tiền,
  * sản phẩm, tái mua chỉ gồm đơn GHI NHẬN CHO NGƯỜI XEM; ghi chú của người khác che số tiền.
  */
 export async function docHoSo360(
@@ -354,12 +355,18 @@ export async function docHoSo360(
 
   const cuaNguoiKhac = (uid: number | null) =>
     !xemToanBoDon(nguoiXem) && uid !== nguoiXem.id;
+  // Lọc nhật ký theo người xem: bỏ dòng nhắc mã đơn không phải của mình (lib/pham-vi-don).
+  const noteHien = await locNhatKy(
+    nguoiXem,
+    noteRows,
+    donRows.map((d) => d.nhanhOrderId),
+  );
   const ghiChu: GhiChu360[] = [
-    ...noteRows.map((n) => ({
+    ...noteHien.map((n) => ({
       id: `a${n.id}`,
       loai: n.type === "cham_soc" ? ("cham_soc" as const) : ("note" as const),
       // Ghi chú của NGƯỜI KHÁC: che số tiền (giá, COD) với người không phải admin.
-      noiDung: (cuaNguoiKhac(n.userId) ? cheTien(n.content) : n.content) ?? "",
+      noiDung: n.content ?? "",
       boi: n.boi ?? "Hệ thống",
       luc: n.createdAt.toISOString(),
     })),

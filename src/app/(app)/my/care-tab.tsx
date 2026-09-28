@@ -236,7 +236,7 @@ export function CareTab({
    * Sếp yêu cầu 26/08/2026: người cầm 500 số phải thấy tháng 8 nhận bao nhiêu số,
    * trị giá bao nhiêu; tháng 7 bao nhiêu. Khác với `byMonth` (tháng GIAO HÀNG).
    */
-  /** `ds` null = người xem không được thấy (29/09/2026: DS nhận là giá trị đơn gốc do
+  /** `ds` null = người xem không được thấy (28/09/2026: DS nhận là giá trị đơn gốc do
    *  NGƯỜI KHÁC bán — chỉ admin). */
   thangNhanSo?: { mon: string; n: number; ds: number | null }[];
   /** leadId → tóm tắt đơn đã mua. */

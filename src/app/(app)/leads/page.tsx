@@ -123,7 +123,7 @@ export default async function LeadsPage({
     product: l.product ?? null,
     // Đã chốt thì hiện GIÁ TRỊ THẬT (sale sửa lại lúc chốt), chưa chốt mới lấy giá dự
     // kiến. Trước đây luôn lấy l.value nên cộng cột này ra số KHÁC hẳn báo cáo/doanh thu.
-    // 29/09/2026: người chia data (QL) chỉ thấy tên + SĐT — tiền chỉ khi là khách mình giữ.
+    // 28/09/2026: người chia data (QL) chỉ thấy tên + SĐT — tiền chỉ khi là khách mình giữ.
     value: xemTienLead(user, l) ? (l.realValue ?? l.value ?? null) : null,
     status: l.status,
     assigneeName: l.assignee?.displayName ?? null,

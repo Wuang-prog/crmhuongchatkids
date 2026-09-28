@@ -41,7 +41,7 @@ function permCheck(
   if (!memberIds.includes(order.projectId)) {
     return { error: "not_member_of_project", code: 403 };
   }
-  // 29/09/2026 — PHẠM VI ĐƠN: không phải admin thì CHỈ đơn ghi nhận cho chính mình
+  // 28/09/2026 — PHẠM VI ĐƠN: không phải admin thì CHỈ đơn ghi nhận cho chính mình
   // (resale_user_id), kể cả QL. Trước đây QL sửa/xoá được đơn tái mua của mọi người trong
   // job chỉ bằng cách đổi orderId trên URL.
   return order.resaleUserId === user.id

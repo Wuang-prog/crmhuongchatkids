@@ -88,7 +88,7 @@ export async function PATCH(
 
     // "" / null → xóa (null), không bao giờ thành 0 ₫; số không nguyên/quá lớn → 400
     let realValue: number | null | undefined = undefined;
-    // 29/09/2026 (lib/pham-vi-don.ts): giá trị chốt là doanh số của người gọi (assigned_to).
+    // 28/09/2026 (lib/pham-vi-don.ts): giá trị chốt là doanh số của người gọi (assigned_to).
     // Không phải admin thì chỉ chính người đó ghi — QL không ghi/sửa tiền khách người khác.
     if (
       body?.realValue !== undefined &&

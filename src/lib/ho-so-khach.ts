@@ -97,7 +97,7 @@ function docThongKe(x: DongThongKe, now: number): ThongKeMua {
  * `where` truyền vào để cron tính cả job (theo project) hoặc màn hình tính vài chục id.
  */
 /**
- * `pham` (29/09/2026 — phân quyền đơn): người KHÔNG phải admin chỉ được tính đơn GHI NHẬN
+ * `pham` (28/09/2026 — phân quyền đơn): người KHÔNG phải admin chỉ được tính đơn GHI NHẬN
  * CHO MÌNH (lib/pham-vi-don.ts) và tiền gắn trên lead khi mình đang giữ khách. `null` =
  * toàn bộ (cron cache hạng, admin).
  */
@@ -172,7 +172,7 @@ async function truyVanThongKe(where: ReturnType<typeof sql>, pham: PhamThongKe =
 /** Thống kê mua hàng + hạng cho các lead đang hiển thị (card, trang chi tiết). */
 export async function thongKeMuaTheoLead(
   leadIds: number[],
-  /** Người đang xem — BẮT BUỘC ở mọi trang (29/09/2026): không phải admin thì chỉ tính đơn
+  /** Người đang xem — BẮT BUỘC ở mọi trang (28/09/2026): không phải admin thì chỉ tính đơn
    *  ghi nhận cho người đó. `null` chỉ dành cho việc chạy nền. */
   nguoiXem: Pick<User, "id" | "role"> | null,
   now = Date.now(),

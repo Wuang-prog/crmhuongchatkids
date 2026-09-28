@@ -77,7 +77,7 @@ function nguonCua(l: {
 export async function goiYLeadTheoTen(
   projectId: number,
   khachTen: string | null | undefined,
-  /** Người xem (29/09/2026): không phải admin thì số đơn / tổng tiền chỉ tính đơn ghi nhận
+  /** Người xem (28/09/2026): không phải admin thì số đơn / tổng tiền chỉ tính đơn ghi nhận
    *  cho người đó — ứng viên là khách của người khác thì không lộ lịch sử mua. */
   nguoiXem: Pick<User, "id" | "role">,
 ): Promise<GoiYLead[]> {

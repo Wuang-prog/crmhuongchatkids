@@ -121,7 +121,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
       ],
     },
   ],
-  // QL = NGƯỜI CHIA DATA (29/09/2026 — chủ siết phân quyền): không còn Dashboard, báo cáo
+  // QL = NGƯỜI CHIA DATA (28/09/2026 — chủ siết phân quyền): không còn Dashboard, báo cáo
   // doanh thu, Bán hàng, Sale & CSKH, COD, Quảng cáo (đơn/doanh thu toàn job → chỉ admin).
   // Còn: chia data (tên + SĐT), việc gọi/doanh số CỦA MÌNH nếu kiêm bán, báo cáo không
   // có tiền (cuộc gọi, tốc độ gọi), chi phí, quản trị người/kênh.

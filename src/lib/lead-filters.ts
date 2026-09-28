@@ -279,7 +279,7 @@ export function buildLeadConditions(
   }
   // HẠNG KHÁCH (18/09/2026) — cột cache do cron đêm + đơn kết thúc điền. Lead chưa tính
   // (null) là "tiềm năng" — không để lọt khỏi bộ lọc đó.
-  // 29/09/2026: hạng tính trên MỌI đơn của khách → chỉ admin lọc được (lọc = đọc gián tiếp
+  // 28/09/2026: hạng tính trên MỌI đơn của khách → chỉ admin lọc được (lọc = đọc gián tiếp
   // lịch sử mua của người khác, xem lib/pham-vi-don.ts).
   if (isHangKhach(f.hang) && viewer.role === "admin") {
     conds.push(

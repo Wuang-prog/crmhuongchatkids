@@ -79,7 +79,7 @@ export async function GET(req: NextRequest) {
         l.address,
         l.product,
         l.qty,
-        // Cùng luật với bảng /leads (29/09/2026, lib/pham-vi-don.ts): tiền chỉ người chốt /
+        // Cùng luật với bảng /leads (28/09/2026, lib/pham-vi-don.ts): tiền chỉ người chốt /
         // admin; ghi chú của khách người khác che số tiền.
         xemTienLead(user, l) ? l.value : null,
         xemTienLead(user, l) ? l.realValue : null,

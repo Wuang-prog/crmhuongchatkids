@@ -139,7 +139,7 @@ export default async function LeadDetailPage({
   const khachNhanPage = laCskhPage && (await laKhachNhanPage(lead.id, lead.projectId));
   if (!canViewLead(user, { ...lead, khachNhanPage }, memberIds)) redirect("/");
 
-  // ── PHẠM VI ĐƠN (29/09/2026, lib/pham-vi-don.ts) ──────────────────────────────────
+  // ── PHẠM VI ĐƠN (28/09/2026, lib/pham-vi-don.ts) ──────────────────────────────────
   // Xem được KHÁCH không có nghĩa xem được MỌI ĐƠN của khách: không phải admin thì chỉ
   // thấy đơn ghi nhận cho chính mình — khách chuyển từ người khác sang, đơn cũ của người
   // trước vẫn khoá. Lọc NGAY đây (trước mọi chỗ dùng) để không nhánh hiển thị nào sót.
@@ -154,7 +154,11 @@ export default async function LeadDetailPage({
   }
   // Nhật ký: dòng lên đơn / tái mua của người khác = lịch sử mua → ẩn; ghi chú người khác
   // che số tiền. Admin thấy nguyên.
-  const nhatKy = await locNhatKy(user, nhatKyGoc);
+  const nhatKy = await locNhatKy(
+    user,
+    nhatKyGoc,
+    lead.shippingOrders.map((d) => d.nhanhOrderId),
+  );
 
   const isManager = user.role === "admin" || user.role === "ql";
   // sale: xử lý lead mình gọi (assigned_to); chăm lead mình chăm (resale_user_id)
@@ -166,7 +170,7 @@ export default async function LeadDetailPage({
       ((user.role === "sale" || user.role === "resale") &&
         lead.resaleUserId === user.id));
   // Ghi/sửa đơn tái mua: admin, hoặc chính người chăm (đơn ghi nhận cho người đó).
-  // 29/09/2026: bỏ QL — khớp API resale-order / resale-orders (lib/pham-vi-don.ts).
+  // 28/09/2026: bỏ QL — khớp API resale-order / resale-orders (lib/pham-vi-don.ts).
   const canWriteResaleOrder =
     user.role === "admin" ||
     ((user.role === "resale" || user.role === "ql") && lead.resaleUserId === user.id);

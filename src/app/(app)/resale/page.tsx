@@ -255,7 +255,7 @@ export default async function ResalePage({
   const monRange = vnMonthRange(qmon);
   const qFromD = monRange?.from ?? vnDayStartOf(f.qfrom);
   const qToD = monRange?.to ?? vnDayEndOf(f.qto);
-  // 29/09/2026 — PHẠM VI ĐƠN (lib/pham-vi-don.ts): số đơn đã mua, tích luỹ, hạng là LỊCH
+  // 28/09/2026 — PHẠM VI ĐƠN (lib/pham-vi-don.ts): số đơn đã mua, tích luỹ, hạng là LỊCH
   // SỬ MUA của khách (đơn người khác bán). Người chia data (QL) chia theo tên + SĐT: không
   // lọc/sắp/hiện các số đó. Chỉ admin.
   const xemHet = xemToanBoDon(user);
@@ -698,7 +698,7 @@ export default async function ResalePage({
                   className="w-full"
                 />
               </label>
-              {/* Lọc theo lịch sử mua — chỉ admin (29/09/2026). */}
+              {/* Lọc theo lịch sử mua — chỉ admin (28/09/2026). */}
               {xemHet && (
               <>
               <label className="flex flex-col gap-0.5">

@@ -27,7 +27,7 @@ function dayEnd(s: string | null): Date | null {
 /** Xuất CSV chi tiết đơn tái mua theo kỳ — cho QL chia thưởng resale. */
 export async function GET(req: NextRequest) {
   try {
-    // Đơn / doanh thu TOÀN JOB → chỉ admin hệ thống (29/09/2026, lib/pham-vi-don.ts).
+    // Đơn / doanh thu TOÀN JOB → chỉ admin hệ thống (28/09/2026, lib/pham-vi-don.ts).
     const { user, error } = await requireApiUser("admin");
     if (error) return error;
 

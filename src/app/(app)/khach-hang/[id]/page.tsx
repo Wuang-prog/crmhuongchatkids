@@ -91,7 +91,7 @@ export default async function KhachHang360Page({
   if (!canViewLead(user, { ...lead, khachNhanPage }, memberIds)) redirect("/");
 
   // Không phải admin: lịch sử mua / tổng tiền chỉ gồm đơn ghi nhận cho mình, tiền trên lead
-  // chỉ khi mình đang giữ khách (29/09/2026, lib/pham-vi-don.ts).
+  // chỉ khi mình đang giữ khách (28/09/2026, lib/pham-vi-don.ts).
   if (!xemTienLead(user, lead)) {
     lead.value = null;
     lead.realValue = null;

@@ -135,7 +135,7 @@ export default async function SearchPage({
                 </div>
                 <PhoneChip phone={l.phone} className="mt-0.5" />
                 <p className="text-muted-foreground mt-0.5 text-xs tabular-nums">
-                  {/* Tiền chỉ người chốt / admin thấy (29/09/2026, lib/pham-vi-don.ts). */}
+                  {/* Tiền chỉ người chốt / admin thấy (28/09/2026, lib/pham-vi-don.ts). */}
                   {xemTienLead(user, l) ? `${formatMoney(l.realValue ?? l.value)} · ` : ""}
                   {formatDateTime(l.createdAt)}
                 </p>

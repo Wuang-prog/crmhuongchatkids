@@ -479,12 +479,12 @@ export default async function MyLeadsPage({
             ),
         ])
       : [[{ n: 0 }], [{ n: 0, rev: 0 }]];
-  // "DS nhận" = giá trị ĐƠN GỐC do người khác bán → chỉ admin (29/09/2026, pham-vi-don).
+  // "DS nhận" = giá trị ĐƠN GỐC do người khác bán → chỉ admin (28/09/2026, pham-vi-don).
   const thangNhanSoHien = thangNhanSo.map((m) => ({
     ...m,
     ds: xemToanBoDon(user) ? m.ds : null,
   }));
-  // Khách được giao CHĂM: "Chốt: …" là đơn đầu do người khác bán → che (29/09/2026).
+  // Khách được giao CHĂM: "Chốt: …" là đơn đầu do người khác bán → che (28/09/2026).
   for (const l of [...careDueRows, ...careListRows]) {
     if (!xemTienLead(user, l)) {
       l.value = null;

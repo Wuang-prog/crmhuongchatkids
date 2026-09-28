@@ -39,7 +39,7 @@ export default async function KhachHangListPage({
   const sp = await searchParams;
   const q = (sp.q ?? "").trim();
   // HẠNG KHÁCH (cột cache) tính trên MỌI đơn của khách — người không phải admin lọc/sắp/đếm
-  // theo nó là đọc gián tiếp lịch sử mua của người khác (29/09/2026). Chỉ admin dùng.
+  // theo nó là đọc gián tiếp lịch sử mua của người khác (28/09/2026). Chỉ admin dùng.
   const xemHet = xemToanBoDon(user);
   const hang = xemHet && isHangKhach(sp.hang) ? sp.hang : "";
   const page = Math.max(1, Number(sp.page) || 1);

@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { leadActivities, leads } from "@/db/schema";
+import { leadActivities, leads, shippingOrders } from "@/db/schema";
 import { getMemberProjectIds, jsonError, requireApiUser } from "@/lib/api";
-import { locNhatKy } from "@/lib/pham-vi-don";
+import { dieuKienDonCuaToi, locNhatKy } from "@/lib/pham-vi-don";
 import { canViewLead } from "@/lib/scope";
 
 /**
@@ -51,8 +51,18 @@ export async function GET(
       with: { user: { columns: { displayName: true } } },
     });
 
-    // Ghi chú của người khác: che số tiền với người không phải admin (29/09/2026).
-    const notes = (await locNhatKy(user, rows)).map((a) => ({
+    // Ghi chú của người khác: che số tiền với người không phải admin (28/09/2026).
+    // Mã đơn người xem được thấy — dòng nhắc đơn khác bị ẩn (lib/pham-vi-don.ts).
+    const donCuaToi = await db
+      .select({ ma: shippingOrders.nhanhOrderId })
+      .from(shippingOrders)
+      .where(
+        and(
+          eq(shippingOrders.leadId, leadId),
+          await dieuKienDonCuaToi(user, "shipping_orders"),
+        ),
+      );
+    const notes = (await locNhatKy(user, rows, donCuaToi.map((d) => d.ma))).map((a) => ({
       id: a.id,
       type: a.type,
       content: a.content ?? "",
