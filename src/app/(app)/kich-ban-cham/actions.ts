@@ -7,6 +7,8 @@ import { kichBanCham } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getProjectRole, vaiTroDat } from "@/lib/scope";
 import { MOC_KICH_BAN, type NoiDungMoc } from "@/lib/kich-ban-cham";
+import { ChuaCoKeyAi } from "@/lib/ai/claude";
+import { aiGomNhomSanPham, aiSoanKichBan, type NhomSanPham } from "@/lib/ai/kich-ban-ai";
 
 /**
  * KỊCH BẢN CHĂM (28/09/2026): admin + QL soạn; CHỈ ADMIN DUYỆT (nội dung phải dựa trên
@@ -83,4 +85,45 @@ export async function xoaKichBan(projectId: number, id: number): Promise<KetQua>
   await db.delete(kichBanCham).where(eq(kichBanCham.id, id));
   revalidatePath("/kich-ban-cham");
   return { ok: true };
+}
+
+// ── AI soạn kịch bản (28/09/2026) — chỉ admin: tốn phí API, kết quả phải qua admin duyệt.
+
+export async function aiDeXuatNhom(
+  projectId: number,
+): Promise<{ ok: true; nhom: NhomSanPham[] } | { ok: false; error: string }> {
+  const user = await requireUser();
+  if (user.role !== "admin") return { ok: false, error: "Chỉ admin dùng AI soạn kịch bản." };
+  try {
+    const r = await aiGomNhomSanPham(projectId);
+    return { ok: true, nhom: r.nhom };
+  } catch (e) {
+    if (e instanceof ChuaCoKeyAi) return { ok: false, error: e.message };
+    return { ok: false, error: `AI lỗi: ${e instanceof Error ? e.message : String(e)}` };
+  }
+}
+
+export async function aiSoan(input: {
+  projectId: number;
+  ten: string;
+  tuKhoa: string[];
+  sanPham: string[];
+  huongDan: string;
+}): Promise<{ ok: true; canDuyet: string[] } | { ok: false; error: string }> {
+  const user = await requireUser();
+  if (user.role !== "admin") return { ok: false, error: "Chỉ admin dùng AI soạn kịch bản." };
+  try {
+    const r = await aiSoanKichBan({
+      projectId: input.projectId,
+      ten: input.ten.slice(0, 60),
+      tuKhoa: input.tuKhoa.slice(0, 10),
+      sanPham: input.sanPham.slice(0, 20),
+      huongDan: input.huongDan.slice(0, 8000),
+    });
+    revalidatePath("/kich-ban-cham");
+    return { ok: true, canDuyet: r.canDuyet };
+  } catch (e) {
+    if (e instanceof ChuaCoKeyAi) return { ok: false, error: e.message };
+    return { ok: false, error: `AI lỗi: ${e instanceof Error ? e.message : String(e)}` };
+  }
 }

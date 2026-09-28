@@ -1,11 +1,13 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { LoaderCircle, Plus, Trash2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { LoaderCircle, Plus, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { MOC_KICH_BAN, type NoiDungMoc } from "@/lib/kich-ban-cham";
-import { luuKichBan, xoaKichBan } from "./actions";
+import { aiDeXuatNhom, aiSoan, luuKichBan, xoaKichBan } from "./actions";
+import type { NhomSanPham } from "@/lib/ai/kich-ban-ai";
 
 export type KichBanHien = {
   id: number;
@@ -136,10 +138,110 @@ function Form({ projectId, k, laAdmin, xong }: { projectId: number; k: KichBanHi
   );
 }
 
+/**
+ * AI SOẠN KỊCH BẢN (28/09/2026 — chủ: "bảo AI đọc phân tích và đưa ra câu hỏi"). Bước 1: AI
+ * gom sản phẩm bán chạy thành nhóm. Bước 2: mỗi nhóm bấm "AI soạn" — AI đọc tin nhắn nhanh,
+ * cách nhân viên hướng dẫn, tin khách nhắn sau khi nhận hàng (+ hướng dẫn admin dán) → lưu
+ * kịch bản CHƯA DUYỆT. Admin đọc, sửa, tick duyệt. Xem lib/ai/kich-ban-ai.ts.
+ */
+function AiSoan({ projectId }: { projectId: number }) {
+  const router = useRouter();
+  const [nhom, setNhom] = useState<NhomSanPham[] | null>(null);
+  const [huongDan, setHuongDan] = useState<Record<string, string>>({});
+  const [xong, setXong] = useState<Record<string, string[]>>({});
+  const [dangNhom, batDauNhom] = useTransition();
+  const [dangSoan, setDangSoan] = useState<string | null>(null);
+
+  return (
+    <section className="hc-panel space-y-3 border-violet-200 p-4 dark:border-violet-900">
+      <div className="flex flex-wrap items-center gap-3">
+        <Sparkles className="size-5 text-violet-600" aria-hidden />
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold">AI soạn kịch bản từ dữ liệu thật</p>
+          <p className="text-muted-foreground text-xs">
+            AI đọc sản phẩm bán chạy 90 ngày, tin nhắn nhanh, cách nhân viên đã hướng dẫn khách, và những gì khách nhắn sau khi nhận hàng — rồi soạn câu hỏi cho 4 mốc. Kết quả lưu ở trạng thái <b>chờ duyệt</b>: bạn đọc, sửa, tick duyệt mới tới tay nhân viên.
+          </p>
+        </div>
+        <Button
+          variant="outline"
+          disabled={dangNhom}
+          onClick={() =>
+            batDauNhom(async () => {
+              const r = await aiDeXuatNhom(projectId);
+              if (r.ok) setNhom(r.nhom);
+              else toast.error(r.error);
+            })
+          }
+        >
+          {dangNhom ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <Sparkles className="size-4" aria-hidden />}
+          {nhom ? "Đề xuất lại nhóm" : "AI đề xuất nhóm sản phẩm"}
+        </Button>
+      </div>
+      {nhom && nhom.length === 0 && (
+        <p className="text-muted-foreground text-sm">Không còn nhóm sản phẩm nào chưa có kịch bản.</p>
+      )}
+      {nhom?.map((n) => (
+        <div key={n.ten} className="border-border/70 space-y-2 rounded-lg border p-3 text-sm">
+          <div className="flex flex-wrap items-center gap-2">
+            <b>{n.ten}</b>
+            <span className="text-muted-foreground text-xs">
+              {n.soDon} đơn · khớp: {n.tuKhoa.join(", ")}
+            </span>
+          </div>
+          <p className="text-muted-foreground text-xs">{n.sanPham.join(" · ")}</p>
+          <textarea
+            value={huongDan[n.ten] ?? ""}
+            onChange={(e) => setHuongDan({ ...huongDan, [n.ten]: e.target.value })}
+            rows={2}
+            placeholder="(Nên có) Dán hướng dẫn sử dụng / thông tin sản phẩm đã duyệt — AI ưu tiên nguồn này, không có thì để trống chỗ liều dùng."
+            className="border-input bg-card w-full rounded-md border p-2 text-base md:text-xs"
+          />
+          {xong[n.ten] ? (
+            <div className="rounded-md bg-emerald-50 p-2 text-xs dark:bg-emerald-950/30">
+              <p className="font-semibold text-emerald-700 dark:text-emerald-400">Đã soạn — xem kịch bản &quot;{n.ten} (AI soạn)&quot; bên dưới, sửa rồi tick duyệt.</p>
+              {xong[n.ten].length > 0 && (
+                <>
+                  <p className="mt-1 font-semibold">Cần kiểm tra trước khi duyệt:</p>
+                  <ul className="list-disc pl-5">
+                    {xong[n.ten].map((x, i) => (
+                      <li key={i}>{x}</li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
+          ) : (
+            <Button
+              size="sm"
+              disabled={dangSoan !== null}
+              onClick={async () => {
+                setDangSoan(n.ten);
+                const r = await aiSoan({ projectId, ten: n.ten, tuKhoa: n.tuKhoa, sanPham: n.sanPham, huongDan: huongDan[n.ten] ?? "" });
+                setDangSoan(null);
+                if (!r.ok) {
+                  toast.error(r.error);
+                  return;
+                }
+                setXong({ ...xong, [n.ten]: r.canDuyet });
+                toast.success(`AI đã soạn kịch bản "${n.ten}" — chờ bạn duyệt`);
+                router.refresh();
+              }}
+            >
+              {dangSoan === n.ten ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <Sparkles className="size-4" aria-hidden />}
+              {dangSoan === n.ten ? "AI đang đọc & soạn (~1 phút)…" : "AI soạn kịch bản"}
+            </Button>
+          )}
+        </div>
+      ))}
+    </section>
+  );
+}
+
 export function KichBanClient({ projectId, ds, laAdmin }: { projectId: number; ds: KichBanHien[]; laAdmin: boolean }) {
   const [them, setThem] = useState(false);
   return (
     <div className="space-y-4">
+      {laAdmin && <AiSoan projectId={projectId} />}
       {ds.map((k) => (
         <details key={k.id} className="hc-panel p-4" open={ds.length <= 2}>
           <summary className="cursor-pointer text-sm font-semibold">
