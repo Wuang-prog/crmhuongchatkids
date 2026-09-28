@@ -191,11 +191,13 @@ export function ViecHomNayClient({
           {quaHan.length === 0 ? (
             <p className="text-muted-foreground px-3 py-3 text-xs">Không có việc quá hạn. 👍</p>
           ) : (
-            <ul>{quaHan.map((v) => <DongViec key={v.id} v={v} onMo={setMoId} />)}</ul>
+            <DanhSachThuGon ds={quaHan} dauTien={5} key={mocQuaHan ?? "tat-ca"}>
+              {(v) => <DongViec key={v.id} v={v} onMo={setMoId} />}
+            </DanhSachThuGon>
           )}
           {quaHanTong > quaHan.length && (
             <p className="text-muted-foreground border-border/60 border-t px-3 py-2 text-xs">
-              Đang hiện {quaHan.length} việc gần nhất / {quaHanTong.toLocaleString("vi-VN")} — lọc theo mốc để xem tiếp.
+              Tải sẵn {quaHan.length} việc gần nhất / {quaHanTong.toLocaleString("vi-VN")} — lọc theo mốc để xem tiếp.
             </p>
           )}
         </section>
@@ -208,11 +210,11 @@ export function ViecHomNayClient({
             {choPhanCong.length === 0 ? (
               <p className="text-muted-foreground px-3 py-3 text-xs">Mọi khách đến hạn đều đã có người phụ trách.</p>
             ) : (
-              <ul>
-                {choPhanCong.map((v) => (
+              <DanhSachThuGon ds={choPhanCong} dauTien={10}>
+                {(v) => (
                   <DongViec key={v.id} v={v} onMo={setMoId} choPhanCong={<GiaoNhanh leadId={v.leadId} nhanVien={nhanVien} />} />
-                ))}
-              </ul>
+                )}
+              </DanhSachThuGon>
             )}
           </section>
         </div>
@@ -220,6 +222,51 @@ export function ViecHomNayClient({
 
       <ChiTiet id={moId} dong={dongChiTiet} />
     </div>
+  );
+}
+
+/**
+ * DANH SÁCH THU GỌN (28/09/2026 — chủ: "thu gọn nhóm quá hạn, bấm Xem thêm mới mở ra"). Nhóm
+ * quá hạn có tới 2.152 việc: dựng hết là trang dài 40.000px trên điện thoại. Mặc định hiện
+ * `dauTien` dòng; "Xem thêm" mở thêm 20; "Thu gọn" về như cũ.
+ */
+function DanhSachThuGon({
+  ds,
+  dauTien,
+  children,
+}: {
+  ds: ViecCham[];
+  dauTien: number;
+  children: (v: ViecCham) => React.ReactNode;
+}) {
+  const [soHien, setSoHien] = useState(dauTien);
+  const con = ds.length - soHien;
+  return (
+    <>
+      <ul>{ds.slice(0, soHien).map(children)}</ul>
+      {(con > 0 || soHien > dauTien) && (
+        <div className="border-border/60 flex items-center justify-center gap-2 border-t px-3 py-2">
+          {con > 0 && (
+            <button
+              type="button"
+              onClick={() => setSoHien((n) => n + 20)}
+              className="text-primary hover:bg-primary/10 rounded-lg px-3 py-1.5 text-sm font-semibold pointer-coarse:min-h-11"
+            >
+              Xem thêm {Math.min(20, con)} việc (còn {con.toLocaleString("vi-VN")})
+            </button>
+          )}
+          {soHien > dauTien && (
+            <button
+              type="button"
+              onClick={() => setSoHien(dauTien)}
+              className="text-muted-foreground hover:bg-muted rounded-lg px-3 py-1.5 text-sm font-medium pointer-coarse:min-h-11"
+            >
+              Thu gọn
+            </button>
+          )}
+        </div>
+      )}
+    </>
   );
 }
 
