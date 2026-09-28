@@ -1091,6 +1091,10 @@ export const conversationMessages = pgTable(
       .on(t.externalId)
       .where(sql`${t.externalId} is not null`),
     index("conversation_messages_conv_idx").on(t.conversationId, t.guiLuc),
+    // 0055: "Ảnh gần đây" — tin shop có đính kèm, lọc theo thời gian.
+    index("conversation_messages_anh_shop_idx")
+      .on(t.guiLuc)
+      .where(sql`not ${t.tuKhach} and ${t.dinhKem} is not null`),
   ],
 );
 
