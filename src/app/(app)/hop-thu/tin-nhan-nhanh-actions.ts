@@ -5,6 +5,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { channelAccounts, tinNhanNhanh } from "@/db/schema";
 import { layMauCauPancake } from "@/lib/pancake";
+import { loaiTokenPancake, loiTokenCaNhan } from "@/lib/loai-token-pancake";
 import { requireUser } from "@/lib/auth";
 import { getProjectRole, QUAN_LY_JOB, vaiTroDat } from "@/lib/scope";
 import {
@@ -142,13 +143,19 @@ export async function nhapMauTuPancake(input: {
     ),
   });
   if (pages.length === 0) return { ok: false, error: "Job chưa nối page Pancake nào." };
+  // Dán nhầm KHOÁ PAGE (28/09/2026): mẫu câu Pancake chỉ trả cho token CÁ NHÂN (đo cùng
+  // ngày: khoá page gọi settings → "Invalid access_token", quick_replies → trang HTML).
+  const tenPage = (id: string) => pages.find((p) => p.externalId === id)?.ten ?? null;
+  if (loaiTokenPancake(token).loai === "page") {
+    return { ok: false, error: loiTokenCaNhan(token, tenPage) };
+  }
 
   const daCo = await db.query.tinNhanNhanh.findMany({
     where: eq(tinNhanNhanh.projectId, input.projectId),
     columns: { tieuDe: true, noiDung: true },
   });
   const khoa = (t: string, n: string) =>
-    `${t.trim().toLowerCase()}⁣${n.trim().replace(/s+/g, " ").toLowerCase()}`;
+    `${t.trim().toLowerCase()}⁣${n.trim().replace(/\s+/g, " ").toLowerCase()}`;
   const da = new Set(daCo.map((m) => khoa(m.tieuDe, m.noiDung)));
 
   let them = 0;
@@ -162,8 +169,7 @@ export async function nhapMauTuPancake(input: {
       if (r.loi === "Invalid access_token") {
         return {
           ok: false,
-          error:
-            "Token không đúng hoặc đã hết hạn (Pancake giới hạn 90 ngày). Lấy lại ở Account → Personal Settings.",
+          error: loiTokenCaNhan(token, tenPage),
         };
       }
       loiPage.push(`${p.ten}: ${r.loi}`);

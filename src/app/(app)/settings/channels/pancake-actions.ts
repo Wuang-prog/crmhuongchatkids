@@ -15,6 +15,7 @@ import {
   layHoiThoai,
 } from "@/lib/pancake";
 import { laLoiKhoaPage, loiKeoPage } from "@/lib/hop-thu-pancake";
+import { loiTokenCaNhan } from "@/lib/loai-token-pancake";
 
 /**
  * USER TỰ NỐI PANCAKE VÀO JOB — hai bước, không lưu token cá nhân.
@@ -92,7 +93,7 @@ export async function lietKePagePancake(input: {
       ok: false,
       error:
         r.loi === "Invalid access_token"
-          ? "Pancake không nhận chuỗi này — không phải token cá nhân còn hiệu lực, cũng không khớp khoá page nào của job. Vào Pancake → Account → Personal Settings, bấm tạo lại / sao chép Access token MỚI rồi dán lại."
+          ? loiTokenCaNhan(token)
           : `Pancake báo: ${r.loi}`,
     };
   }
