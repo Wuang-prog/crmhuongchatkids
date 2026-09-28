@@ -1,18 +1,46 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { ImagePlus, LoaderCircle, SendHorizontal, X } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { loiTiengViet } from "@/lib/loi-api";
 import type { BienTinNhan } from "@/lib/tin-nhan-nhanh";
 import { TinNhanNhanh, type MauNhanh } from "./tin-nhan-nhanh";
+
+const TOI_DA_ANH = 5;
+
+/**
+ * Thu nhỏ ảnh chụp điện thoại (3–5 MB, 4000px) về cạnh dài 1600px JPEG trước khi tải —
+ * gửi nhanh hơn hẳn qua 4G, khách xem trên Messenger cũng không cần hơn. Ảnh nhỏ sẵn
+ * hoặc trình duyệt không hỗ trợ thì gửi nguyên bản.
+ */
+async function nenAnh(f: File): Promise<File> {
+  if (f.size < 1.5 * 1024 * 1024 || f.type === "image/gif") return f;
+  try {
+    const bmp = await createImageBitmap(f);
+    const tile = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * tile);
+    c.height = Math.round(bmp.height * tile);
+    c.getContext("2d")?.drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise<Blob | null>((r) => c.toBlob(r, "image/jpeg", 0.85));
+    if (!blob) return f;
+    return new File([blob], f.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" });
+  } catch {
+    return f;
+  }
+}
 
 /**
  * Ô trả lời khách — gửi qua page. ENTER là gửi (sếp 15/09/2026: "sửa nút gửi thành
  * Enter thôi"), Shift+Enter xuống dòng — giống Messenger/Zalo mà sale quen tay.
  *
- * 21/09/2026 — thêm TIN NHẮN NHANH: bấm nút tia chớp hoặc gõ "/" khi ô còn trống để
- * chèn câu mẫu của job vào đúng chỗ con trỏ.
+ * 21/09/2026 — TIN NHẮN NHANH: bấm tia chớp hoặc gõ "/" khi ô còn trống.
+ *
+ * 28/09/2026 — MỘT DÒNG KIỂU PANCAKE (chủ: "chỉ cần 1 dòng thôi") + GỬI ẢNH:
+ * [⚡] [ô nhập bo tròn, tự cao theo chữ] [ảnh] [gửi]. Ảnh chọn từ máy (hoặc dán Ctrl+V)
+ * hiện thành hàng xem trước phía trên; bấm gửi là gửi ảnh trước rồi đến chữ.
  */
 export function ReplyBox({
   conversationId,
@@ -31,9 +59,36 @@ export function ReplyBox({
 }) {
   const router = useRouter();
   const [text, setText] = useState("");
+  const [anh, setAnh] = useState<{ tep: File; xem: string }[]>([]);
   const [dangGui, setDangGui] = useState(false);
   const [moNhanh, setMoNhanh] = useState(false);
   const oNhap = useRef<HTMLTextAreaElement>(null);
+  const oTep = useRef<HTMLInputElement>(null);
+
+  // Ô nhập tự cao theo nội dung (1 → 5 dòng) — một dòng lúc trống như Pancake.
+  useEffect(() => {
+    const el = oNhap.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 132)}px`;
+  }, [text]);
+
+  // Dọn ảnh xem trước khi rời hội thoại.
+  const anhRef = useRef(anh);
+  useEffect(() => {
+    anhRef.current = anh;
+  }, [anh]);
+  useEffect(() => () => anhRef.current.forEach((a) => URL.revokeObjectURL(a.xem)), []);
+
+  function themAnh(ds: File[]) {
+    const hop = ds.filter((f) => f.type.startsWith("image/"));
+    if (hop.length < ds.length) toast.error("Chỉ gửi được tệp ảnh.");
+    setAnh((cu) => {
+      const con = TOI_DA_ANH - cu.length;
+      if (hop.length > con) toast.error(`Mỗi lần gửi tối đa ${TOI_DA_ANH} ảnh.`);
+      return [...cu, ...hop.slice(0, Math.max(0, con)).map((tep) => ({ tep, xem: URL.createObjectURL(tep) }))];
+    });
+  }
 
   /**
    * Chèn câu mẫu TẠI CON TRỎ, không đè phần đang gõ: người bán hay gõ nửa câu riêng
@@ -55,32 +110,49 @@ export function ReplyBox({
     });
   }
 
+  function cauLoi(loi: string) {
+    // Lỗi từ Pancake/Facebook là mã kỹ thuật — dịch sang việc sale làm được tiếp.
+    return loi === "qua_24h"
+      ? "Ngoài cửa sổ 24 giờ — Facebook không cho gửi tin thường. Chờ khách nhắn lại trước."
+      : /pancake_http_5|pancake_han_che|timeout|aborted/i.test(loi)
+        ? "Pancake đang lỗi hoặc quá tải — tin CHƯA gửi. Chờ 1–2 phút rồi bấm gửi lại."
+        : /not found|khong_thay/i.test(loi)
+          ? "Không tìm thấy hội thoại này bên Pancake — khách có thể đã chặn page hoặc hội thoại quá cũ."
+          : loiTiengViet(loi, undefined, `Không gửi được — thử lại. (${loi.slice(0, 80)})`);
+  }
+
   async function gui() {
     const t = text.trim();
-    if (!t) return;
+    if (!t && anh.length === 0) return;
     setDangGui(true);
     try {
-      const res = await fetch("/api/fb/reply", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ conversationId, text: t }),
-      });
-      const d = await res.json().catch(() => null);
-      if (!res.ok) {
-        const loi = String(d?.error ?? res.status);
-        // Lỗi từ Pancake/Facebook là mã kỹ thuật — dịch sang việc sale làm được tiếp.
-        const cau =
-          loi === "qua_24h"
-            ? "Ngoài cửa sổ 24 giờ — Facebook không cho gửi tin thường. Chờ khách nhắn lại trước."
-            : /pancake_http_5|pancake_han_che|timeout|aborted/i.test(loi)
-              ? "Pancake đang lỗi hoặc quá tải — tin CHƯA gửi. Chờ 1–2 phút rồi bấm gửi lại."
-              : /not found|khong_thay/i.test(loi)
-                ? "Không tìm thấy hội thoại này bên Pancake — khách có thể đã chặn page hoặc hội thoại quá cũ."
-                : `Không gửi được — thử lại. (${loi.slice(0, 80)})`;
-        toast.error(cau, { duration: 7000 });
-        return;
+      // Ảnh trước, chữ sau — như Messenger: khách thấy ảnh rồi mới đến lời giải thích.
+      if (anh.length > 0) {
+        const fd = new FormData();
+        fd.append("conversationId", String(conversationId));
+        for (const a of anh) fd.append("anh", await nenAnh(a.tep));
+        const res = await fetch("/api/hop-thu/gui-anh", { method: "POST", body: fd });
+        const d = await res.json().catch(() => null);
+        if (!res.ok) {
+          toast.error(cauLoi(String(d?.error ?? res.status)), { duration: 7000 });
+          return;
+        }
+        anh.forEach((a) => URL.revokeObjectURL(a.xem));
+        setAnh([]);
       }
-      setText("");
+      if (t) {
+        const res = await fetch("/api/fb/reply", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ conversationId, text: t }),
+        });
+        const d = await res.json().catch(() => null);
+        if (!res.ok) {
+          toast.error(cauLoi(String(d?.error ?? res.status)), { duration: 7000 });
+          return;
+        }
+        setText("");
+      }
       router.refresh();
     } catch {
       toast.error("Lỗi mạng khi gửi.");
@@ -89,45 +161,108 @@ export function ReplyBox({
     }
   }
 
+  const coGiDeGui = text.trim().length > 0 || anh.length > 0;
+
   return (
-    <div className="border-border/75 bg-card/90 flex gap-2 border-t p-2">
-      <TinNhanNhanh
-        projectId={projectId}
-        ds={mauNhanh}
-        bien={bien}
-        toiLaAi={toiLaAi}
-        laQuanLy={laQuanLy}
-        mo={moNhanh}
-        doiMo={setMoNhanh}
-        chen={chen}
-      />
-      <textarea
-        ref={oNhap}
-        aria-label="Nội dung trả lời khách"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          // "/" ở ô TRỐNG = mở tin nhắn nhanh (như Pancake). Chỉ khi trống nên không
-          // cướp phím của người đang gõ đường dẫn hay "và/hoặc" giữa câu.
-          if (e.key === "/" && text === "" && !e.nativeEvent.isComposing) {
-            e.preventDefault();
-            setMoNhanh(true);
-            return;
-          }
-          // Enter = gửi; Shift+Enter = xuống dòng. Đang gõ tiếng Việt (bộ gõ đang ghép
-          // dấu, isComposing) thì Enter là chốt chữ, không gửi.
-          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-            e.preventDefault();
-            void gui();
-          }
-        }}
-        rows={2}
-        placeholder="Nhập trả lời… (Enter để gửi, / để chèn tin nhanh)"
-        className="border-input bg-card flex-1 resize-none rounded-lg border p-2 text-base shadow-[inset_0_1px_0_oklch(1_0_0/0.75)] outline-none focus:border-ring focus:ring-3 focus:ring-ring/30 md:text-sm"
-      />
-      <Button onClick={gui} disabled={dangGui} className="self-end">
-        {dangGui ? "Đang gửi…" : "Gửi"}
-      </Button>
+    <div className="border-border/75 bg-card/90 border-t px-2 py-1.5">
+      {anh.length > 0 && (
+        <div className="flex gap-2 overflow-x-auto pb-1.5">
+          {anh.map((a, i) => (
+            <div key={a.xem} className="relative shrink-0">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={a.xem} alt="" className="size-16 rounded-lg border object-cover" />
+              <button
+                type="button"
+                onClick={() => {
+                  URL.revokeObjectURL(a.xem);
+                  setAnh((cu) => cu.filter((_, j) => j !== i));
+                }}
+                aria-label="Bỏ ảnh này"
+                className="bg-foreground/75 text-background absolute -top-1.5 -right-1.5 rounded-full p-0.5"
+              >
+                <X className="size-3" aria-hidden />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="flex items-end gap-1.5">
+        <TinNhanNhanh
+          projectId={projectId}
+          ds={mauNhanh}
+          bien={bien}
+          toiLaAi={toiLaAi}
+          laQuanLy={laQuanLy}
+          mo={moNhanh}
+          doiMo={setMoNhanh}
+          chen={chen}
+        />
+        <textarea
+          ref={oNhap}
+          aria-label="Nội dung trả lời khách"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onPaste={(e) => {
+            const tep = [...e.clipboardData.files];
+            if (tep.length) {
+              e.preventDefault();
+              themAnh(tep);
+            }
+          }}
+          onKeyDown={(e) => {
+            // "/" ở ô TRỐNG = mở tin nhắn nhanh (như Pancake). Chỉ khi trống nên không
+            // cướp phím của người đang gõ đường dẫn hay "và/hoặc" giữa câu.
+            if (e.key === "/" && text === "" && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              setMoNhanh(true);
+              return;
+            }
+            // Enter = gửi; Shift+Enter = xuống dòng. Đang gõ tiếng Việt (bộ gõ đang ghép
+            // dấu, isComposing) thì Enter là chốt chữ, không gửi.
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              void gui();
+            }
+          }}
+          rows={1}
+          placeholder="Aa…  (/ tin nhanh)"
+          className="bg-muted/70 focus:bg-card max-h-[132px] min-h-10 flex-1 resize-none rounded-[1.25rem] border border-transparent px-3.5 py-2 text-base leading-6 outline-none focus:border-ring focus:ring-3 focus:ring-ring/30 md:text-sm"
+        />
+        <input
+          ref={oTep}
+          type="file"
+          accept="image/*"
+          multiple
+          hidden
+          onChange={(e) => {
+            themAnh([...(e.target.files ?? [])]);
+            e.target.value = "";
+          }}
+        />
+        <button
+          type="button"
+          onClick={() => oTep.current?.click()}
+          aria-label="Gửi ảnh"
+          title="Gửi ảnh (hoặc dán ảnh Ctrl+V)"
+          className="text-muted-foreground hover:text-foreground hover:bg-muted flex size-10 shrink-0 items-center justify-center rounded-full"
+        >
+          <ImagePlus className="size-5" aria-hidden />
+        </button>
+        <button
+          type="button"
+          onClick={gui}
+          disabled={dangGui || !coGiDeGui}
+          aria-label="Gửi"
+          title="Gửi (Enter)"
+          className="bg-primary text-primary-foreground flex size-10 shrink-0 items-center justify-center rounded-full transition-opacity disabled:opacity-40"
+        >
+          {dangGui ? (
+            <LoaderCircle className="size-5 animate-spin" aria-hidden />
+          ) : (
+            <SendHorizontal className="size-5" aria-hidden />
+          )}
+        </button>
+      </div>
     </div>
   );
 }

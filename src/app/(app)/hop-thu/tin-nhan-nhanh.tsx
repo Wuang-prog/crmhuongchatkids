@@ -97,17 +97,15 @@ export function TinNhanNhanh({
   }
 
   const nut = (
-    <Button
+    <button
       type="button"
-      variant="outline"
-      size="sm"
       title="Tin nhắn nhanh (gõ / ở ô trống)"
-      className="shrink-0 gap-1 self-end px-2"
+      aria-label="Tin nhắn nhanh"
+      className="text-muted-foreground hover:text-foreground hover:bg-muted flex size-10 shrink-0 items-center justify-center rounded-full"
       onClick={laDt ? () => dongMo(true) : undefined}
     >
-      <Zap className="size-4" aria-hidden />
-      <span className="sr-only sm:not-sr-only sm:text-xs">Tin nhanh</span>
-    </Button>
+      <Zap className="size-5" aria-hidden />
+    </button>
   );
   const than = (
     <>

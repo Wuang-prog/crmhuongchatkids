@@ -445,6 +445,13 @@ export default async function InboxPage({
   const chon = ds.find((c) => c.id === chonId) ?? ds[0];
   // Thẻ Pancake của ĐÚNG page hội thoại này (mỗi page một bộ thẻ) cho bảng "Gắn thẻ".
   const dsThe = await layDsThePancake(project.id, chon.pageExternalId);
+  // Sale đang giữ khách (theo thẻ tên Pancake) — hiện dưới tên khách ở đầu khung chat;
+  // điện thoại không còn thanh SALE riêng (chủ 28/09: ô soạn tin chỉ một dòng).
+  const theChon = new Set((chon.nhan ?? []).map(khoaThe));
+  const saleCuaChon = saleTheo
+    .filter((s) => s.cacThe.some((t) => theChon.has(khoaThe(t))))
+    .map((s) => s.nhan)
+    .join(", ");
   // Người dùng CÓ CHỦ Ý mở một hội thoại (khác với mặc định chọn cái đầu danh sách).
   // Trên điện thoại đây là cờ quyết định hiện danh sách hay hiện tin nhắn.
   const daChon = Boolean(sp.c);
@@ -781,9 +788,11 @@ export default async function InboxPage({
               </p>
               <p className="text-muted-foreground truncate text-[11px] leading-tight md:hidden">
                 {chon.page}
-                {chon.assignedTo
-                  ? ` · ${tenNhanSu.get(chon.assignedTo) ?? "đã giao"}`
-                  : ""}
+                {saleCuaChon
+                  ? ` · ${saleCuaChon}`
+                  : chon.assignedTo
+                    ? ` · ${tenNhanSu.get(chon.assignedTo) ?? "đã giao"}`
+                    : ""}
               </p>
             </div>
             {chon.leadId ? (

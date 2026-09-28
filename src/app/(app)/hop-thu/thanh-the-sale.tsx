@@ -121,7 +121,9 @@ export function ThanhTheSale({
   };
 
   return (
-    <div className="border-border/70 bg-muted/30 flex items-start gap-1.5 border-t px-2 py-1">
+    // Điện thoại (28/09, chủ: "chỉ cần 1 dòng"): ẩn thanh này — đổi sale bằng nút thẻ ở
+    // đầu khung chat (thẻ tên sale là thẻ Pancake), tên sale hiện dưới tên khách.
+    <div className="border-border/70 bg-muted/30 flex items-start gap-1.5 border-t px-2 py-1 max-md:hidden">
       <span className="text-muted-foreground shrink-0 pt-1 text-[10px] font-semibold tracking-wide uppercase">
         Sale
       </span>

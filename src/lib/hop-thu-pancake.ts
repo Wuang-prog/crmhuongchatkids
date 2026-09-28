@@ -9,7 +9,9 @@ import {
 import { decryptSecret } from "@/lib/crypto";
 import {
   doiThePancake,
+  guiAnh,
   guiTin,
+  taiAnhPancake,
   layHoiThoai,
   layThePage,
   layTin,
@@ -895,4 +897,45 @@ export async function dayThePancake(
     }
   }
   return { doi, boQua };
+}
+
+/**
+ * GỬI ẢNH CHO KHÁCH qua Pancake (28/09/2026 — chủ: "thêm tính năng gửi ảnh"). Tải từng
+ * ảnh lên rồi gửi MỘT tin chứa cả loạt. Không tự chèn tin vào CRM: Pancake không trả
+ * đường dẫn ảnh lúc tải lên, chèn trước thì bản ghi thiếu ảnh và webhook (5–7 giây sau)
+ * bị chặn vì trùng id — để webhook mang tin về đủ ảnh, "tự làm mới" hiện nó ra.
+ */
+export async function guiAnhPancake(
+  conversationId: number,
+  tep: File[],
+): Promise<{ ok: true } | { ok: false; loi: string }> {
+  const ht = await db.query.conversations.findFirst({
+    where: eq(conversations.id, conversationId),
+  });
+  if (!ht) return { ok: false, loi: "khong_thay_hoi_thoai" };
+  const tk = await db.query.channelAccounts.findFirst({
+    where: eq(channelAccounts.id, ht.channelAccountId),
+  });
+  if (!tk || tk.nhaCungCap !== "pancake") return { ok: false, loi: "kenh_chua_gui_duoc_anh" };
+  const token = tokenCua(tk);
+  if (!token) return { ok: false, loi: "page_chua_co_token" };
+
+  const ids: string[] = [];
+  for (const f of tep) {
+    const r = await taiAnhPancake(token, tk.externalId, f, f.name || "anh.jpg");
+    if (!r.ok) return { ok: false, loi: r.loi };
+    ids.push(r.id);
+  }
+  const idPancake = idPancakeCua(ht.externalId, ht.khachExternalId, tk.externalId);
+  const kq = await guiAnh(token, tk.externalId, idPancake, ids);
+  if (!kq.ok) return { ok: false, loi: kq.loi };
+  await db
+    .update(conversations)
+    .set({
+      tinCuoi: tep.length > 1 ? `[${tep.length} ảnh]` : "[Ảnh]",
+      tinCuoiAt: new Date(),
+      tinCuoiTuKhach: false,
+    })
+    .where(eq(conversations.id, conversationId));
+  return { ok: true };
 }

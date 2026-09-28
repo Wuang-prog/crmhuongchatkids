@@ -597,3 +597,48 @@ export function timMauCau(goc: unknown): MauCauPancake[] | null {
     return { tieuDe: tieuDe.trim(), noiDung: chuoiCua(o[k]).trim(), soAnh: demAnh(o) };
   });
 }
+
+/**
+ * TẢI ẢNH LÊN PANCAKE để gửi cho khách (28/09/2026). Đo thật: POST
+ * public_api/v1/pages/{page}/upload_contents (multipart `file`) →
+ * `{"id":"9OZ…","type":"PHOTO","success":true}`. Gửi bằng `guiAnh` với `content_ids`.
+ */
+export async function taiAnhPancake(
+  pageToken: string,
+  pageId: string,
+  tep: Blob,
+  tenTep: string,
+): Promise<{ ok: true; id: string } | { ok: false; loi: string }> {
+  const q = new URLSearchParams({ page_access_token: pageToken });
+  const fd = new FormData();
+  fd.append("file", tep, tenTep);
+  const j = await goi(`${PUBLIC_V1}/pages/${encodeURIComponent(pageId)}/upload_contents?${q}`, {
+    method: "POST",
+    body: fd,
+  });
+  const loi = loiCua(j);
+  if (loi) return { ok: false, loi };
+  if (!j.id) return { ok: false, loi: "pancake_khong_tra_id_anh" };
+  return { ok: true, id: String(j.id) };
+}
+
+/** Gửi ảnh đã tải lên (`content_ids` — KHÔNG kèm `message`, hai trường loại trừ nhau). */
+export async function guiAnh(
+  pageToken: string,
+  pageId: string,
+  conversationId: string,
+  contentIds: string[],
+): Promise<{ ok: true; messageId: string } | { ok: false; loi: string }> {
+  const q = new URLSearchParams({ page_access_token: pageToken });
+  const j = await goi(
+    `${PUBLIC_V1}/pages/${encodeURIComponent(pageId)}/conversations/${encodeURIComponent(conversationId)}/messages?${q}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "reply_inbox", content_ids: contentIds }),
+    },
+  );
+  const loi = loiCua(j);
+  if (loi) return { ok: false, loi };
+  return { ok: true, messageId: String(j.id ?? "") };
+}
