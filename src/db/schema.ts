@@ -1428,3 +1428,52 @@ export const kichBanCham = pgTable(
   },
   (t) => [index("kich_ban_cham_job_idx").on(t.projectId, t.thuTu)],
 );
+
+/**
+ * THÔNG BÁO ĐẨY (28/09/2026, migration 0057) — lib/thong-bao/*. Mỗi thiết bị bật thông
+ * báo một dòng `push_dang_ky`; cài đặt từng loại ở `thong_bao_cai_dat` (không có dòng =
+ * bật hết); cron quét theo mốc `thong_bao_moc`, chống gửi trùng bằng `thong_bao_da_gui`.
+ */
+export const pushDangKy = pgTable(
+  "push_dang_ky",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull().unique(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    thietBi: text("thiet_bi"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    guiOkLuc: timestamp("gui_ok_luc", { withTimezone: true }),
+    loiLienTiep: integer("loi_lien_tiep").notNull().default(0),
+  },
+  (t) => [index("push_dang_ky_user_idx").on(t.userId)],
+);
+
+export const thongBaoCaiDat = pgTable("thong_bao_cai_dat", {
+  userId: integer("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  tinMoi: boolean("tin_moi").notNull().default(true),
+  chiaKhach: boolean("chia_khach").notNull().default(true),
+  viecHomNay: boolean("viec_hom_nay").notNull().default(true),
+  henGoi: boolean("hen_goi").notNull().default(true),
+  donHoan: boolean("don_hoan").notNull().default(true),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const thongBaoMoc = pgTable("thong_bao_moc", {
+  khoa: text("khoa").primaryKey(),
+  luc: timestamp("luc", { withTimezone: true }).notNull(),
+});
+
+export const thongBaoDaGui = pgTable(
+  "thong_bao_da_gui",
+  {
+    khoa: text("khoa").primaryKey(),
+    luc: timestamp("luc", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("thong_bao_da_gui_luc_idx").on(t.luc)],
+);

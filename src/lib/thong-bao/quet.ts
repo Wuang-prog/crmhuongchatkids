@@ -1,0 +1,279 @@
+import "server-only";
+import { sql } from "drizzle-orm";
+import { db } from "@/db";
+import { guiThongBao } from "@/lib/thong-bao/gui";
+import {
+  ngayGioVn,
+  tbChiaKhach,
+  tbDonHoan,
+  tbHenGoi,
+  tbTinMoi,
+  tbTinMoiGop,
+  tbViecHomNay,
+  type NoiDungThongBao,
+} from "@/lib/thong-bao/noi-dung";
+
+/**
+ * QUÉT & GỬI THÔNG BÁO (28/09/2026) — cron mỗi phút (/api/cron/thong-bao). Mỗi loại một
+ * MỐC ở `thong_bao_moc`: quét (mốc, bây giờ] rồi dời mốc — không sót, không lặp. Cron
+ * chết lâu thì chỉ bù tối đa 30 phút (đừng dội thông báo cũ hàng giờ trước).
+ *
+ * Quét thay vì gắn vào từng chỗ ghi dữ liệu: tin Pancake về bằng webhook LẪN cron kéo,
+ * chia khách ở nhiều màn (hàng chờ, chăm sóc, hộp thư), đơn Nhanh đổi trạng thái ở webhook
+ * lẫn cron — một chỗ quét bắt đủ mọi đường, và GỘP được (chia 133 khách = 1 thông báo).
+ */
+
+const BU_TOI_DA_MS = 30 * 60_000;
+
+async function docMoc(khoa: string, bayGio: Date): Promise<Date> {
+  const r = await db.execute<{ luc: string }>(
+    sql`select luc from thong_bao_moc where khoa = ${khoa}`,
+  );
+  const luc = r.rows[0] ? new Date(r.rows[0].luc) : new Date(bayGio.getTime() - 60_000);
+  return new Date(Math.max(luc.getTime(), bayGio.getTime() - BU_TOI_DA_MS));
+}
+
+async function datMoc(khoa: string, luc: Date) {
+  await db.execute(sql`
+    insert into thong_bao_moc (khoa, luc) values (${khoa}, ${luc})
+    on conflict (khoa) do update set luc = excluded.luc`);
+}
+
+/** Đánh dấu đã gửi; trả về những khoá CHƯA từng gửi (được phép gửi). */
+async function danhDauMoi(khoa: string[]): Promise<Set<string>> {
+  if (khoa.length === 0) return new Set();
+  const ra = new Set<string>();
+  for (let i = 0; i < khoa.length; i += 500) {
+    const lo = khoa.slice(i, i + 500);
+    const r = await db.execute<{ khoa: string }>(sql`
+      insert into thong_bao_da_gui (khoa)
+      select unnest(array[${sql.join(
+        lo.map((k) => sql`${k}`),
+        sql`, `,
+      )}]::text[])
+      on conflict do nothing returning khoa`);
+    for (const x of r.rows) ra.add(x.khoa);
+  }
+  return ra;
+}
+
+// ── 1. TIN NHẮN MỚI ─────────────────────────────────────────────────────────────────
+/**
+ * Hội thoại có TIN CUỐI TỪ KHÁCH trong khoảng quét. Người nhận: người đang phụ trách hội
+ * thoại (nếu vào được hộp thư — đội TLsale thì không); chưa ai phụ trách → cả đội Page của
+ * job (CSKH page + người khai nguồn riêng CSKH). Mỗi người tối đa 3 thông báo / lượt,
+ * nhiều hơn thì gộp một.
+ */
+async function quetTinMoi(tu: Date, den: Date) {
+  const r = await db.execute<{
+    id: number;
+    project_id: number;
+    assigned_to: number | null;
+    khach_ten: string | null;
+    tin_cuoi: string | null;
+    page: string | null;
+    nguoi_nhan: number[] | null;
+  }>(sql`
+    with doi_page as (
+      select pm.project_id, u.id as user_id
+      from users u
+      join project_members pm on pm.user_id = u.id
+      where u.active
+        and (u.role = 'cskh'
+             or (u.role = 'resale' and exists (
+                   select 1 from nhanh_nguon_nhan_su n
+                   where n.user_id = u.id
+                     and (n.traffic_source_id = 9 or lower(btrim(n.traffic_source)) = 'cskh'))))
+    ),
+    duoc_vao as (
+      select u.id from users u
+      where u.active
+        and (u.role in ('admin', 'ql', 'cskh')
+             or (u.role = 'resale' and exists (
+                   select 1 from nhanh_nguon_nhan_su n
+                   where n.user_id = u.id
+                     and (n.traffic_source_id = 9 or lower(btrim(n.traffic_source)) = 'cskh'))))
+    )
+    select c.id, c.project_id, c.assigned_to, c.khach_ten, c.tin_cuoi, ca.ten as page,
+           case
+             when c.assigned_to is not null then
+               (select array_agg(d.id) from duoc_vao d where d.id = c.assigned_to)
+             else
+               (select array_agg(p.user_id) from doi_page p where p.project_id = c.project_id)
+           end as nguoi_nhan
+    from conversations c
+    left join channel_accounts ca on ca.id = c.channel_account_id
+    where c.tin_cuoi_at > ${tu} and c.tin_cuoi_at <= ${den}
+      and c.tin_cuoi_tu_khach = true
+    order by c.tin_cuoi_at desc
+    limit 1000`);
+
+  const theoNguoi = new Map<number, typeof r.rows>();
+  for (const h of r.rows)
+    for (const uid of h.nguoi_nhan ?? []) theoNguoi.set(uid, [...(theoNguoi.get(uid) ?? []), h]);
+  const ds: { userId: number; noiDung: NoiDungThongBao }[] = [];
+  for (const [userId, hs] of theoNguoi) {
+    if (hs.length > 3) ds.push({ userId, noiDung: tbTinMoiGop(hs.length) });
+    else
+      for (const h of hs)
+        ds.push({
+          userId,
+          noiDung: tbTinMoi({ id: h.id, khachTen: h.khach_ten, tinCuoi: h.tin_cuoi, page: h.page }),
+        });
+  }
+  return guiThongBao(ds, "tin_moi");
+}
+
+// ── 2. ĐƯỢC CHIA KHÁCH ──────────────────────────────────────────────────────────────
+/** Nhật ký `chia` (gọi) / `giao_resale` (chăm) trong khoảng quét, gộp theo người nhận.
+ *  Tự nhận về mình thì không báo. */
+async function quetChiaKhach(tu: Date, den: Date) {
+  const r = await db.execute<{
+    loai: "chia" | "giao_resale";
+    nguoi: number;
+    lead_id: number;
+    ten: string | null;
+  }>(sql`
+    select distinct on (a.type, l.id)
+           a.type::text as loai,
+           case when a.type = 'chia' then l.assigned_to else l.resale_user_id end as nguoi,
+           l.id as lead_id, l.name as ten
+    from lead_activities a
+    join leads l on l.id = a.lead_id
+    where a.type in ('chia', 'giao_resale')
+      and a.created_at > ${tu} and a.created_at <= ${den}
+      and coalesce(l.wholesale, false) = false
+      and (case when a.type = 'chia' then l.assigned_to else l.resale_user_id end) is not null
+      and (case when a.type = 'chia' then l.assigned_to else l.resale_user_id end)
+          is distinct from a.user_id
+    order by a.type, l.id, a.created_at desc`);
+  const nhom = new Map<string, { userId: number; loai: "goi" | "cham"; ds: { leadId: number; ten: string | null }[] }>();
+  for (const x of r.rows) {
+    const loai = x.loai === "chia" ? "goi" : "cham";
+    const k = `${x.nguoi}:${loai}`;
+    const g = nhom.get(k) ?? { userId: x.nguoi, loai, ds: [] };
+    g.ds.push({ leadId: x.lead_id, ten: x.ten });
+    nhom.set(k, g);
+  }
+  return guiThongBao(
+    [...nhom.values()].map((g) => ({ userId: g.userId, noiDung: tbChiaKhach(g.loai, g.ds) })),
+    "chia_khach",
+  );
+}
+
+// ── 3. HẸN GỌI LẠI / HẸN CHĂM TỚI GIỜ ───────────────────────────────────────────────
+async function quetHenGoi(tu: Date, den: Date) {
+  const r = await db.execute<{ loai: "goi" | "cham"; nguoi: number; lead_id: number; ten: string | null; luc: string }>(sql`
+    select 'goi' as loai, l.assigned_to as nguoi, l.id as lead_id, l.name as ten, l.hen_lai_at as luc
+    from leads l
+    where l.hen_lai_at > ${tu} and l.hen_lai_at <= ${den}
+      and l.status in ('hen_lai', 'dang_goi') and l.assigned_to is not null
+    union all
+    select 'cham', l.resale_user_id, l.id, l.name, l.resale_next_at
+    from leads l
+    where l.resale_next_at > ${tu} and l.resale_next_at <= ${den}
+      and l.resale_user_id is not null`);
+  const moi = await danhDauMoi(r.rows.map((x) => `hen:${x.loai}:${x.lead_id}:${new Date(x.luc).getTime()}`));
+  return guiThongBao(
+    r.rows
+      .filter((x) => moi.has(`hen:${x.loai}:${x.lead_id}:${new Date(x.luc).getTime()}`))
+      .map((x) => ({ userId: x.nguoi, noiDung: tbHenGoi(x.loai, { leadId: x.lead_id, ten: x.ten }) })),
+    "hen_goi",
+  );
+}
+
+// ── 4. ĐƠN BỊ HUỶ / HOÀN ────────────────────────────────────────────────────────────
+/**
+ * Đơn không có mốc "đổi trạng thái lúc nào" → quét đơn huỷ/hoàn 45 ngày gần nhất, gửi
+ * những đơn CHƯA gửi (khoá `don:<id>:<trạng thái>`). Lần chạy ĐẦU chỉ đánh dấu, không gửi
+ * (không dội hàng trăm đơn hoàn cũ). Người nhận: người bấm lên đơn từ CRM, không thì người
+ * mang tên NV Nhanh trên đơn (bảng nhân sự).
+ */
+async function quetDonHoan(lanDau: boolean) {
+  const r = await db.execute<{
+    id: number;
+    status: "huy" | "tra_hang";
+    lead_id: number | null;
+    ten: string | null;
+    ma: string | null;
+    nguoi: number | null;
+  }>(sql`
+    select s.id, s.status::text as status, s.lead_id, l.name as ten, s.nhanh_order_id::text as ma,
+           coalesce(s.created_by, (
+             select ns.user_id from nhan_su_ban_hang ns
+             where ns.user_id is not null and ns.project_id = s.project_id
+               and exists (
+                 select 1 from unnest(ns.ten_nhanh) t
+                 where lower(regexp_replace(btrim(t), '[[:space:]]+', ' ', 'g'))
+                     = lower(regexp_replace(btrim(coalesce(s.raw_response->'info'->>'saleName', '')), '[[:space:]]+', ' ', 'g')))
+             limit 1)) as nguoi
+    from shipping_orders s
+    left join leads l on l.id = s.lead_id
+    where s.status::text in ('huy', 'tra_hang')
+      and s.is_mock = false
+      and s.created_at > now() - interval '45 days'`);
+  const moi = await danhDauMoi(r.rows.map((x) => `don:${x.id}:${x.status}`));
+  if (lanDau) return 0;
+  return guiThongBao(
+    r.rows
+      .filter((x) => x.nguoi != null && moi.has(`don:${x.id}:${x.status}`))
+      .map((x) => ({
+        userId: x.nguoi!,
+        noiDung: tbDonHoan({ leadId: x.lead_id, ten: x.ten, maDon: x.ma, trangThai: x.status }),
+      })),
+    "don_hoan",
+  );
+}
+
+// ── 5. VIỆC CHĂM HÔM NAY (8 giờ sáng) ───────────────────────────────────────────────
+async function quetViecHomNay(bayGio: Date) {
+  const { ngay, gio } = ngayGioVn(bayGio);
+  if (gio < 8 || gio >= 11) return 0; // lỡ 8h (máy chủ khởi động lại) thì bù tới 11h
+  const moi = await danhDauMoi([`viec:${ngay}`]);
+  if (!moi.has(`viec:${ngay}`)) return 0;
+  const r = await db.execute<{ nguoi: number; so: number; qua_han: number }>(sql`
+    select l.resale_user_id as nguoi,
+           count(*)::int as so,
+           count(*) filter (where t.due_at < date_trunc('day', now() at time zone 'Asia/Ho_Chi_Minh') at time zone 'Asia/Ho_Chi_Minh')::int as qua_han
+    from care_tasks t
+    join leads l on l.id = t.lead_id
+    where t.status = 'cho'
+      and t.moc in (3, 5, 7, 15)
+      and t.due_at < (date_trunc('day', now() at time zone 'Asia/Ho_Chi_Minh') + interval '1 day') at time zone 'Asia/Ho_Chi_Minh'
+      and l.resale_user_id is not null
+      and coalesce(l.wholesale, false) = false
+    group by l.resale_user_id`);
+  return guiThongBao(
+    r.rows.map((x) => ({ userId: x.nguoi, noiDung: tbViecHomNay(x.so, x.qua_han) })),
+    "viec_hom_nay",
+  );
+}
+
+export async function quetThongBao(bayGio = new Date()) {
+  const kq: Record<string, number | string> = {};
+  const chay = async (ten: string, f: () => Promise<number>) => {
+    try {
+      kq[ten] = await f();
+    } catch (e) {
+      kq[ten] = `loi: ${(e as Error).message?.slice(0, 160)}`;
+      console.error(`[thong-bao] ${ten}`, e);
+    }
+  };
+  const moc = async (khoa: string, f: (tu: Date, den: Date) => Promise<number>) => {
+    const tu = await docMoc(khoa, bayGio);
+    await chay(khoa, () => f(tu, bayGio));
+    await datMoc(khoa, bayGio);
+  };
+  await moc("tin_moi", quetTinMoi);
+  await moc("chia_khach", quetChiaKhach);
+  await moc("hen_goi", quetHenGoi);
+  const daCoMocDon = (
+    await db.execute(sql`select 1 from thong_bao_moc where khoa = 'don_hoan'`)
+  ).rows.length > 0;
+  await chay("don_hoan", () => quetDonHoan(!daCoMocDon));
+  await datMoc("don_hoan", bayGio);
+  await chay("viec_hom_nay", () => quetViecHomNay(bayGio));
+  // Dọn khoá chống trùng cũ (> 60 ngày).
+  await db.execute(sql`delete from thong_bao_da_gui where luc < now() - interval '60 days'`);
+  return kq;
+}

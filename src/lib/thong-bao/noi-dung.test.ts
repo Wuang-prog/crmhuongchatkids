@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+import {
+  ngayGioVn,
+  tbChiaKhach,
+  tbDonHoan,
+  tbHenGoi,
+  tbTinMoi,
+  tbViecHomNay,
+} from "@/lib/thong-bao/noi-dung";
+
+describe("nội dung thông báo", () => {
+  it("tin mới: tên khách + page, mở đúng hội thoại, tag theo hội thoại", () => {
+    const t = tbTinMoi({ id: 7, khachTen: "Hoài Thu", tinCuoi: "mẹ ơi  bé\nuống sao", page: "Hương Chất Kids" });
+    expect(t.tieuDe).toBe("💬 Hoài Thu · Hương Chất Kids");
+    expect(t.noiDung).toBe("mẹ ơi bé uống sao");
+    expect(t.url).toBe("/hop-thu?c=7");
+    expect(t.tag).toBe("tin-7");
+  });
+  it("chia khách: 1 khách mở hồ sơ, nhiều khách gộp", () => {
+    expect(tbChiaKhach("goi", [{ leadId: 3, ten: "An" }]).url).toBe("/lead/3");
+    const n = tbChiaKhach("cham", [1, 2, 3, 4, 5].map((i) => ({ leadId: i, ten: `K${i}` })));
+    expect(n.tieuDe).toBe("💝 Bạn được giao 5 khách chăm sóc");
+    expect(n.noiDung).toContain("K1, K2, K3 và 2 khách khác");
+  });
+  it("không lộ SĐT / tiền trên màn hình khoá", () => {
+    const d = tbDonHoan({ leadId: 1, ten: "Bình", maDon: "854626891", trangThai: "tra_hang" });
+    expect(d.tieuDe).toBe("⚠️ Đơn 854626891 bị hoàn về");
+    expect(JSON.stringify(d)).not.toMatch(/0\d{9}/);
+    expect(tbHenGoi("goi", { leadId: 2, ten: "C" }).tieuDe).toBe("⏰ Đến giờ gọi lại");
+    expect(tbViecHomNay(12, 3).noiDung).toContain("3 việc đã quá hạn");
+  });
+  it("giờ VN", () => {
+    expect(ngayGioVn(new Date("2026-09-28T01:30:00Z"))).toEqual({ ngay: "2026-09-28", gio: 8 });
+    expect(ngayGioVn(new Date("2026-09-28T17:30:00Z"))).toEqual({ ngay: "2026-09-29", gio: 0 });
+  });
+});

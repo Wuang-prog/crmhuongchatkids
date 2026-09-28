@@ -38,7 +38,9 @@ export const config = {
      *  công khai + dùng NHANH_SECRET_KEY gọi Nhanh mà không cần đăng nhập. Token v3
      *  đã lấy xong và nằm ở env, không cần đổi lại.)
      * - /api/cron/* (Vercel Cron — xác thực bằng CRON_SECRET, KHÔNG cần session)
+     * - /sw.js (service worker thông báo đẩy, 28/09/2026 — trình duyệt tự tải lại để cập
+     *   nhật, không phải lúc nào cũng kèm cookie; bị đá về /login là máy mất thông báo)
      */
-    "/((?!login(?:/|$)|privacy(?:/|$)|terms(?:/|$)|data-deletion(?:/|$)|api/webhook/|api/cron/|_next/static|_next/image|favicon\\.ico|manifest\\.webmanifest|icons/|brand/).*)",
+    "/((?!login(?:/|$)|privacy(?:/|$)|terms(?:/|$)|data-deletion(?:/|$)|api/webhook/|api/cron/|_next/static|_next/image|favicon\\.ico|manifest\\.webmanifest|sw\\.js$|icons/|brand/).*)",
   ],
 };

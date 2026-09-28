@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, KeyRound, LogOut } from "lucide-react";
+import Link from "next/link";
+import { BellRing, ChevronDown, KeyRound, LogOut } from "lucide-react";
 import { logout } from "@/app/login/actions";
 import { ChangePasswordDialog } from "@/components/change-password-dialog";
 import { UserAvatar } from "@/components/user-avatar";
@@ -48,6 +49,13 @@ export function AccountMenu({
             </span>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
+          {/* Thông báo đẩy (28/09/2026) — bật trên từng máy + chọn loại. */}
+          <DropdownMenuItem asChild>
+            <Link href="/thong-bao">
+              <BellRing />
+              Thông báo trên điện thoại
+            </Link>
+          </DropdownMenuItem>
           <DropdownMenuItem
             onSelect={(e: Event) => {
               e.preventDefault();
