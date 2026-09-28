@@ -204,7 +204,10 @@ async function luuHoiThoaiPancake(
  * vì chỉ "132 phút chưa kéo được" (sự cố 28/09: Pancake làm mới khoá page Kids 15:08,
  * CRM im lặng 2 tiếng). Kéo được lại thì xoá.
  */
-export const loiKeoPage = new Map<number, { loi: string; luc: Date }>();
+// Đặt trên globalThis: Next đóng gói route cron và trang thành HAI bản module riêng —
+// Map thường thì cron ghi một nơi, trang đọc một nơi (đo 28/09: trang không thấy lỗi).
+const g = globalThis as { __loiKeoPage?: Map<number, { loi: string; luc: Date }> };
+export const loiKeoPage = (g.__loiKeoPage ??= new Map<number, { loi: string; luc: Date }>());
 
 /** Lỗi này nghĩa là KHOÁ PAGE hỏng → phải nối lại (không phải Pancake chập chờn). */
 export function laLoiKhoaPage(loi: string | null | undefined): boolean {
