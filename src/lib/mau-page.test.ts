@@ -13,3 +13,16 @@ describe("màu page", () => {
     expect(chuTatPage(null)).toBe("?");
   });
 });
+
+describe("chữ tắt phân biệt", () => {
+  it("bỏ phần tên chung ở đầu", async () => {
+    const { bangChuTatPage } = await import("@/lib/mau-page");
+    const m = bangChuTatPage([
+      { id: 1, ten: "Hương Chất Kids" },
+      { id: 2, ten: "Hương Chất - Mommy And Baby" },
+    ]);
+    expect(m.get(1)).toBe("KI");
+    expect(m.get(2)).toBe("MA");
+    expect(bangChuTatPage([{ id: 3, ten: "Hương Chất Kids" }]).get(3)).toBe("HC");
+  });
+});

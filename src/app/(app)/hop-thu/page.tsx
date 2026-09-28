@@ -16,7 +16,7 @@ import {
 } from "@/db/schema";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
-import { bangMauPage, chuTatPage, nenNhat } from "@/lib/mau-page";
+import { bangChuTatPage, bangMauPage, nenNhat } from "@/lib/mau-page";
 import { xemHopThu } from "@/lib/pham-vi-don";
 import { getProjectRole, getSelectedProject, homePathForRole } from "@/lib/scope";
 import { formatDateTime } from "@/lib/format";
@@ -205,6 +205,7 @@ export default async function InboxPage({
   // màu cố định theo thứ tự trong job; hiện ở nút lọc, vạch trái + nhãn trên từng hội
   // thoại, chấm góc ảnh đại diện và đầu khung chat.
   const mauPage = bangMauPage(dsPage);
+  const chuTat = bangChuTatPage(dsPage);
   const nhieuPage = dsPage.length > 1;
   const theoPage = dsPage.map((p) => {
     const d = demTheoPage.find((r) => r.channelId === p.id);
@@ -729,7 +730,7 @@ export default async function InboxPage({
                   cái (màu theo tên, ổn định) — vẫn giúp lướt danh sách bằng mắt nhanh
                   hơn hẳn một khối chữ đặc. */}
               <div className="flex gap-2">
-                <span className="relative mt-0.5 shrink-0">
+                <div className="relative mt-0.5 size-9 shrink-0">
                   <UserAvatar name={c.khachTen ?? "Khách"} className="size-9 text-[11px]" />
                   {nhieuPage && c.channelId && mauPage.has(c.channelId) && (
                     <span
@@ -738,10 +739,10 @@ export default async function InboxPage({
                       className="ring-card absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-full text-[7px] font-bold text-white ring-2"
                       style={{ background: mauPage.get(c.channelId) }}
                     >
-                      {chuTatPage(c.page)}
+                      {chuTat.get(c.channelId)}
                     </span>
                   )}
-                </span>
+                </div>
                 <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
                 <span className="text-foreground flex-1 truncate text-sm font-semibold">

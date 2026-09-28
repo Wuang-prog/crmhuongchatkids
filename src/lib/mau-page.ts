@@ -38,3 +38,23 @@ export function chuTatPage(ten: string | null | undefined): string {
 export function nenNhat(mau: string, phanTram = 14): string {
   return `color-mix(in oklch, ${mau} ${phanTram}%, transparent)`;
 }
+
+/**
+ * Chữ tắt PHÂN BIỆT được giữa các page của job: bỏ phần tên chung ở đầu ("Hương Chất
+ * Kids" / "Hương Chất - Mommy And Baby" → "KI" / "MA") — chữ tắt thẳng thì cả hai là "HC".
+ */
+export function bangChuTatPage(ds: { id: number; ten: string | null }[]): Map<number, string> {
+  const tach = (t: string | null) =>
+    (t ?? "").split(/[\s\-–—|·]+/).filter(Boolean);
+  const dsTu = ds.map((p) => tach(p.ten));
+  let chung = 0;
+  if (ds.length > 1) {
+    const ngan = Math.min(...dsTu.map((t) => t.length));
+    while (
+      chung < ngan - 1 &&
+      dsTu.every((t) => t[chung].toLowerCase() === dsTu[0][chung].toLowerCase())
+    )
+      chung++;
+  }
+  return new Map(ds.map((p, i) => [p.id, chuTatPage(dsTu[i].slice(chung).join(" "))]));
+}
