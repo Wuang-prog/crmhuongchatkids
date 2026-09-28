@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { and, eq, inArray, notInArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { leadActivities, leads, projectMembers, users } from "@/db/schema";
+import { leadActivities, leads, nhanSuBanHang, projectMembers, users } from "@/db/schema";
+import { chuanHoaTen } from "@/lib/nhan-su-ban-hang";
 import { hashPassword, requireUser } from "@/lib/auth";
 import {
   getMemberships,
@@ -75,13 +76,32 @@ async function duocDungTaiKhoan(
   return ds.every((pid) => allowedProjects.includes(pid));
 }
 
+/**
+ * NGƯỜI TRONG HỘP THƯ = ĐỘI PAGE (chủ 28/09/2026: "cả những người trong hộp thư đều là đội
+ * Page — CSKH page / Sale page; họ chưa có tài khoản CRM, tạo sau"). Họ là dòng nhân sự
+ * nhóm "sale" (chat Pancake, lên đơn Nhanh) chưa nối tài khoản. Tên hiển thị trùng khớp
+ * (chuẩn hoá) với tên / tên Nhanh / thẻ Pancake của một dòng như vậy → là người đó.
+ */
+function khopNhanSuPage<
+  T extends { ten: string; tenNhanh: string[]; thePancake: string[] },
+>(ds: T[], ten: string): T | null {
+  const k = chuanHoaTen(ten);
+  if (!k) return null;
+  const trung = ds.filter((d) =>
+    [d.ten, ...d.tenNhanh, ...d.thePancake].some((t) => chuanHoaTen(t) === k),
+  );
+  return trung.length === 1 ? trung[0] : null;
+}
+
 export async function createUser(input: {
   username: string;
   displayName: string;
   password: string;
   role: "project_admin" | "ql" | "sale" | "resale" | "cskh";
   projectIds: number[];
-}): Promise<Result> {
+  /** Dòng nhân sự hộp thư chọn tay (chỉ khi role cskh). null = tự khớp theo tên. */
+  nhanSuId?: number | null;
+}): Promise<{ ok: true; noiVoi?: string | null } | { ok: false; error: string }> {
   const { allowedProjects, error, vaiTroCaoNhat } = await getActorScope();
   if (error || !allowedProjects) return { ok: false, error: error! };
 
@@ -111,6 +131,44 @@ export async function createUser(input: {
   });
   if (existing) return { ok: false, error: "Username đã tồn tại." };
 
+  // Người trong hộp thư chưa có tài khoản (đội Page) — trong các job được gán.
+  const nhanSuPage =
+    projectIds.length > 0
+      ? await db
+          .select({
+            id: nhanSuBanHang.id,
+            ten: nhanSuBanHang.ten,
+            tenNhanh: nhanSuBanHang.tenNhanh,
+            thePancake: nhanSuBanHang.thePancake,
+          })
+          .from(nhanSuBanHang)
+          .where(
+            and(
+              inArray(nhanSuBanHang.projectId, projectIds),
+              eq(nhanSuBanHang.nhom, "sale"),
+              sql`${nhanSuBanHang.userId} is null`,
+            ),
+          )
+      : [];
+  let noi: { id: number; ten: string } | null = null;
+  if (input.role === "cskh") {
+    if (input.nhanSuId != null) {
+      noi = nhanSuPage.find((d) => d.id === input.nhanSuId) ?? null;
+      if (!noi) return { ok: false, error: "Người trong hộp thư đã chọn không hợp lệ hoặc đã có tài khoản." };
+    } else {
+      noi = khopNhanSuPage(nhanSuPage, input.displayName);
+    }
+  } else if (input.role === "sale" || input.role === "resale") {
+    // Chặn tạo nhầm người hộp thư vào đội TLsale — họ sẽ mất hộp thư và đơn đi sai nguồn.
+    const trung = khopNhanSuPage(nhanSuPage, input.displayName);
+    if (trung) {
+      return {
+        ok: false,
+        error: `"${trung.ten}" là người trong hộp thư (đội Page) — chọn vai trò CSKH page / Sale page.`,
+      };
+    }
+  }
+
   await db.transaction(async (tx) => {
     const [created] = await tx
       .insert(users)
@@ -132,10 +190,18 @@ export async function createUser(input: {
         })),
       );
     }
+    // Nối dòng nhân sự → tài khoản thấy ngay đơn Nhanh + mess mang tên mình.
+    if (noi) {
+      await tx
+        .update(nhanSuBanHang)
+        .set({ userId: created.id, updatedAt: new Date() })
+        .where(and(eq(nhanSuBanHang.id, noi.id), sql`${nhanSuBanHang.userId} is null`));
+    }
   });
 
   revalidatePath("/users");
-  return { ok: true };
+  revalidatePath("/sale");
+  return { ok: true, noiVoi: noi?.ten ?? null };
 }
 
 export async function updateUser(input: {

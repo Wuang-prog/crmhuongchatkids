@@ -1,6 +1,6 @@
-import { and, asc, count, inArray } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/db";
-import { leads, projectMembers, users } from "@/db/schema";
+import { leads, nhanSuBanHang, projectMembers, users } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getProjectsForUser, requireRolePage } from "@/lib/scope";
 import { UsersClient } from "./users-client";
@@ -88,9 +88,32 @@ export default async function UsersPage() {
   const callBy = new Map(callRows.map((r) => [r.uid, Number(r.n)]));
   const careBy = new Map(careRows.map((r) => [r.uid, Number(r.n)]));
 
+  // NGƯỜI TRONG HỘP THƯ CHƯA CÓ TÀI KHOẢN (28/09/2026): dòng nhân sự nhóm "sale" (chat
+  // Pancake, lên đơn Nhanh) chưa nối tài khoản — tạo tài khoản cho họ là đội Page.
+  const nhanSuPage =
+    projectIds.length > 0
+      ? await db
+          .select({
+            id: nhanSuBanHang.id,
+            ten: nhanSuBanHang.ten,
+            projectId: nhanSuBanHang.projectId,
+          })
+          .from(nhanSuBanHang)
+          .where(
+            and(
+              inArray(nhanSuBanHang.projectId, projectIds),
+              eq(nhanSuBanHang.nhom, "sale"),
+              eq(nhanSuBanHang.dangLam, true),
+              isNull(nhanSuBanHang.userId),
+            ),
+          )
+          .orderBy(asc(nhanSuBanHang.ten))
+      : [];
+
   return (
     <div>
       <UsersClient
+        nhanSuPage={nhanSuPage}
         actorId={actor.id}
         actorRole={actor.role}
         users={list.map((u) => ({

@@ -82,12 +82,17 @@ function ProjectChecks({
   );
 }
 
+export type NhanSuPageOpt = { id: number; ten: string; projectId: number };
+
 function CreateDialog({
   actorRole,
   projects,
+  nhanSuPage,
 }: {
   actorRole: string;
   projects: ProjectOpt[];
+  /** Người trong hộp thư chưa có tài khoản — tạo cho họ là đội Page (28/09/2026). */
+  nhanSuPage: NhanSuPageOpt[];
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -107,6 +112,7 @@ function CreateDialog({
   const [username, setUsername] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [password, setPassword] = useState("");
+  const [nhanSuId, setNhanSuId] = useState<number | null>(null);
 
   function submit() {
     startTransition(async () => {
@@ -116,9 +122,15 @@ function CreateDialog({
         password,
         role: role as "ql" | "sale" | "resale" | "cskh",
         projectIds,
+        nhanSuId: role === "cskh" ? nhanSuId : null,
       });
       if (res.ok) {
-        toast.success("Đã tạo tài khoản");
+        toast.success(
+          res.noiVoi
+            ? `Đã tạo tài khoản · nối với "${res.noiVoi}" trong hộp thư`
+            : "Đã tạo tài khoản",
+        );
+        setNhanSuId(null);
         setUsername("");
         setDisplayName("");
         setPassword("");
@@ -192,12 +204,44 @@ function CreateDialog({
               onChange={(e) => setRole(e.target.value)}
               className="border-input bg-card focus-visible:border-ring focus-visible:ring-ring/30 h-9 w-full rounded-lg border px-2 text-sm shadow-[inset_0_1px_0_oklch(1_0_0/0.76)] outline-none transition-colors hover:border-foreground/20 focus-visible:ring-3 pointer-coarse:min-h-11"
             >
-              <option value="sale">Sale (gọi lead)</option>
-              <option value="resale">Resale (chăm sóc sau bán)</option>
-              <option value="cskh">CSKH page (trực hộp thư, đơn đi nguồn CSKH)</option>
+              <option value="sale">Telesale — gọi lead (đội TLsale)</option>
+              <option value="resale">Resale — chăm sóc sau bán (đội TLsale)</option>
+              <option value="cskh">
+                CSKH page / Sale page — người trong hộp thư (đội Page, nguồn CSKH)
+              </option>
               {actorRole === "admin" && <option value="ql">Quản lý (leader)</option>}
             </select>
           </div>
+          {role === "cskh" && nhanSuPage.length > 0 && (
+            <div className="space-y-1.5">
+              <Label>Là ai trong hộp thư</Label>
+              <select
+                value={nhanSuId ?? ""}
+                onChange={(e) => {
+                  const id = e.target.value ? Number(e.target.value) : null;
+                  setNhanSuId(id);
+                  const ns = nhanSuPage.find((n) => n.id === id);
+                  if (ns && !displayName.trim()) setDisplayName(ns.ten);
+                  if (ns && !projectIds.includes(ns.projectId))
+                    setProjectIds([...projectIds, ns.projectId]);
+                }}
+                className="border-input bg-card focus-visible:border-ring focus-visible:ring-ring/30 h-9 w-full rounded-lg border px-2 text-sm outline-none focus-visible:ring-3 pointer-coarse:min-h-11"
+              >
+                <option value="">Tự khớp theo tên hiển thị</option>
+                {nhanSuPage.map((n) => (
+                  <option key={n.id} value={n.id}>
+                    {n.ten}
+                    {projects.length > 1
+                      ? ` · ${projects.find((p) => p.id === n.projectId)?.name ?? ""}`
+                      : ""}
+                  </option>
+                ))}
+              </select>
+              <p className="text-muted-foreground text-xs">
+                Nối để người này thấy đúng đơn Nhanh và tin nhắn mang tên mình.
+              </p>
+            </div>
+          )}
           <div className="space-y-1.5">
             <Label>Thuộc project</Label>
             <ProjectChecks
@@ -404,11 +448,13 @@ export function UsersClient({
   actorRole,
   users,
   projects,
+  nhanSuPage = [],
 }: {
   actorId: number;
   actorRole: string;
   users: UserRow[];
   projects: ProjectOpt[];
+  nhanSuPage?: NhanSuPageOpt[];
 }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
@@ -436,7 +482,7 @@ export function UsersClient({
             active = mất truy cập ngay
           </>
         }
-        actions={<CreateDialog actorRole={actorRole} projects={projects} />}
+        actions={<CreateDialog actorRole={actorRole} projects={projects} nhanSuPage={nhanSuPage} />}
         className="mb-4"
       />
 
