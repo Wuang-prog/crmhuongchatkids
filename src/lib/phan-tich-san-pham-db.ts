@@ -15,7 +15,41 @@ import type { PhanTichSp } from "@/lib/phan-tich-san-pham";
  *   · đơn huỷ/hoàn trong kỳ có SP đó.
  * Một truy vấn. `tongDoanhThu` = tiền hàng mọi SP trong kỳ (mẫu số tỉ trọng).
  */
+/**
+ * NHỚ TẠM 5 PHÚT (28/09/2026 — rà tốc độ: truy vấn này 0,43 giây/lần, chậm nhất app, chạy
+ * mỗi lần mở Dashboard). Số bán theo tháng không cần chính xác từng giây. Trên globalThis
+ * vì Next có thể đóng gói nhiều bản module.
+ */
+const NHO_MS = 5 * 60_000;
+const g = globalThis as {
+  __phanTichSp?: Map<string, { luc: number; kq: Promise<{ ds: PhanTichSp[]; tongDoanhThu: number }> }>;
+};
+const nho = (g.__phanTichSp ??= new Map());
+
 export async function phanTichSanPham(
+  ...thamSo: Parameters<typeof phanTichSanPhamGoc>
+): Promise<{ ds: PhanTichSp[]; tongDoanhThu: number }> {
+  const [projectId, tu, den, tuTruoc, denTruoc, user, soDong] = thamSo;
+  const bayGio = Date.now();
+  const khoa = [
+    projectId,
+    tu.getTime(),
+    den.getTime(),
+    tuTruoc.getTime(),
+    Math.floor(denTruoc.getTime() / NHO_MS),
+    canSeeWholesale(user) ? "si" : "le",
+    soDong ?? 5,
+  ].join("|");
+  const cu = nho.get(khoa);
+  if (cu && bayGio - cu.luc < NHO_MS) return cu.kq;
+  const kq = phanTichSanPhamGoc(...thamSo);
+  nho.set(khoa, { luc: bayGio, kq });
+  kq.catch(() => nho.delete(khoa));
+  if (nho.size > 50) for (const [k, v] of nho) if (bayGio - v.luc >= NHO_MS) nho.delete(k);
+  return kq;
+}
+
+async function phanTichSanPhamGoc(
   projectId: number,
   tu: Date,
   den: Date,

@@ -117,7 +117,11 @@ export async function POST(
           : Promise.resolve(undefined);
       let ht = await timHt();
       let daKeoDs = false;
-      if (!ht) {
+      // KHÁCH NHẮN LẦN ĐẦU: Pancake bắn webhook trước khi hội thoại kịp vào danh sách của
+      // họ (đo 28/09: khách mới chờ 26–45 giây, khách cũ 4–6 giây). Kéo danh sách, chưa thấy
+      // thì thử lại tối đa 4 lần cách 2,5 giây thay vì bỏ cho lượt cron sau.
+      for (let lan = 0; !ht && lan < 5 && (convId || khachId); lan++) {
+        if (lan > 0) await new Promise((r) => setTimeout(r, 2500));
         await keoPancakeMotPage(tk.id, 1);
         daKeoDs = true;
         ht = await timHt();
