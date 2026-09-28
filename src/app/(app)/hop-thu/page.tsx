@@ -631,7 +631,7 @@ export default async function InboxPage({
         {/* Danh sách hội thoại */}
         <div
           className={cn(
-            "hc-panel max-h-[65dvh] min-w-0 overflow-y-auto md:row-span-2 md:max-h-none lg:row-span-1",
+            "hc-panel max-h-[calc(100dvh-6.75rem)] min-w-0 overflow-y-auto md:row-span-2 md:max-h-none lg:row-span-1",
             daChon && "hidden md:block",
           )}
         >
