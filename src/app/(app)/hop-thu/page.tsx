@@ -16,6 +16,7 @@ import {
 } from "@/db/schema";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
+import { bangMauPage, chuTatPage, nenNhat } from "@/lib/mau-page";
 import { xemHopThu } from "@/lib/pham-vi-don";
 import { getProjectRole, getSelectedProject, homePathForRole } from "@/lib/scope";
 import { formatDateTime } from "@/lib/format";
@@ -200,6 +201,11 @@ export default async function InboxPage({
     { tong: 0, dangCho: 0, cuaToi: 0, chuaGiao: 0, chuaRo: 0 },
   );
   // Số hội thoại từng page đang hoạt động — dựng chip gộp/tách.
+  // MÀU TỪNG PAGE (28/09/2026 — chủ: "gộp page không biết ib từ page nào"): mỗi page một
+  // màu cố định theo thứ tự trong job; hiện ở nút lọc, vạch trái + nhãn trên từng hội
+  // thoại, chấm góc ảnh đại diện và đầu khung chat.
+  const mauPage = bangMauPage(dsPage);
+  const nhieuPage = dsPage.length > 1;
   const theoPage = dsPage.map((p) => {
     const d = demTheoPage.find((r) => r.channelId === p.id);
     return { ...p, n: Number(d?.tong ?? 0), cho: d?.dangCho ?? 0 };
@@ -237,6 +243,7 @@ export default async function InboxPage({
       page: channelAccounts.ten,
       kenh: channelAccounts.kenh,
       pageExternalId: channelAccounts.externalId,
+      channelId: conversations.channelAccountId,
   };
   // Lấy DƯ 1 dòng để biết còn nữa hay không mà không phải đếm lại lần hai.
   const [duLieu, dsGhim] = await Promise.all([
@@ -413,12 +420,20 @@ export default async function InboxPage({
               })}
               title={`${p.ten} — ${p.cho} khách đang chờ`}
               className={cn(
-                "hc-chip max-w-[15rem] truncate rounded-lg px-2 py-1 font-semibold",
-                pageHopLe === p.id
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "",
+                "hc-chip inline-flex max-w-[15rem] items-center gap-1 truncate rounded-lg px-2 py-1 font-semibold transition-colors",
+                pageHopLe === p.id && "text-white",
               )}
+              style={
+                pageHopLe === p.id
+                  ? { background: mauPage.get(p.id), borderColor: mauPage.get(p.id) }
+                  : { borderColor: nenNhat(mauPage.get(p.id) ?? "#888", 45) }
+              }
             >
+              <span
+                aria-hidden
+                className="size-2 shrink-0 rounded-full ring-1 ring-white/70"
+                style={{ background: mauPage.get(p.id) }}
+              />
               {p.ten} ({p.n.toLocaleString("vi-VN")}
               {p.cho ? ` · ${p.cho} chờ` : ""})
             </Link>
@@ -692,6 +707,11 @@ export default async function InboxPage({
             <Link
               key={c.id}
               href={duongDan({ c: String(c.id) })}
+              style={
+                nhieuPage && c.channelId && mauPage.has(c.channelId)
+                  ? { boxShadow: `inset 3px 0 0 ${mauPage.get(c.channelId)}` }
+                  : undefined
+              }
               className={cn(
                 "relative block border-b border-border/60 p-2.5 transition-colors last:border-b-0",
                 // Điện thoại chưa chọn gì: KHÔNG tô dòng đầu (tô mà không thấy tin →
@@ -709,10 +729,19 @@ export default async function InboxPage({
                   cái (màu theo tên, ổn định) — vẫn giúp lướt danh sách bằng mắt nhanh
                   hơn hẳn một khối chữ đặc. */}
               <div className="flex gap-2">
-                <UserAvatar
-                  name={c.khachTen ?? "Khách"}
-                  className="mt-0.5 size-9 shrink-0 text-[11px]"
-                />
+                <span className="relative mt-0.5 shrink-0">
+                  <UserAvatar name={c.khachTen ?? "Khách"} className="size-9 text-[11px]" />
+                  {nhieuPage && c.channelId && mauPage.has(c.channelId) && (
+                    <span
+                      aria-hidden
+                      title={c.page ?? undefined}
+                      className="ring-card absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-full text-[7px] font-bold text-white ring-2"
+                      style={{ background: mauPage.get(c.channelId) }}
+                    >
+                      {chuTatPage(c.page)}
+                    </span>
+                  )}
+                </span>
                 <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
                 <span className="text-foreground flex-1 truncate text-sm font-semibold">
@@ -743,7 +772,19 @@ export default async function InboxPage({
                       ? "IG"
                       : "FB"}
                 </span>
-                {c.page}
+                {nhieuPage && c.channelId && mauPage.has(c.channelId) ? (
+                  <span
+                    className="rounded px-1 py-px text-[10px] font-semibold"
+                    style={{
+                      color: mauPage.get(c.channelId),
+                      background: nenNhat(mauPage.get(c.channelId)!),
+                    }}
+                  >
+                    {c.page}
+                  </span>
+                ) : (
+                  c.page
+                )}
                 {c.tinCuoiAt ? ` · ${formatDateTime(c.tinCuoiAt)}` : ""}
               </p>
               {/* THẺ SALE (sếp 15/09): ai đang phụ trách phải nhìn ra ngay trên danh sách —
@@ -822,7 +863,12 @@ export default async function InboxPage({
                 {chon.khachTen ?? "Khách"}
               </p>
               <p className="text-muted-foreground truncate text-[11px] leading-tight md:hidden">
-                {chon.page}
+                <span
+                  className="font-semibold"
+                  style={chon.channelId ? { color: mauPage.get(chon.channelId) } : undefined}
+                >
+                  {chon.page}
+                </span>
                 {saleCuaChon
                   ? ` · ${saleCuaChon}`
                   : chon.assignedTo
@@ -879,9 +925,21 @@ export default async function InboxPage({
                 laQuanLy={laQuanLy}
                 toiLaAi={user.id}
               />
-              <span className="text-muted-foreground hidden truncate text-xs 2xl:block">
-                {chon.page}
-              </span>
+              {chon.page && (
+                <span
+                  className="hidden max-w-[11rem] truncate rounded-md px-1.5 py-0.5 text-xs font-semibold md:inline-block"
+                  style={
+                    chon.channelId && mauPage.has(chon.channelId)
+                      ? {
+                          color: mauPage.get(chon.channelId),
+                          background: nenNhat(mauPage.get(chon.channelId)!),
+                        }
+                      : undefined
+                  }
+                >
+                  {chon.page}
+                </span>
+              )}
             </span>
             <MenuHoiThoai
               key={`menu-${chon.id}`}
