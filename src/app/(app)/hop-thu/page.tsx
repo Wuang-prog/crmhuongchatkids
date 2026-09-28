@@ -228,6 +228,7 @@ export default async function InboxPage({
       assignedTo: conversations.assignedTo,
       page: channelAccounts.ten,
       kenh: channelAccounts.kenh,
+      pageExternalId: channelAccounts.externalId,
   };
   // Lấy DƯ 1 dòng để biết còn nữa hay không mà không phải đếm lại lần hai.
   const [duLieu, dsGhim] = await Promise.all([
@@ -256,13 +257,11 @@ export default async function InboxPage({
       .limit(50),
   ]);
   const idGhim = new Set(dsGhim.map((c) => c.id));
-  const [nhanSuJob, nhanSuBan, mauThe, dsThe] = await Promise.all([
+  const [nhanSuJob, nhanSuBan, mauThe] = await Promise.all([
     getProjectTeam(project.id),
     docNhanSuBanHang(project.id),
     // Màu thẻ thật trên Pancake (cache 1 giờ) — tên sale cùng màu như đội quen nhìn.
     layMauThePancake(project.id),
-    // Toàn bộ thẻ Pancake (đúng thứ tự, đúng màu) cho bảng "Gắn thẻ hội thoại".
-    layDsThePancake(project.id),
   ]);
   // Thanh SALE theo THẺ PANCAKE (25/09/2026): đội Sale chat đang làm, có khai thẻ tên.
   const saleTheo: SaleTheo[] = nhanSuBan
@@ -444,6 +443,8 @@ export default async function InboxPage({
 
   const chonId = Number(sp.c) || ds[0].id;
   const chon = ds.find((c) => c.id === chonId) ?? ds[0];
+  // Thẻ Pancake của ĐÚNG page hội thoại này (mỗi page một bộ thẻ) cho bảng "Gắn thẻ".
+  const dsThe = await layDsThePancake(project.id, chon.pageExternalId);
   // Người dùng CÓ CHỦ Ý mở một hội thoại (khác với mặc định chọn cái đầu danh sách).
   // Trên điện thoại đây là cờ quyết định hiện danh sách hay hiện tin nhắn.
   const daChon = Boolean(sp.c);

@@ -771,6 +771,8 @@ const mauCache = new Map<
     ds: ThePancake[];
     /** id page Pancake → (khoá tên thẻ → id thẻ) — để đẩy thẻ CRM sang Pancake. */
     idThe: Record<string, Record<string, number>>;
+    /** id page Pancake → thẻ của RIÊNG page đó, đúng thứ tự trên Pancake. */
+    dsTheoPage: Record<string, ThePancake[]>;
   }
 >();
 const MAU_TTL_MS = 60 * 60_000;
@@ -783,8 +785,13 @@ export async function layMauThePancake(projectId: number): Promise<Record<string
  * TOÀN BỘ THẺ PANCAKE của job, đúng thứ tự trên Pancake (28/09/2026 — bảng "Gắn thẻ hội
  * thoại" giống Pancake). Cùng bộ nhớ đệm với màu thẻ.
  */
-export async function layDsThePancake(projectId: number): Promise<ThePancake[]> {
-  return (await napThePancake(projectId)).ds;
+export async function layDsThePancake(
+  projectId: number,
+  /** id page Pancake của hội thoại — có thì chỉ trả thẻ của page đó (mỗi page một bộ). */
+  pageId?: string | null,
+): Promise<ThePancake[]> {
+  const b = await napThePancake(projectId);
+  return (pageId && b.dsTheoPage[pageId]) || b.ds;
 }
 
 async function napThePancake(projectId: number) {
@@ -793,6 +800,7 @@ async function napThePancake(projectId: number) {
   const mau: Record<string, string> = {};
   const ds: ThePancake[] = [];
   const idThe: Record<string, Record<string, number>> = {};
+  const dsTheoPage: Record<string, ThePancake[]> = {};
   try {
     const tks = await db.query.channelAccounts.findMany({
       where: and(eq(channelAccounts.projectId, projectId), eq(channelAccounts.nhaCungCap, "pancake")),
@@ -803,14 +811,19 @@ async function napThePancake(projectId: number) {
       const r = await layThePage(token, tk.externalId);
       if ("loi" in r) continue;
       const cuaPage: Record<string, number> = {};
+      const dsPage: ThePancake[] = [];
       for (const t of r.the) {
         const k = khoaThe(t.ten);
-        if (!(k in cuaPage)) cuaPage[k] = t.id;
+        if (!(k in cuaPage)) {
+          cuaPage[k] = t.id;
+          dsPage.push({ ten: t.ten.trim(), mau: /^#[0-9a-f]{6}$/i.test(t.mau) ? t.mau : "" });
+        }
         if (k in mau) continue; // page đầu giữ màu khi 2 page đặt khác nhau
         mau[k] = /^#[0-9a-f]{6}$/i.test(t.mau) ? t.mau : "";
         ds.push({ ten: t.ten.trim(), mau: mau[k] });
       }
       idThe[tk.externalId] = cuaPage;
+      dsTheoPage[tk.externalId] = dsPage;
     }
   } catch {
     // không có màu thì thôi — không được làm sập hộp thư
@@ -821,6 +834,7 @@ async function napThePancake(projectId: number) {
     mau,
     ds,
     idThe,
+    dsTheoPage,
   };
   mauCache.set(projectId, kq);
   return kq;
