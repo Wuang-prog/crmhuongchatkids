@@ -1,3 +1,5 @@
+import { cuoiThangVn, dauThangVn } from "@/lib/thang-vn";
+
 /**
  * PHÂN TÍCH SẢN PHẨM (28/09/2026 — chủ chỉ vào Top 5 trên Dashboard: "thiếu phần phân
  * tích sản phẩm"). Bảng cũ chỉ có tên · số lượng · doanh thu — không trả lời được câu chủ
@@ -113,4 +115,27 @@ export function nhanXetSanPham(
 
   const thuTu = { canh_bao: 0, tot: 1, thong_tin: 2 } as const;
   return ra.sort((a, b) => thuTu[a.loai] - thuTu[b.loai]).slice(0, 5);
+}
+
+/**
+ * CÙNG KỲ tháng trước của tháng `thang` ("YYYY-MM"): cùng số ngày tính từ đầu tháng — tháng
+ * đang chạy dở mà so với CẢ tháng trước thì SP nào cũng "giảm".
+ */
+export function kyTruocCungSoNgay(
+  thang: string,
+  tu: Date,
+  den: Date,
+  now = Date.now(),
+): { tuTruoc: Date; denTruoc: Date } | null {
+  const [nam, thg] = thang.split("-").map(Number);
+  if (!nam || !thg) return null;
+  const thangTruoc = thg === 1 ? `${nam - 1}-12` : `${nam}-${String(thg - 1).padStart(2, "0")}`;
+  const tuTruoc = dauThangVn(thangTruoc);
+  const cuoiTruoc = cuoiThangVn(thangTruoc);
+  if (!tuTruoc || !cuoiTruoc) return null;
+  const doDai = Math.max(Math.min(den.getTime(), now) - tu.getTime(), 0);
+  return {
+    tuTruoc,
+    denTruoc: new Date(Math.min(cuoiTruoc.getTime(), tuTruoc.getTime() + doDai)),
+  };
 }

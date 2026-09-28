@@ -53,3 +53,21 @@ describe("nhanXetSanPham", () => {
     expect(nhanXetSanPham([], 0)).toEqual([]);
   });
 });
+
+describe("kyTruocCungSoNgay", () => {
+  it("tháng đang chạy: cùng số ngày đầu tháng trước; tháng 1 lùi về tháng 12 năm trước", async () => {
+    const { kyTruocCungSoNgay } = await import("@/lib/phan-tich-san-pham");
+    const { dauThangVn, cuoiThangVn } = await import("@/lib/thang-vn");
+    const tu = dauThangVn("2026-09")!;
+    const den = cuoiThangVn("2026-09")!;
+    const now = tu.getTime() + 10 * 86_400_000;
+    const k = kyTruocCungSoNgay("2026-09", tu, den, now)!;
+    expect(k.tuTruoc.getTime()).toBe(dauThangVn("2026-08")!.getTime());
+    expect(k.denTruoc.getTime() - k.tuTruoc.getTime()).toBe(10 * 86_400_000);
+    const t1 = kyTruocCungSoNgay("2026-01", dauThangVn("2026-01")!, cuoiThangVn("2026-01")!, 0);
+    expect(t1!.tuTruoc.getTime()).toBe(dauThangVn("2025-12")!.getTime());
+    // Tháng đã qua: cả tháng trước nhưng không vượt cuối tháng trước (31 ngày → 30 ngày).
+    const t10 = kyTruocCungSoNgay("2026-10", dauThangVn("2026-10")!, cuoiThangVn("2026-10")!, Date.UTC(2027, 0, 1))!;
+    expect(t10.denTruoc.getTime()).toBe(cuoiThangVn("2026-09")!.getTime());
+  });
+});

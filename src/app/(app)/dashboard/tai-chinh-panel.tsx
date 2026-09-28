@@ -13,7 +13,13 @@ import { cuoiThangVn, dauThangVn } from "@/lib/thang-vn";
 import { nhanThang } from "@/lib/muc-tieu";
 import { docGiaVonPhanTram, tongChiPhiKy } from "@/lib/chi-phi";
 import { phanTichSanPham } from "@/lib/phan-tich-san-pham-db";
-import { nhanXetSanPham, phanTram, tangGiam, tiLeHuy } from "@/lib/phan-tich-san-pham";
+import {
+  kyTruocCungSoNgay,
+  nhanXetSanPham,
+  phanTram,
+  tangGiam,
+  tiLeHuy,
+} from "@/lib/phan-tich-san-pham";
 import { tinhTaiChinh } from "@/lib/tai-chinh";
 import { cn } from "@/lib/utils";
 
@@ -47,19 +53,13 @@ export async function TaiChinhPanel({
   const tu = vnDateString(from);
   const den = vnDateString(to);
 
-  // CÙNG KỲ tháng trước: cùng số ngày tính từ đầu tháng (tháng đang chạy dở mà so với
-  // cả tháng trước thì SP nào cũng "giảm").
-  const [nam, thg] = thang.split("-").map(Number);
-  const thangTruoc = thg === 1 ? `${nam - 1}-12` : `${nam}-${String(thg - 1).padStart(2, "0")}`;
-  const tuTruoc = dauThangVn(thangTruoc)!;
-  const cuoiTruoc = cuoiThangVn(thangTruoc)!;
-  const doDai = Math.min(to.getTime(), Date.now()) - from.getTime();
-  const denTruoc = new Date(Math.min(cuoiTruoc.getTime(), tuTruoc.getTime() + Math.max(doDai, 0)));
+  // So với CÙNG KỲ tháng trước (cùng số ngày từ đầu tháng).
+  const kyTruoc = kyTruocCungSoNgay(thang, from, to) ?? { tuTruoc: from, denTruoc: from };
 
   const [{ tong }, giaVon, sp] = await Promise.all([
     tongChiPhiKy(projectId, tu, den),
     docGiaVonPhanTram(projectId),
-    phanTichSanPham(projectId, from, to, tuTruoc, denTruoc, user, 5),
+    phanTichSanPham(projectId, from, to, kyTruoc.tuTruoc, kyTruoc.denTruoc, user, 5),
   ]);
   const top = sp.ds;
   const nhanXet = nhanXetSanPham(top, sp.tongDoanhThu);
