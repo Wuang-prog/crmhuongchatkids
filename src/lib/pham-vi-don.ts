@@ -1,8 +1,8 @@
 import "server-only";
 import { cache } from "react";
-import { eq, sql, type SQL } from "drizzle-orm";
+import { and, eq, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
-import { nhanSuBanHang, nhanhSaleMap, type User } from "@/db/schema";
+import { nhanSuBanHang, nhanhNguonNhanSu, nhanhSaleMap, type User } from "@/db/schema";
 import { chuanHoaTen } from "@/lib/nhan-su-ban-hang";
 import { laKhachNhanPage } from "@/lib/scope";
 
@@ -27,6 +27,9 @@ import { laKhachNhanPage } from "@/lib/scope";
 // ════════════════════════════════════════════════════════════════════════════
 
 type NguoiXem = Pick<User, "id" | "role">;
+
+/** ID nguồn CSKH trên Nhanh (đã tra, CLAUDE.md). */
+export const NGUON_CSKH_ID = 9;
 
 /** Người được xem TOÀN BỘ đơn và doanh thu — chỉ admin hệ thống. */
 export function xemToanBoDon(user: Pick<User, "role">): boolean {
@@ -55,31 +58,55 @@ export const tenNhanhCuaToi = cache(async (userId: number): Promise<string[]> =>
 });
 
 /**
- * TÁCH HAI NGUỒN ĐƠN (28/09/2026 — chủ: "Telesale chỉ nhìn được đơn của TLsale, không xem
- * được đơn của CSKH page và Sale Page"):
- *   · Telesale (`sale`) lên đơn trên Nhanh bằng TÀI KHOẢN CHUNG "Telesale" (207 đơn, không
- *     tách được từng người) → cả nhóm Telesale cùng thấy đơn mang tên đó, cộng đơn mình tự
- *     bấm từ CRM. Đơn của Sale Page / CSKH (tên NV riêng) vẫn khoá như cũ.
- *   · Sale Page (`cskh`), CSKH (`resale`): chỉ đơn + doanh thu của chính mình (không đổi).
+ * TÁCH HAI ĐỘI THEO NGUỒN ĐƠN (28/09/2026 — chủ chốt, khớp cách chia nguồn 25/09):
+ *   · ĐỘI TLsale = Telesale (`sale`) + đội gọi lại/chăm (`resale`: Huyền, Hồng Chúc, Hằng,
+ *     Phạm Anh…) — đơn đi nguồn TLsale. Thấy đơn Nhanh mang tên TÀI KHOẢN CHUNG "Telesale"
+ *     (cả nhóm dùng chung, không tách được từng người) + đơn của chính mình. KHÔNG vào hộp
+ *     thư page; khách từ page chia sang thì chỉ lấy SĐT.
+ *   · ĐỘI PAGE = Sale Page / CSKH page (`cskh`) + người khai NGUỒN RIÊNG CSKH ở Project &
+ *     webhook (vd Thuỷ Tiên, tài khoản resale) — làm ở hộp thư, đơn đi nguồn CSKH, chỉ đơn +
+ *     doanh thu của mình.
+ * ⚠️ Vai trò `resale` KHÔNG phải CSKH page (xem CLAUDE.md mục nguồn đơn 25/09).
  */
 export const TEN_NHANH_TELESALE = "telesale";
 
-export function laTelesale(user: Pick<User, "role">): boolean {
-  return user.role === "sale";
+/** Người có NGUỒN RIÊNG = CSKH (bảng `nhanh_nguon_nhan_su`) ở bất kỳ job nào. */
+export const coNguonCskh = cache(async (userId: number): Promise<boolean> => {
+  const r = await db
+    .select({ id: nhanhNguonNhanSu.id })
+    .from(nhanhNguonNhanSu)
+    .where(
+      and(
+        eq(nhanhNguonNhanSu.userId, userId),
+        or(
+          eq(nhanhNguonNhanSu.trafficSourceId, NGUON_CSKH_ID),
+          sql`lower(btrim(${nhanhNguonNhanSu.trafficSource})) = 'cskh'`,
+        ),
+      ),
+    )
+    .limit(1);
+  return r.length > 0;
+});
+
+/** Thuộc ĐỘI TLsale (Telesale + resale không khai nguồn CSKH). */
+export async function laDoiTelesale(user: NguoiXem): Promise<boolean> {
+  if (user.role === "sale") return true;
+  if (user.role === "resale") return !(await coNguonCskh(user.id));
+  return false;
 }
 
-/** Tên NV Nhanh người này được xem đơn: tên của mình, Telesale thêm tài khoản chung. */
+/** Tên NV Nhanh người này được xem đơn: tên của mình, đội TLsale thêm tài khoản chung. */
 export async function tenNhanhDuocXem(user: NguoiXem): Promise<string[]> {
   const ten = await tenNhanhCuaToi(user.id);
-  return laTelesale(user) ? [...new Set([...ten, TEN_NHANH_TELESALE])] : ten;
+  return (await laDoiTelesale(user)) ? [...new Set([...ten, TEN_NHANH_TELESALE])] : ten;
 }
 
 /**
- * HỘP THƯ PAGE — Telesale không vào (chủ 28/09: "khách hàng từ page, telesale chỉ lấy được
- * SĐT để chia data chăm sóc thôi"). Hội thoại page là việc của Sale Page / CSKH.
+ * HỘP THƯ PAGE — đội TLsale không vào (chủ 28/09: "khách hàng từ page, telesale chỉ lấy
+ * được SĐT để chia data chăm sóc thôi"). Hội thoại page là việc của đội Page.
  */
-export function xemHopThu(user: Pick<User, "role">): boolean {
-  return !laTelesale(user);
+export async function xemHopThu(user: NguoiXem): Promise<boolean> {
+  return !(await laDoiTelesale(user));
 }
 
 /** Chuẩn hoá tên NV Nhanh phía SQL — khớp `chuanHoaTen` (NFC, gộp khoảng trắng, thường). */
@@ -156,7 +183,7 @@ export async function locNhatKy<
   user: NguoiXem,
   ds: T[],
   maDonCuaToi: Iterable<string | null> = [],
-  /** Telesale xem khách từ page: chỉ còn dòng của chính mình (xem `chiLaySdt`). */
+  /** Telesale xem khách từ page: chỉ còn dòng của chính mình (xem `chiSdtVoiKhach`). */
   chiCuaToi = false,
 ): Promise<T[]> {
   if (xemToanBoDon(user)) return ds;
@@ -181,23 +208,22 @@ export async function locNhatKy<
 }
 
 /**
- * KHÁCH TỪ PAGE mà Telesale được chia (chủ 28/09): Telesale chỉ lấy SĐT để gọi chăm —
+ * KHÁCH TỪ PAGE mà đội TLsale được chia (chủ 28/09): Telesale chỉ lấy SĐT để gọi chăm —
  * không thấy hội thoại page, ghi chú / nhật ký của Sale Page, CSKH, ghi chú chăm.
  * "Từ page" = số lấy từ hộp thư (`tu_hop_thu`) hoặc khách đã có hội thoại page.
  */
-export function chiLaySdt(user: Pick<User, "role">, khachTuPage: boolean): boolean {
-  return laTelesale(user) && khachTuPage;
+export function laKhachTuPageMeta(sourceMeta: unknown): boolean {
+  const m = (sourceMeta as Record<string, unknown> | null) ?? {};
+  return m.tu_hop_thu === true || m.tu_hop_thu === "true";
 }
 
-/** `chiLaySdt` cho một khách cụ thể — chỉ tra hội thoại khi người xem là Telesale. */
+/** Đội TLsale xem một khách từ page → chỉ lấy SĐT (chỉ tra hội thoại khi cần). */
 export async function chiSdtVoiKhach(
-  user: Pick<User, "role">,
+  user: NguoiXem,
   lead: { id: number; projectId: number; sourceMeta: unknown },
 ): Promise<boolean> {
-  if (!laTelesale(user)) return false;
-  const m = (lead.sourceMeta as Record<string, unknown> | null) ?? {};
-  const tuHopThu = m.tu_hop_thu === true || m.tu_hop_thu === "true";
-  return chiLaySdt(user, tuHopThu || (await laKhachNhanPage(lead.id, lead.projectId)));
+  if (!(await laDoiTelesale(user))) return false;
+  return laKhachTuPageMeta(lead.sourceMeta) || (await laKhachNhanPage(lead.id, lead.projectId));
 }
 
 /**

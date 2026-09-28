@@ -217,7 +217,7 @@ export default async function LeadDetailPage({
    * hộp thư). Một khách = một SĐT = các nick chat của họ; mở trang khách là thấy hết,
    * bấm là sang đúng cuộc trò chuyện.
    */
-  const hoiThoaiKhach = !xemHopThu(user) ? [] : await db
+  const hoiThoaiKhach = !(await xemHopThu(user)) ? [] : await db
     .select({
       id: conversations.id,
       khachTen: conversations.khachTen,

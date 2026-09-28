@@ -7,6 +7,7 @@ import { Topbar } from "@/components/topbar";
 import { MobileTabbar } from "@/components/mobile-tabbar";
 import { PageTransition } from "@/components/page-transition";
 import { requireUser } from "@/lib/auth";
+import { xemHopThu } from "@/lib/pham-vi-don";
 import { getMemberProjectIds } from "@/lib/api";
 import { getSelectedProject } from "@/lib/scope";
 import { hideWholesaleCond } from "@/lib/wholesale";
@@ -21,7 +22,9 @@ export default async function AppLayout({
   const user = await requireUser();
   const { projects, project } = await getSelectedProject(user);
 
-  const sidebarUser = { displayName: user.displayName, role: user.role };
+  // Đội TLsale (Telesale + resale không khai nguồn CSKH) không vào hộp thư page.
+  const anHopThu = !(await xemHopThu(user));
+  const sidebarUser = { displayName: user.displayName, role: user.role, anHopThu };
   const sidebarProjects = projects.map((p) => ({ id: p.id, name: p.name }));
   const selectedProjectId = project?.id ?? null;
 
@@ -100,7 +103,7 @@ export default async function AppLayout({
       </div>
       {/* Thanh tab dưới — chỉ mobile. `pb-24` ở <main> chừa chỗ để dòng cuối không bị
           thanh tab che. */}
-      <MobileTabbar role={user.role} badges={badges} />
+      <MobileTabbar role={user.role} badges={badges} anHopThu={anHopThu} />
     </div>
   );
 }

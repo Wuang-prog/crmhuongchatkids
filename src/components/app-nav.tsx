@@ -238,11 +238,14 @@ export function navItemCount(role: string): number {
 
 export function AppNav({
   role,
+  anHopThu = false,
   badges,
   onNavigate,
   dayDu = false,
 }: {
   role: string;
+  /** Đội TLsale (Telesale + resale) không vào hộp thư page — bỏ mục Hộp thư. */
+  anHopThu?: boolean;
   badges?: NavBadges;
   onNavigate?: () => void;
   /**
@@ -252,7 +255,12 @@ export function AppNav({
   dayDu?: boolean;
 }) {
   const pathname = usePathname();
-  const groups = NAV_BY_ROLE[role] ?? [];
+  const groups = (NAV_BY_ROLE[role] ?? [])
+    .map((g) => ({
+      ...g,
+      items: anHopThu ? g.items.filter((i) => i.href !== "/hop-thu") : g.items,
+    }))
+    .filter((g) => g.items.length > 0);
   const [moThem, setMoThem] = useState(false);
   const dangO = (href: string) =>
     pathname === href || (href !== "/" && pathname.startsWith(href + "/"));

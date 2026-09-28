@@ -29,7 +29,7 @@ export async function giaoHoiThoai(input: {
   userId: number | null;
 }): Promise<GiaoResult> {
   const me = await requireUser();
-  if (!xemHopThu(me)) return { ok: false, error: "Telesale không nhận hội thoại page." };
+  if (!(await xemHopThu(me))) return { ok: false, error: "Đội TLsale không nhận hội thoại page." };
 
   const ht = await db.query.conversations.findFirst({
     where: eq(conversations.id, input.conversationId),

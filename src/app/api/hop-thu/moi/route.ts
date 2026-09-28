@@ -3,6 +3,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { conversationMessages, conversations } from "@/db/schema";
 import { jsonError, requireApiUser } from "@/lib/api";
+import { xemHopThu } from "@/lib/pham-vi-don";
 import { getProjectRole, getSelectedProject } from "@/lib/scope";
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -20,6 +21,8 @@ import { getProjectRole, getSelectedProject } from "@/lib/scope";
 export async function GET(req: NextRequest) {
   const { user, error } = await requireApiUser("admin", "ql", "resale", "cskh");
   if (error) return error;
+  // Đội TLsale (Telesale + resale không khai nguồn CSKH) không vào hộp thư page (28/09/2026).
+  if (!(await xemHopThu(user))) return jsonError(403, "khong_du_quyen");
 
   const { project } = await getSelectedProject(user);
   if (!project) return NextResponse.json({ moc: null, tin: null });

@@ -105,6 +105,12 @@ describe("nguồn đơn Nhanh là cố định theo job", () => {
     expect(ACTIONS).not.toContain("input.trafficSourceId");
   });
 
+  // 28/09/2026 — chủ: "tất cả người trong hộp thư đều là nguồn đơn Nhanh là CSKH".
+  it("đơn lên từ hộp thư mà job không khai nguồn hộp thư → CSKH (id 9)", () => {
+    expect(ACTIONS).toContain('nguonInbox || settings?.sourceCskh?.trim() || "CSKH"');
+    expect(ACTIONS).toContain("(settings?.sourceCskhId ?? 9)");
+  });
+
   it("sửa đơn giữ nguồn của NGƯỜI TẠO đơn, không phải người đang sửa", () => {
     const SUA = readFileSync(
       "src/app/(app)/lead/[id]/sua-don-action.ts",

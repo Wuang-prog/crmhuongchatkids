@@ -83,8 +83,8 @@ export default async function InboxPage({
   }>;
 }) {
   const user = await requireUser();
-  // Telesale không vào hộp thư page (28/09/2026, lib/pham-vi-don.ts).
-  if (!xemHopThu(user)) redirect(homePathForRole(user.role));
+  // Đội TLsale (Telesale + resale) không vào hộp thư page (28/09/2026, lib/pham-vi-don.ts).
+  if (!(await xemHopThu(user))) redirect(homePathForRole(user.role));
   const sp = await searchParams;
   const { project } = await getSelectedProject(user);
   if (!project) {
@@ -557,13 +557,14 @@ export default async function InboxPage({
       soLuong: leadChat.qty,
       nhanSanPham: `${leadChat.product ?? "Sản phẩm"}${leadChat.qty ? ` × ${leadChat.qty}` : ""}`,
       // Nguồn HIỆN = nguồn SẼ GỬI, đúng thứ tự ship-actions (tab này gửi tuHopThu):
-      // ghi đè theo người → nguồn hộp thư của job → nguồn mặc định → TLsale.
+      // ghi đè theo người → CSKH page → nguồn hộp thư của job, không khai thì CSKH (chủ
+      // 28/09/2026: mọi người trong hộp thư đều đi nguồn CSKH).
       nguonDon:
         nguonRieng?.trafficSource?.trim() ||
         (user.role === "cskh" ? nSet?.sourceCskh?.trim() || "CSKH" : null) ||
         nSet?.sourceInbox?.trim() ||
-        nSet?.sourceDefault?.trim() ||
-        "TLsale",
+        nSet?.sourceCskh?.trim() ||
+        "CSKH",
       laThu: isNhanhMock(),
       daCoDon: Number(soDon[0]?.n ?? 0),
       carriers,

@@ -131,17 +131,23 @@ describe("cheLichSuMua", () => {
  * không vào hộp thư page; khách từ page thì Telesale chỉ lấy SĐT.
  */
 describe("tách nguồn Telesale / Page", () => {
-  it("chỉ Telesale bị chặn hộp thư page", () => {
-    expect(mod.xemHopThu({ role: "sale" })).toBe(false);
-    for (const role of ["admin", "ql", "resale", "cskh"] as const) {
-      expect(mod.xemHopThu({ role })).toBe(true);
+  it("Telesale bị chặn hộp thư page; admin / QL / Sale Page vào được", async () => {
+    expect(await mod.xemHopThu({ id: 1, role: "sale" })).toBe(false);
+    expect(await mod.laDoiTelesale({ id: 1, role: "sale" })).toBe(true);
+    for (const role of ["admin", "ql", "cskh"] as const) {
+      expect(await mod.xemHopThu({ id: 1, role })).toBe(true);
+      expect(await mod.laDoiTelesale({ id: 1, role })).toBe(false);
     }
   });
-  it("chiLaySdt chỉ áp cho Telesale với khách từ page", () => {
-    expect(mod.chiLaySdt({ role: "sale" }, true)).toBe(true);
-    expect(mod.chiLaySdt({ role: "sale" }, false)).toBe(false);
-    expect(mod.chiLaySdt({ role: "resale" }, true)).toBe(false);
-    expect(mod.chiLaySdt({ role: "cskh" }, true)).toBe(false);
+  it("resale thuộc đội TLsale trừ khi khai nguồn riêng CSKH (tra CSDL)", () => {
+    const src = readFileSync(join(process.cwd(), "src/lib/pham-vi-don.ts"), "utf8");
+    expect(src).toContain('if (user.role === "resale") return !(await coNguonCskh(user.id));');
+  });
+  it("khách từ page nhận theo cờ tu_hop_thu", () => {
+    expect(mod.laKhachTuPageMeta({ tu_hop_thu: true })).toBe(true);
+    expect(mod.laKhachTuPageMeta({ tu_hop_thu: "true" })).toBe(true);
+    expect(mod.laKhachTuPageMeta({})).toBe(false);
+    expect(mod.laKhachTuPageMeta(null)).toBe(false);
   });
   it("tên tài khoản chung Telesale khớp chuẩn hoá", () => {
     expect(mod.TEN_NHANH_TELESALE).toBe("telesale");

@@ -151,7 +151,7 @@ export async function docHoSo360(
   const donCuaToi = await dieuKienDonCuaToi(nguoiXem, "shipping_orders");
   const taiMuaCuaToi = dieuKienTaiMuaCuaToi(nguoiXem, "resale_orders");
   // Telesale: không xem hội thoại page; khách từ page thì chỉ lấy SĐT (lib/pham-vi-don).
-  const coHopThu = xemHopThu(nguoiXem);
+  const coHopThu = await xemHopThu(nguoiXem);
   const chiSdt = await chiSdtVoiKhach(nguoiXem, l);
   const [tkMap, danhTinh, tinh, htRows, hdRows, donRows, tmRows, vcRows, noteRows, ghiChuHopThu] =
     await Promise.all([

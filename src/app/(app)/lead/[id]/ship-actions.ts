@@ -302,7 +302,9 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
    *  2. TÀI KHOẢN CSKH PAGE (role `cskh`, 25/09/2026) → `source_cskh` (mặc định "CSKH",
    *     id 9). Chủ: "chưa có loại tk cskh nên chưa chia được người theo id nguồn TLsale
    *     và CSKH". Telesale + resale KHÔNG vào tầng này — họ là đội TLsale.
-   *  3. THEO LUỒNG — đơn bấm trong HỘP THƯ đi `source_inbox` nếu job có khai.
+   *  3. THEO LUỒNG — đơn bấm trong HỘP THƯ đi `source_inbox` nếu job có khai, KHÔNG khai
+   *     thì đi CSKH (`source_cskh`, id 9). Chủ 28/09/2026: "tất cả người trong hộp thư đều
+   *     là nguồn đơn Nhanh CSKH" — hộp thư page là việc của đội Page, đội TLsale không vào.
    *  4. Mặc định TLsale.
    *
    * ⚠️ CHỈ vai trò `cskh` mới đổi nguồn. Bản 21/09 cho mọi tài khoản `resale` đi CSKH vì
@@ -316,10 +318,15 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
   const ghiDe = await docNguonNhanSu(lead.projectId, user.id);
   const nguonCskhPage = laCskhPage ? settings?.sourceCskh?.trim() || "CSKH" : null;
   const idCskhPage = laCskhPage ? (settings?.sourceCskhId ?? 9) : null;
+  const nguonInbox = settings?.sourceInbox?.trim() || null;
   const nguonLuong = input.tuHopThu
-    ? settings?.sourceInbox?.trim() || null
+    ? nguonInbox || settings?.sourceCskh?.trim() || "CSKH"
     : null;
-  const idLuong = input.tuHopThu ? (settings?.sourceInboxId ?? null) : null;
+  const idLuong = input.tuHopThu
+    ? nguonInbox
+      ? (settings?.sourceInboxId ?? null)
+      : (settings?.sourceCskhId ?? 9)
+    : null;
   const cfgSource =
     ghiDe?.trafficSource?.trim() ||
     nguonCskhPage ||

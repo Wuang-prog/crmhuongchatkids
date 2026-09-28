@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { conversations, tinNhanNhanh } from "@/db/schema";
 import { jsonError, requireApiUser } from "@/lib/api";
+import { xemHopThu } from "@/lib/pham-vi-don";
 import { getProjectRole } from "@/lib/scope";
 import { guiAnhPancake } from "@/lib/hop-thu-pancake";
 import { layAnhGanDay, quenAnhGanDay } from "@/lib/anh-gan-day";
@@ -16,6 +17,8 @@ const TOI_DA_BYTE = 10 * 1024 * 1024;
 export async function POST(req: NextRequest) {
   const { user, error } = await requireApiUser("admin", "ql", "resale", "cskh");
   if (error) return error;
+  // Đội TLsale (Telesale + resale không khai nguồn CSKH) không vào hộp thư page (28/09/2026).
+  if (!(await xemHopThu(user))) return jsonError(403, "khong_du_quyen");
 
   const fd = await req.formData().catch(() => null);
   if (!fd) return jsonError(400, "thieu_du_lieu");

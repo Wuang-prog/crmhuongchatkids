@@ -67,6 +67,7 @@ const TABS_BY_ROLE: Record<string, Tab[]> = {
     { href: "/viec-hom-nay", label: "Hôm nay", Icon: ListChecks },
     { href: "/my", label: "Chăm sóc", Icon: HeartHandshake },
     { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
+    { href: "/doanh-so-cua-toi", label: "Doanh số", Icon: BadgeDollarSign },
     { href: "/search", label: "Tìm", Icon: Search },
   ],
 };
@@ -74,12 +75,15 @@ const TABS_BY_ROLE: Record<string, Tab[]> = {
 export function MobileTabbar({
   role,
   badges,
+  anHopThu = false,
 }: {
   role: string;
   badges?: NavBadges;
+  /** Đội TLsale — bỏ tab Hộp thư (lib/pham-vi-don.ts `xemHopThu`). */
+  anHopThu?: boolean;
 }) {
   const pathname = usePathname();
-  const tabs = TABS_BY_ROLE[role] ?? [];
+  const tabs = (TABS_BY_ROLE[role] ?? []).filter((t) => !anHopThu || t.href !== "/hop-thu");
   if (tabs.length === 0) return null;
 
   return (

@@ -12,6 +12,8 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 export type SidebarUser = {
   displayName: string;
   role: string;
+  /** Đội TLsale — ẩn Hộp thư page (28/09/2026, lib/pham-vi-don.ts `xemHopThu`). */
+  anHopThu?: boolean;
 };
 export type SidebarProject = { id: number; name: string };
 
@@ -99,6 +101,7 @@ export function SidebarContent({
         <div className={cn("h-full overflow-y-auto px-3 py-1", rail && "max-xl:px-2")}>
           <AppNav
             role={user.role}
+            anHopThu={user.anHopThu}
             badges={badges}
             onNavigate={onNavigate}
             dayDu={dayDu}
