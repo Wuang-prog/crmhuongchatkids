@@ -35,6 +35,7 @@ import { NoProject } from "@/components/no-project";
 import { NHAN_SAN } from "@/lib/nhan-khach";
 import { HANG_KHACH_LOC } from "@/lib/hang-khach";
 import { thongKeMuaTheoLead } from "@/lib/ho-so-khach";
+import { xemTienLead, xemToanBoDon } from "@/lib/pham-vi-don";
 
 export const metadata = { title: "Danh sách lead · HC CRM" };
 
@@ -58,7 +59,7 @@ export default async function LeadsPage({
   const orderBy =
     f.sort === "oldest"
       ? asc(leads.createdAt)
-      : f.sort === "value"
+      : f.sort === "value" && xemToanBoDon(user)
         ? desc(leads.value)
         : desc(leads.createdAt);
 
@@ -103,8 +104,8 @@ export default async function LeadsPage({
   // Hoạt động gần nhất + note mới nhất cho ~20 lead đang hiển thị (chống gọi trùng/bỏ sót)
   // + hạng khách tính LIVE từ đơn (18/09/2026) — cùng nguồn với trang chi tiết.
   const [interactions, thongKe] = await Promise.all([
-    getLeadInteractions(leadIds),
-    thongKeMuaTheoLead(leadIds),
+    getLeadInteractions(leadIds, user),
+    thongKeMuaTheoLead(leadIds, user),
   ]);
   // Nghi trùng (cùng tên + SĐT lệch 1-2 · ≤30 phút) trong trang đang hiển thị.
   const dupMap = findDuplicateSuspects(
@@ -122,7 +123,8 @@ export default async function LeadsPage({
     product: l.product ?? null,
     // Đã chốt thì hiện GIÁ TRỊ THẬT (sale sửa lại lúc chốt), chưa chốt mới lấy giá dự
     // kiến. Trước đây luôn lấy l.value nên cộng cột này ra số KHÁC hẳn báo cáo/doanh thu.
-    value: l.realValue ?? l.value ?? null,
+    // 29/09/2026: người chia data (QL) chỉ thấy tên + SĐT — tiền chỉ khi là khách mình giữ.
+    value: xemTienLead(user, l) ? (l.realValue ?? l.value ?? null) : null,
     status: l.status,
     assigneeName: l.assignee?.displayName ?? null,
     createdAt: l.createdAt.toISOString(),

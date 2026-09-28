@@ -15,6 +15,7 @@ import { PageHeader } from "@/components/page-header";
 import { PhoneChip } from "@/components/phone-chip";
 import { CallButton } from "@/components/call-button";
 import { EmptyState } from "@/components/empty-state";
+import { xemTienLead } from "@/lib/pham-vi-don";
 
 export const metadata = { title: "Tìm kiếm · HC CRM" };
 
@@ -134,7 +135,9 @@ export default async function SearchPage({
                 </div>
                 <PhoneChip phone={l.phone} className="mt-0.5" />
                 <p className="text-muted-foreground mt-0.5 text-xs tabular-nums">
-                  {formatMoney(l.realValue ?? l.value)} · {formatDateTime(l.createdAt)}
+                  {/* Tiền chỉ người chốt / admin thấy (29/09/2026, lib/pham-vi-don.ts). */}
+                  {xemTienLead(user, l) ? `${formatMoney(l.realValue ?? l.value)} · ` : ""}
+                  {formatDateTime(l.createdAt)}
                 </p>
                 {l.assignedTo && (
                   <p className="text-muted-foreground mt-0.5 text-xs">

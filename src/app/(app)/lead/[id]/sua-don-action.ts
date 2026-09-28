@@ -91,8 +91,9 @@ export async function suaDonHang(input: SuaDonInput): Promise<SuaDonResult> {
     return fail("wholesale_forbidden", "Lead khách sỉ — chỉ admin thao tác.");
   }
 
-  // QUYỀN: người tạo đơn (còn trong job) hoặc QL/admin của job.
-  const isManager = user.role === "admin" || user.role === "ql";
+  // QUYỀN (29/09/2026, lib/pham-vi-don.ts): người tạo đơn (còn trong job) hoặc admin. QL
+  // KHÔNG sửa đơn người khác nữa — sửa được là xem được đơn/giá trị của người khác.
+  const isManager = user.role === "admin";
   if (user.role !== "admin") {
     const memberIds = await getMemberProjectIds(user.id);
     if (!memberIds.includes(lead.projectId)) {
@@ -102,7 +103,7 @@ export async function suaDonHang(input: SuaDonInput): Promise<SuaDonResult> {
   if (!isManager && don.createdBy !== user.id) {
     return fail(
       "not_creator",
-      "Chỉ người lên đơn (hoặc quản lý) mới sửa được đơn này.",
+      "Chỉ người lên đơn (hoặc admin) mới sửa được đơn này.",
     );
   }
 

@@ -10,7 +10,14 @@ import {
   resaleOrders,
   shippingOrders,
   users,
+  type User,
 } from "@/db/schema";
+import {
+  cheTien,
+  dieuKienDonCuaToi,
+  dieuKienTaiMuaCuaToi,
+  xemToanBoDon,
+} from "@/lib/pham-vi-don";
 import { danhTinhKhac, thongKeMuaTheoLead, type ThongKeMua } from "@/lib/ho-so-khach";
 import { tinhDiemKhach, type DiemKhach } from "@/lib/hang-khach";
 import { dungHanhTrinh, type BuocHanhTrinh } from "@/lib/hanh-trinh-khach";
@@ -129,10 +136,20 @@ function nguonCua(l: LeadDauVao): string {
   return "Thêm tay";
 }
 
-export async function docHoSo360(l: LeadDauVao, now = Date.now()): Promise<HoSo360> {
+/**
+ * `nguoiXem` (29/09/2026 — phân quyền đơn): không phải admin thì lịch sử mua, tổng tiền,
+ * sản phẩm, tái mua chỉ gồm đơn GHI NHẬN CHO NGƯỜI XEM; ghi chú của người khác che số tiền.
+ */
+export async function docHoSo360(
+  l: LeadDauVao,
+  nguoiXem: Pick<User, "id" | "role">,
+  now = Date.now(),
+): Promise<HoSo360> {
+  const donCuaToi = await dieuKienDonCuaToi(nguoiXem, "shipping_orders");
+  const taiMuaCuaToi = dieuKienTaiMuaCuaToi(nguoiXem, "resale_orders");
   const [tkMap, danhTinh, tinh, htRows, hdRows, donRows, tmRows, vcRows, noteRows, ghiChuHopThu] =
     await Promise.all([
-      thongKeMuaTheoLead([l.id], now),
+      thongKeMuaTheoLead([l.id], nguoiXem, now),
       danhTinhKhac(l),
       resolveLeadProvince(l),
       // Hội thoại + số tin (đếm bảng tin đã đồng bộ).
@@ -189,7 +206,7 @@ export async function docHoSo360(l: LeadDauVao, now = Date.now()): Promise<HoSo3
           rawResponse: shippingOrders.rawResponse,
         })
         .from(shippingOrders)
-        .where(and(eq(shippingOrders.leadId, l.id), eq(shippingOrders.isMock, false)))
+        .where(and(eq(shippingOrders.leadId, l.id), eq(shippingOrders.isMock, false), donCuaToi))
         .orderBy(desc(shippingOrders.createdAt))
         .limit(60),
       db
@@ -200,7 +217,7 @@ export async function docHoSo360(l: LeadDauVao, now = Date.now()): Promise<HoSo3
           closedAt: resaleOrders.closedAt,
         })
         .from(resaleOrders)
-        .where(eq(resaleOrders.leadId, l.id))
+        .where(and(eq(resaleOrders.leadId, l.id), taiMuaCuaToi))
         .orderBy(desc(resaleOrders.closedAt))
         .limit(30),
       db
@@ -214,6 +231,7 @@ export async function docHoSo360(l: LeadDauVao, now = Date.now()): Promise<HoSo3
           id: leadActivities.id,
           type: leadActivities.type,
           content: leadActivities.content,
+          userId: leadActivities.userId,
           createdAt: leadActivities.createdAt,
           boi: users.displayName,
         })
@@ -229,8 +247,8 @@ export async function docHoSo360(l: LeadDauVao, now = Date.now()): Promise<HoSo3
         )
         .orderBy(desc(leadActivities.createdAt))
         .limit(20),
-      db.execute<{ id: number; noi_dung: string; boi: string | null; luc: string }>(sql`
-        select n.id, n.noi_dung, u.display_name as boi, n.created_at as luc
+      db.execute<{ id: number; noi_dung: string; user_id: number | null; boi: string | null; luc: string }>(sql`
+        select n.id, n.noi_dung, n.user_id, u.display_name as boi, n.created_at as luc
         from conversation_notes n
         join conversations c on c.id = n.conversation_id
         left join users u on u.id = n.user_id
@@ -334,18 +352,21 @@ export async function docHoSo360(l: LeadDauVao, now = Date.now()): Promise<HoSo3
     })),
   ].sort((a, b) => b.luc.localeCompare(a.luc));
 
+  const cuaNguoiKhac = (uid: number | null) =>
+    !xemToanBoDon(nguoiXem) && uid !== nguoiXem.id;
   const ghiChu: GhiChu360[] = [
     ...noteRows.map((n) => ({
       id: `a${n.id}`,
       loai: n.type === "cham_soc" ? ("cham_soc" as const) : ("note" as const),
-      noiDung: n.content ?? "",
+      // Ghi chú của NGƯỜI KHÁC: che số tiền (giá, COD) với người không phải admin.
+      noiDung: (cuaNguoiKhac(n.userId) ? cheTien(n.content) : n.content) ?? "",
       boi: n.boi ?? "Hệ thống",
       luc: n.createdAt.toISOString(),
     })),
     ...ghiChuHopThu.rows.map((n) => ({
       id: `h${n.id}`,
       loai: "hop_thu" as const,
-      noiDung: n.noi_dung,
+      noiDung: (cuaNguoiKhac(n.user_id) ? cheTien(n.noi_dung) : n.noi_dung) ?? "",
       boi: n.boi ?? "?",
       luc: new Date(n.luc).toISOString(),
     })),

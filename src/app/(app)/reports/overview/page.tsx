@@ -63,7 +63,8 @@ function Stat({
 
 export default async function OverviewPage() {
   const user = await requireUser();
-  requireRolePage(user, ["admin", "ql"]);
+  // Doanh thu / đơn TOÀN JOB — chỉ admin hệ thống (29/09/2026, lib/pham-vi-don.ts).
+  requireRolePage(user, ["admin"]);
   const projects = await getProjectsForUser(user);
   if (projects.length === 0) {
     return <NoProject coTheTao={user.role === "admin"} />;

@@ -143,6 +143,9 @@ export function homePathForRole(role: User["role"]): string {
   if (role === "sale" || role === "resale") return "/my";
   // CSKH page làm việc ở hộp thư, không có hàng gọi (/my) nào.
   if (role === "cskh") return "/hop-thu";
+  // QL = người CHIA DATA (29/09/2026): Dashboard là doanh thu toàn job → chỉ admin. QL vào
+  // thẳng hàng chờ chia. (Để "/dashboard" thì trang chặn đá về "/" → vòng lặp chuyển hướng.)
+  if (role === "ql") return "/queue";
   return "/dashboard";
 }
 

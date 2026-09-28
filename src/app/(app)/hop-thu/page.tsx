@@ -26,6 +26,7 @@ import { ThanhTheSale, type SaleTheo } from "./thanh-the-sale";
 import { docNhanSuBanHang } from "@/lib/so-lieu-ban-hang";
 import { layDsThePancake, layMauThePancake } from "@/lib/hop-thu-pancake";
 import { khoaThe, kieuThe } from "@/lib/mau-the";
+import { dieuKienDonCuaToi, xemTienLead } from "@/lib/pham-vi-don";
 import { TuDongMoi } from "./tu-dong-moi";
 import { KhoiLoc, KhungHopThu, NutMoLoc } from "./khung-gon";
 import { UserAvatar } from "@/components/user-avatar";
@@ -514,9 +515,18 @@ export default async function InboxPage({
       db
         .select({ n: sql<number>`count(*)::int` })
         .from(shippingOrders)
-        .where(eq(shippingOrders.leadId, leadChat.id)),
+        // Chỉ đếm đơn GHI NHẬN CHO NGƯỜI XEM (29/09/2026, lib/pham-vi-don.ts).
+        .where(
+          and(
+            eq(shippingOrders.leadId, leadChat.id),
+            await dieuKienDonCuaToi(user, "shipping_orders"),
+          ),
+        ),
     ]);
-    const cod = leadChat.realValue ?? leadChat.value ?? null;
+    // Tiền trên khách chỉ người chốt / admin thấy — người khác tự nhập COD khi lên đơn.
+    const cod = xemTienLead(user, leadChat)
+      ? (leadChat.realValue ?? leadChat.value ?? null)
+      : null;
     donTrongChat = {
       leadId: leadChat.id,
       ten: leadChat.name,
@@ -563,7 +573,7 @@ export default async function InboxPage({
       .orderBy(desc(conversationNotes.createdAt)),
     chon.leadId || !vaiTro
       ? Promise.resolve([])
-      : goiYLeadTheoTen(project.id, chon.khachTen),
+      : goiYLeadTheoTen(project.id, chon.khachTen, user),
     // TIN NHẮN NHANH của job — câu hay dùng nổi lên đầu. Chỉ người trả lời được mới
     // cần; người ngoài job chỉ xem nên không nạp.
     vaiTro

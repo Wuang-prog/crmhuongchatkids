@@ -34,7 +34,8 @@ function parseIds(v: string | null): string[] {
 }
 
 export async function GET(req: NextRequest) {
-  const { user, error } = await requireApiUser("admin", "ql");
+  // Doanh thu CRM + ROAS toàn job → chỉ admin hệ thống (29/09/2026, lib/pham-vi-don.ts).
+  const { user, error } = await requireApiUser("admin");
   if (error) return error;
 
   const sp = req.nextUrl.searchParams;

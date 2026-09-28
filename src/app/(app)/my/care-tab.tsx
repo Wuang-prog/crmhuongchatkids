@@ -236,7 +236,9 @@ export function CareTab({
    * Sếp yêu cầu 26/08/2026: người cầm 500 số phải thấy tháng 8 nhận bao nhiêu số,
    * trị giá bao nhiêu; tháng 7 bao nhiêu. Khác với `byMonth` (tháng GIAO HÀNG).
    */
-  thangNhanSo?: { mon: string; n: number; ds: number }[];
+  /** `ds` null = người xem không được thấy (29/09/2026: DS nhận là giá trị đơn gốc do
+   *  NGƯỜI KHÁC bán — chỉ admin). */
+  thangNhanSo?: { mon: string; n: number; ds: number | null }[];
   /** leadId → tóm tắt đơn đã mua. */
   donTheoLead?: Record<number, TomTatDonCard>;
   /** Lọc thêm (chị QL 24/09/2026): lần CHĂM SÓC gần nhất + HẸN chăm sóc tiếp. */
@@ -292,7 +294,8 @@ export function CareTab({
   }
 
   const tongSo = thangNhanSo.reduce((t, m) => t + m.n, 0);
-  const tongDs = thangNhanSo.reduce((t, m) => t + m.ds, 0);
+  const tongDs = thangNhanSo.reduce((t, m) => t + (m.ds ?? 0), 0);
+  const coDs = thangNhanSo.some((m) => m.ds != null);
 
   return (
     <div className="space-y-3">
@@ -311,9 +314,11 @@ export function CareTab({
                   <th className="px-3 py-2 text-right font-semibold">
                     Số data
                   </th>
-                  <th className="px-3 py-2 text-right font-semibold">
-                    DS nhận
-                  </th>
+                  {coDs && (
+                    <th className="px-3 py-2 text-right font-semibold">
+                      DS nhận
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody>
@@ -323,9 +328,11 @@ export function CareTab({
                     <td className="px-3 py-1.5 text-right tabular-nums">
                       {m.n}
                     </td>
-                    <td className="px-3 py-1.5 text-right tabular-nums">
-                      {formatMoney(m.ds)}
-                    </td>
+                    {coDs && (
+                      <td className="px-3 py-1.5 text-right tabular-nums">
+                        {formatMoney(m.ds)}
+                      </td>
+                    )}
                   </tr>
                 ))}
                 <tr className="bg-muted/40 border-border border-t font-semibold">
@@ -333,9 +340,11 @@ export function CareTab({
                   <td className="px-3 py-1.5 text-right tabular-nums">
                     {tongSo}
                   </td>
-                  <td className="px-3 py-1.5 text-right tabular-nums">
-                    {formatMoney(tongDs)}
-                  </td>
+                  {coDs && (
+                    <td className="px-3 py-1.5 text-right tabular-nums">
+                      {formatMoney(tongDs)}
+                    </td>
+                  )}
                 </tr>
               </tbody>
             </table>

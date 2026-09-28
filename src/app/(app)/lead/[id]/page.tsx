@@ -59,6 +59,7 @@ import { StarButton } from "@/components/star-button";
 import { Timeline } from "./timeline";
 import { HangKhachBadge } from "@/components/hang-khach-badge";
 import { danhTinhKhac, thongKeMuaTheoLead } from "@/lib/ho-so-khach";
+import { donLaCuaToi, locNhatKy, xemTienLead, xemToanBoDon } from "@/lib/pham-vi-don";
 import { lienKetNgoai } from "@/lib/lien-ket-hoi-thoai";
 import { HoSoKhachCard } from "./ho-so-khach-card";
 
@@ -110,7 +111,7 @@ export default async function LeadDetailPage({
    *   • `mocDon`  — RIÊNG các dòng hệ thống về trạng thái đơn, không giới hạn (ít).
    */
   const SO_NHAT_KY_HIEN = 60;
-  const [nhatKy, mocDon] = await Promise.all([
+  const [nhatKyGoc, mocDon] = await Promise.all([
     db.query.leadActivities.findMany({
       where: eq(leadActivities.leadId, lead.id),
       orderBy: (a, { desc: d }) => d(a.createdAt),
@@ -138,6 +139,23 @@ export default async function LeadDetailPage({
   const khachNhanPage = laCskhPage && (await laKhachNhanPage(lead.id, lead.projectId));
   if (!canViewLead(user, { ...lead, khachNhanPage }, memberIds)) redirect("/");
 
+  // ── PHẠM VI ĐƠN (29/09/2026, lib/pham-vi-don.ts) ──────────────────────────────────
+  // Xem được KHÁCH không có nghĩa xem được MỌI ĐƠN của khách: không phải admin thì chỉ
+  // thấy đơn ghi nhận cho chính mình — khách chuyển từ người khác sang, đơn cũ của người
+  // trước vẫn khoá. Lọc NGAY đây (trước mọi chỗ dùng) để không nhánh hiển thị nào sót.
+  if (!xemToanBoDon(user)) {
+    const giu = await Promise.all(lead.shippingOrders.map((d) => donLaCuaToi(user, d)));
+    lead.shippingOrders = lead.shippingOrders.filter((_, i) => giu[i]);
+    lead.resaleOrders = lead.resaleOrders.filter((o) => o.resaleUserId === user.id);
+    if (!xemTienLead(user, lead)) {
+      lead.value = null;
+      lead.realValue = null;
+    }
+  }
+  // Nhật ký: dòng lên đơn / tái mua của người khác = lịch sử mua → ẩn; ghi chú người khác
+  // che số tiền. Admin thấy nguyên.
+  const nhatKy = await locNhatKy(user, nhatKyGoc);
+
   const isManager = user.role === "admin" || user.role === "ql";
   // sale: xử lý lead mình gọi (assigned_to); chăm lead mình chăm (resale_user_id)
   const canWork =
@@ -147,9 +165,11 @@ export default async function LeadDetailPage({
     (isManager ||
       ((user.role === "sale" || user.role === "resale") &&
         lead.resaleUserId === user.id));
-  // Ghi/sửa đơn tái mua: resale chủ lead HOẶC ql/admin (KHÔNG cho sale).
+  // Ghi/sửa đơn tái mua: admin, hoặc chính người chăm (đơn ghi nhận cho người đó).
+  // 29/09/2026: bỏ QL — khớp API resale-order / resale-orders (lib/pham-vi-don.ts).
   const canWriteResaleOrder =
-    isManager || (user.role === "resale" && lead.resaleUserId === user.id);
+    user.role === "admin" ||
+    ((user.role === "resale" || user.role === "ql") && lead.resaleUserId === user.id);
   const resaleOrderRows: ResaleOrderRow[] = (lead.resaleOrders ?? []).map(
     (o) => ({
       id: o.id,
@@ -211,7 +231,7 @@ export default async function LeadDetailPage({
    * vẫn có thể có lead cũ → giờ LUÔN tra (index leads_phone_idx, rẻ).
    */
   const [thongKeMap, danhTinh, priorLeads] = await Promise.all([
-    thongKeMuaTheoLead([lead.id]),
+    thongKeMuaTheoLead([lead.id], user),
     danhTinhKhac(lead),
     db.query.leads.findMany({
       where: and(

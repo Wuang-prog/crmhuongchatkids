@@ -72,6 +72,7 @@ import { thongKeMuaTheoLead, type ThongKeMua } from "@/lib/ho-so-khach";
 import { HANG_KHACH_LOC, isHangKhach } from "@/lib/hang-khach";
 import { HangKhachBadge } from "@/components/hang-khach-badge";
 import { tongGiaTriDonGocSql } from "@/lib/gia-tri-goc";
+import { xemTienLead, xemToanBoDon } from "@/lib/pham-vi-don";
 import { CareTaskList } from "@/components/care-task-list";
 import { ResaleAssignClient } from "./resale-assign-client";
 import { ResaleReassignClient } from "./resale-reassign-client";
@@ -254,10 +255,15 @@ export default async function ResalePage({
   const monRange = vnMonthRange(qmon);
   const qFromD = monRange?.from ?? vnDayStartOf(f.qfrom);
   const qToD = monRange?.to ?? vnDayEndOf(f.qto);
-  const minOrders = parseMinOrders(f.qmin);
-  const minValue = parseMinValue(f.qval);
-  const qhang = isHangKhach(f.qhang) ? f.qhang : "";
-  const sort = parseResaleSort(f.qsort);
+  // 29/09/2026 — PHẠM VI ĐƠN (lib/pham-vi-don.ts): số đơn đã mua, tích luỹ, hạng là LỊCH
+  // SỬ MUA của khách (đơn người khác bán). Người chia data (QL) chia theo tên + SĐT: không
+  // lọc/sắp/hiện các số đó. Chỉ admin.
+  const xemHet = xemToanBoDon(user);
+  const minOrders = xemHet ? parseMinOrders(f.qmin) : 0;
+  const minValue = xemHet ? parseMinValue(f.qval) : 0;
+  const qhang = xemHet && isHangKhach(f.qhang) ? f.qhang : "";
+  const sortXin = parseResaleSort(f.qsort);
+  const sort = !xemHet && sortXin === "orders" ? "recent" : sortXin;
 
   // Số đơn + tổng COD của từng khách. CLAUDE.md: import Nhanh gom đơn THEO SĐT →
   // 1 khách = 1 lead + n `shipping_orders`, nên đếm theo lead_id là đếm theo khách.
@@ -541,17 +547,28 @@ export default async function ResalePage({
   const listRest = list.filter((l) => !dueIds.has(l.id));
   // Ghi chu TAY gan nhat cho tung khach dang hien — de chi QL doc thang tren danh sach,
   // khong phai mo tung nguoi. Dung chung ham voi /leads va tab Cham soc o /my.
-  const ghiChu = await getLeadInteractions([
-    ...new Set([
-      ...[...dueToday, ...listRest].map((l) => l.id),
-      ...vcThieuNote.map((v) => v.leadId),
-    ]),
-  ]);
+  const ghiChu = await getLeadInteractions(
+    [
+      ...new Set([
+        ...[...dueToday, ...listRest].map((l) => l.id),
+        ...vcThieuNote.map((v) => v.leadId),
+      ]),
+    ],
+    user,
+  );
   // Đơn đã mua + HẠNG của mọi khách đang hiện trên màn này (18/09/2026: đổi sang
   // lib/ho-so-khach — cùng nguồn với trang chi tiết; chỉ đếm đơn GIAO THÀNH CÔNG).
-  const donTheoLead = await thongKeMuaTheoLead([
-    ...new Set([...dueToday, ...listRest].map((l) => l.id)),
-  ]);
+  const donTheoLead = await thongKeMuaTheoLead(
+    [...new Set([...dueToday, ...listRest].map((l) => l.id))],
+    user,
+  );
+  // Tiền chốt trên thẻ khách: chỉ khi mình đang giữ khách (hoặc admin).
+  for (const l of [...dueToday, ...listRest]) {
+    if (!xemTienLead(user, l)) {
+      l.value = null;
+      l.realValue = null;
+    }
+  }
 
   const viecCham = vcThieuNote.map((v) => ({
     ...v,
@@ -681,6 +698,9 @@ export default async function ResalePage({
                   className="w-full"
                 />
               </label>
+              {/* Lọc theo lịch sử mua — chỉ admin (29/09/2026). */}
+              {xemHet && (
+              <>
               <label className="flex flex-col gap-0.5">
                 <span className="text-muted-foreground text-[11px]">
                   Số đơn đã mua
@@ -730,6 +750,8 @@ export default async function ResalePage({
                   ))}
                 </select>
               </label>
+              </>
+              )}
               <div className="flex items-end gap-2">
                 <label className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="text-muted-foreground text-[11px]">
@@ -794,12 +816,12 @@ export default async function ResalePage({
                 name,
                 code,
                 phone: l.phone,
-                realValue: l.realValue ?? l.value,
+                realValue: xemHet ? (l.realValue ?? l.value) : null,
                 closedAt: (l.closedAt ?? l.updatedAt).toISOString(),
                 deliveredAt: l.deliveredAt ? l.deliveredAt.toISOString() : null,
-                nOrders: Number(l.nOrders ?? 0),
-                totalCod: Number(l.totalCod ?? 0),
-                hangKhach: isHangKhach(l.hangKhach) ? l.hangKhach : null,
+                nOrders: xemHet ? Number(l.nOrders ?? 0) : 0,
+                totalCod: xemHet ? Number(l.totalCod ?? 0) : 0,
+                hangKhach: xemHet && isHangKhach(l.hangKhach) ? l.hangKhach : null,
                 resaleNote: l.resaleNote,
                 nhanhImport: (() => {
                   // Cùng ranh giới với ô đếm phía trên: `imported` VÀ KHÔNG phải nạp từ
@@ -928,7 +950,7 @@ export default async function ResalePage({
                         {m.n.toLocaleString("vi-VN")}
                       </td>
                       <td className="px-3 py-1.5 text-right tabular-nums">
-                        {formatMoney(m.ds)}
+                        {xemHet ? formatMoney(m.ds) : "—"}
                       </td>
                     </tr>
                   ))}
@@ -942,7 +964,9 @@ export default async function ResalePage({
                         .toLocaleString("vi-VN")}
                     </td>
                     <td className="px-3 py-1.5 text-right tabular-nums">
-                      {formatMoney(thangNhanSo.reduce((t, m) => t + m.ds, 0))}
+                      {xemHet
+                        ? formatMoney(thangNhanSo.reduce((t, m) => t + m.ds, 0))
+                        : "—"}
                     </td>
                   </tr>
                 </tbody>

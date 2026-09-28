@@ -1,0 +1,143 @@
+import "server-only";
+import { cache } from "react";
+import { eq, sql, type SQL } from "drizzle-orm";
+import { db } from "@/db";
+import { nhanSuBanHang, nhanhSaleMap, type User } from "@/db/schema";
+import { chuanHoaTen } from "@/lib/nhan-su-ban-hang";
+
+// ════════════════════════════════════════════════════════════════════════════
+// PHẠM VI XEM ĐƠN & DOANH THU  (29/09/2026 — chủ yêu cầu siết phân quyền)
+//
+//   1. CHỈ admin hệ thống (users.role = "admin") xem TOÀN BỘ đơn và doanh thu.
+//   2. Mọi người khác (QL/chia data, Telesale `sale`, CSKH `resale`, Sale Page `cskh`)
+//      chỉ xem đơn + doanh thu HỆ THỐNG GHI NHẬN CHO CHÍNH MÌNH — không phải "đơn của khách
+//      mình đang giữ": khách chuyển sang người mới thì đơn cũ của người trước KHÔNG mở ra.
+//   3. Người chia data xem tên + SĐT để chia, không thấy lịch sử mua / giá trị đơn.
+//
+// "Ghi nhận cho mình" (cùng luật với báo cáo Sale & CSKH, `chuDon`):
+//   · đơn giao (shipping_orders) do mình BẤM lên từ CRM (`created_by` = mình), hoặc
+//   · đơn kéo từ Nhanh (`created_by` trống) mà TÊN NV trên Nhanh (`raw_response.info.
+//     saleName`) là tên Nhanh của mình trong bảng nhân sự (`nhan_su_ban_hang.ten_nhanh`
+//     dòng nối tài khoản mình, + bảng cũ `nhanh_sale_map`);
+//   · đơn tái mua (resale_orders) có `resale_user_id` = mình.
+//
+// MỌI chỗ đọc đơn/doanh thu PHẢI đi qua các hàm dưới đây. Kiểm ở máy chủ: mở link thẳng,
+// đổi ID, gọi API, xuất file đều ra cùng một kết quả.
+// ════════════════════════════════════════════════════════════════════════════
+
+type NguoiXem = Pick<User, "id" | "role">;
+
+/** Người được xem TOÀN BỘ đơn và doanh thu — chỉ admin hệ thống. */
+export function xemToanBoDon(user: Pick<User, "role">): boolean {
+  return user.role === "admin";
+}
+
+/**
+ * Tên NV Nhanh (đã chuẩn hoá) được tính là CỦA người này, ở mọi job. Một truy vấn mỗi
+ * request (React cache) — dùng lại cho mọi bộ lọc trong cùng trang.
+ */
+export const tenNhanhCuaToi = cache(async (userId: number): Promise<string[]> => {
+  const [ns, map] = await Promise.all([
+    db
+      .select({ ten: nhanSuBanHang.tenNhanh })
+      .from(nhanSuBanHang)
+      .where(eq(nhanSuBanHang.userId, userId)),
+    db
+      .select({ ten: nhanhSaleMap.tenNhanh })
+      .from(nhanhSaleMap)
+      .where(eq(nhanhSaleMap.userId, userId)),
+  ]);
+  const ra = new Set<string>();
+  for (const r of ns) for (const t of r.ten ?? []) if (chuanHoaTen(t)) ra.add(chuanHoaTen(t));
+  for (const r of map) if (chuanHoaTen(r.ten)) ra.add(chuanHoaTen(r.ten));
+  return [...ra];
+});
+
+/** Chuẩn hoá tên NV Nhanh phía SQL — khớp `chuanHoaTen` (NFC, gộp khoảng trắng, thường). */
+function tenNvSql(a: string): SQL {
+  return sql`lower(regexp_replace(btrim(normalize(coalesce(${sql.raw(`${a}.raw_response`)}->'info'->>'saleName', ''), NFC)), '\\s+', ' ', 'g'))`;
+}
+
+/**
+ * Điều kiện SQL "đơn giao (shipping_orders, alias `a`) ghi nhận cho người xem".
+ * Admin → luôn đúng. Ghép vào WHERE của MỌI truy vấn đơn/doanh thu.
+ */
+export async function dieuKienDonCuaToi(user: NguoiXem, a: string): Promise<SQL> {
+  if (xemToanBoDon(user)) return sql`true`;
+  const ten = await tenNhanhCuaToi(user.id);
+  const col = (c: string) => sql.raw(`${a}.${c}`);
+  if (ten.length === 0) return sql`${col("created_by")} = ${user.id}`;
+  return sql`(${col("created_by")} = ${user.id} or (${col("created_by")} is null and ${tenNvSql(a)} in (${sql.join(
+    ten.map((t) => sql`${t}`),
+    sql`, `,
+  )})))`;
+}
+
+/** Điều kiện SQL "đơn tái mua (resale_orders, alias `a`) ghi nhận cho người xem". */
+export function dieuKienTaiMuaCuaToi(user: NguoiXem, a: string): SQL {
+  if (xemToanBoDon(user)) return sql`true`;
+  return sql`${sql.raw(`${a}.resale_user_id`)} = ${user.id}`;
+}
+
+/** Kiểm MỘT đơn giao (đã đọc ra) — dùng ở trang chi tiết / action sửa đơn. */
+export async function donLaCuaToi(
+  user: NguoiXem,
+  don: { createdBy: number | null; rawResponse?: unknown },
+): Promise<boolean> {
+  if (xemToanBoDon(user)) return true;
+  if (don.createdBy != null) return don.createdBy === user.id;
+  const ten = (don.rawResponse as { info?: { saleName?: unknown } } | null)?.info?.saleName;
+  if (typeof ten !== "string" || !chuanHoaTen(ten)) return false;
+  return (await tenNhanhCuaToi(user.id)).includes(chuanHoaTen(ten));
+}
+
+/**
+ * Giá trị tiền GẮN TRÊN LEAD (`value` dự kiến, `real_value` = đơn đầu đã chốt) — là
+ * doanh số của người GỌI & CHỐT (`assigned_to`; lead đã chốt không chia lại được). Admin và
+ * chính người đó thấy. CSKH được giao chăm sau bán KHÔNG thấy (đó là đơn người khác bán —
+ * đơn tái mua của CSKH nằm ở resale_orders), QL chia data cũng không.
+ */
+export function xemTienLead(
+  user: NguoiXem,
+  lead: { assignedTo: number | null; resaleUserId?: number | null },
+): boolean {
+  if (xemToanBoDon(user)) return true;
+  return lead.assignedTo === user.id;
+}
+
+/**
+ * NHẬT KÝ KHÁCH: dòng "lên đơn" / "tái mua" là LỊCH SỬ MUA HÀNG. Người không phải admin chỉ
+ * thấy dòng do chính mình tạo, hoặc dòng tự động từ Nhanh mà tên NV trên đơn là mình.
+ * Ghi chú của người khác vẫn đọc được (cần để chăm tiếp) nhưng che số tiền.
+ */
+export async function locNhatKy<
+  T extends { type: string; userId: number | null; content: string | null },
+>(user: NguoiXem, ds: T[]): Promise<T[]> {
+  if (xemToanBoDon(user)) return ds;
+  const ten = await tenNhanhCuaToi(user.id);
+  const ra: T[] = [];
+  for (const a of ds) {
+    const laDon = a.type === "len_don" || a.type === "tai_mua";
+    if (laDon) {
+      if (a.userId === user.id) ra.push(a);
+      else if (a.userId == null) {
+        const m = /·\s*NV\s+([^·]+?)\s*(?:·|$)/.exec(a.content ?? "");
+        if (m && ten.includes(chuanHoaTen(m[1]))) ra.push(a);
+      }
+      continue;
+    }
+    ra.push(a.userId === user.id ? a : { ...a, content: cheTien(a.content) });
+  }
+  return ra;
+}
+
+/**
+ * Che số tiền trong chữ: "2.480.000", "780k", "1,2tr", "COD 986.000₫" → "•••". Giữ số
+ * điện thoại (10–11 chữ số liền, không dấu chấm) để người chăm vẫn gọi được.
+ */
+export function cheTien(s: string | null): string | null {
+  if (!s) return s;
+  return s
+    .replace(/\b\d{1,3}(?:[.,]\d{3})+(?:\s*(?:đ|₫|vnđ|vnd|đồng))?/gi, "•••")
+    .replace(/\b\d+(?:[.,]\d+)?\s*(?:k|tr|triệu|nghìn|ngàn|đ|₫|vnđ|vnd|đồng)(?![\p{L}])/giu, "•••");
+}

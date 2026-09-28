@@ -45,7 +45,9 @@ export async function POST(
       return jsonError(400, "lead_not_assigned_resale");
     }
     // resale chỉ ghi cho lead mình chăm; ql/admin phải thuộc project của lead.
-    if (user.role === "resale" && lead.resaleUserId !== user.id) {
+    // 29/09/2026: đơn tái mua ghi nhận cho người chăm (resale_user_id) — không phải admin
+    // thì chỉ chính người đó ghi (QL ghi hộ = sinh doanh thu cho người khác, rồi xem được).
+    if (user.role !== "admin" && lead.resaleUserId !== user.id) {
       return jsonError(403, "not_your_lead");
     }
     if (user.role !== "admin") {

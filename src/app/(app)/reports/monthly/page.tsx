@@ -53,7 +53,8 @@ export default async function MonthlyReportPage({
   searchParams: Promise<{ ts?: string }>;
 }) {
   const user = await requireUser();
-  requireRolePage(user, ["admin", "ql"]);
+  // Doanh thu / đơn TOÀN JOB — chỉ admin hệ thống (29/09/2026, lib/pham-vi-don.ts).
+  requireRolePage(user, ["admin"]);
   const { project } = await getSelectedProject(user);
   if (!project) {
     return <NoProject coTheTao={user.role === "admin"} />;

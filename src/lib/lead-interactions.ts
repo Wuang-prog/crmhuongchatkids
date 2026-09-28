@@ -2,7 +2,8 @@ import "server-only";
 import { dichNoiDungNhatKy } from "@/lib/nhat-ky-doc";
 import { and, count, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import { db } from "@/db";
-import { leadActivities } from "@/db/schema";
+import { leadActivities, type User } from "@/db/schema";
+import { cheTien } from "@/lib/pham-vi-don";
 
 // Loại hoạt động tính là "đã đụng vào lead" (khác 'tao'/'chia' = mới tạo/mới giao,
 // và 'thu_hoi' = bị thu hồi). Dùng để phân biệt lead CHƯA ai xử lý vs ĐÃ xử lý.
@@ -40,6 +41,9 @@ const EMPTY: LeadInteraction = {
  */
 export async function getLeadInteractions(
   leadIds: number[],
+  /** Người xem (29/09/2026): ghi chú của NGƯỜI KHÁC bị che số tiền nếu người xem không
+   *  phải admin — ghi chú hay có giá, COD của đơn người khác bán. */
+  nguoiXem: Pick<User, "id" | "role">,
 ): Promise<Map<number, LeadInteraction>> {
   const map = new Map<number, LeadInteraction>();
   if (leadIds.length === 0) return map;
@@ -64,6 +68,7 @@ export async function getLeadInteractions(
         leadId: leadActivities.leadId,
         type: leadActivities.type,
         content: leadActivities.content,
+        userId: leadActivities.userId,
       })
       .from(leadActivities)
       .where(
@@ -100,7 +105,9 @@ export async function getLeadInteractions(
   }
   for (const n of notes) {
     const e = map.get(n.leadId) ?? { ...EMPTY };
-    map.set(n.leadId, { ...e, lastNote: dichNoiDungNhatKy(n.type, n.content) });
+    const noiDung =
+      nguoiXem.role === "admin" || n.userId === nguoiXem.id ? n.content : cheTien(n.content);
+    map.set(n.leadId, { ...e, lastNote: dichNoiDungNhatKy(n.type, noiDung) });
   }
   for (const c of calls) {
     const e = map.get(c.leadId) ?? { ...EMPTY };

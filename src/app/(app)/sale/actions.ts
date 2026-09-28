@@ -5,15 +5,16 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { nhanSuBanHang, projectMembers } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
-import { getProjectRole, QUAN_LY_JOB, vaiTroDat } from "@/lib/scope";
 import { chuanHoaTen, tachDanhSach } from "@/lib/nhan-su-ban-hang";
 
 type KetQua = { ok: true } | { ok: false; error: string };
 
 async function kiemQuyen(projectId: number): Promise<{ userId: number } | { error: string }> {
   const user = await requireUser();
-  const vaiTro = await getProjectRole(user, projectId);
-  if (!vaiTroDat(vaiTro, QUAN_LY_JOB)) return { error: "Chỉ quản lý job mới sửa được danh sách." };
+  // Bảng nhân sự QUYẾT ĐỊNH ĐƠN NÀO LÀ CỦA AI (lib/pham-vi-don.ts) — ai sửa được nó là tự
+  // gán được đơn người khác cho mình để xem. Chỉ admin hệ thống (29/09/2026).
+  if (user.role !== "admin") return { error: "Chỉ admin mới sửa được danh sách nhân sự bán hàng." };
+  void projectId;
   return { userId: user.id };
 }
 

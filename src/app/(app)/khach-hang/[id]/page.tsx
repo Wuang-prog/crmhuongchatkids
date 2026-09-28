@@ -33,6 +33,7 @@ import { requireUser } from "@/lib/auth";
 import { getMemberProjectIds } from "@/lib/api";
 import { canViewLead, laKhachNhanPage } from "@/lib/scope";
 import { docHoSo360, type DeXuat } from "@/lib/ho-so-360";
+import { xemTienLead } from "@/lib/pham-vi-don";
 import { HANG_META } from "@/lib/hang-khach";
 import { formatDate, formatDateTime, formatMoney, timeAgo } from "@/lib/format";
 import { STATUS_META, StatusBadge } from "@/lib/status-meta";
@@ -89,7 +90,13 @@ export default async function KhachHang360Page({
     user.role === "cskh" && (await laKhachNhanPage(lead.id, lead.projectId));
   if (!canViewLead(user, { ...lead, khachNhanPage }, memberIds)) redirect("/");
 
-  const hs = await docHoSo360(lead);
+  // Không phải admin: lịch sử mua / tổng tiền chỉ gồm đơn ghi nhận cho mình, tiền trên lead
+  // chỉ khi mình đang giữ khách (29/09/2026, lib/pham-vi-don.ts).
+  if (!xemTienLead(user, lead)) {
+    lead.value = null;
+    lead.realValue = null;
+  }
+  const hs = await docHoSo360(lead, user);
   const tk = hs.thongKe;
   const isManager = user.role === "admin" || user.role === "ql";
   const coQuyenThe =

@@ -8,6 +8,7 @@ import { getProjectStaff, getSelectedProject } from "@/lib/scope";
 import { hideWholesaleCond } from "@/lib/wholesale";
 import { HANG_KHACH_LOC, HANG_META, isHangKhach, type HangKhach } from "@/lib/hang-khach";
 import { thongKeMuaTheoLead } from "@/lib/ho-so-khach";
+import { xemToanBoDon } from "@/lib/pham-vi-don";
 import { formatDate, formatMoney } from "@/lib/format";
 import { StatusBadge } from "@/lib/status-meta";
 import { PageHeader } from "@/components/page-header";
@@ -37,7 +38,10 @@ export default async function KhachHangListPage({
   const user = await requireUser();
   const sp = await searchParams;
   const q = (sp.q ?? "").trim();
-  const hang = isHangKhach(sp.hang) ? sp.hang : "";
+  // HẠNG KHÁCH (cột cache) tính trên MỌI đơn của khách — người không phải admin lọc/sắp/đếm
+  // theo nó là đọc gián tiếp lịch sử mua của người khác (29/09/2026). Chỉ admin dùng.
+  const xemHet = xemToanBoDon(user);
+  const hang = xemHet && isHangKhach(sp.hang) ? sp.hang : "";
   const page = Math.max(1, Number(sp.page) || 1);
 
   const { project } = await getSelectedProject(user);
@@ -76,20 +80,22 @@ export default async function KhachHangListPage({
   const [rows, [{ total }], demHang, staff] = await Promise.all([
     db.query.leads.findMany({
       where,
-      orderBy: [thuTuHang, desc(leads.createdAt)],
+      orderBy: xemHet ? [thuTuHang, desc(leads.createdAt)] : [desc(leads.createdAt)],
       limit: PAGE_SIZE,
       offset: (page - 1) * PAGE_SIZE,
     }),
     db.select({ total: count() }).from(leads).where(where),
     // Đếm theo hạng trong phạm vi (bỏ điều kiện hạng đang chọn) — chip số ở đầu trang.
-    db
-      .select({ hang: leads.hangKhach, n: count() })
-      .from(leads)
-      .where(and(...conds))
-      .groupBy(leads.hangKhach),
+    xemHet
+      ? db
+          .select({ hang: leads.hangKhach, n: count() })
+          .from(leads)
+          .where(and(...conds))
+          .groupBy(leads.hangKhach)
+      : Promise.resolve([] as { hang: string | null; n: number }[]),
     user.role === "admin" || user.role === "ql" ? getProjectStaff(project.id) : [],
   ]);
-  const tk = await thongKeMuaTheoLead(rows.map((r) => r.id));
+  const tk = await thongKeMuaTheoLead(rows.map((r) => r.id), user);
   const soTheoHang = new Map<string, number>();
   for (const d of demHang) soTheoHang.set(d.hang ?? "tiem_nang", Number(d.n));
   const totalPages = Math.max(1, Math.ceil(Number(total) / PAGE_SIZE));
@@ -136,7 +142,8 @@ export default async function KhachHangListPage({
         )}
       </form>
 
-      {/* Chip hạng kèm số — bấm là lọc. */}
+      {/* Chip hạng kèm số — bấm là lọc. Chỉ admin (xem xemHet). */}
+      {xemHet && (
       <div className="mb-3 flex flex-wrap gap-1.5 lg:flex-none">
         <Link
           href={href({ hang: "", page: 1 })}
@@ -159,6 +166,7 @@ export default async function KhachHangListPage({
           </Link>
         ))}
       </div>
+      )}
 
       <div className="min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
         {rows.length === 0 ? (

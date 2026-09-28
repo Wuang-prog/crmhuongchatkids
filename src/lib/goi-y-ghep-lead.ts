@@ -1,6 +1,7 @@
 import "server-only";
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
+import type { User } from "@/db/schema";
 import { leads } from "@/db/schema";
 import { thongKeMuaTheoLead } from "@/lib/ho-so-khach";
 import type { KetQuaHang } from "@/lib/hang-khach";
@@ -76,6 +77,9 @@ function nguonCua(l: {
 export async function goiYLeadTheoTen(
   projectId: number,
   khachTen: string | null | undefined,
+  /** Người xem (29/09/2026): không phải admin thì số đơn / tổng tiền chỉ tính đơn ghi nhận
+   *  cho người đó — ứng viên là khách của người khác thì không lộ lịch sử mua. */
+  nguoiXem: Pick<User, "id" | "role">,
 ): Promise<GoiYLead[]> {
   const ten = chuanHoaTen(khachTen);
   if (ten.length < GOI_Y_TEN_TOI_THIEU) return [];
@@ -105,7 +109,7 @@ export async function goiYLeadTheoTen(
   ]);
   if (ds.length === 0) return [];
 
-  const tk = await thongKeMuaTheoLead(ds.map((l) => l.id));
+  const tk = await thongKeMuaTheoLead(ds.map((l) => l.id), nguoiXem);
   const ungVien = ds.map((l) => {
     const t = tk.get(l.id);
     return {

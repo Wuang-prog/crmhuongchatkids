@@ -16,6 +16,7 @@ import { PageHeader } from "@/components/page-header";
 import { Pagination } from "@/components/pagination";
 import { QueueClient } from "./queue-client";
 import { NoProject } from "@/components/no-project";
+import { xemToanBoDon } from "@/lib/pham-vi-don";
 
 export const metadata = { title: "Hàng chờ chưa chia · HC CRM" };
 
@@ -50,6 +51,7 @@ export default async function QueuePage({
   }
 
   const sp = await searchParams;
+  const xemHet = xemToanBoDon(user);
   const page = Math.max(1, Number(sp.page) || 1);
   // HAI TAB (15/09/2026): "Lead quảng cáo" (mặc định) và "Số từ page" — số Pancake bắt
   // được trong hội thoại, CRM tự tạo. Sếp muốn kéo TOÀN BỘ số trên page về để resale;
@@ -181,7 +183,7 @@ export default async function QueuePage({
             phone: l.phone,
             product: l.product,
             qty: l.qty,
-            value: l.value,
+            value: xemHet ? l.value : null, // chia data: chỉ tên + SĐT (29/09/2026)
             createdAt: l.createdAt.toISOString(),
             returning: Boolean(
               (l.sourceMeta as Record<string, unknown> | null)?.returning,
@@ -233,7 +235,7 @@ export default async function QueuePage({
                 phone: l.phone,
                 product: l.product,
                 qty: l.qty,
-                value: l.value,
+                value: xemHet ? l.value : null, // chia data: chỉ tên + SĐT (29/09/2026)
                 createdAt: l.createdAt.toISOString(),
                 status: l.status,
                 returning: Boolean(

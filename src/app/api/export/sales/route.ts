@@ -16,7 +16,8 @@ function csvCell(v: unknown): string {
 /** Xuất CSV toàn bộ đơn (đơn đầu + tái mua) trong kỳ — cho màn Bán hàng. */
 export async function GET(req: NextRequest) {
   try {
-    const { user, error } = await requireApiUser("admin", "ql");
+    // Đơn / doanh thu TOÀN JOB → chỉ admin hệ thống (29/09/2026, lib/pham-vi-don.ts).
+    const { user, error } = await requireApiUser("admin");
     if (error) return error;
 
     const sp = req.nextUrl.searchParams;

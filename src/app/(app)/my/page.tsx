@@ -74,6 +74,7 @@ import { LeadFilter } from "./lead-filter";
 import { CreateLeadDialog } from "@/app/(app)/leads/create-lead-dialog";
 import { docViecCham } from "@/lib/viec-cham-doc";
 import { tongGiaTriDonGocSql } from "@/lib/gia-tri-goc";
+import { xemTienLead, xemToanBoDon } from "@/lib/pham-vi-don";
 import { thongKeMuaTheoLead } from "@/lib/ho-so-khach";
 import { CareTab, type CareLead, type TomTatDonCard } from "./care-tab";
 
@@ -416,9 +417,10 @@ export default async function MyLeadsPage({
 
   // Ghi chú TAY gần nhất (note/cham_soc) cho card chăm sóc — chị QL cần thấy dòng chăm
   // cuối cùng ngay trên danh sách, không phải mở từng khách.
-  const careInteractions = await getLeadInteractions([
-    ...new Set([...careDueRows, ...careListRows].map((l) => l.id)),
-  ]);
+  const careInteractions = await getLeadInteractions(
+    [...new Set([...careDueRows, ...careListRows].map((l) => l.id))],
+    user,
+  );
 
   const toCareLead = (l: Lead): CareLead => ({
     id: l.id,
@@ -477,6 +479,18 @@ export default async function MyLeadsPage({
             ),
         ])
       : [[{ n: 0 }], [{ n: 0, rev: 0 }]];
+  // "DS nhận" = giá trị ĐƠN GỐC do người khác bán → chỉ admin (29/09/2026, pham-vi-don).
+  const thangNhanSoHien = thangNhanSo.map((m) => ({
+    ...m,
+    ds: xemToanBoDon(user) ? m.ds : null,
+  }));
+  // Khách được giao CHĂM: "Chốt: …" là đơn đầu do người khác bán → che (29/09/2026).
+  for (const l of [...careDueRows, ...careListRows]) {
+    if (!xemTienLead(user, l)) {
+      l.value = null;
+      l.realValue = null;
+    }
+  }
   const callsToday = Number(callsTodayR[0]?.n ?? 0);
   const closedToday = Number(closedTodayR[0]?.n ?? 0);
   const revToday = Number(closedTodayR[0]?.rev ?? 0);
@@ -490,9 +504,10 @@ export default async function MyLeadsPage({
   const donTheoLead: Record<number, TomTatDonCard> = Object.fromEntries(
     [
       ...(
-        await thongKeMuaTheoLead([
-          ...new Set([...careDueRows, ...careListRows].map((l) => l.id)),
-        ])
+        await thongKeMuaTheoLead(
+          [...new Set([...careDueRows, ...careListRows].map((l) => l.id))],
+          user,
+        )
       ).entries(),
     ].map(([id, t]) => [
       id,
@@ -548,7 +563,7 @@ export default async function MyLeadsPage({
             nhan={careNhan || undefined}
             month={cmon || undefined}
             byMonth={careByMonth}
-            thangNhanSo={thangNhanSo}
+            thangNhanSo={thangNhanSoHien}
             donTheoLead={donTheoLead}
           />
         </div>
@@ -557,7 +572,7 @@ export default async function MyLeadsPage({
   }
 
   // Hoạt động gần nhất + note mới nhất của lead mình (nhắc lần gọi trước, tránh gọi lặp)
-  const myInteractions = await getLeadInteractions(myLeads.map((l) => l.id));
+  const myInteractions = await getLeadInteractions(myLeads.map((l) => l.id), user);
   const myDupMap = findDuplicateSuspects(
     myLeads.map((l) => ({
       id: l.id,
@@ -716,7 +731,7 @@ export default async function MyLeadsPage({
             nhan={careNhan || undefined}
             month={cmon || undefined}
             byMonth={careByMonth}
-            thangNhanSo={thangNhanSo}
+            thangNhanSo={thangNhanSoHien}
             donTheoLead={donTheoLead}
           />
         </TabsContent>

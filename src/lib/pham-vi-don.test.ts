@@ -1,0 +1,84 @@
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { cheTien, xemTienLead, xemToanBoDon } from "@/lib/pham-vi-don";
+
+/**
+ * PHÂN QUYỀN ĐƠN & DOANH THU (29/09/2026) — khoá các quyết định để lần sửa sau không vô
+ * tình mở lại: chỉ admin xem toàn bộ; mọi trang/API tổng hợp doanh thu chặn ở máy chủ.
+ */
+describe("xemToanBoDon", () => {
+  it("chỉ admin hệ thống", () => {
+    expect(xemToanBoDon({ role: "admin" })).toBe(true);
+    for (const role of ["ql", "sale", "resale", "cskh"] as const) {
+      expect(xemToanBoDon({ role })).toBe(false);
+    }
+  });
+});
+
+describe("xemTienLead", () => {
+  const lead = { assignedTo: 5, resaleUserId: 9 };
+  it("người chốt (assigned_to) thấy, CSKH được giao chăm và QL không thấy", () => {
+    expect(xemTienLead({ id: 5, role: "sale" }, lead)).toBe(true);
+    expect(xemTienLead({ id: 9, role: "resale" }, lead)).toBe(false);
+    expect(xemTienLead({ id: 16, role: "ql" }, lead)).toBe(false);
+    expect(xemTienLead({ id: 1, role: "admin" }, lead)).toBe(true);
+  });
+});
+
+describe("cheTien", () => {
+  it("che số tiền, giữ số điện thoại", () => {
+    expect(cheTien("1 hộp canxi váng sữa 2.480.000")).toBe("1 hộp canxi váng sữa •••");
+    expect(cheTien("2 hộp d3k2 x 780k")).toBe("2 hộp d3k2 x •••");
+    expect(cheTien("COD 986.000₫ → 986.000₫")).toBe("COD ••• → •••");
+    expect(cheTien("gọi lại 0987936187 chiều nay")).toBe("gọi lại 0987936187 chiều nay");
+    expect(cheTien(null)).toBeNull();
+  });
+});
+
+const goc = join(__dirname, "..");
+const doc = (p: string) => readFileSync(join(goc, p), "utf8");
+
+describe("trang tổng hợp đơn/doanh thu chỉ admin", () => {
+  const TRANG = [
+    "app/(app)/dashboard/page.tsx",
+    "app/(app)/board/page.tsx",
+    "app/(app)/sales/page.tsx",
+    "app/(app)/sale/page.tsx",
+    "app/(app)/reconcile/page.tsx",
+    "app/(app)/ads/page.tsx",
+    "app/(app)/reports/overview/page.tsx",
+    "app/(app)/reports/funnel/page.tsx",
+    "app/(app)/reports/leaderboard/page.tsx",
+    "app/(app)/reports/monthly/page.tsx",
+    "app/(app)/reports/nhan-su/page.tsx",
+    "app/(app)/reports/data-thang/page.tsx",
+    "app/(app)/reports/product/page.tsx",
+    "app/(app)/reports/resale/page.tsx",
+    "app/(app)/reports/tin-nhan/page.tsx",
+  ];
+  it.each(TRANG)("%s", (p) => {
+    expect(doc(p)).toMatch(/requireRolePage\(user, \["admin"\]\)/);
+  });
+});
+
+describe("API xuất file / doanh thu toàn job chỉ admin", () => {
+  it.each([
+    "app/api/export/nhan-su/route.ts",
+    "app/api/export/resale/route.ts",
+    "app/api/export/sales/route.ts",
+    "app/api/ads/route.ts",
+  ])("%s", (p) => {
+    expect(doc(p)).toMatch(/requireApiUser\("admin"\)/);
+  });
+
+  it("xuất danh sách khách: tiền theo xemTienLead", () => {
+    expect(doc("app/api/export/leads/route.ts")).toMatch(/xemTienLead\(user, l\) \? l\.realValue/);
+  });
+});
+
+describe("thống kê mua hàng luôn biết người xem", () => {
+  it("thongKeMuaTheoLead bắt buộc tham số người xem", () => {
+    expect(doc("lib/ho-so-khach.ts")).toMatch(/nguoiXem: Pick<User, "id" \| "role"> \| null,/);
+  });
+});

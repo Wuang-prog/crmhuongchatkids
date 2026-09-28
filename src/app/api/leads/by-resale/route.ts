@@ -50,7 +50,13 @@ export async function GET(req: NextRequest) {
     .from(leads)
     .where(and(...conds))
     // Giá trị cao lên trước để khi chạm trần 200, khách "nặng ký" vẫn nằm trong tầm chọn.
-    .orderBy(desc(sql`coalesce(${leads.realValue}, ${leads.value}, 0)`), desc(leads.id))
+    // Admin: giá trị cao lên trước. Người khác (QL chia data) không được biết giá trị đơn
+    // của khách người khác → không sắp theo tiền, không trả tiền (29/09/2026).
+    .orderBy(
+      ...(user.role === "admin"
+        ? [desc(sql`coalesce(${leads.realValue}, ${leads.value}, 0)`), desc(leads.id)]
+        : [desc(leads.id)]),
+    )
     .limit(MAX_ASSIGN_BATCH);
 
   return NextResponse.json({
@@ -59,7 +65,7 @@ export async function GET(req: NextRequest) {
       id: l.id,
       name: splitImportCode(l.name).name,
       phone: l.phone,
-      realValue: l.realValue ?? l.value,
+      realValue: user.role === "admin" ? (l.realValue ?? l.value) : null,
     })),
   });
 }

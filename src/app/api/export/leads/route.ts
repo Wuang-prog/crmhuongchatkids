@@ -3,6 +3,7 @@ import { desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { leads, projects } from "@/db/schema";
 import { jsonError, requireApiUser, getMemberProjectIds } from "@/lib/api";
+import { cheTien, xemTienLead } from "@/lib/pham-vi-don";
 import { andAll, buildLeadConditions, type LeadFilters } from "@/lib/lead-filters";
 import { STATUS_META } from "@/lib/status-meta";
 import { formatCsvDateTime } from "@/lib/format";
@@ -78,8 +79,10 @@ export async function GET(req: NextRequest) {
         l.address,
         l.product,
         l.qty,
-        l.value,
-        l.realValue,
+        // Cùng luật với bảng /leads (29/09/2026, lib/pham-vi-don.ts): tiền chỉ người chốt /
+        // admin; ghi chú của khách người khác che số tiền.
+        xemTienLead(user, l) ? l.value : null,
+        xemTienLead(user, l) ? l.realValue : null,
         STATUS_META[l.status].label,
         l.assignee?.displayName,
         l.resaleUser?.displayName,
@@ -87,7 +90,7 @@ export async function GET(req: NextRequest) {
         formatCsvDateTime(l.closedAt),
         formatCsvDateTime(l.deliveredAt),
         formatCsvDateTime(l.henLaiAt),
-        l.note,
+        xemTienLead(user, l) ? l.note : cheTien(l.note),
       ]
         .map(csvCell)
         .join(","),

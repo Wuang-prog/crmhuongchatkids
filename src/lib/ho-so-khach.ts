@@ -1,5 +1,7 @@
 import "server-only";
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
+import type { User } from "@/db/schema";
+import { dieuKienDonCuaToi, dieuKienTaiMuaCuaToi, xemToanBoDon } from "@/lib/pham-vi-don";
 import { db } from "@/db";
 import { tinhHangKhach, type HangKhach, type KetQuaHang } from "@/lib/hang-khach";
 
@@ -94,10 +96,24 @@ function docThongKe(x: DongThongKe, now: number): ThongKeMua {
  * Một truy vấn cho N lead: đơn Nhanh gom theo trạng thái + top sản phẩm + tái mua.
  * `where` truyền vào để cron tính cả job (theo project) hoặc màn hình tính vài chục id.
  */
-async function truyVanThongKe(where: ReturnType<typeof sql>) {
+/**
+ * `pham` (29/09/2026 — phân quyền đơn): người KHÔNG phải admin chỉ được tính đơn GHI NHẬN
+ * CHO MÌNH (lib/pham-vi-don.ts) và tiền gắn trên lead khi mình đang giữ khách. `null` =
+ * toàn bộ (cron cache hạng, admin).
+ */
+type PhamThongKe = { donS: SQL; taiMua: SQL; uid: number } | null;
+
+async function truyVanThongKe(where: ReturnType<typeof sql>, pham: PhamThongKe = null) {
+  const tienLead = (c: "real_value" | "value") =>
+    pham
+      ? sql`case when assigned_to = ${pham.uid} then ${sql.raw(c)} end`
+      : sql.raw(c);
+  const donCuaToi = pham ? sql`and ${pham.donS}` : sql``;
+  const taiMuaCuaToi = pham ? sql`and ${pham.taiMua}` : sql``;
   return db.execute<DongThongKe>(sql`
     with l as (
-      select id, status, closed_at, real_value, value from leads where ${where}
+      select id, status, closed_at, ${tienLead("real_value")} as real_value, ${tienLead("value")} as value
+      from leads where ${where}
     ),
     don as (
       select s.lead_id,
@@ -108,7 +124,7 @@ async function truyVanThongKe(where: ReturnType<typeof sql>) {
              min(coalesce(s.shipped_at, s.created_at)) filter (where s.status = 'da_giao') as don_dau,
              max(coalesce(s.shipped_at, s.created_at)) filter (where s.status = 'da_giao') as don_cuoi
       from shipping_orders s
-      where s.lead_id in (select id from l) and s.is_mock = false
+      where s.lead_id in (select id from l) and s.is_mock = false ${donCuaToi}
       group by s.lead_id
     ),
     sp as (
@@ -118,7 +134,7 @@ async function truyVanThongKe(where: ReturnType<typeof sql>) {
         case when jsonb_typeof(s.raw_response -> 'products') = 'array'
              then s.raw_response -> 'products' else '[]'::jsonb end
       ) p
-      where s.lead_id in (select id from l) and s.is_mock = false and s.status = 'da_giao'
+      where s.lead_id in (select id from l) and s.is_mock = false and s.status = 'da_giao' ${donCuaToi}
       group by 1, 2
     ),
     sp_top as (
@@ -133,7 +149,7 @@ async function truyVanThongKe(where: ReturnType<typeof sql>) {
     ),
     tm as (
       select lead_id, count(*)::int as tm_so, coalesce(sum(value), 0) as tm_tien
-      from resale_orders where lead_id in (select id from l)
+      from resale_orders r where lead_id in (select id from l) ${taiMuaCuaToi}
       group by lead_id
     )
     select l.id as lead_id, l.status, l.closed_at, l.real_value, l.value,
@@ -156,12 +172,23 @@ async function truyVanThongKe(where: ReturnType<typeof sql>) {
 /** Thống kê mua hàng + hạng cho các lead đang hiển thị (card, trang chi tiết). */
 export async function thongKeMuaTheoLead(
   leadIds: number[],
+  /** Người đang xem — BẮT BUỘC ở mọi trang (29/09/2026): không phải admin thì chỉ tính đơn
+   *  ghi nhận cho người đó. `null` chỉ dành cho việc chạy nền. */
+  nguoiXem: Pick<User, "id" | "role"> | null,
   now = Date.now(),
 ): Promise<Map<number, ThongKeMua>> {
   const ra = new Map<number, ThongKeMua>();
   const ids = [...new Set(leadIds)].filter(Number.isInteger);
   if (ids.length === 0) return ra;
-  const r = await truyVanThongKe(sql`id in (${IN(ids)})`);
+  const pham: PhamThongKe =
+    nguoiXem && !xemToanBoDon(nguoiXem)
+      ? {
+          donS: await dieuKienDonCuaToi(nguoiXem, "s"),
+          taiMua: dieuKienTaiMuaCuaToi(nguoiXem, "r"),
+          uid: nguoiXem.id,
+        }
+      : null;
+  const r = await truyVanThongKe(sql`id in (${IN(ids)})`, pham);
   for (const x of r.rows) ra.set(Number(x.lead_id), docThongKe(x, now));
   return ra;
 }
