@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { loiTiengViet } from "@/lib/loi-api";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { baoPancake } from "./bao-pancake";
 import { formatMoney } from "@/lib/format";
 import type { HangKhach } from "@/lib/hang-khach";
 import { HangKhachBadge } from "@/components/hang-khach-badge";
@@ -109,6 +110,7 @@ export function CustomerPanel({
       toast.error(loiTiengViet(d?.error, res.status));
       return false;
     }
+    baoPancake(await res.json().catch(() => null));
     return true;
   }
 

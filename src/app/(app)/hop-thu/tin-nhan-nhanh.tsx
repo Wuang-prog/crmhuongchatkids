@@ -24,6 +24,7 @@ import {
 import {
   demLuotDung,
   luuTinNhanNhanh,
+  nhapMauTuPancake,
   xoaTinNhanNhanh,
 } from "./tin-nhan-nhanh-actions";
 
@@ -160,6 +161,10 @@ export function TinNhanNhanh({
           }}
           huy={() => setSoan(null)}
         />
+      )}
+
+      {laQuanLy && soan === null && (
+        <NhapTuPancake projectId={projectId} xong={() => router.refresh()} />
       )}
 
       <div className={cn("overflow-y-auto", laDt ? "max-h-[62dvh]" : "max-h-72")}>
@@ -375,5 +380,71 @@ function FormMau({
         </Button>
       </div>
     </div>
+  );
+}
+
+/**
+ * NHẬP MẪU CÂU TỪ PANCAKE — chỉ quản lý (28/09/2026). Dán token cá nhân Pancake (giống
+ * bước nối page), CRM kéo mẫu câu của mọi page trong job. Token không lưu lại.
+ */
+function NhapTuPancake({ projectId, xong }: { projectId: number; xong: () => void }) {
+  const [mo, setMo] = useState(false);
+  const [token, setToken] = useState("");
+  const [dang, batDau] = useTransition();
+  if (!mo) {
+    return (
+      <button
+        type="button"
+        onClick={() => setMo(true)}
+        className="text-primary self-start px-1 text-xs font-semibold hover:underline"
+      >
+        ⤓ Nhập mẫu câu từ Pancake
+      </button>
+    );
+  }
+  return (
+    <form
+      className="bg-muted/50 space-y-1.5 rounded-md p-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        batDau(async () => {
+          const r = await nhapMauTuPancake({ projectId, accessToken: token });
+          if (!r.ok) {
+            toast.error(r.error);
+            return;
+          }
+          toast.success(
+            `Đã nhập ${r.them} mẫu câu` +
+              (r.trung ? ` · ${r.trung} câu đã có, bỏ qua` : "") +
+              (r.chiAnh ? ` · ${r.chiAnh} mẫu chỉ có ảnh chưa nhập được` : ""),
+          );
+          if (r.loiPage.length) toast.warning(r.loiPage.join("; "));
+          setToken("");
+          setMo(false);
+          xong();
+        });
+      }}
+    >
+      <p className="text-muted-foreground text-[11px]">
+        Dán access token cá nhân Pancake (Account → Personal Settings) — giống lúc nối page.
+        Token chỉ dùng một lần, CRM không lưu.
+      </p>
+      <input
+        value={token}
+        onChange={(e) => setToken(e.target.value)}
+        placeholder="access token Pancake"
+        autoComplete="off"
+        className="border-input bg-card w-full rounded-md border px-2 py-1.5 text-base md:text-xs"
+      />
+      <div className="flex justify-end gap-1.5">
+        <Button type="button" variant="ghost" size="sm" onClick={() => setMo(false)}>
+          Huỷ
+        </Button>
+        <Button type="submit" size="sm" disabled={dang || token.trim().length < 10}>
+          {dang && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
+          Nhập
+        </Button>
+      </div>
+    </form>
   );
 }

@@ -8,6 +8,7 @@ import {
 } from "@/db/schema";
 import { decryptSecret } from "@/lib/crypto";
 import {
+  doiThePancake,
   guiTin,
   layHoiThoai,
   layThePage,
@@ -21,6 +22,7 @@ import { normalizePhone } from "@/lib/phone";
 import { isValidVnPhone } from "@/lib/lead-quality";
 import { isWholesalePhone } from "@/lib/wholesale";
 import { inArray } from "drizzle-orm";
+import { khoaThe } from "@/lib/mau-the";
 
 // ════════════════════════════════════════════════════════════════════════════
 // KÉO HỘI THOẠI TỪ PANCAKE VỀ CÙNG MỘT HỘP THƯ.
@@ -110,8 +112,33 @@ async function luuHoiThoaiPancake(
     soTinChuaDoc: c.chuaDoc ? 1 : 0,
     soTinNenTang: c.soTin,
     ...(c.tinCuoiTuKhach === null ? {} : { tinCuoiTuKhach: c.tinCuoiTuKhach }),
-    // Nhãn bên Pancake ghi đè nhãn CRM? KHÔNG — chỉ điền khi CRM chưa có, để công
-    // sale đã dán nhãn trong CRM không bị Pancake xoá.
+  };
+  // THẺ HAI CHIỀU (28/09/2026). Trước đây thẻ Pancake chỉ được điền khi CRM còn trống —
+  // gắn/gỡ trên Pancake sau đó không bao giờ về CRM. Nay thẻ CRM gắn cũng đẩy sang Pancake
+  // (dayThePancake), nên Pancake là nơi giữ ĐÚNG bộ thẻ-Pancake: phần thẻ có trên Pancake
+  // lấy theo Pancake, phần nhãn chỉ CRM có (Quan tâm, Boom hàng…) giữ nguyên.
+  const bangThe = await napThePancake(tk.projectId);
+  const gopThe = (crm: string[] | null): string[] | undefined => {
+    if (!c.coThe) return undefined;
+    // Không đọc được danh sách thẻ của page → không biết thẻ nào là của Pancake, giữ
+    // cách cũ: chỉ điền khi CRM trống.
+    if (!bangThe.idThe[tk.externalId]) {
+      return !crm?.length && c.nhan.length ? c.nhan : undefined;
+    }
+    const cuaPage = bangThe.idThe[tk.externalId];
+    const giu = (crm ?? []).filter((t) => !(khoaThe(t) in cuaPage));
+    const moi = [...giu];
+    const da = new Set(moi.map(khoaThe));
+    for (const t of c.nhan) {
+      if (!da.has(khoaThe(t))) {
+        da.add(khoaThe(t));
+        moi.push(t);
+      }
+    }
+    const cu = crm ?? [];
+    const giongNhau =
+      cu.length === moi.length && cu.every((t, i) => khoaThe(t) === khoaThe(moi[i]));
+    return giongNhau ? undefined : moi.slice(0, 12);
   };
 
   // 1) Đã có đúng id Pancake này → cập nhật.
@@ -127,7 +154,7 @@ async function luuHoiThoaiPancake(
       .update(conversations)
       .set({
         ...capNhat,
-        ...(!daCo.nhan?.length && c.nhan.length ? { nhan: c.nhan } : {}),
+        ...(gopThe(daCo.nhan) ? { nhan: gopThe(daCo.nhan) } : {}),
       })
       .where(eq(conversations.id, daCo.id));
     kq.hoiThoaiCapNhat++;
@@ -150,7 +177,7 @@ async function luuHoiThoaiPancake(
         .set({
           externalId: c.id,
           ...capNhat,
-          ...(!cu.nhan?.length && c.nhan.length ? { nhan: c.nhan } : {}),
+          ...(gopThe(cu.nhan) ? { nhan: gopThe(cu.nhan) } : {}),
         })
         .where(eq(conversations.id, cu.id));
       kq.hoiThoaiGhep++;
@@ -738,7 +765,13 @@ export async function traLoiPancake(
 export type ThePancake = { ten: string; mau: string };
 const mauCache = new Map<
   number,
-  { luc: number; mau: Record<string, string>; ds: ThePancake[] }
+  {
+    luc: number;
+    mau: Record<string, string>;
+    ds: ThePancake[];
+    /** id page Pancake → (khoá tên thẻ → id thẻ) — để đẩy thẻ CRM sang Pancake. */
+    idThe: Record<string, Record<string, number>>;
+  }
 >();
 const MAU_TTL_MS = 60 * 60_000;
 
@@ -759,6 +792,7 @@ async function napThePancake(projectId: number) {
   if (hit && Date.now() - hit.luc < MAU_TTL_MS) return hit;
   const mau: Record<string, string> = {};
   const ds: ThePancake[] = [];
+  const idThe: Record<string, Record<string, number>> = {};
   try {
     const tks = await db.query.channelAccounts.findMany({
       where: and(eq(channelAccounts.projectId, projectId), eq(channelAccounts.nhaCungCap, "pancake")),
@@ -768,12 +802,15 @@ async function napThePancake(projectId: number) {
       if (!token || !tk.externalId) continue;
       const r = await layThePage(token, tk.externalId);
       if ("loi" in r) continue;
+      const cuaPage: Record<string, number> = {};
       for (const t of r.the) {
-        const k = t.ten.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
-        if (mau[k]) continue; // page đầu giữ màu khi 2 page đặt khác nhau
-        mau[k] = t.mau;
-        ds.push({ ten: t.ten.trim(), mau: t.mau });
+        const k = khoaThe(t.ten);
+        if (!(k in cuaPage)) cuaPage[k] = t.id;
+        if (k in mau) continue; // page đầu giữ màu khi 2 page đặt khác nhau
+        mau[k] = /^#[0-9a-f]{6}$/i.test(t.mau) ? t.mau : "";
+        ds.push({ ten: t.ten.trim(), mau: mau[k] });
       }
+      idThe[tk.externalId] = cuaPage;
     }
   } catch {
     // không có màu thì thôi — không được làm sập hộp thư
@@ -783,7 +820,65 @@ async function napThePancake(projectId: number) {
     luc: ds.length ? Date.now() : Date.now() - MAU_TTL_MS + 5 * 60_000,
     mau,
     ds,
+    idThe,
   };
   mauCache.set(projectId, kq);
   return kq;
+}
+
+/**
+ * ĐẨY THẺ CRM SANG PANCAKE (28/09/2026 — chủ: "thẻ gắn trong CRM chưa tự cập nhật ngược
+ * sang Pancake"). So bộ thẻ cũ/mới của một hội thoại, gắn/gỡ từng thẻ có trên page
+ * Pancake. Nhãn chỉ CRM có (Quan tâm, Boom hàng…) không có trên Pancake → bỏ qua.
+ * Hội thoại không đi qua Pancake (nối API Facebook/Zalo) → không làm gì.
+ */
+export async function dayThePancake(
+  conversationId: number,
+  cu: string[],
+  moi: string[],
+): Promise<{ doi: number; boQua: string[]; loi?: string }> {
+  const ht = await db.query.conversations.findFirst({
+    where: eq(conversations.id, conversationId),
+  });
+  if (!ht?.channelAccountId) return { doi: 0, boQua: [] };
+  const tk = await db.query.channelAccounts.findFirst({
+    where: eq(channelAccounts.id, ht.channelAccountId),
+  });
+  if (!tk || tk.nhaCungCap !== "pancake" || !tk.externalId) return { doi: 0, boQua: [] };
+  const token = tokenCua(tk);
+  if (!token) return { doi: 0, boQua: [], loi: "page chưa có token Pancake" };
+
+  const kCu = new Set(cu.map(khoaThe));
+  const kMoi = new Set(moi.map(khoaThe));
+  const them = moi.filter((t) => !kCu.has(khoaThe(t)));
+  const bo = cu.filter((t) => !kMoi.has(khoaThe(t)));
+  if (them.length + bo.length === 0) return { doi: 0, boQua: [] };
+
+  let bang = (await napThePancake(tk.projectId)).idThe[tk.externalId];
+  // Thẻ vừa tạo trên Pancake sau lần nạp bộ nhớ đệm → nạp lại một lần.
+  if (!bang || [...them, ...bo].some((t) => !(khoaThe(t) in (bang ?? {})))) {
+    mauCache.delete(tk.projectId);
+    bang = (await napThePancake(tk.projectId)).idThe[tk.externalId];
+  }
+  if (!bang) return { doi: 0, boQua: [], loi: "không đọc được danh sách thẻ Pancake" };
+
+  const idPancake = idPancakeCua(ht.externalId, ht.khachExternalId, tk.externalId);
+  const boQua: string[] = [];
+  let doi = 0;
+  for (const [ds, action] of [
+    [them, "add"],
+    [bo, "remove"],
+  ] as const) {
+    for (const t of ds) {
+      const id = bang[khoaThe(t)];
+      if (id === undefined) {
+        boQua.push(t);
+        continue;
+      }
+      const r = await doiThePancake(token, tk.externalId, idPancake, id, action);
+      if (!r.ok) return { doi, boQua, loi: r.loi };
+      doi++;
+    }
+  }
+  return { doi, boQua };
 }

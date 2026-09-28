@@ -246,6 +246,8 @@ export type HoiThoaiPancake = {
   soTin: number;
   /** Nhãn bên Pancake — để sau này đồng bộ sang `conversations.nhan`. */
   nhan: string[];
+  /** Pancake CÓ trả trường `tags` — không có thì đừng coi là "hội thoại không còn thẻ". */
+  coThe: boolean;
   /** SĐT Pancake đã bắt được từ khách (`recent_phone_numbers`) — để gắn lead không cần đọc tin. */
   soDienThoai: string[];
   /** Quảng cáo dẫn tới hội thoại (`ad_ids`) — mắt xích phễu ads → chat. */
@@ -338,7 +340,7 @@ export async function layHoiThoai(
       }
       const tags = ((c.tags as Record<string, unknown>[] | undefined) ?? [])
         .filter((t) => t && t.text && !t.is_deactive)
-        .map((t) => String(t.text));
+        .map((t) => String(t.text).trim());
       // `recent_phone_numbers` là mảng object {phone_number, order_id} theo spec; có bản
       // trả mảng chuỗi — nhận cả hai.
       const sdt = ((c.recent_phone_numbers as unknown[] | undefined) ?? [])
@@ -363,6 +365,7 @@ export async function layHoiThoai(
         chuaDoc: c.seen === false,
         soTin: Number(c.message_count ?? 0),
         nhan: tags,
+        coThe: Array.isArray(c.tags),
         soDienThoai: sdt,
         quangCaoIds: ads,
       };
@@ -485,7 +488,112 @@ export async function layThePage(
   if (loi) return { loi };
   const ds = ((j.tags as Record<string, unknown>[] | undefined) ?? [])
     .filter((t) => t && t.text && !t.is_deactive)
-    .map((t) => ({ id: Number(t.id), ten: String(t.text), mau: String(t.color ?? "") }))
-    .filter((t) => /^#[0-9a-f]{6}$/i.test(t.mau));
+    .map((t) => ({ id: Number(t.id), ten: String(t.text), mau: String(t.color ?? "") }));
   return { the: ds };
+}
+
+/**
+ * GẮN / GỠ MỘT THẺ của hội thoại trên Pancake (28/09/2026 — thẻ gắn trong CRM đẩy ngược
+ * sang Pancake). Đo thật 28/09: POST .../conversations/{id}/tags {action, tag_id} →
+ * `{"data":[133],"success":true}` — `data` là danh sách id thẻ SAU khi đổi.
+ */
+export async function doiThePancake(
+  pageToken: string,
+  pageId: string,
+  conversationId: string,
+  tagId: number,
+  action: "add" | "remove",
+): Promise<{ ok: true } | { ok: false; loi: string }> {
+  const q = new URLSearchParams({ page_access_token: pageToken });
+  const j = await goi(
+    `${PUBLIC_V1}/pages/${encodeURIComponent(pageId)}/conversations/${encodeURIComponent(conversationId)}/tags?${q}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action, tag_id: String(tagId) }),
+    },
+  );
+  const loi = loiCua(j);
+  return loi ? { ok: false, loi } : { ok: true };
+}
+
+export type MauCauPancake = { tieuDe: string; noiDung: string; soAnh: number };
+
+/**
+ * MẪU CÂU TRẢ LỜI NHANH của một page (28/09/2026). API công khai (token page) KHÔNG có
+ * mẫu câu — đo 28/09 mọi đường /quick_replies đều trả trang HTML. Mẫu câu nằm trong cài
+ * đặt page ở API người dùng: GET /api/v1/pages/{id}/settings?access_token=<token cá nhân>.
+ * Hình dạng dữ liệu không có tài liệu nên dò mềm: tìm mảng đối tượng có "phím tắt" và
+ * "nội dung" lớn nhất trong cây JSON.
+ */
+export async function layMauCauPancake(
+  userToken: string,
+  pageId: string,
+): Promise<{ ds: MauCauPancake[] } | { loi: string }> {
+  const q = new URLSearchParams({ access_token: userToken });
+  const j = await goi(`${USER_API}/pages/${encodeURIComponent(pageId)}/settings?${q}`);
+  const loi = loiCua(j);
+  if (loi) return { loi };
+  const ds = timMauCau(j);
+  if (ds === null) {
+    return { loi: `khong_thay_mau_cau (khoá: ${Object.keys(j).slice(0, 12).join(",")})` };
+  }
+  return { ds };
+}
+
+const KHOA_TIEU_DE = ["shortcut", "short_cut", "keyword", "name", "title"];
+const KHOA_NOI_DUNG = ["messages", "message", "text", "content", "replies"];
+
+function chuoiCua(v: unknown): string {
+  if (typeof v === "string") return v;
+  if (Array.isArray(v)) return v.map(chuoiCua).filter(Boolean).join("\n");
+  if (v && typeof v === "object") {
+    const o = v as Record<string, unknown>;
+    for (const k of ["message", "text", "content", "body"]) {
+      if (typeof o[k] === "string") return o[k] as string;
+    }
+  }
+  return "";
+}
+
+function demAnh(v: unknown): number {
+  if (!v || typeof v !== "object") return 0;
+  let n = 0;
+  for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+    if (/photo|image|attachment|media/i.test(k) && Array.isArray(x)) n += x.length;
+    else if (x && typeof x === "object") n += demAnh(x);
+  }
+  return n;
+}
+
+/** Tìm mảng mẫu câu lớn nhất trong cây JSON; null = không thấy. Xuất ra để test. */
+export function timMauCau(goc: unknown): MauCauPancake[] | null {
+  let tot: Record<string, unknown>[] | null = null;
+  const duyet = (v: unknown, sau: number) => {
+    if (sau > 6 || !v || typeof v !== "object") return;
+    if (Array.isArray(v)) {
+      const obj = v.filter((x) => x && typeof x === "object" && !Array.isArray(x)) as Record<
+        string,
+        unknown
+      >[];
+      const hop =
+        obj.length > 0 &&
+        obj.every(
+          (o) =>
+            KHOA_TIEU_DE.some((k) => typeof o[k] === "string") &&
+            KHOA_NOI_DUNG.some((k) => k in o),
+        );
+      if (hop && (!tot || obj.length > tot.length)) tot = obj;
+      for (const x of v) duyet(x, sau + 1);
+      return;
+    }
+    for (const x of Object.values(v as Record<string, unknown>)) duyet(x, sau + 1);
+  };
+  duyet(goc, 0);
+  if (!tot) return null;
+  return (tot as Record<string, unknown>[]).map((o) => {
+    const tieuDe = String(KHOA_TIEU_DE.map((k) => o[k]).find((x) => typeof x === "string") ?? "");
+    const k = KHOA_NOI_DUNG.find((x) => x in o)!;
+    return { tieuDe: tieuDe.trim(), noiDung: chuoiCua(o[k]).trim(), soAnh: demAnh(o) };
+  });
 }

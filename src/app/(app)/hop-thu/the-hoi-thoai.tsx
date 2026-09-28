@@ -10,6 +10,7 @@ import { NHAN_SAN, NHAN_TOI_DA, NHAN_TOI_DA_KY_TU } from "@/lib/nhan-khach";
 import { loiTiengViet } from "@/lib/loi-api";
 import { khoaThe, kieuThe } from "@/lib/mau-the";
 import { cn } from "@/lib/utils";
+import { baoPancake } from "./bao-pancake";
 
 export type TheChon = { ten: string; mau: string };
 
@@ -67,6 +68,7 @@ export function TheHoiThoai({
         setDs(cu);
         return;
       }
+      baoPancake(await res.json().catch(() => null));
       router.refresh();
     } catch {
       toast.error("Lỗi mạng — chưa gắn được thẻ.");

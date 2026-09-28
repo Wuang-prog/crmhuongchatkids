@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { conversations } from "@/db/schema";
 import { jsonError, requireApiUser } from "@/lib/api";
 import { getProjectRole } from "@/lib/scope";
+import { dayThePancake } from "@/lib/hop-thu-pancake";
 
 export async function POST(req: NextRequest) {
   const { user, error } = await requireApiUser("admin", "ql", "sale", "resale", "cskh");
@@ -46,5 +47,16 @@ export async function POST(req: NextRequest) {
   if (Object.keys(capNhat).length === 0) return jsonError(400, "khong_co_gi_de_cap_nhat");
 
   await db.update(conversations).set(capNhat).where(eq(conversations.id, conversationId));
-  return NextResponse.json({ ok: true });
+
+  // Thẻ đổi → đẩy sang Pancake (28/09/2026). CRM đã lưu xong; Pancake lỗi thì báo để
+  // người dùng biết Pancake chưa khớp, không trả lỗi cả lượt.
+  let pancake: Awaited<ReturnType<typeof dayThePancake>> | null = null;
+  if (capNhat.nhan) {
+    try {
+      pancake = await dayThePancake(conversationId, ht.nhan ?? [], capNhat.nhan);
+    } catch (e) {
+      pancake = { doi: 0, boQua: [], loi: e instanceof Error ? e.message : "lỗi" };
+    }
+  }
+  return NextResponse.json({ ok: true, pancake });
 }

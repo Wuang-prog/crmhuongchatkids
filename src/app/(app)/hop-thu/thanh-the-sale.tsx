@@ -9,6 +9,7 @@ import { chuanHoaTen } from "@/lib/nhan-su-ban-hang";
 import { loiTiengViet } from "@/lib/loi-api";
 import { khoaThe, kieuThe } from "@/lib/mau-the";
 import { cn } from "@/lib/utils";
+import { baoPancake } from "./bao-pancake";
 
 export type SaleTheo = {
   id: number;
@@ -81,6 +82,7 @@ export function ThanhTheSale({
         setHienTai(cu);
         return;
       }
+      baoPancake(await res.json().catch(() => null));
       setMo(false); // màn nhỏ: chọn xong thu lại, trả chỗ cho khung chat
       router.refresh();
     } catch {
