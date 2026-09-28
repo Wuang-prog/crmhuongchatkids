@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
+import * as mod from "@/lib/pham-vi-don";
 import { join } from "node:path";
 import {
   cheTien,
@@ -110,5 +111,16 @@ describe("ghiChuChamHien", () => {
     expect(ghiChuChamHien({ role: "resale" }, "Khách hẹn gọi lại, báo giá 780k")).toBe(
       "Khách hẹn gọi lại, báo giá •••",
     );
+  });
+});
+
+describe("cheLichSuMua", () => {
+  it("bỏ tóm tắt mua có tiền tố note:, giữ mốc giờ", () => {
+    const { cheLichSuMua } = mod;
+    expect(
+      cheLichSuMua(
+        "ngày giao: 2026-07-15T05:00:00.000Z · hẹn chăm sóc: xóa · note: Đã mua 2 đơn thành công (Nhanh) · lần đầu 02/09/2025 · tổng 3.613.200₫ · Import Nhanh — cần chia resale",
+      ),
+    ).toBe("ngày giao: 2026-07-15T05:00:00.000Z · hẹn chăm sóc: xóa · Import Nhanh — cần chia resale");
   });
 });

@@ -165,7 +165,13 @@ export function cheLichSuMua(s: string | null): string | null {
   if (!s) return s;
   const giu = s
     .split(/\s+·\s+/)
-    .filter((p) => !/^(đã mua \d+ đơn|lần đầu |gần nhất |ngày \d|tổng |sp:)/iu.test(p.trim()));
+    .filter(
+      (p) =>
+        !/^(đã mua \d+ đơn|lần đầu |gần nhất |ngày \d|tổng |sp:)/iu.test(
+          // Bản ghi cũ có tiền tố "note: " / "ghi chú: " trước tóm tắt mua.
+          p.trim().replace(/^(?:note|ghi chú|resale note)\s*:\s*/iu, ""),
+        ),
+    );
   const ra = cheTien(giu.join(" · "))?.trim();
   return ra ? ra : null;
 }
@@ -177,6 +183,7 @@ export function cheLichSuMua(s: string | null): string | null {
 export function cheTien(s: string | null): string | null {
   if (!s) return s;
   return s
-    .replace(/\b\d{1,3}(?:[.,]\d{3})+(?:\s*(?:đ|₫|vnđ|vnd|đồng))?/gi, "•••")
+    // (?<![:\d]) — không che phần giây của mốc giờ "05:00:00.000Z".
+    .replace(/(?<![:\d])\b\d{1,3}(?:[.,]\d{3})+(?:\s*(?:đ|₫|vnđ|vnd|đồng))?/gi, "•••")
     .replace(/\b\d+(?:[.,]\d+)?\s*(?:k|tr|triệu|nghìn|ngàn|đ|₫|vnđ|vnd|đồng)(?![\p{L}])/giu, "•••");
 }
