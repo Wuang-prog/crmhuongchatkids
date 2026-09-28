@@ -29,22 +29,27 @@ type Tab = {
  * chọn mục); 4 màn dùng suốt ngày nay còn 1 chạm, ngón cái với tới được vì nằm ở đáy.
  * Danh sách tab bám đúng quyền của từng role (sale không vào được /queue, /leads —
  * hiện tab dẫn tới trang 403 là bẫy).
+ * 28/09/2026: thêm tab Hộp thư cho mọi role (chủ: "trả lại thanh tab dưới" — hộp thư giờ
+ * là màn làm việc chính, phải 1 chạm là tới).
  */
 const TABS_BY_ROLE: Record<string, Tab[]> = {
   admin: [
     { href: "/my", label: "Việc", Icon: PhoneCall, badge: "needCall" },
     { href: "/queue", label: "Hàng chờ", Icon: Inbox, badge: "queue" },
+    { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
     { href: "/leads", label: "Lead", Icon: TableProperties },
     { href: "/search", label: "Tìm", Icon: Search },
   ],
   ql: [
     { href: "/my", label: "Việc", Icon: PhoneCall, badge: "needCall" },
     { href: "/queue", label: "Hàng chờ", Icon: Inbox, badge: "queue" },
+    { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
     { href: "/leads", label: "Lead", Icon: TableProperties },
     { href: "/search", label: "Tìm", Icon: Search },
   ],
   sale: [
     { href: "/my", label: "Việc", Icon: PhoneCall, badge: "needCall" },
+    { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
     { href: "/search", label: "Tìm", Icon: Search },
   ],
   // CSKH page (25/09/2026): làm việc ở hộp thư, không có hàng gọi. Ô Tìm chỉ ra khách
@@ -57,6 +62,7 @@ const TABS_BY_ROLE: Record<string, Tab[]> = {
   ],
   resale: [
     { href: "/my", label: "Chăm sóc", Icon: HeartHandshake },
+    { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
     { href: "/search", label: "Tìm", Icon: Search },
   ],
 };

@@ -414,7 +414,7 @@ export function CustomerPanel({
       </section>
 
       {/* Ghi chú */}
-      <section>
+      <section id="ghi-chu" className="scroll-mt-4">
         <p className="text-muted-foreground mb-1.5 text-[10px] font-semibold uppercase">
           Ghi chú nội bộ
         </p>

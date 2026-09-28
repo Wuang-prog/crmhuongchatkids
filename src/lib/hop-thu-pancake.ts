@@ -735,13 +735,30 @@ export async function traLoiPancake(
 // Đọc thẳng màu thẻ của từng page Pancake trong job, gộp lại theo tên thẻ đã chuẩn hoá.
 // Cache 1 giờ trong tiến trình: màu thẻ gần như không đổi, còn Pancake thì hay chặn tần
 // suất — không được gọi mỗi lần mở hộp thư. Lỗi → trả map rỗng, giao diện dùng màu mặc định.
-const mauCache = new Map<number, { luc: number; mau: Record<string, string> }>();
+export type ThePancake = { ten: string; mau: string };
+const mauCache = new Map<
+  number,
+  { luc: number; mau: Record<string, string>; ds: ThePancake[] }
+>();
 const MAU_TTL_MS = 60 * 60_000;
 
 export async function layMauThePancake(projectId: number): Promise<Record<string, string>> {
+  return (await napThePancake(projectId)).mau;
+}
+
+/**
+ * TOÀN BỘ THẺ PANCAKE của job, đúng thứ tự trên Pancake (28/09/2026 — bảng "Gắn thẻ hội
+ * thoại" giống Pancake). Cùng bộ nhớ đệm với màu thẻ.
+ */
+export async function layDsThePancake(projectId: number): Promise<ThePancake[]> {
+  return (await napThePancake(projectId)).ds;
+}
+
+async function napThePancake(projectId: number) {
   const hit = mauCache.get(projectId);
-  if (hit && Date.now() - hit.luc < MAU_TTL_MS) return hit.mau;
+  if (hit && Date.now() - hit.luc < MAU_TTL_MS) return hit;
   const mau: Record<string, string> = {};
+  const ds: ThePancake[] = [];
   try {
     const tks = await db.query.channelAccounts.findMany({
       where: and(eq(channelAccounts.projectId, projectId), eq(channelAccounts.nhaCungCap, "pancake")),
@@ -753,16 +770,20 @@ export async function layMauThePancake(projectId: number): Promise<Record<string
       if ("loi" in r) continue;
       for (const t of r.the) {
         const k = t.ten.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
-        if (!mau[k]) mau[k] = t.mau; // page đầu giữ màu khi 2 page đặt khác nhau
+        if (mau[k]) continue; // page đầu giữ màu khi 2 page đặt khác nhau
+        mau[k] = t.mau;
+        ds.push({ ten: t.ten.trim(), mau: t.mau });
       }
     }
   } catch {
     // không có màu thì thôi — không được làm sập hộp thư
   }
   // Lấy được rỗng (Pancake đang chặn) thì chỉ giữ 5 phút rồi thử lại, không khoá 1 giờ.
-  mauCache.set(projectId, {
-    luc: Object.keys(mau).length ? Date.now() : Date.now() - MAU_TTL_MS + 5 * 60_000,
+  const kq = {
+    luc: ds.length ? Date.now() : Date.now() - MAU_TTL_MS + 5 * 60_000,
     mau,
-  });
-  return mau;
+    ds,
+  };
+  mauCache.set(projectId, kq);
+  return kq;
 }

@@ -10,6 +10,8 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { useIsMobile } from "@/hooks/use-is-mobile";
 import { cn } from "@/lib/utils";
 import {
   BIEN_HO_TRO,
@@ -73,6 +75,9 @@ export function TinNhanNhanh({
   const oTim = useRef<HTMLInputElement>(null);
 
   const loc = useMemo(() => locTinNhanNhanh(ds, tu), [ds, tu]);
+  // ĐIỆN THOẠI (28/09/2026 — chủ gửi ảnh Pancake): bảng trượt từ đáy, đánh số, chữ to,
+  // chiếm gần hết màn — ô bật lên nhỏ phía trên bàn phím khó bấm.
+  const laDt = useIsMobile();
 
   /** Đóng là dọn sạch: lần mở sau bắt đầu từ danh sách đầy, không dính từ tìm cũ. */
   function dongMo(v: boolean) {
@@ -90,20 +95,133 @@ export function TinNhanNhanh({
     dongMo(false);
   }
 
-  return (
-    <Popover open={mo} onOpenChange={dongMo}>
-      <PopoverTrigger asChild>
+  const nut = (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      title="Tin nhắn nhanh (gõ / ở ô trống)"
+      className="shrink-0 gap-1 self-end px-2"
+      onClick={laDt ? () => dongMo(true) : undefined}
+    >
+      <Zap className="size-4" aria-hidden />
+      <span className="sr-only sm:not-sr-only sm:text-xs">Tin nhanh</span>
+    </Button>
+  );
+  const than = (
+    <>
+      <div className="flex items-center gap-1.5">
+        <input
+          ref={oTim}
+          value={tu}
+          onChange={(e) => {
+            setTu(e.target.value);
+            // Danh sách co lại sau khi gõ — con trỏ chọn phải về đầu, không thì
+            // Enter gửi nhầm mẫu đứng ở vị trí cũ.
+            setChiSo(0);
+          }}
+          placeholder="Tìm câu trả lời…"
+          aria-label="Tìm tin nhắn nhanh"
+          className="border-input bg-card min-w-0 flex-1 rounded-md border px-2 py-1.5 text-base outline-none focus:border-ring focus:ring-3 focus:ring-ring/30 md:text-sm"
+          onKeyDown={(e) => {
+            if (soan !== null) return;
+            if (e.key === "ArrowDown") {
+              e.preventDefault();
+              setChiSo((i) => Math.min(i + 1, loc.length - 1));
+            } else if (e.key === "ArrowUp") {
+              e.preventDefault();
+              setChiSo((i) => Math.max(i - 1, 0));
+            } else if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              const m = loc[chiSo];
+              if (m) dung(m);
+            }
+          }}
+        />
         <Button
           type="button"
-          variant="outline"
+          variant={soan === 0 ? "secondary" : "ghost"}
           size="sm"
-          title="Tin nhắn nhanh (gõ / ở ô trống)"
-          className="shrink-0 gap-1 self-end px-2"
+          className="shrink-0 gap-1 px-2"
+          onClick={() => setSoan(soan === 0 ? null : 0)}
         >
-          <Zap className="size-4" aria-hidden />
-          <span className="sr-only sm:not-sr-only sm:text-xs">Tin nhanh</span>
+          <Plus className="size-4" aria-hidden />
+          <span className="text-xs">Thêm</span>
         </Button>
-      </PopoverTrigger>
+      </div>
+
+      {soan !== null && (
+        <FormMau
+          projectId={projectId}
+          mau={soan === 0 ? null : (ds.find((m) => m.id === soan) ?? null)}
+          xong={() => {
+            setSoan(null);
+            router.refresh();
+          }}
+          huy={() => setSoan(null)}
+        />
+      )}
+
+      <div className={cn("overflow-y-auto", laDt ? "max-h-[62dvh]" : "max-h-72")}>
+        {loc.length === 0 ? (
+          <p className="text-muted-foreground px-1 py-3 text-xs">
+            {ds.length === 0
+              ? "Job chưa có câu mẫu nào. Bấm “Thêm” để lưu câu bạn hay gõ nhất."
+              : "Không có câu mẫu nào khớp."}
+          </p>
+        ) : (
+          <ul className="space-y-0.5">
+            {loc.map((m, i) => (
+              <li key={m.id} className="group/mau relative">
+                <button
+                  type="button"
+                  onClick={() => dung(m)}
+                  onMouseEnter={() => setChiSo(i)}
+                  className={cn(
+                    "w-full rounded-md px-2 py-1.5 pr-14 text-left transition-colors",
+                    i === chiSo ? "bg-muted" : "hover:bg-muted/60",
+                  )}
+                >
+                  <span className="block truncate text-xs font-semibold">
+                    {m.tieuDe}
+                  </span>
+                  <span className="text-muted-foreground line-clamp-2 block text-xs whitespace-pre-wrap">
+                    {thayBienTinNhan(m.noiDung, bien)}
+                  </span>
+                </button>
+                {(laQuanLy || m.nguoiTao === toiLaAi) && (
+                  <span className="absolute top-1 right-1 flex gap-0.5 opacity-0 transition-opacity group-hover/mau:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
+                    <NutSua onClick={() => setSoan(m.id)} />
+                    <NutXoa id={m.id} tieuDe={m.tieuDe} />
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </>
+  );
+
+  if (laDt) {
+    return (
+      <>
+        {nut}
+        <Sheet open={mo} onOpenChange={dongMo}>
+          <SheetContent side="bottom" className="max-h-[85dvh] gap-2 rounded-t-2xl p-3 pt-4">
+            <SheetTitle className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
+              Mẫu câu trả lời nhanh
+            </SheetTitle>
+            {than}
+          </SheetContent>
+        </Sheet>
+      </>
+    );
+  }
+
+  return (
+    <Popover open={mo} onOpenChange={dongMo}>
+      <PopoverTrigger asChild>{nut}</PopoverTrigger>
       <PopoverContent
         align="start"
         side="top"
@@ -113,96 +231,7 @@ export function TinNhanNhanh({
           oTim.current?.focus();
         }}
       >
-        <div className="flex items-center gap-1.5">
-          <input
-            ref={oTim}
-            value={tu}
-            onChange={(e) => {
-              setTu(e.target.value);
-              // Danh sách co lại sau khi gõ — con trỏ chọn phải về đầu, không thì
-              // Enter gửi nhầm mẫu đứng ở vị trí cũ.
-              setChiSo(0);
-            }}
-            placeholder="Tìm câu trả lời…"
-            aria-label="Tìm tin nhắn nhanh"
-            className="border-input bg-card min-w-0 flex-1 rounded-md border px-2 py-1.5 text-base outline-none focus:border-ring focus:ring-3 focus:ring-ring/30 md:text-sm"
-            onKeyDown={(e) => {
-              if (soan !== null) return;
-              if (e.key === "ArrowDown") {
-                e.preventDefault();
-                setChiSo((i) => Math.min(i + 1, loc.length - 1));
-              } else if (e.key === "ArrowUp") {
-                e.preventDefault();
-                setChiSo((i) => Math.max(i - 1, 0));
-              } else if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                const m = loc[chiSo];
-                if (m) dung(m);
-              }
-            }}
-          />
-          <Button
-            type="button"
-            variant={soan === 0 ? "secondary" : "ghost"}
-            size="sm"
-            className="shrink-0 gap-1 px-2"
-            onClick={() => setSoan(soan === 0 ? null : 0)}
-          >
-            <Plus className="size-4" aria-hidden />
-            <span className="text-xs">Thêm</span>
-          </Button>
-        </div>
-
-        {soan !== null && (
-          <FormMau
-            projectId={projectId}
-            mau={soan === 0 ? null : (ds.find((m) => m.id === soan) ?? null)}
-            xong={() => {
-              setSoan(null);
-              router.refresh();
-            }}
-            huy={() => setSoan(null)}
-          />
-        )}
-
-        <div className="max-h-72 overflow-y-auto">
-          {loc.length === 0 ? (
-            <p className="text-muted-foreground px-1 py-3 text-xs">
-              {ds.length === 0
-                ? "Job chưa có câu mẫu nào. Bấm “Thêm” để lưu câu bạn hay gõ nhất."
-                : "Không có câu mẫu nào khớp."}
-            </p>
-          ) : (
-            <ul className="space-y-0.5">
-              {loc.map((m, i) => (
-                <li key={m.id} className="group/mau relative">
-                  <button
-                    type="button"
-                    onClick={() => dung(m)}
-                    onMouseEnter={() => setChiSo(i)}
-                    className={cn(
-                      "w-full rounded-md px-2 py-1.5 pr-14 text-left transition-colors",
-                      i === chiSo ? "bg-muted" : "hover:bg-muted/60",
-                    )}
-                  >
-                    <span className="block truncate text-xs font-semibold">
-                      {m.tieuDe}
-                    </span>
-                    <span className="text-muted-foreground line-clamp-2 block text-xs whitespace-pre-wrap">
-                      {thayBienTinNhan(m.noiDung, bien)}
-                    </span>
-                  </button>
-                  {(laQuanLy || m.nguoiTao === toiLaAi) && (
-                    <span className="absolute top-1 right-1 flex gap-0.5 opacity-0 transition-opacity group-hover/mau:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
-                      <NutSua onClick={() => setSoan(m.id)} />
-                      <NutXoa id={m.id} tieuDe={m.tieuDe} />
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+        {than}
       </PopoverContent>
     </Popover>
   );

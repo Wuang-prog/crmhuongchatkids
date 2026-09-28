@@ -1,5 +1,5 @@
-import { and, count, desc, eq, ilike, isNotNull, isNull, or, sql } from "drizzle-orm";
-import { ChevronLeft, MessagesSquare, Search } from "lucide-react";
+import { and, count, desc, eq, ilike, isNull, or, sql } from "drizzle-orm";
+import { ChevronLeft, MessagesSquare, Pin, Search, StickyNote } from "lucide-react";
 import Link from "next/link";
 import { db } from "@/db";
 import {
@@ -7,6 +7,7 @@ import {
   conversationMessages,
   conversationNotes,
   conversations,
+  hoiThoaiGhim,
   leads,
   nhanhSettings,
   shippingOrders,
@@ -23,11 +24,10 @@ import { CustomerPanel, type DonTrongChat } from "./customer-panel";
 import { ThanhSale } from "./thanh-sale";
 import { ThanhTheSale, type SaleTheo } from "./thanh-the-sale";
 import { docNhanSuBanHang } from "@/lib/so-lieu-ban-hang";
-import { layMauThePancake } from "@/lib/hop-thu-pancake";
+import { layDsThePancake, layMauThePancake } from "@/lib/hop-thu-pancake";
 import { khoaThe, kieuThe } from "@/lib/mau-the";
 import { TuDongMoi } from "./tu-dong-moi";
 import { KhoiLoc, KhungHopThu, NutMoLoc } from "./khung-gon";
-import { DaiGhim, NutGhim } from "./ghim-tin";
 import { UserAvatar } from "@/components/user-avatar";
 import { getNhanhCarriers, isNhanhMock } from "@/lib/nhanh";
 import { getNhanhProductPicks } from "@/lib/nhanh-catalog";
@@ -37,6 +37,7 @@ import { keoTinCuaHoiThoai } from "@/lib/hop-thu-meta";
 import { getProjectTeam, vaiTroDat } from "@/lib/scope";
 import { GiaoInline } from "./giao-inline";
 import { TheHoiThoai } from "./the-hoi-thoai";
+import { MenuHoiThoai } from "./menu-hoi-thoai";
 import { NoProject } from "@/components/no-project";
 import { goiYLeadTheoTen } from "@/lib/goi-y-ghep-lead";
 import { docNguonNhanSu } from "@/lib/nhanh-nguon-nhan-su";
@@ -214,9 +215,7 @@ export default async function InboxPage({
         : undefined,
   );
 
-  // Lấy DƯ 1 dòng để biết còn nữa hay không mà không phải đếm lại lần hai.
-  const duLieu = await db
-    .select({
+  const cotDs = {
       id: conversations.id,
       khachTen: conversations.khachTen,
       tinCuoi: conversations.tinCuoi,
@@ -229,20 +228,41 @@ export default async function InboxPage({
       assignedTo: conversations.assignedTo,
       page: channelAccounts.ten,
       kenh: channelAccounts.kenh,
-    })
-    .from(conversations)
-    .leftJoin(
-      channelAccounts,
-      eq(channelAccounts.id, conversations.channelAccountId),
-    )
-    .where(dieuKien)
-    .orderBy(desc(conversations.tinCuoiAt))
-    .limit(soHien + 1);
-  const [nhanSuJob, nhanSuBan, mauThe] = await Promise.all([
+  };
+  // Lấy DƯ 1 dòng để biết còn nữa hay không mà không phải đếm lại lần hai.
+  const [duLieu, dsGhim] = await Promise.all([
+    db
+      .select(cotDs)
+      .from(conversations)
+      .leftJoin(
+        channelAccounts,
+        eq(channelAccounts.id, conversations.channelAccountId),
+      )
+      .where(dieuKien)
+      .orderBy(desc(conversations.tinCuoiAt))
+      .limit(soHien + 1),
+    // HỘI THOẠI TÔI ĐÃ GHIM (28/09/2026) — luôn nằm đầu danh sách (vẫn theo bộ lọc đang
+    // bật). Truy vấn riêng, không ORDER BY "có ghim" trên cả 300 nghìn hội thoại.
+    db
+      .select(cotDs)
+      .from(hoiThoaiGhim)
+      .innerJoin(conversations, eq(conversations.id, hoiThoaiGhim.conversationId))
+      .leftJoin(
+        channelAccounts,
+        eq(channelAccounts.id, conversations.channelAccountId),
+      )
+      .where(and(eq(hoiThoaiGhim.userId, user.id), dieuKien))
+      .orderBy(desc(hoiThoaiGhim.createdAt))
+      .limit(50),
+  ]);
+  const idGhim = new Set(dsGhim.map((c) => c.id));
+  const [nhanSuJob, nhanSuBan, mauThe, dsThe] = await Promise.all([
     getProjectTeam(project.id),
     docNhanSuBanHang(project.id),
     // Màu thẻ thật trên Pancake (cache 1 giờ) — tên sale cùng màu như đội quen nhìn.
     layMauThePancake(project.id),
+    // Toàn bộ thẻ Pancake (đúng thứ tự, đúng màu) cho bảng "Gắn thẻ hội thoại".
+    layDsThePancake(project.id),
   ]);
   // Thanh SALE theo THẺ PANCAKE (25/09/2026): đội Sale chat đang làm, có khai thẻ tên.
   const saleTheo: SaleTheo[] = nhanSuBan
@@ -251,7 +271,10 @@ export default async function InboxPage({
   const laQuanLy = vaiTroDat(vaiTro, ["project_admin", "ql"]);
   const tenNhanSu = new Map(nhanSuJob.map((u) => [u.id, u.displayName]));
   const conNua = duLieu.length > soHien;
-  const ds = conNua ? duLieu.slice(0, soHien) : duLieu;
+  const ds = [
+    ...dsGhim,
+    ...(conNua ? duLieu.slice(0, soHien) : duLieu).filter((c) => !idGhim.has(c.id)),
+  ];
 
   // THANH CÔNG CỤ MỎNG (25/09/2026 — chủ: "các thanh ở trên cần ẩn hiện hợp lý hơn, chiếm
   // diện tích quá nhiều, cần nổi bật đoạn chat"). Gộp tiêu đề + tìm + lọc + chọn page +
@@ -433,7 +456,6 @@ export default async function InboxPage({
         noiDung: conversationMessages.noiDung,
         dinhKem: conversationMessages.dinhKem,
         guiLuc: conversationMessages.guiLuc,
-        ghimLuc: conversationMessages.ghimLuc,
         // Tên nhân viên đã trả lời (chỉ tin gửi QUA CRM mới có gui_boi; trả lời ngoài
         // Business Suite thì Facebook không cho biết ai gửi → hiện "Shop").
         nhanVien: users.displayName,
@@ -519,7 +541,7 @@ export default async function InboxPage({
 
   // Gợi ý hồ sơ TRÙNG TÊN khi hội thoại chưa nối ai (18/09/2026) — người trả lời bấm
   // xác nhận, KHÔNG tự nối. Xem lib/goi-y-ghep-lead.ts.
-  const [ghiChu, goiYLead, mauNhanh, tinGhim] = await Promise.all([
+  const [ghiChu, goiYLead, mauNhanh] = await Promise.all([
     db
       .select({
         id: conversationNotes.id,
@@ -551,23 +573,6 @@ export default async function InboxPage({
           .orderBy(desc(tinNhanNhanh.soLanDung), desc(tinNhanNhanh.updatedAt))
           .limit(200)
       : Promise.resolve([]),
-    // TIN ĐÃ GHIM (28/09/2026) — đọc riêng vì tin ghim có thể cũ hơn 60 tin đang nạp.
-    db
-      .select({
-        id: conversationMessages.id,
-        noiDung: conversationMessages.noiDung,
-        tuKhach: conversationMessages.tuKhach,
-        nhanVien: users.displayName,
-      })
-      .from(conversationMessages)
-      .leftJoin(users, eq(users.id, conversationMessages.guiBoi))
-      .where(
-        and(
-          eq(conversationMessages.conversationId, chon.id),
-          isNotNull(conversationMessages.ghimLuc),
-        ),
-      )
-      .orderBy(desc(conversationMessages.ghimLuc)),
   ]);
 
   return (
@@ -575,7 +580,12 @@ export default async function InboxPage({
     // 20px, xl 24px) rồi để lưới ăn phần còn lại bằng flex-1. Trước đây lưới đặt cứng
     // `100dvh − 14rem` = đoán chiều cao đầu trang; khối lọc có thêm hàng "Page" khi job
     // có 2 page nên đoán hụt → cả trang cuộn, đầu trang bị khuất (ảnh chủ gửi 25/09).
-    <KhungHopThu khoa={sp.c ?? ""} className="space-y-3 md:flex md:h-[calc(100dvh-6.5rem)] md:flex-col md:gap-3 md:space-y-0 xl:h-[calc(100dvh-7rem)]">
+    <KhungHopThu
+      khoa={sp.c ?? ""}
+      // Điện thoại, màn danh sách: <main> chừa pb-24 (96px) cho thanh tab dưới nhưng thanh
+      // tab chỉ cao 48px — khung danh sách cao hết màn sẽ làm trang cuộn thừa 48px (chủ
+      // 28/09 thấy "tự nhiên có khoảng trống"). Kéo đáy lên đúng phần thừa đó.
+      className={cn(!daChon && "max-md:-mb-12", "space-y-3 md:flex md:h-[calc(100dvh-6.5rem)] md:flex-col md:gap-3 md:space-y-0 xl:h-[calc(100dvh-7rem)]")}>
       {/* Tiêu đề to + mô tả nay gộp vào thanh công cụ mỏng (xem boLoc) — số liệu tóm
           tắt để ở tooltip + chữ nhỏ màn rộng, nhường chỗ cho khung chat. */}
       <KhoiLoc className={cn(daChon && "hidden md:block")}>
@@ -631,7 +641,7 @@ export default async function InboxPage({
         {/* Danh sách hội thoại */}
         <div
           className={cn(
-            "hc-panel max-h-[calc(100dvh-6.75rem)] min-w-0 overflow-y-auto md:row-span-2 md:max-h-none lg:row-span-1",
+            "hc-panel max-h-[calc(100dvh-4.125rem-env(safe-area-inset-bottom))] min-w-0 overflow-y-auto md:row-span-2 md:max-h-none lg:row-span-1",
             daChon && "hidden md:block",
           )}
         >
@@ -665,6 +675,12 @@ export default async function InboxPage({
                 <span className="text-foreground flex-1 truncate text-sm font-semibold">
                   {c.khachTen ?? "Khách"}
                 </span>
+                {idGhim.has(c.id) && (
+                  <Pin
+                    className="size-3.5 shrink-0 fill-amber-400 text-amber-500"
+                    aria-label="Đã ghim"
+                  />
+                )}
                 {c.soTinChuaDoc > 0 && (
                   <span className="bg-primary text-primary-foreground inline-flex min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold">
                     {c.soTinChuaDoc}
@@ -737,26 +753,42 @@ export default async function InboxPage({
             // ở chế độ gọn, xem khung-gon.tsx) để TIN NHẮN cuộn bên trong và ô trả lời
             // luôn nằm trong tầm mắt — để cao tự do thì tin dài đẩy ô trả lời xuống tận
             // cuối trang, sale phải cuộn cả trang mới nhắn được.
-            "hc-panel flex h-[calc(100dvh-6.75rem)] min-h-[22rem] min-w-0 flex-col md:col-start-2 md:row-start-1 md:h-auto",
+            "hc-panel relative flex h-[calc(100dvh-4.125rem-env(safe-area-inset-bottom))] min-h-[22rem] min-w-0 flex-col md:col-start-2 md:row-start-1 md:h-auto",
             !daChon && "hidden md:flex",
           )}
         >
-          <div className="border-border/75 bg-card/85 relative flex flex-wrap items-center gap-x-2 gap-y-1 border-b px-2.5 py-1.5">
+          {/* ĐẦU KHUNG CHAT KIỂU PANCAKE (28/09/2026 — chủ gửi ảnh Pancake):
+              [<] ảnh · tên + page  ……  [thẻ] [ghi chú] [≡]. Điện thoại gọn MỘT dòng: chip
+              thẻ, nút Lên đơn và ô giao sale dời vào ≡ (Lên đơn còn ở tab "Tạo đơn" bên
+              dưới); từ md hiện lại đủ trên cùng hàng như trước. */}
+          <div className="border-border/75 bg-card/85 relative flex items-center gap-2 border-b px-2.5 py-1.5 md:flex-wrap md:gap-y-1">
             {/* Quay lại danh sách — chỉ cần trên điện thoại (máy tính thấy cả 2 cột). */}
             <Link
               href={duongDan({ c: undefined })}
               aria-label="Quay lại danh sách hội thoại"
-              className="text-muted-foreground hover:text-foreground -ml-1 shrink-0 md:hidden"
+              className="text-muted-foreground hover:text-foreground -ml-1 shrink-0 p-1 md:hidden"
             >
-              <ChevronLeft className="size-5" aria-hidden />
+              <ChevronLeft className="size-6" aria-hidden />
             </Link>
-            <span className="text-foreground truncate font-bold max-md:max-w-[48vw]">
-              {chon.khachTen ?? "Khách"}
-            </span>
+            <UserAvatar
+              name={chon.khachTen ?? "Khách"}
+              className="size-9 shrink-0 text-[11px] md:size-8"
+            />
+            <div className="min-w-0 max-md:flex-1">
+              <p className="text-foreground truncate leading-tight font-bold max-md:text-[17px]">
+                {chon.khachTen ?? "Khách"}
+              </p>
+              <p className="text-muted-foreground truncate text-[11px] leading-tight md:hidden">
+                {chon.page}
+                {chon.assignedTo
+                  ? ` · ${tenNhanSu.get(chon.assignedTo) ?? "đã giao"}`
+                  : ""}
+              </p>
+            </div>
             {chon.leadId ? (
               <Link
                 href={`/lead/${chon.leadId}?lenDon=1`}
-                className="bg-primary text-primary-foreground shrink-0 rounded-md px-2.5 py-1 text-xs font-semibold"
+                className="bg-primary text-primary-foreground shrink-0 rounded-md px-2.5 py-1 text-xs font-semibold max-md:hidden"
                 title="Mở hồ sơ khách và màn lên đơn Nhanh"
               >
                 Lên đơn
@@ -764,30 +796,33 @@ export default async function InboxPage({
             ) : (
               <a
                 href="#ho-so-khach"
-                className="text-primary shrink-0 rounded-md border border-dashed px-2.5 py-1 text-xs font-medium"
+                className="text-primary shrink-0 rounded-md border border-dashed px-2.5 py-1 text-xs font-medium max-md:hidden"
                 title="Nhập SĐT khách ở bảng thông tin để tạo hồ sơ rồi lên đơn"
               >
                 Lên đơn
               </a>
             )}
-            {/* Gắn thẻ ngay đầu khung chat (chị QL 15/09) — cùng bộ thẻ, cùng API với bảng
-                thông tin khách; bảng đó nằm dưới/ngoài tầm mắt người đang trả lời.
-                25/09: nằm CÙNG HÀNG với tên khách (trước là một hàng riêng) — đầu khung
-                chat còn một dòng, nhường chiều cao cho tin nhắn. */}
-            {/* Điện thoại (25/09, chủ khoanh đầu chat xuống 3 dòng): dòng 1 = tên + Lên
-                đơn + nút thẻ; dòng 2 = chip thẻ cuộn ngang + ô giao sale. Vạch ngắt này
-                ép xuống dòng đúng chỗ; từ md mọi thứ về lại một hàng. */}
-            <span className="order-1 h-0 basis-full md:hidden" aria-hidden />
+            {/* Gắn thẻ ngay đầu khung chat (chị QL 15/09). Chip thẻ tên sale bỏ ở đây vì
+                đã có ở thanh SALE dưới khung chat (chủ 28/09). */}
             <TheHoiThoai
               key={`the-${chon.id}`}
               conversationId={chon.id}
               nhan={chon.nhan}
               coQuyen={Boolean(vaiTro)}
               mauThe={mauThe}
+              dsThe={dsThe}
               anThe={saleTheo.length > 0 && vaiTro ? saleTheo.flatMap((s) => s.cacThe.map(khoaThe)) : []}
-              lopThe="max-md:order-2 max-md:flex-1 max-md:overflow-x-auto max-md:[scrollbar-width:none] md:flex-wrap"
+              lopThe="max-md:hidden md:flex-wrap"
             />
-            <span className="ml-auto flex shrink-0 items-center gap-2 max-md:order-3">
+            <a
+              href="#ghi-chu"
+              aria-label="Ghi chú nội bộ"
+              title="Ghi chú nội bộ"
+              className="text-muted-foreground hover:text-foreground hover:bg-muted flex size-8 shrink-0 items-center justify-center rounded-md md:hidden"
+            >
+              <StickyNote className="size-5" aria-hidden />
+            </a>
+            <span className="ml-auto flex shrink-0 items-center gap-2 max-md:hidden">
               <span className="text-muted-foreground hidden text-xs 2xl:inline">
                 Sale:
               </span>
@@ -803,16 +838,30 @@ export default async function InboxPage({
                 {chon.page}
               </span>
             </span>
+            <MenuHoiThoai
+              key={`menu-${chon.id}`}
+              conversationId={chon.id}
+              khachTen={chon.khachTen ?? "Khách"}
+              khachId={chon.khachExternalId}
+              page={chon.page}
+              leadId={chon.leadId}
+              daGhim={idGhim.has(chon.id)}
+              anh={tin.flatMap((m) =>
+                docDinhKem(m.dinhKem).flatMap((k) =>
+                  k.kieu === "anh" ? [{ url: k.url, video: k.video }] : [],
+                ),
+              )}
+            >
+              <GiaoInline
+                key={`giao-${chon.id}`}
+                conversationId={chon.id}
+                assignedTo={chon.assignedTo}
+                staff={nhanSuJob}
+                laQuanLy={laQuanLy}
+                toiLaAi={user.id}
+              />
+            </MenuHoiThoai>
           </div>
-          <DaiGhim
-            key={`ghim-${chon.id}`}
-            ds={tinGhim.map((t) => ({
-              id: t.id,
-              noiDung: t.noiDung,
-              tuKhach: t.tuKhach,
-              nguoi: t.tuKhach ? (chon.khachTen ?? "Khách") : (t.nhanVien ?? "Shop"),
-            }))}
-          />
 
           {/* flex-col-reverse + mảng tin theo thứ tự MỚI→CŨ: trình duyệt tự neo thanh
               cuộn ở đáy (tin mới nhất) và GIỮ nguyên đáy khi có tin mới về. Trước đây
@@ -829,8 +878,8 @@ export default async function InboxPage({
                 key={m.id}
                 id={`tin-${m.id}`}
                 className={cn(
-                  // Điện thoại chữ 15px (chủ 28/09: "font chữ to ra, dễ nhìn"); `group` cho nút ghim hiện khi rê chuột.
-                  "group max-w-[88%] scroll-my-2 rounded-lg px-3 py-2 text-[15px] leading-relaxed break-words whitespace-pre-wrap transition-shadow md:max-w-[78%] md:text-sm xl:max-w-[72%]",
+                  // Điện thoại chữ 15px (chủ 28/09: "font chữ to ra, dễ nhìn").
+                  "max-w-[88%] scroll-my-2 rounded-lg data-[tin-khop]:ring-2 data-[tin-khop]:ring-amber-400 px-3 py-2 text-[15px] leading-relaxed break-words whitespace-pre-wrap transition-shadow md:max-w-[78%] md:text-sm xl:max-w-[72%]",
                   m.tuKhach
                     ? "self-start border border-border bg-card text-foreground shadow-[0_10px_24px_-22px_oklch(0.23_0.02_252/0.42)]"
                     : "bg-primary text-primary-foreground self-end shadow-[0_12px_26px_-18px_color-mix(in_oklab,var(--primary)_90%,black)]",
@@ -964,13 +1013,6 @@ export default async function InboxPage({
                       : (m.nhanVien ?? "Shop")}
                   </b>{" "}
                   · {formatDateTime(m.guiLuc)}
-                  {vaiTro && (
-                    <NutGhim
-                      messageId={m.id}
-                      daGhim={Boolean(m.ghimLuc)}
-                      tuKhach={m.tuKhach}
-                    />
-                  )}
                 </span>
               </div>
             ))}

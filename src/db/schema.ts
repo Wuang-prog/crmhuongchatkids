@@ -1069,9 +1069,6 @@ export const conversationMessages = pgTable(
     /** Nhân viên gửi (chỉ tin đi). */
     guiBoi: integer("gui_boi").references(() => users.id),
     guiLuc: timestamp("gui_luc", { withTimezone: true }).notNull(),
-    /** Ghim tin (28/09/2026, migration 0049) — chỉ ở CRM, hiện thành dải đầu khung chat. */
-    ghimLuc: timestamp("ghim_luc", { withTimezone: true }),
-    ghimBoi: integer("ghim_boi").references(() => users.id),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -1082,6 +1079,26 @@ export const conversationMessages = pgTable(
       .where(sql`${t.externalId} is not null`),
     index("conversation_messages_conv_idx").on(t.conversationId, t.guiLuc),
   ],
+);
+
+/**
+ * GHIM HỘI THOẠI (28/09/2026, migration 0050) — riêng từng người: khách được ghim nằm
+ * đầu danh sách Hộp thư của người đã ghim (như "Ghim hội thoại" của Pancake).
+ */
+export const hoiThoaiGhim = pgTable(
+  "hoi_thoai_ghim",
+  {
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    conversationId: integer("conversation_id")
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.conversationId] })],
 );
 
 // Ghi chú nội bộ về khách trong một hội thoại (kiểu Pancake) — KHÔNG gửi cho khách,

@@ -14,7 +14,6 @@ const BANG: Record<string, string> = {
   unauthorized: "Phiên đăng nhập đã hết — tải lại trang và đăng nhập lại.",
   forbidden: "Bạn không có quyền làm việc này.",
   khong_du_quyen: "Bạn không có quyền làm việc này.",
-  qua_so_ghim: "Mỗi hội thoại ghim tối đa 5 tin — bỏ ghim bớt trước.",
   not_member_of_project: "Bạn không thuộc job của khách này.",
   not_member: "Bạn không thuộc job này.",
   project_required: "Chưa chọn job — chọn job ở góc trên trước.",
