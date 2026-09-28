@@ -24,6 +24,9 @@ export async function docViecCham(opts: {
   chiCuaUserId?: number;
   limit?: number;
   bayGio?: Date;
+  /** Người xem (28/09/2026, lib/pham-vi-don.ts): "Đơn đầu" là tiền chốt của người GỌI —
+   *  không phải admin thì chỉ thấy khi chính mình chốt khách đó. */
+  nguoiXem: { id: number; role: string };
 }): Promise<ViecChamDoc[]> {
   if (opts.projectIds.length === 0) return [];
   const gioiHan = opts.limit ?? 30;
@@ -45,7 +48,8 @@ export async function docViecCham(opts: {
   }>(sql`
     select t.id, t.lead_id, t.moc, t.due_at,
            l.name, l.phone,
-           coalesce(l.real_value, l.value) as value,
+           case when ${opts.nguoiXem.role === "admin"} or l.assigned_to = ${opts.nguoiXem.id}
+                then coalesce(l.real_value, l.value) end as value,
            l.delivered_at,
            u.display_name as nguoi_cham
     from care_tasks t

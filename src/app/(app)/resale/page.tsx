@@ -539,6 +539,7 @@ export default async function ResalePage({
   // cái này tự nổi lên theo ngày giao nên không phụ thuộc ai có nhớ đặt hẹn hay không.
   // Màn này chỉ admin/QL vào được nên xem cả job; người chăm xem bản của mình ở /my.
   const vcThieuNote = await docViecCham({
+    nguoiXem: user,
     projectIds: [project.id],
     limit: DUE_LIMIT,
   });

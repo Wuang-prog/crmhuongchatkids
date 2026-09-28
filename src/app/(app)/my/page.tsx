@@ -525,6 +525,7 @@ export default async function MyLeadsPage({
   );
 
   const viecCham = await docViecCham({
+    nguoiXem: user,
     projectIds: memberIds,
     chiCuaUserId: user.id,
     limit: 30,
