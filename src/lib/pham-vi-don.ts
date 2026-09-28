@@ -145,6 +145,21 @@ export async function locNhatKy<
 }
 
 /**
+ * GHI CHÚ CHĂM (`leads.resale_note`) — lúc nhập đơn từ Nhanh, hệ thống tự viết tóm tắt
+ * lịch sử mua vào đây ("Đã mua 2 đơn thành công (Nhanh) · lần đầu … · tổng 3.613.200₫ ·
+ * SP: Canxi Hàn"). Kiểm thử 28/09 bắt được nó lộ ở màn chia data của QL và thẻ khách của
+ * CSKH. Không phải admin: bỏ các đoạn tóm tắt mua, che tiền phần còn lại.
+ */
+export function ghiChuChamHien(user: Pick<User, "role">, note: string | null): string | null {
+  if (!note || xemToanBoDon(user)) return note;
+  const giu = note
+    .split(/\s+·\s+/)
+    .filter((p) => !/^(đã mua \d+ đơn|lần đầu |gần nhất |ngày \d|tổng |sp:)/iu.test(p.trim()));
+  const ra = cheTien(giu.join(" · "))?.trim();
+  return ra ? ra : null;
+}
+
+/**
  * Che số tiền trong chữ: "2.480.000", "780k", "1,2tr", "COD 986.000₫" → "•••". Giữ số
  * điện thoại (10–11 chữ số liền, không dấu chấm) để người chăm vẫn gọi được.
  */

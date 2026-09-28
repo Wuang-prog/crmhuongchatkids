@@ -59,7 +59,13 @@ import { StarButton } from "@/components/star-button";
 import { Timeline } from "./timeline";
 import { HangKhachBadge } from "@/components/hang-khach-badge";
 import { danhTinhKhac, thongKeMuaTheoLead } from "@/lib/ho-so-khach";
-import { donLaCuaToi, locNhatKy, xemTienLead, xemToanBoDon } from "@/lib/pham-vi-don";
+import {
+  donLaCuaToi,
+  ghiChuChamHien,
+  locNhatKy,
+  xemTienLead,
+  xemToanBoDon,
+} from "@/lib/pham-vi-don";
 import { lienKetNgoai } from "@/lib/lien-ket-hoi-thoai";
 import { HoSoKhachCard } from "./ho-so-khach-card";
 
@@ -151,6 +157,7 @@ export default async function LeadDetailPage({
       lead.value = null;
       lead.realValue = null;
     }
+    lead.resaleNote = ghiChuChamHien(user, lead.resaleNote);
   }
   // Nhật ký: dòng lên đơn / tái mua của người khác = lịch sử mua → ẩn; ghi chú người khác
   // che số tiền. Admin thấy nguyên.

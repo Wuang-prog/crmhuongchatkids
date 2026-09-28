@@ -74,7 +74,7 @@ import { LeadFilter } from "./lead-filter";
 import { CreateLeadDialog } from "@/app/(app)/leads/create-lead-dialog";
 import { docViecCham } from "@/lib/viec-cham-doc";
 import { tongGiaTriDonGocSql } from "@/lib/gia-tri-goc";
-import { xemTienLead, xemToanBoDon } from "@/lib/pham-vi-don";
+import { ghiChuChamHien, xemTienLead, xemToanBoDon } from "@/lib/pham-vi-don";
 import { thongKeMuaTheoLead } from "@/lib/ho-so-khach";
 import { CareTab, type CareLead, type TomTatDonCard } from "./care-tab";
 
@@ -422,6 +422,15 @@ export default async function MyLeadsPage({
     user,
   );
 
+  // Khách được giao CHĂM: "Chốt: …" là đơn đầu do người khác bán, ghi chú chăm có tóm tắt
+  // lịch sử mua → che (28/09/2026, lib/pham-vi-don.ts). Phải chạy TRƯỚC toCareLead.
+  for (const l of [...careDueRows, ...careListRows]) {
+    if (!xemTienLead(user, l)) {
+      l.value = null;
+      l.realValue = null;
+    }
+    l.resaleNote = ghiChuChamHien(user, l.resaleNote);
+  }
   const toCareLead = (l: Lead): CareLead => ({
     id: l.id,
     name: l.name,
@@ -484,13 +493,6 @@ export default async function MyLeadsPage({
     ...m,
     ds: xemToanBoDon(user) ? m.ds : null,
   }));
-  // Khách được giao CHĂM: "Chốt: …" là đơn đầu do người khác bán → che (28/09/2026).
-  for (const l of [...careDueRows, ...careListRows]) {
-    if (!xemTienLead(user, l)) {
-      l.value = null;
-      l.realValue = null;
-    }
-  }
   const callsToday = Number(callsTodayR[0]?.n ?? 0);
   const closedToday = Number(closedTodayR[0]?.n ?? 0);
   const revToday = Number(closedTodayR[0]?.rev ?? 0);

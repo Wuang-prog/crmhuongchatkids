@@ -72,7 +72,7 @@ import { thongKeMuaTheoLead, type ThongKeMua } from "@/lib/ho-so-khach";
 import { HANG_KHACH_LOC, isHangKhach } from "@/lib/hang-khach";
 import { HangKhachBadge } from "@/components/hang-khach-badge";
 import { tongGiaTriDonGocSql } from "@/lib/gia-tri-goc";
-import { xemTienLead, xemToanBoDon } from "@/lib/pham-vi-don";
+import { ghiChuChamHien, xemTienLead, xemToanBoDon } from "@/lib/pham-vi-don";
 import { CareTaskList } from "@/components/care-task-list";
 import { ResaleAssignClient } from "./resale-assign-client";
 import { ResaleReassignClient } from "./resale-reassign-client";
@@ -568,6 +568,7 @@ export default async function ResalePage({
       l.value = null;
       l.realValue = null;
     }
+    l.resaleNote = ghiChuChamHien(user, l.resaleNote);
   }
 
   const viecCham = vcThieuNote.map((v) => ({
@@ -822,7 +823,7 @@ export default async function ResalePage({
                 nOrders: xemHet ? Number(l.nOrders ?? 0) : 0,
                 totalCod: xemHet ? Number(l.totalCod ?? 0) : 0,
                 hangKhach: xemHet && isHangKhach(l.hangKhach) ? l.hangKhach : null,
-                resaleNote: l.resaleNote,
+                resaleNote: ghiChuChamHien(user, l.resaleNote),
                 nhanhImport: (() => {
                   // Cùng ranh giới với ô đếm phía trên: `imported` VÀ KHÔNG phải nạp từ
                   // Sheet cũ. Thiếu vế sau thì 135 lead nạp từ Sheet — vốn là lead QUẢNG

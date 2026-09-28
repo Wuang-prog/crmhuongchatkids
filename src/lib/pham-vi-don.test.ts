@@ -1,7 +1,13 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { cheTien, maDonTrongChu, xemTienLead, xemToanBoDon } from "@/lib/pham-vi-don";
+import {
+  cheTien,
+  ghiChuChamHien,
+  maDonTrongChu,
+  xemTienLead,
+  xemToanBoDon,
+} from "@/lib/pham-vi-don";
 
 /**
  * PHÂN QUYỀN ĐƠN & DOANH THU (28/09/2026) — khoá các quyết định để lần sửa sau không vô
@@ -90,5 +96,19 @@ describe("maDonTrongChu", () => {
     expect(maDonTrongChu("[Nhanh #854626891] · NV Vũ Phương Ly")).toEqual(["854626891"]);
     expect(maDonTrongChu("Sửa đơn Nhanh 855522133 · COD 986.000₫")).toEqual(["855522133"]);
     expect(maDonTrongChu("Bấm gọi 0987936187")).toEqual([]);
+  });
+});
+
+describe("ghiChuChamHien", () => {
+  const note =
+    "Đã mua 2 đơn thành công (Nhanh) · lần đầu 24/08/2025 · gần nhất 24/02/2026 · tổng 3.613.200₫ · Import Nhanh — cần chia resale · SP: Canxi Hàn";
+  it("admin thấy nguyên", () => {
+    expect(ghiChuChamHien({ role: "admin" }, note)).toBe(note);
+  });
+  it("người khác: bỏ tóm tắt lịch sử mua, giữ phần việc", () => {
+    expect(ghiChuChamHien({ role: "ql" }, note)).toBe("Import Nhanh — cần chia resale");
+    expect(ghiChuChamHien({ role: "resale" }, "Khách hẹn gọi lại, báo giá 780k")).toBe(
+      "Khách hẹn gọi lại, báo giá •••",
+    );
   });
 });
