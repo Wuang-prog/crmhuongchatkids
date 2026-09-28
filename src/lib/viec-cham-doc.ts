@@ -20,7 +20,7 @@ export type ViecChamDoc = {
 
 export async function docViecCham(opts: {
   projectIds: number[];
-  /** Có thì chỉ lấy khách của người này + khách CHƯA ai chăm (để cả đội nhận). */
+  /** Có thì chỉ lấy khách người này phụ trách (28/09/2026). */
   chiCuaUserId?: number;
   limit?: number;
   bayGio?: Date;
@@ -32,7 +32,9 @@ export async function docViecCham(opts: {
   const gioiHan = opts.limit ?? 30;
   const loc: SQL =
     opts.chiCuaUserId != null
-      ? sql`and (l.resale_user_id is null or l.resale_user_id = ${opts.chiCuaUserId})`
+      ? // 28/09/2026: chỉ khách MÌNH phụ trách — khách chưa ai phụ trách nằm ở "Chờ phân
+        // công" của QL (tab Việc cần làm hôm nay), nhân viên không tự nhận.
+        sql`and l.resale_user_id = ${opts.chiCuaUserId}`
       : sql``;
 
   const r = await db.execute<{
@@ -55,7 +57,8 @@ export async function docViecCham(opts: {
     from care_tasks t
     join leads l on l.id = t.lead_id
     left join users u on u.id = l.resale_user_id
-    where t.status = 'cho'
+    where t.status in ('cho', 'da_lien_he')
+      and t.moc in (3, 5, 7, 15)
       and t.project_id in (${sql.join(
         opts.projectIds.map((i) => sql`${i}`),
         sql`, `,

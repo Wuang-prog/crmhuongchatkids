@@ -7,8 +7,10 @@ import { blockedWholesale } from "@/lib/wholesale";
 import { MocCham, NHAN_MOC } from "@/lib/viec-cham";
 
 /**
- * Đánh dấu một việc chăm: đã gọi xong, hoặc bỏ qua.
- * Body: { status: "xong" | "bo_qua" }
+ * Cập nhật một việc chăm.
+ * Body: { status: "cho" | "da_lien_he" | "xong" | "bo_qua", phanHoi?: string }
+ *   cho = Chưa làm · da_lien_he = Đã liên hệ, chờ phản hồi · xong = Hoàn thành (28/09/2026
+ *   — tab "Việc cần làm hôm nay"); bo_qua giữ cho màn cũ. `phanHoi` = khách trả lời gì.
  *
  * Không tự gán người chăm: ai gọi thì ghi tên người đó vào doneBy, còn resale_user_id
  * của lead vẫn do QL chia tay như cũ (nguyên tắc "không tự động chia lead").
@@ -27,9 +29,11 @@ export async function PATCH(
 
     const body = await req.json().catch(() => null);
     const status: unknown = body?.status;
-    if (status !== "xong" && status !== "bo_qua") {
+    if (status !== "cho" && status !== "da_lien_he" && status !== "xong" && status !== "bo_qua") {
       return jsonError(400, "invalid_status");
     }
+    const phanHoi =
+      typeof body?.phanHoi === "string" ? body.phanHoi.trim().slice(0, 2000) : undefined;
 
     const task = await db.query.careTasks.findFirst({
       where: eq(careTasks.id, taskId),
@@ -42,12 +46,11 @@ export async function PATCH(
     if (!lead) return jsonError(404, "lead_not_found");
     if (blockedWholesale(user, lead)) return jsonError(403, "forbidden");
 
-    // Lead ĐÃ có người chăm thì chỉ người đó (hoặc QL/admin) được đóng việc — tránh
-    // hai người cùng gọi một khách. Lead CHƯA có ai chăm thì để ngỏ cho cả đội nhận,
-    // vì 3.153 khách đã giao hiện không thuộc về ai; khoá lại là không ai gọi được.
+    // 28/09/2026 — PHÂN CÔNG: nhân viên chỉ cập nhật việc của khách mình phụ trách
+    // (resale_user_id). Khách chưa có ai phụ trách nằm ở "Chờ phân công" — QL/admin chia
+    // trước; nhân viên không tự nhận qua đổi ID.
     if (
       (user.role === "sale" || user.role === "resale") &&
-      lead.resaleUserId != null &&
       lead.resaleUserId !== user.id
     ) {
       return jsonError(403, "not_your_lead");
@@ -59,17 +62,33 @@ export async function PATCH(
       }
     }
 
+    const ketThuc = status === "xong" || status === "bo_qua";
     await db
       .update(careTasks)
-      .set({ status, doneAt: new Date(), doneBy: user.id })
+      .set({
+        status,
+        doneAt: ketThuc ? new Date() : null,
+        doneBy: ketThuc ? user.id : null,
+        ...(phanHoi !== undefined ? { phanHoi: phanHoi || null } : {}),
+        capNhatLuc: new Date(),
+        capNhatBoi: user.id,
+      })
       .where(eq(careTasks.id, taskId));
 
     const nhan = NHAN_MOC[task.moc as MocCham] ?? `mốc ${task.moc}`;
+    const TEN_TT = {
+      cho: "Chưa làm",
+      da_lien_he: "Đã liên hệ, chờ phản hồi",
+      xong: "Hoàn thành",
+      bo_qua: "Bỏ qua",
+    } as const;
     await db.insert(leadActivities).values({
       leadId: task.leadId,
       userId: user.id,
-      type: "note",
-      content: `${status === "xong" ? "Đã chăm" : "Bỏ qua"} mốc ${task.moc} ngày — ${nhan}`,
+      type: "cham_soc",
+      content:
+        `Chăm mốc ${task.moc} ngày — ${TEN_TT[status]}` +
+        (phanHoi ? ` · Khách: ${phanHoi}` : status === "xong" || status === "bo_qua" ? ` · ${nhan}` : ""),
     });
 
     return NextResponse.json({ ok: true });

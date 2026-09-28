@@ -18,6 +18,7 @@ import {
   Inbox,
   LayoutDashboard,
   LayoutGrid,
+  ListChecks,
   Link2,
   Lock,
   Megaphone,
@@ -79,6 +80,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
     {
       title: "Vận hành",
       items: [
+        // 28/09/2026 — chăm sóc sau giao 3/5/7/15 ngày theo từng đơn.
+        { href: "/viec-hom-nay", label: "Việc cần làm hôm nay", Icon: ListChecks },
         { href: "/queue", label: "Hàng chờ", Icon: Inbox },
         { href: "/leads", label: "Khách hàng", Icon: TableProperties },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
@@ -139,6 +142,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
     {
       title: "Chia data",
       items: [
+        { href: "/viec-hom-nay", label: "Việc cần làm hôm nay", Icon: ListChecks },
         { href: "/queue", label: "Hàng chờ", Icon: Inbox },
         { href: "/leads", label: "Khách hàng", Icon: TableProperties },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
@@ -168,6 +172,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
     {
       items: [
         { href: "/my", label: "Việc", Icon: PhoneCall },
+        { href: "/viec-hom-nay", label: "Việc cần làm hôm nay", Icon: ListChecks },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
       ],
     },
@@ -199,6 +204,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
   resale: [
     {
       items: [
+        { href: "/viec-hom-nay", label: "Việc cần làm hôm nay", Icon: ListChecks },
         { href: "/my", label: "Chăm sóc", Icon: HeartHandshake },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
         { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },

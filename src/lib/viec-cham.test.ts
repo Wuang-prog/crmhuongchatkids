@@ -29,8 +29,8 @@ describe("hanMoc", () => {
   });
 
   it("nhảy đúng qua ranh giới tháng", () => {
-    const h = hanMoc(new Date("2026-08-25T09:00:00.000+07:00"), 30);
-    expect(h.toISOString()).toBe("2026-09-24T01:00:00.000Z");
+    const h = hanMoc(new Date("2026-08-25T09:00:00.000+07:00"), 15);
+    expect(h.toISOString()).toBe("2026-09-09T01:00:00.000Z");
   });
 });
 
@@ -56,9 +56,9 @@ describe("mocCanSinh", () => {
   });
 
   it("quá hạn vừa đúng cửa sổ ân hạn thì còn sinh, quá 1 ngày thì thôi", () => {
-    // mốc 30: giao cách đây 30+7 ngày → hạn đúng bằng mép ân hạn
-    expect(mocCanSinh(truoc(30 + AN_HAN_NGAY), BAY_GIO)).toContain(30);
-    expect(mocCanSinh(truoc(30 + AN_HAN_NGAY + 1), BAY_GIO)).not.toContain(30);
+    // mốc 15 (xa nhất từ 28/09/2026): giao cách đây 15+7 ngày → hạn đúng bằng mép ân hạn
+    expect(mocCanSinh(truoc(15 + AN_HAN_NGAY), BAY_GIO)).toContain(15);
+    expect(mocCanSinh(truoc(15 + AN_HAN_NGAY + 1), BAY_GIO)).not.toContain(15);
   });
 
   it("đúng hôm tới hạn: trước 08:00 chưa hiện, sau 08:00 mới hiện", () => {
@@ -79,9 +79,9 @@ describe("mocCanSinh", () => {
 });
 
 describe("ngayGiaoSomNhatCanQuet", () => {
-  it("lùi đủ xa để không bỏ sót mốc 30 còn trong ân hạn", () => {
+  it("lùi đủ xa để không bỏ sót mốc xa nhất (15) còn trong ân hạn", () => {
     const som = ngayGiaoSomNhatCanQuet(BAY_GIO);
-    // khách giao đúng 30+7 ngày trước vẫn phải nằm trong khoảng quét
-    expect(truoc(30 + AN_HAN_NGAY).getTime()).toBeGreaterThan(som.getTime());
+    // khách giao đúng 15+7 ngày trước vẫn phải nằm trong khoảng quét
+    expect(truoc(15 + AN_HAN_NGAY).getTime()).toBeGreaterThan(som.getTime());
   });
 });

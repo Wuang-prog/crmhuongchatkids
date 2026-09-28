@@ -1,7 +1,7 @@
 // Sinh việc chăm sau giao hàng. Logic mốc nằm ở lib/viec-cham.ts (thuần, có test).
 import { and, eq, gte, isNotNull, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { careTasks, leads } from "@/db/schema";
+import { careTasks, leads, shippingOrders } from "@/db/schema";
 import {
   MocCham,
   hanMoc,
@@ -24,17 +24,24 @@ export type KetQuaSinh = {
 export async function sinhViecCham(bayGio = new Date()): Promise<KetQuaSinh> {
   const som = ngayGiaoSomNhatCanQuet(bayGio);
 
+  // THEO TỪNG ĐƠN (28/09/2026): ngày bắt đầu = ngày giao thành công của ĐƠN
+  // (shipping_orders.shipped_at). Khách mua lại có lịch riêng cho đơn mới — trước đây
+  // lịch gắn với khách (leads.delivered_at = lần giao ĐẦU) nên đơn thứ hai không ai chăm.
   const ds = await db
     .select({
-      id: leads.id,
-      projectId: leads.projectId,
-      deliveredAt: leads.deliveredAt,
+      donId: shippingOrders.id,
+      leadId: shippingOrders.leadId,
+      projectId: shippingOrders.projectId,
+      giaoLuc: shippingOrders.shippedAt,
     })
-    .from(leads)
+    .from(shippingOrders)
+    .innerJoin(leads, eq(leads.id, shippingOrders.leadId))
     .where(
       and(
-        isNotNull(leads.deliveredAt),
-        gte(leads.deliveredAt, som),
+        eq(shippingOrders.status, "da_giao"),
+        eq(shippingOrders.isMock, false),
+        isNotNull(shippingOrders.shippedAt),
+        gte(shippingOrders.shippedAt, som),
         // Lead đã bỏ thì thôi, đừng gọi nữa
         ne(leads.status, "bo"),
         // Khách sỉ sếp giữ riêng — không đưa vào lịch chăm của telesale
@@ -45,32 +52,34 @@ export async function sinhViecCham(bayGio = new Date()): Promise<KetQuaSinh> {
   const rows: {
     leadId: number;
     projectId: number;
+    shippingOrderId: number;
     moc: number;
     dueAt: Date;
   }[] = [];
   const theoMoc: Record<number, number> = {};
 
-  for (const l of ds) {
-    if (!l.deliveredAt) continue;
-    for (const m of mocCanSinh(l.deliveredAt, bayGio)) {
+  for (const d of ds) {
+    if (!d.giaoLuc) continue;
+    for (const m of mocCanSinh(d.giaoLuc, bayGio)) {
       rows.push({
-        leadId: l.id,
-        projectId: l.projectId,
+        leadId: d.leadId,
+        projectId: d.projectId,
+        shippingOrderId: d.donId,
         moc: m,
-        dueAt: hanMoc(l.deliveredAt, m as MocCham),
+        dueAt: hanMoc(d.giaoLuc, m as MocCham),
       });
       theoMoc[m] = (theoMoc[m] ?? 0) + 1;
     }
   }
 
   let taoMoi = 0;
-  // Chèn theo lô để một khách nhiều mốc vẫn chỉ 1 lượt đi CSDL.
+  // Chèn theo lô. Trùng (đơn, mốc) → bỏ qua (chỉ mục duy nhất care_tasks_don_moc_uniq).
   for (let i = 0; i < rows.length; i += 500) {
     const lo = rows.slice(i, i + 500);
     const kq = await db
       .insert(careTasks)
       .values(lo)
-      .onConflictDoNothing({ target: [careTasks.leadId, careTasks.moc] })
+      .onConflictDoNothing()
       .returning({ id: careTasks.id });
     taoMoi += kq.length;
   }

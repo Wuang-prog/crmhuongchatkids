@@ -7,6 +7,7 @@ import {
   HeartHandshake,
   IdCard,
   Inbox,
+  ListChecks,
   MessagesSquare,
   PhoneCall,
   Search,
@@ -61,6 +62,8 @@ const TABS_BY_ROLE: Record<string, Tab[]> = {
     { href: "/search", label: "Tìm", Icon: Search },
   ],
   resale: [
+    // 28/09/2026 — việc chăm sau giao hôm nay (3/5/7/15 ngày).
+    { href: "/viec-hom-nay", label: "Hôm nay", Icon: ListChecks },
     { href: "/my", label: "Chăm sóc", Icon: HeartHandshake },
     { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
     { href: "/search", label: "Tìm", Icon: Search },

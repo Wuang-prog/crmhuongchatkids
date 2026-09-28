@@ -468,6 +468,8 @@ export const viecChamTrangThai = pgEnum("viec_cham_trang_thai", [
   "cho",
   "xong",
   "bo_qua",
+  // 28/09/2026 (0054): "Đã liên hệ, chờ phản hồi" — chưa xong, vẫn nằm trong danh sách.
+  "da_lien_he",
 ]);
 
 export const careTasks = pgTable(
@@ -487,14 +489,25 @@ export const careTasks = pgTable(
     status: viecChamTrangThai("status").notNull().default("cho"),
     doneAt: timestamp("done_at", { withTimezone: true }),
     doneBy: integer("done_by").references(() => users.id),
+    /** Đơn giao thành công sinh ra việc này (28/09/2026, 0054) — lịch tính THEO TỪNG ĐƠN. */
+    shippingOrderId: integer("shipping_order_id").references(() => shippingOrders.id),
+    /** Phản hồi của khách ở lần chăm này (nhân viên ghi). */
+    phanHoi: text("phan_hoi"),
+    capNhatLuc: timestamp("cap_nhat_luc", { withTimezone: true }),
+    capNhatBoi: integer("cap_nhat_boi").references(() => users.id),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
   },
   (t) => [
-    // Cron chạy lại nhiều lần vẫn KHÔNG đẻ trùng: insert dựa vào ràng buộc này
-    // (onConflictDoNothing) thay vì đọc-rồi-ghi, nên chạy song song cũng an toàn.
-    uniqueIndex("care_tasks_lead_moc_uniq").on(t.leadId, t.moc),
+    // Cron chạy lại nhiều lần vẫn KHÔNG đẻ trùng: insert dựa vào ràng buộc (đơn, mốc) —
+    // 0054; việc cũ không gắn được đơn giữ ràng buộc (khách, mốc) — + onConflictDoNothing.
+    uniqueIndex("care_tasks_don_moc_uniq")
+      .on(t.shippingOrderId, t.moc)
+      .where(sql`${t.shippingOrderId} is not null`),
+    uniqueIndex("care_tasks_lead_moc_cu_uniq")
+      .on(t.leadId, t.moc)
+      .where(sql`${t.shippingOrderId} is null`),
     index("care_tasks_cho_idx").on(t.status, t.dueAt),
   ],
 );
@@ -1381,4 +1394,29 @@ export const aiPhanTichHoiThoai = pgTable(
     ketQua: jsonb("ket_qua").notNull(),
   },
   (t) => [primaryKey({ columns: [t.phanTichId, t.conversationId] })],
+);
+
+/**
+ * KỊCH BẢN CHĂM SAU GIAO theo nhóm sản phẩm × mốc (28/09/2026, 0054). `tuKhoa` khớp tên
+ * sản phẩm trên đơn; `theoMoc` = {"3": {cauHoi: string[], tinNhan: string}, …}. Chỉ bản
+ * ĐÃ DUYỆT hiện cho nhân viên.
+ */
+export const kichBanCham = pgTable(
+  "kich_ban_cham",
+  {
+    id: serial("id").primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id),
+    ten: text("ten").notNull(),
+    tuKhoa: text("tu_khoa").array().notNull().default(sql`'{}'::text[]`),
+    macDinh: boolean("mac_dinh").notNull().default(false),
+    thuTu: integer("thu_tu").notNull().default(100),
+    theoMoc: jsonb("theo_moc").notNull().default(sql`'{}'::jsonb`),
+    daDuyet: boolean("da_duyet").notNull().default(false),
+    duyetBoi: integer("duyet_boi").references(() => users.id),
+    duyetLuc: timestamp("duyet_luc", { withTimezone: true }),
+    capNhatLuc: timestamp("cap_nhat_luc", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("kich_ban_cham_job_idx").on(t.projectId, t.thuTu)],
 );
