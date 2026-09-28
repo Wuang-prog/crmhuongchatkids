@@ -1330,3 +1330,55 @@ export const cauHinhTaiChinh = pgTable("cau_hinh_tai_chinh", {
   updatedBy: integer("updated_by").references(() => users.id),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+/**
+ * TRỢ LÝ AI (28/09/2026, migration 0053) — xem lib/ai/*. Cấu hình 1 dòng (id = 1): API key
+ * Anthropic MÃ HOÁ + giọng điệu shop đang dùng để gợi ý trả lời.
+ */
+export const aiCauHinh = pgTable("ai_cau_hinh", {
+  id: integer("id").primaryKey().default(1),
+  keyCipher: text("key_cipher"),
+  giongDieu: text("giong_dieu"),
+  capNhatBoi: integer("cap_nhat_boi").references(() => users.id),
+  capNhatLuc: timestamp("cap_nhat_luc", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Một đợt phân tích hội thoại (Batches API) — trạng thái: cho → dang_chay → tong_hop → xong | loi. */
+export const aiPhanTich = pgTable(
+  "ai_phan_tich",
+  {
+    id: serial("id").primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id),
+    trangThai: text("trang_thai").notNull().default("cho"),
+    tuNgay: timestamp("tu_ngay", { withTimezone: true }).notNull(),
+    denNgay: timestamp("den_ngay", { withTimezone: true }).notNull(),
+    batchId: text("batch_id"),
+    soHoiThoai: integer("so_hoi_thoai").notNull().default(0),
+    soYeuCau: integer("so_yeu_cau").notNull().default(0),
+    tokenVao: bigint("token_vao", { mode: "number" }).notNull().default(0),
+    tokenRa: bigint("token_ra", { mode: "number" }).notNull().default(0),
+    chiPhiUsd: numeric("chi_phi_usd", { precision: 10, scale: 4 }).notNull().default("0"),
+    ketQua: jsonb("ket_qua"),
+    loi: text("loi"),
+    taoBoi: integer("tao_boi").references(() => users.id),
+    taoLuc: timestamp("tao_luc", { withTimezone: true }).notNull().defaultNow(),
+    xongLuc: timestamp("xong_luc", { withTimezone: true }),
+  },
+  (t) => [index("ai_phan_tich_job_idx").on(t.projectId, t.taoLuc.desc())],
+);
+
+/** Kết quả đọc từng hội thoại trong một đợt (bước map). */
+export const aiPhanTichHoiThoai = pgTable(
+  "ai_phan_tich_hoi_thoai",
+  {
+    phanTichId: integer("phan_tich_id")
+      .notNull()
+      .references(() => aiPhanTich.id, { onDelete: "cascade" }),
+    conversationId: integer("conversation_id")
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    ketQua: jsonb("ket_qua").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.phanTichId, t.conversationId] })],
+);

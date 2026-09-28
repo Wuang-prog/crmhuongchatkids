@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ImagePlus, LoaderCircle, SendHorizontal, X } from "lucide-react";
+import { ImagePlus, LoaderCircle, SendHorizontal, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
 import { loiTiengViet } from "@/lib/loi-api";
 import type { BienTinNhan } from "@/lib/tin-nhan-nhanh";
@@ -62,6 +62,9 @@ export function ReplyBox({
   const [anh, setAnh] = useState<{ tep: File; xem: string }[]>([]);
   const [dangGui, setDangGui] = useState(false);
   const [moNhanh, setMoNhanh] = useState(false);
+  // GỢI Ý AI (28/09/2026, lib/ai/goi-y-tra-loi.ts): bấm ✨ → 2–3 phương án, bấm để chèn.
+  const [goiY, setGoiY] = useState<{ noiDung: string; ghiChu: string }[] | null>(null);
+  const [dangGoiY, setDangGoiY] = useState(false);
   const oNhap = useRef<HTMLTextAreaElement>(null);
   const oTep = useRef<HTMLInputElement>(null);
 
@@ -161,10 +164,59 @@ export function ReplyBox({
     }
   }
 
+  async function layGoiY() {
+    setDangGoiY(true);
+    try {
+      const res = await fetch("/api/hop-thu/goi-y", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ conversationId }),
+      });
+      const d = await res.json().catch(() => null);
+      if (!res.ok) {
+        toast.error(d?.message ?? loiTiengViet(d?.error, res.status, "Chưa lấy được gợi ý"));
+        return;
+      }
+      if (!d.goiY?.length) toast.info("AI chưa nghĩ ra gợi ý nào — thử lại.");
+      setGoiY(d.goiY ?? []);
+    } catch {
+      toast.error("Lỗi mạng khi lấy gợi ý.");
+    } finally {
+      setDangGoiY(false);
+    }
+  }
+
   const coGiDeGui = text.trim().length > 0 || anh.length > 0;
 
   return (
     <div className="border-border/75 bg-card/90 border-t px-2 py-1.5">
+      {goiY && goiY.length > 0 && (
+        <div className="mb-1.5 space-y-1">
+          <div className="text-muted-foreground flex items-center justify-between text-[11px] font-semibold">
+            <span className="flex items-center gap-1">
+              <Sparkles className="size-3 text-violet-500" aria-hidden /> Gợi ý của AI — bấm để chèn, sửa rồi gửi
+            </span>
+            <button type="button" onClick={() => setGoiY(null)} aria-label="Đóng gợi ý" className="hover:text-foreground p-0.5">
+              <X className="size-3.5" aria-hidden />
+            </button>
+          </div>
+          {goiY.map((g, i) => (
+            <button
+              key={i}
+              type="button"
+              onClick={() => {
+                setText(g.noiDung);
+                setGoiY(null);
+                requestAnimationFrame(() => oNhap.current?.focus());
+              }}
+              className="hover:border-violet-400 hover:bg-violet-50/60 w-full rounded-lg border border-violet-200/70 bg-violet-50/30 px-2.5 py-1.5 text-left text-sm dark:bg-violet-950/20"
+            >
+              <span className="block whitespace-pre-wrap">{g.noiDung}</span>
+              {g.ghiChu && <span className="text-muted-foreground mt-0.5 block text-[11px]">{g.ghiChu}</span>}
+            </button>
+          ))}
+        </div>
+      )}
       {anh.length > 0 && (
         <div className="flex gap-2 overflow-x-auto pb-1.5">
           {anh.map((a, i) => (
@@ -228,6 +280,16 @@ export function ReplyBox({
           placeholder="Aa…  (/ tin nhanh)"
           className="bg-muted/70 focus:bg-card max-h-[132px] min-h-10 flex-1 resize-none rounded-[1.25rem] border border-transparent px-3.5 py-2 text-base leading-6 outline-none focus:border-ring focus:ring-3 focus:ring-ring/30 md:text-sm"
         />
+        <button
+          type="button"
+          onClick={layGoiY}
+          disabled={dangGoiY}
+          aria-label="Gợi ý câu trả lời bằng AI"
+          title="Gợi ý câu trả lời bằng AI (không tự gửi)"
+          className="flex size-10 shrink-0 items-center justify-center rounded-full text-violet-600 hover:bg-violet-50 disabled:opacity-60 dark:hover:bg-violet-950/40"
+        >
+          {dangGoiY ? <LoaderCircle className="size-5 animate-spin" aria-hidden /> : <Sparkles className="size-5" aria-hidden />}
+        </button>
         <input
           ref={oTep}
           type="file"

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   BadgeDollarSign,
+  Bot,
   CalendarClock,
   ChartColumn,
   Contact,
@@ -104,6 +105,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/chi-phi", label: "Marketing · chi phí", Icon: Receipt },
         { href: "/reports/funnel", label: "Phễu", Icon: Filter },
         { href: "/reports/speed", label: "Tốc độ gọi", Icon: Timer },
+        // 28/09/2026 — đọc hội thoại, phân tích cách trả lời, gợi ý trả lời (lib/ai).
+        { href: "/ai-tro-ly", label: "Trợ lý AI", Icon: Bot },
       ],
     },
     {

@@ -63,6 +63,7 @@ describe("trang tổng hợp đơn/doanh thu chỉ admin", () => {
     "app/(app)/reports/product/page.tsx",
     "app/(app)/reports/resale/page.tsx",
     "app/(app)/reports/tin-nhan/page.tsx",
+    "app/(app)/ai-tro-ly/page.tsx",
   ];
   it.each(TRANG)("%s", (p) => {
     expect(doc(p)).toMatch(/requireRolePage\(user, \["admin"\]\)/);
