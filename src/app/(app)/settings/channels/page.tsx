@@ -24,6 +24,7 @@ import { FbPageRemove } from "./fb-page-actions";
 import { PancakeConnect } from "./pancake-connect";
 import { pancakeTinhTrang } from "@/lib/pancake";
 import { laLoiKhoaPage, loiKeoPage } from "@/lib/hop-thu-pancake";
+import { docNhipCron } from "@/lib/cron-heartbeat";
 import { Button } from "@/components/ui/button";
 import { SectionLabel } from "@/components/section-label";
 import { NoProject } from "@/components/no-project";
@@ -53,6 +54,11 @@ const LOI: Record<string, string> = {
   khong_co_page: "Tài khoản Facebook này không quản lý page nào.",
 };
 
+/** Webhook nhận trong 30 phút gần nhất = đang chạy. */
+function vuaNhan(luc: Date): boolean {
+  return Date.now() - luc.getTime() < 30 * 60_000;
+}
+
 export default async function ChannelsPage({
   searchParams,
 }: {
@@ -79,6 +85,8 @@ export default async function ChannelsPage({
   });
   // Pancake đang lỗi/hạn chế phía họ? (trạng thái trong tiến trình, đo từ cron kéo)
   const tt = pancakeTinhTrang();
+  const nhipGoc = (await docNhipCron()).get("webhook-pancake");
+  const nhipWebhook = nhipGoc?.ranAt ? { ranAt: nhipGoc.ranAt, note: nhipGoc.note } : null;
   const pancake = {
     biHan: tt.biHan,
     lyDo: tt.lyDo,
@@ -279,6 +287,30 @@ export default async function ChannelsPage({
               {/* WEBHOOK — tin về tức thì thay vì chờ cron mỗi phút. Ba bước bên Pancake
                   đều cần quản trị Pancake làm (mở tính năng qua support, 1 slot/page,
                   dán URL vào Settings → Tools). Hiện sẵn URL để khỏi phải hỏi. */}
+              {/* NHỊP WEBHOOK (28/09/2026 — chủ: "tôi bật webhook Pancake rồi mà"): nói
+                  thẳng Pancake có gọi tới không, lần cuối lúc nào, gửi loại sự kiện gì. */}
+              {process.env.PANCAKE_WEBHOOK_TOKEN && (
+                <p className="mt-2 text-xs">
+                  <b>Webhook Pancake:</b>{" "}
+                  {nhipWebhook ? (
+                    <span
+                      className={
+                        vuaNhan(nhipWebhook.ranAt)
+                          ? "text-emerald-700"
+                          : "text-accent-warm"
+                      }
+                    >
+                      lần cuối nhận {formatDateTime(nhipWebhook.ranAt)}
+                      {nhipWebhook.note ? ` · ${nhipWebhook.note}` : ""}
+                    </span>
+                  ) : (
+                    <span className="text-destructive">
+                      CHƯA nhận được lần nào — kiểm tra lại URL đã dán trong Pancake (mở mục bên
+                      dưới để sao chép đúng chuỗi).
+                    </span>
+                  )}
+                </p>
+              )}
               {process.env.PANCAKE_WEBHOOK_TOKEN ? (
                 <details className="text-muted-foreground mt-2 text-xs">
                   <summary className="cursor-pointer">

@@ -8,6 +8,7 @@ import {
   keoPancakeMotPage,
 } from "@/lib/hop-thu-pancake";
 import { guiTinMoiNgay } from "@/lib/thong-bao/quet";
+import { ghiNhipCron } from "@/lib/cron-heartbeat";
 
 // ════════════════════════════════════════════════════════════════════════════
 // WEBHOOK PANCAKE — tin về TỨC THÌ thay vì chờ cron mỗi phút.
@@ -59,6 +60,13 @@ export async function POST(
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   const pageId = String(body?.page_id ?? "");
   const eventType = String(body?.event_type ?? "");
+  // NHỊP WEBHOOK (28/09/2026): ghi MỌI lần Pancake gọi đúng địa chỉ — kể cả loại sự kiện ta
+  // bỏ qua — để màn Kênh chat trả lời được "Pancake có gọi tới không, gửi loại gì".
+  await ghiNhipCron(
+    "webhook-pancake",
+    true,
+    `${eventType || "?"} · page ${pageId || "?"} · khoá: ${Object.keys(body ?? {}).slice(0, 8).join(",")}`,
+  );
   if (!pageId) return NextResponse.json({ ok: true, boQua: "thieu_page_id" });
 
   // Chỉ để ý sự kiện có tin/hội thoại; post, subscription, connect_status thì ghi nhận.
