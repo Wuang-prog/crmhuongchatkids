@@ -46,6 +46,14 @@ export function PancakeConnect({ projectId }: { projectId: number }) {
   function lietKe() {
     startTransition(async () => {
       const r = await lietKePagePancake({ projectId, accessToken: token });
+      if (r.ok === "khoa_page") {
+        toast.success(
+          `Đã nhận khoá page mới cho: ${r.ten.join(", ")} — tin nhắn sẽ về lại trong 1–2 phút.`,
+        );
+        setToken("");
+        router.refresh();
+        return;
+      }
       if (!r.ok) {
         toast.error(r.error);
         return;
@@ -91,7 +99,7 @@ export function PancakeConnect({ projectId }: { projectId: number }) {
             type="password"
             value={token}
             onChange={(e) => setToken(e.target.value)}
-            placeholder="Dán token lấy ở Pancake → Account → Personal Settings"
+            placeholder="Dán token cá nhân (Account → Personal Settings) hoặc khoá page"
             autoComplete="off"
             className="font-mono text-xs"
           />

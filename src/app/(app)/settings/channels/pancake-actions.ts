@@ -12,6 +12,7 @@ import {
   layPagesCuaNguoi,
   sinhPageToken,
   type PagePancake,
+  layHoiThoai,
 } from "@/lib/pancake";
 import { laLoiKhoaPage, loiKeoPage } from "@/lib/hop-thu-pancake";
 
@@ -34,7 +35,38 @@ export type BuocLietKe =
       ok: true;
       pages: (PagePancake & { daNoi: "job_nay" | "job_khac" | null; hong?: boolean })[];
     }
-  | { ok: false; error: string };
+  | { ok: false; error: string }
+  /** Chuỗi dán vào là KHOÁ PAGE (không phải token cá nhân) và đã cập nhật cho page đó. */
+  | { ok: "khoa_page"; ten: string[] };
+
+/**
+ * THỬ CHUỖI NHƯ KHOÁ PAGE (28/09/2026 — sự cố page Kids: chủ dán nhầm / token cá nhân
+ * cũng vừa bị làm mới, Pancake trả "Invalid access_token"). Dán gì CRM cũng tự nhận: không
+ * dùng được làm token cá nhân thì thử làm page_access_token cho từng page Pancake của job
+ * (gọi nhẹ 1 trang hội thoại 1 phút gần nhất) — khớp page nào thì cập nhật khoá page đó,
+ * giữ nguyên mọi dữ liệu.
+ */
+async function thuLamKhoaPage(projectId: number, token: string, userId: number) {
+  const ds = await db.query.channelAccounts.findMany({
+    where: and(
+      eq(channelAccounts.projectId, projectId),
+      eq(channelAccounts.nhaCungCap, "pancake"),
+    ),
+  });
+  const bayGio = Math.floor(Date.now() / 1000);
+  const khop: string[] = [];
+  for (const c of ds) {
+    const r = await layHoiThoai(token, c.externalId, { since: bayGio - 60, until: bayGio });
+    if ("loi" in r) continue;
+    await db
+      .update(channelAccounts)
+      .set({ tokenCipher: encryptSecret(token), connectedBy: userId, active: true })
+      .where(eq(channelAccounts.id, c.id));
+    loiKeoPage.delete(c.id);
+    khop.push(c.ten);
+  }
+  return khop;
+}
 
 export async function lietKePagePancake(input: {
   projectId: number;
@@ -49,11 +81,18 @@ export async function lietKePagePancake(input: {
 
   const r = await layPagesCuaNguoi(token);
   if ("loi" in r) {
+    if (r.loi === "Invalid access_token") {
+      const khop = await thuLamKhoaPage(input.projectId, token, user.id);
+      if (khop.length > 0) {
+        revalidatePath("/settings/channels");
+        return { ok: "khoa_page", ten: khop };
+      }
+    }
     return {
       ok: false,
       error:
         r.loi === "Invalid access_token"
-          ? "Token không đúng hoặc đã hết hạn (Pancake giới hạn 90 ngày). Lấy lại ở Account → Personal Settings."
+          ? "Pancake không nhận chuỗi này — không phải token cá nhân còn hiệu lực, cũng không khớp khoá page nào của job. Vào Pancake → Account → Personal Settings, bấm tạo lại / sao chép Access token MỚI rồi dán lại."
           : `Pancake báo: ${r.loi}`,
     };
   }
