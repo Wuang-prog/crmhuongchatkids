@@ -2,19 +2,17 @@
 
 import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { LoaderCircle, Pencil, Plus, Trash2, Zap } from "lucide-react";
+import { ImagePlus, LoaderCircle, Pencil, Plus, Trash2, X, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 import { cn } from "@/lib/utils";
 import {
+  ANH_TOI_DA,
   BIEN_HO_TRO,
+  CHU_DE_TOI_DA,
   NOI_DUNG_TOI_DA,
   TIEU_DE_TOI_DA,
   locTinNhanNhanh,
@@ -27,30 +25,31 @@ import {
   nhapMauTuPancake,
   xoaTinNhanNhanh,
 } from "./tin-nhan-nhanh-actions";
+import { ThuVienAnh } from "./thu-vien-anh";
 
 export type MauNhanh = {
   id: number;
+  /** Ký tự tắt — gõ "/" + ký tự tắt ở ô soạn tin. */
   tieuDe: string;
   noiDung: string;
+  chuDe: string | null;
+  /** Ảnh gửi kèm (link content.pancake.vn). */
+  anh: string[];
   nguoiTao: number;
   tacGia: string | null;
 };
 
 /**
- * TIN NHẮN NHANH — câu trả lời lưu sẵn, chèn vào ô trả lời bằng một cú bấm
- * (chủ 21/09/2026: "chỗ đoạn hội thoại thêm phần tin nhắn nhanh").
- *
- * Người trả lời tin gõ đi gõ lại vài chục câu giống hệt nhau mỗi ngày: bảng giá, chính
- * sách đổi trả, câu chào. Mẫu lưu theo JOB nên cả đội dùng chung và câu trả lời khách
- * đồng nhất; ai trong job cũng thêm được (đây là công cụ làm việc, không phải quyền
- * quản lý), nhưng SỬA/XOÁ thì chỉ người tạo hoặc quản lý — máy chủ mới là nơi chốt
- * quyền, chỗ này chỉ ẩn nút cho đỡ rối.
- *
- * Chèn chứ KHÔNG gửi thẳng: người bán phải nhìn thấy câu hoàn chỉnh (đã thay {ten},
- * {sale}) rồi mới bấm Enter — gửi thẳng là sớm muộn cũng bắn nhầm mẫu cho khách.
+ * TIN NHẮN NHANH — câu trả lời lưu sẵn (21/09/2026), làm lại GIỐNG PANCAKE 28/09/2026 (chủ
+ * gửi ảnh bảng mẫu câu Pancake): mỗi mẫu có KÝ TỰ TẮT, CHỦ ĐỀ, NỘI DUNG và NHIỀU ẢNH.
+ * Chọn mẫu = chèn chữ vào ô soạn tin + đưa ảnh vào hàng chờ gửi — KHÔNG gửi thẳng: người
+ * bán nhìn câu hoàn chỉnh (đã thay {ten}, {sale}) rồi mới bấm gửi.
+ * Gõ "/ký tự tắt" ngay trong ô soạn tin cũng gọi được (xem reply-box.tsx).
+ * Mẫu lưu theo JOB; ai trong job cũng thêm được, SỬA/XOÁ chỉ người tạo hoặc quản lý.
  */
 export function TinNhanNhanh({
   projectId,
+  conversationId,
   ds,
   bien,
   toiLaAi,
@@ -60,27 +59,33 @@ export function TinNhanNhanh({
   chen,
 }: {
   projectId: number;
+  conversationId: number;
   ds: MauNhanh[];
   bien: BienTinNhan;
   toiLaAi: number;
   laQuanLy: boolean;
   mo: boolean;
   doiMo: (v: boolean) => void;
-  chen: (noiDung: string) => void;
+  chen: (noiDung: string, anh: string[]) => void;
 }) {
   const router = useRouter();
+  const laDt = useIsMobile();
   const [tu, setTu] = useState("");
+  const [chuDe, setChuDe] = useState<string | null>(null);
   const [chiSo, setChiSo] = useState(0);
   /** null = không mở form; 0 = thêm mới; >0 = đang sửa mẫu id đó. */
   const [soan, setSoan] = useState<number | null>(null);
   const oTim = useRef<HTMLInputElement>(null);
 
-  const loc = useMemo(() => locTinNhanNhanh(ds, tu), [ds, tu]);
-  // ĐIỆN THOẠI (28/09/2026 — chủ gửi ảnh Pancake): bảng trượt từ đáy, đánh số, chữ to,
-  // chiếm gần hết màn — ô bật lên nhỏ phía trên bàn phím khó bấm.
-  const laDt = useIsMobile();
+  const dsChuDe = useMemo(
+    () => [...new Set(ds.map((m) => m.chuDe?.trim()).filter((x): x is string => !!x))].sort(),
+    [ds],
+  );
+  const loc = useMemo(
+    () => locTinNhanNhanh(ds, tu).filter((m) => !chuDe || m.chuDe === chuDe),
+    [ds, tu, chuDe],
+  );
 
-  /** Đóng là dọn sạch: lần mở sau bắt đầu từ danh sách đầy, không dính từ tìm cũ. */
   function dongMo(v: boolean) {
     if (!v) {
       setTu("");
@@ -91,7 +96,7 @@ export function TinNhanNhanh({
   }
 
   function dung(m: MauNhanh) {
-    chen(thayBienTinNhan(m.noiDung, bien));
+    chen(thayBienTinNhan(m.noiDung, bien), m.anh);
     void demLuotDung(m.id);
     dongMo(false);
   }
@@ -99,7 +104,7 @@ export function TinNhanNhanh({
   const nut = (
     <button
       type="button"
-      title="Tin nhắn nhanh (gõ / ở ô trống)"
+      title="Tin nhắn nhanh (gõ / + ký tự tắt ở ô soạn tin)"
       aria-label="Tin nhắn nhanh"
       className="text-muted-foreground hover:text-foreground hover:bg-muted flex size-10 shrink-0 items-center justify-center rounded-full"
       onClick={laDt ? () => dongMo(true) : undefined}
@@ -107,6 +112,7 @@ export function TinNhanNhanh({
       <Zap className="size-5" aria-hidden />
     </button>
   );
+
   const than = (
     <>
       <div className="flex items-center gap-1.5">
@@ -115,11 +121,9 @@ export function TinNhanNhanh({
           value={tu}
           onChange={(e) => {
             setTu(e.target.value);
-            // Danh sách co lại sau khi gõ — con trỏ chọn phải về đầu, không thì
-            // Enter gửi nhầm mẫu đứng ở vị trí cũ.
             setChiSo(0);
           }}
-          placeholder="Tìm câu trả lời…"
+          placeholder="Tìm ký tự tắt, chủ đề, nội dung…"
           aria-label="Tìm tin nhắn nhanh"
           className="border-input bg-card min-w-0 flex-1 rounded-md border px-2 py-1.5 text-base outline-none focus:border-ring focus:ring-3 focus:ring-ring/30 md:text-sm"
           onKeyDown={(e) => {
@@ -149,10 +153,33 @@ export function TinNhanNhanh({
         </Button>
       </div>
 
+      {dsChuDe.length > 0 && soan === null && (
+        <div className="flex gap-1 overflow-x-auto pb-0.5 [scrollbar-width:none]">
+          {[null, ...dsChuDe].map((c) => (
+            <button
+              key={c ?? "_tat_ca"}
+              type="button"
+              onClick={() => {
+                setChuDe(c);
+                setChiSo(0);
+              }}
+              className={cn(
+                "shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium",
+                chuDe === c ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground",
+              )}
+            >
+              {c ?? "Tất cả"}
+            </button>
+          ))}
+        </div>
+      )}
+
       {soan !== null && (
         <FormMau
           projectId={projectId}
+          conversationId={conversationId}
           mau={soan === 0 ? null : (ds.find((m) => m.id === soan) ?? null)}
+          dsChuDe={dsChuDe}
           xong={() => {
             setSoan(null);
             router.refresh();
@@ -165,15 +192,15 @@ export function TinNhanNhanh({
         <NhapTuPancake projectId={projectId} xong={() => router.refresh()} />
       )}
 
-      <div className={cn("overflow-y-auto", laDt ? "max-h-[62dvh]" : "max-h-72")}>
+      <div className={cn("overflow-y-auto", laDt ? "max-h-[58dvh]" : "max-h-80")}>
         {loc.length === 0 ? (
           <p className="text-muted-foreground px-1 py-3 text-xs">
             {ds.length === 0
-              ? "Job chưa có câu mẫu nào. Bấm “Thêm” để lưu câu bạn hay gõ nhất."
-              : "Không có câu mẫu nào khớp."}
+              ? "Job chưa có mẫu nào. Bấm “Thêm”, hoặc quản lý nhập từ Pancake."
+              : "Không có mẫu nào khớp."}
           </p>
         ) : (
-          <ul className="space-y-0.5">
+          <ul className="divide-border/60 divide-y">
             {loc.map((m, i) => (
               <li key={m.id} className="group/mau relative">
                 <button
@@ -181,19 +208,42 @@ export function TinNhanNhanh({
                   onClick={() => dung(m)}
                   onMouseEnter={() => setChiSo(i)}
                   className={cn(
-                    "w-full rounded-md px-2 py-1.5 pr-14 text-left transition-colors",
+                    "flex w-full items-center gap-2 px-1.5 py-2 pr-14 text-left transition-colors",
                     i === chiSo ? "bg-muted" : "hover:bg-muted/60",
                   )}
                 >
-                  <span className="block truncate text-xs font-semibold">
-                    {m.tieuDe}
+                  <span className="text-muted-foreground w-5 shrink-0 text-right text-[11px] tabular-nums">
+                    {i + 1}
                   </span>
-                  <span className="text-muted-foreground line-clamp-2 block text-xs whitespace-pre-wrap">
-                    {thayBienTinNhan(m.noiDung, bien)}
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-1.5">
+                      <span className="truncate text-xs font-semibold">/{m.tieuDe}</span>
+                      {m.chuDe && (
+                        <span className="bg-muted text-muted-foreground shrink-0 rounded px-1 text-[10px]">
+                          {m.chuDe}
+                        </span>
+                      )}
+                    </span>
+                    <span className="mt-0.5 flex items-center gap-1.5">
+                      {m.anh.length > 0 && (
+                        <span className="relative size-8 shrink-0 overflow-hidden rounded">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={m.anh[0]} alt="" loading="lazy" className="size-full object-cover" />
+                          {m.anh.length > 1 && (
+                            <span className="absolute inset-0 flex items-center justify-center bg-black/45 text-[11px] font-bold text-white">
+                              +{m.anh.length - 1}
+                            </span>
+                          )}
+                        </span>
+                      )}
+                      <span className={cn("text-muted-foreground line-clamp-2 whitespace-pre-wrap", laDt ? "text-[13px]" : "text-xs")}>
+                        {m.noiDung ? thayBienTinNhan(m.noiDung, bien) : "(chỉ ảnh)"}
+                      </span>
+                    </span>
                   </span>
                 </button>
                 {(laQuanLy || m.nguoiTao === toiLaAi) && (
-                  <span className="absolute top-1 right-1 flex gap-0.5 opacity-0 transition-opacity group-hover/mau:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
+                  <span className="absolute top-1.5 right-1 flex gap-0.5 opacity-0 transition-opacity group-hover/mau:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
                     <NutSua onClick={() => setSoan(m.id)} />
                     <NutXoa id={m.id} tieuDe={m.tieuDe} />
                   </span>
@@ -211,7 +261,7 @@ export function TinNhanNhanh({
       <>
         {nut}
         <Sheet open={mo} onOpenChange={dongMo}>
-          <SheetContent side="bottom" className="max-h-[85dvh] gap-2 rounded-t-2xl p-3 pt-4">
+          <SheetContent side="bottom" className="max-h-[90dvh] gap-2 rounded-t-2xl p-3 pt-4">
             <SheetTitle className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
               Mẫu câu trả lời nhanh
             </SheetTitle>
@@ -228,7 +278,7 @@ export function TinNhanNhanh({
       <PopoverContent
         align="start"
         side="top"
-        className="w-[min(26rem,calc(100vw-1.5rem))] gap-2 p-2"
+        className="w-[min(34rem,calc(100vw-1.5rem))] gap-2 p-2"
         onOpenAutoFocus={(e: Event) => {
           e.preventDefault();
           oTim.current?.focus();
@@ -245,7 +295,7 @@ function NutSua({ onClick }: { onClick: () => void }) {
     <button
       type="button"
       onClick={onClick}
-      title="Sửa câu mẫu"
+      title="Sửa mẫu"
       className="text-muted-foreground hover:bg-card hover:text-foreground rounded p-1"
     >
       <Pencil className="size-3.5" aria-hidden />
@@ -260,51 +310,49 @@ function NutXoa({ id, tieuDe }: { id: number; tieuDe: string }) {
     <button
       type="button"
       disabled={pending}
-      title="Xoá câu mẫu"
+      title="Xoá mẫu"
       onClick={() => {
-        // Mẫu là của CẢ ĐỘI — xoá nhầm là mọi người mất câu đang dùng hằng ngày,
-        // nên hỏi lại một câu trước khi xoá.
-        if (!confirm(`Xoá câu mẫu “${tieuDe}”? Cả job sẽ không dùng được nữa.`)) {
-          return;
-        }
+        // Mẫu là của CẢ ĐỘI — xoá nhầm là mọi người mất câu đang dùng hằng ngày.
+        if (!confirm(`Xoá mẫu “/${tieuDe}”? Cả job sẽ không dùng được nữa.`)) return;
         startTransition(async () => {
           const res = await xoaTinNhanNhanh(id);
           if (res.ok) {
-            toast.success("Đã xoá câu mẫu");
+            toast.success("Đã xoá mẫu");
             router.refresh();
-          } else {
-            toast.error(res.error);
-          }
+          } else toast.error(res.error);
         });
       }}
       className="text-muted-foreground hover:bg-card hover:text-destructive rounded p-1 disabled:opacity-60"
     >
-      {pending ? (
-        <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
-      ) : (
-        <Trash2 className="size-3.5" aria-hidden />
-      )}
+      {pending ? <LoaderCircle className="size-3.5 animate-spin" aria-hidden /> : <Trash2 className="size-3.5" aria-hidden />}
     </button>
   );
 }
 
 function FormMau({
   projectId,
+  conversationId,
   mau,
+  dsChuDe,
   xong,
   huy,
 }: {
   projectId: number;
+  conversationId: number;
   mau: MauNhanh | null;
+  dsChuDe: string[];
   xong: () => void;
   huy: () => void;
 }) {
   const [tieuDe, setTieuDe] = useState(mau?.tieuDe ?? "");
+  const [chuDe, setChuDe] = useState(mau?.chuDe ?? "");
   const [noiDung, setNoiDung] = useState(mau?.noiDung ?? "");
+  const [anh, setAnh] = useState<string[]>(mau?.anh ?? []);
+  const [moThuVien, setMoThuVien] = useState(false);
   const [pending, startTransition] = useTransition();
   const oNoiDung = useRef<HTMLTextAreaElement>(null);
 
-  /** Chèn biến ĐÚNG CHỖ CON TRỎ — nối vào cuối thì phải cắt dán lại bằng tay. */
+  /** Chèn biến ĐÚNG CHỖ CON TRỎ. */
   function chenBien(khoa: string) {
     const el = oNoiDung.current;
     const dau = el?.selectionStart ?? noiDung.length;
@@ -319,38 +367,48 @@ function FormMau({
 
   function luu() {
     startTransition(async () => {
-      const res = await luuTinNhanNhanh({
-        id: mau?.id ?? null,
-        projectId,
-        tieuDe,
-        noiDung,
-      });
+      const res = await luuTinNhanNhanh({ id: mau?.id ?? null, projectId, tieuDe, noiDung, chuDe, anh });
       if (res.ok) {
-        toast.success(mau ? "Đã sửa câu mẫu" : "Đã lưu câu mẫu");
+        toast.success(mau ? "Đã sửa mẫu" : "Đã lưu mẫu");
         xong();
-      } else {
-        toast.error(res.error);
-      }
+      } else toast.error(res.error);
     });
   }
 
+  const o =
+    "border-input bg-card w-full rounded-md border px-2 py-1.5 text-base outline-none focus:border-ring focus:ring-3 focus:ring-ring/30 md:text-sm";
   return (
     <div className="border-border/70 bg-muted/30 space-y-1.5 rounded-md border p-2">
-      <input
-        value={tieuDe}
-        onChange={(e) => setTieuDe(e.target.value.slice(0, TIEU_DE_TOI_DA))}
-        placeholder="Tiêu đề (vd: Bảng giá canxi)"
-        aria-label="Tiêu đề câu mẫu"
-        className="border-input bg-card w-full rounded-md border px-2 py-1.5 text-base outline-none focus:border-ring focus:ring-3 focus:ring-ring/30 md:text-sm"
-      />
+      <div className="grid grid-cols-2 gap-1.5">
+        <input
+          value={tieuDe}
+          onChange={(e) => setTieuDe(e.target.value.replace(/\s+/g, "").slice(0, TIEU_DE_TOI_DA))}
+          placeholder="Ký tự tắt (vd: Giá.canxi)"
+          aria-label="Ký tự tắt"
+          className={o}
+        />
+        <input
+          value={chuDe}
+          onChange={(e) => setChuDe(e.target.value.slice(0, CHU_DE_TOI_DA))}
+          placeholder="Chủ đề (tuỳ chọn)"
+          aria-label="Chủ đề"
+          list="dsChuDeTinNhanh"
+          className={o}
+        />
+        <datalist id="dsChuDeTinNhanh">
+          {dsChuDe.map((c) => (
+            <option key={c} value={c} />
+          ))}
+        </datalist>
+      </div>
       <textarea
         ref={oNoiDung}
         value={noiDung}
         onChange={(e) => setNoiDung(e.target.value.slice(0, NOI_DUNG_TOI_DA))}
         rows={4}
-        placeholder="Nội dung gửi khách…"
-        aria-label="Nội dung câu mẫu"
-        className="border-input bg-card w-full resize-y rounded-md border px-2 py-1.5 text-base outline-none focus:border-ring focus:ring-3 focus:ring-ring/30 md:text-sm"
+        placeholder="Nội dung gửi khách… (có thể để trống nếu chỉ gửi ảnh)"
+        aria-label="Nội dung mẫu"
+        className={cn(o, "resize-y")}
       />
       <div className="flex flex-wrap items-center gap-1">
         <span className="text-muted-foreground text-[10px]">Chèn:</span>
@@ -365,9 +423,31 @@ function FormMau({
             {`{${b.khoa}}`} · {b.moTa}
           </button>
         ))}
-        <span className="text-muted-foreground ml-auto text-[10px] tabular-nums">
-          {noiDung.length}/{NOI_DUNG_TOI_DA}
-        </span>
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {anh.map((u) => (
+          <span key={u} className="relative">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={u} alt="" className="size-12 rounded border object-cover" />
+            <button
+              type="button"
+              onClick={() => setAnh(anh.filter((x) => x !== u))}
+              aria-label="Bỏ ảnh"
+              className="bg-foreground/75 text-background absolute -top-1.5 -right-1.5 rounded-full p-0.5"
+            >
+              <X className="size-3" aria-hidden />
+            </button>
+          </span>
+        ))}
+        {anh.length < ANH_TOI_DA && (
+          <button
+            type="button"
+            onClick={() => setMoThuVien(true)}
+            className="border-border text-muted-foreground hover:text-foreground flex h-12 items-center gap-1 rounded border border-dashed px-2 text-[11px]"
+          >
+            <ImagePlus className="size-4" aria-hidden /> Thêm ảnh ({anh.length}/{ANH_TOI_DA})
+          </button>
+        )}
       </div>
       <div className="flex justify-end gap-1.5">
         <Button type="button" variant="ghost" size="sm" onClick={huy}>
@@ -377,13 +457,21 @@ function FormMau({
           {pending ? "Đang lưu…" : "Lưu"}
         </Button>
       </div>
+      <ThuVienAnh
+        mo={moThuVien}
+        doiMo={setMoThuVien}
+        conversationId={conversationId}
+        conCho={ANH_TOI_DA - anh.length}
+        chon={(urls) => setAnh([...anh, ...urls.filter((u) => !anh.includes(u))].slice(0, ANH_TOI_DA))}
+        taiTuMay={() => toast.info("Ảnh cho mẫu chọn từ thư viện ảnh đã gửi. Ảnh mới: gửi cho khách một lần là có trong thư viện.")}
+      />
     </div>
   );
 }
 
 /**
- * NHẬP MẪU CÂU TỪ PANCAKE — chỉ quản lý (28/09/2026). Dán token cá nhân Pancake (giống
- * bước nối page), CRM kéo mẫu câu của mọi page trong job. Token không lưu lại.
+ * NHẬP MẪU CÂU TỪ PANCAKE — chỉ quản lý. Dán token cá nhân Pancake (giống bước nối page),
+ * CRM kéo mẫu câu (chữ + chủ đề + ảnh) của mọi page trong job. Token không lưu lại.
  */
 function NhapTuPancake({ projectId, xong }: { projectId: number; xong: () => void }) {
   const [mo, setMo] = useState(false);
@@ -396,7 +484,7 @@ function NhapTuPancake({ projectId, xong }: { projectId: number; xong: () => voi
         onClick={() => setMo(true)}
         className="text-primary self-start px-1 text-xs font-semibold hover:underline"
       >
-        ⤓ Nhập mẫu câu từ Pancake
+        ⤓ Nhập mẫu câu từ Pancake (cả ảnh)
       </button>
     );
   }
@@ -412,9 +500,9 @@ function NhapTuPancake({ projectId, xong }: { projectId: number; xong: () => voi
             return;
           }
           toast.success(
-            `Đã nhập ${r.them} mẫu câu` +
-              (r.trung ? ` · ${r.trung} câu đã có, bỏ qua` : "") +
-              (r.chiAnh ? ` · ${r.chiAnh} mẫu chỉ có ảnh chưa nhập được` : ""),
+            `Đã nhập ${r.them} mẫu` +
+              (r.chiAnh ? ` (${r.chiAnh} mẫu có ảnh)` : "") +
+              (r.trung ? ` · ${r.trung} mẫu đã có, bỏ qua` : ""),
           );
           if (r.loiPage.length) toast.warning(r.loiPage.join("; "));
           setToken("");
@@ -424,8 +512,7 @@ function NhapTuPancake({ projectId, xong }: { projectId: number; xong: () => voi
       }}
     >
       <p className="text-muted-foreground text-[11px]">
-        Dán access token cá nhân Pancake (Account → Personal Settings) — giống lúc nối page.
-        Token chỉ dùng một lần, CRM không lưu.
+        Dán access token cá nhân Pancake (Account → Personal Settings) — giống lúc nối page. Token chỉ dùng một lần, CRM không lưu.
       </p>
       <input
         value={token}

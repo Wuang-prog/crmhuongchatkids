@@ -1154,9 +1154,13 @@ export const tinNhanNhanh = pgTable(
     projectId: integer("project_id")
       .notNull()
       .references(() => projects.id),
-    /** Nhãn ngắn để tìm nhanh, vd "Bảng giá canxi". */
+    /** Ký tự tắt (gõ "/" + ký tự tắt ở ô soạn tin), vd "fb.xanh", "Giá.canxi". */
     tieuDe: text("tieu_de").notNull(),
     noiDung: text("noi_dung").notNull(),
+    /** Chủ đề để lọc (28/09/2026, 0056) — như cột "Chủ đề" của Pancake. */
+    chuDe: text("chu_de"),
+    /** Ảnh gửi kèm (link content.pancake.vn), tối đa 10 (0056). */
+    anh: text("anh").array().notNull().default(sql`'{}'::text[]`),
     nguoiTao: integer("nguoi_tao")
       .notNull()
       .references(() => users.id),

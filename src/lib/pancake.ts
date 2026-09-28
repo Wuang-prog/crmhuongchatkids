@@ -517,7 +517,40 @@ export async function doiThePancake(
   return loi ? { ok: false, loi } : { ok: true };
 }
 
-export type MauCauPancake = { tieuDe: string; noiDung: string; soAnh: number };
+export type MauCauPancake = {
+  tieuDe: string;
+  noiDung: string;
+  soAnh: number;
+  /** Link ảnh content.pancake.vn gửi kèm mẫu (28/09/2026 — tin nhanh có ảnh như Pancake). */
+  anh: string[];
+  chuDe: string | null;
+};
+
+const KHOA_CHU_DE = ["topic", "category", "group", "folder", "tag", "label"];
+
+/** Mọi link ảnh content.pancake.vn nằm đâu đó trong một mẫu (khoá url/src/…). */
+function layAnhMau(v: unknown, ra: string[] = []): string[] {
+  if (Array.isArray(v)) for (const x of v) layAnhMau(x, ra);
+  else if (v && typeof v === "object") {
+    for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+      if (typeof x === "string" && /url|src/i.test(k) && x.startsWith("https://content.pancake.vn/")) {
+        if (!ra.includes(x)) ra.push(x);
+      } else layAnhMau(x, ra);
+    }
+  }
+  return ra;
+}
+
+function chuDeMau(o: Record<string, unknown>): string | null {
+  for (const k of KHOA_CHU_DE) {
+    const v = o[k];
+    if (typeof v === "string" && v.trim()) return v.trim();
+    if (v && typeof v === "object" && typeof (v as { name?: unknown }).name === "string") {
+      return String((v as { name: string }).name).trim() || null;
+    }
+  }
+  return null;
+}
 
 /**
  * MẪU CÂU TRẢ LỜI NHANH của một page (28/09/2026). API công khai (token page) KHÔNG có
@@ -594,7 +627,13 @@ export function timMauCau(goc: unknown): MauCauPancake[] | null {
   return (tot as Record<string, unknown>[]).map((o) => {
     const tieuDe = String(KHOA_TIEU_DE.map((k) => o[k]).find((x) => typeof x === "string") ?? "");
     const k = KHOA_NOI_DUNG.find((x) => x in o)!;
-    return { tieuDe: tieuDe.trim(), noiDung: chuoiCua(o[k]).trim(), soAnh: demAnh(o) };
+    return {
+      tieuDe: tieuDe.trim(),
+      noiDung: chuoiCua(o[k]).trim(),
+      soAnh: demAnh(o),
+      anh: layAnhMau(o).slice(0, 10),
+      chuDe: chuDeMau(o),
+    };
   });
 }
 

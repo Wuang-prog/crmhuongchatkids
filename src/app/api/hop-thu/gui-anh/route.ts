@@ -1,15 +1,16 @@
 // GỬI ẢNH CHO KHÁCH (28/09/2026) — multipart: conversationId + tệp `anh` (từ máy) và/hoặc
-// `url` (chọn từ "Ảnh gần đây"). Tổng 1..5 ảnh.
+// `url` (chọn từ "Ảnh gần đây" / ảnh của mẫu tin nhanh). Tổng 1..10 ảnh.
 import { NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { conversations } from "@/db/schema";
+import { conversations, tinNhanNhanh } from "@/db/schema";
 import { jsonError, requireApiUser } from "@/lib/api";
 import { getProjectRole } from "@/lib/scope";
 import { guiAnhPancake } from "@/lib/hop-thu-pancake";
 import { layAnhGanDay, quenAnhGanDay } from "@/lib/anh-gan-day";
 
-const TOI_DA_ANH = 5;
+// 10 ảnh — mẫu tin nhanh có tới 9 ảnh (fb.xanh), gửi một lượt như Pancake.
+const TOI_DA_ANH = 10;
 const TOI_DA_BYTE = 10 * 1024 * 1024;
 
 export async function POST(req: NextRequest) {
@@ -37,15 +38,29 @@ export async function POST(req: NextRequest) {
   // Ảnh từ thư viện: CHỈ nhận link có trong "Ảnh gần đây" của job — không để máy chủ đi
   // tải một đường dẫn bất kỳ người gọi đưa vào.
   if (urls.length) {
-    const thuVien = new Set((await layAnhGanDay(ht.projectId)).map((a) => a.url));
+    // Thư viện = Ảnh gần đây + ảnh của các mẫu tin nhắn nhanh trong job.
+    const mauAnh = await db
+      .select({ anh: tinNhanNhanh.anh })
+      .from(tinNhanNhanh)
+      .where(eq(tinNhanNhanh.projectId, ht.projectId));
+    const thuVien = new Set([
+      ...(await layAnhGanDay(ht.projectId)).map((a) => a.url),
+      ...mauAnh.flatMap((m) => m.anh),
+    ]);
     if (urls.some((u) => !thuVien.has(u))) return jsonError(400, "anh_khong_trong_thu_vien");
-    for (const u of urls) {
-      const r = await fetch(u, { signal: AbortSignal.timeout(15_000) }).catch(() => null);
-      if (!r?.ok) return jsonError(502, "khong_tai_duoc_anh");
-      const b = await r.blob();
-      if (b.size > TOI_DA_BYTE) return jsonError(400, "anh_qua_lon");
-      const ten = u.split("/").pop() || "anh.jpg";
-      tep.push(new File([b], ten, { type: b.type || "image/jpeg" }));
+    // Tải SONG SONG — mẫu 9 ảnh mà tải lần lượt là chờ cả chục giây.
+    const tai = await Promise.all(
+      urls.map(async (u) => {
+        const r = await fetch(u, { signal: AbortSignal.timeout(15_000) }).catch(() => null);
+        if (!r?.ok) return null;
+        const b = await r.blob();
+        return { u, b };
+      }),
+    );
+    for (const x of tai) {
+      if (!x) return jsonError(502, "khong_tai_duoc_anh");
+      if (x.b.size > TOI_DA_BYTE) return jsonError(400, "anh_qua_lon");
+      tep.push(new File([x.b], x.u.split("/").pop() || "anh.jpg", { type: x.b.type || "image/jpeg" }));
     }
   }
 

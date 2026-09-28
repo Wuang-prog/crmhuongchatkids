@@ -18,7 +18,7 @@ const BANG: Record<string, string> = {
   ai_tu_choi: "AI không soạn được gợi ý cho hội thoại này.",
   ai_tra_sai_dinh_dang: "AI trả kết quả lỗi — bấm gợi ý lại.",
   chua_co_tin: "Hội thoại chưa có tin nào để gợi ý.",
-  qua_nhieu_anh: "Mỗi lần gửi tối đa 5 ảnh.",
+  qua_nhieu_anh: "Mỗi lần gửi tối đa 10 ảnh.",
   chi_gui_anh: "Chỉ gửi được tệp ảnh.",
   anh_qua_lon: "Ảnh quá lớn (tối đa 10 MB).",
   anh_khong_trong_thu_vien: "Ảnh này không còn trong thư viện — tải lại danh sách ảnh.",

@@ -920,12 +920,13 @@ export async function guiAnhPancake(
   const token = tokenCua(tk);
   if (!token) return { ok: false, loi: "page_chua_co_token" };
 
-  const ids: string[] = [];
-  for (const f of tep) {
-    const r = await taiAnhPancake(token, tk.externalId, f, f.name || "anh.jpg");
-    if (!r.ok) return { ok: false, loi: r.loi };
-    ids.push(r.id);
-  }
+  // Tải lên Pancake SONG SONG, giữ đúng thứ tự ảnh.
+  const taiLen = await Promise.all(
+    tep.map((f) => taiAnhPancake(token, tk.externalId, f, f.name || "anh.jpg")),
+  );
+  const loi = taiLen.find((r) => !r.ok);
+  if (loi && !loi.ok) return { ok: false, loi: loi.loi };
+  const ids = taiLen.map((r) => (r.ok ? r.id : ""));
   const idPancake = idPancakeCua(ht.externalId, ht.khachExternalId, tk.externalId);
   const kq = await guiAnh(token, tk.externalId, idPancake, ids);
   if (!kq.ok) return { ok: false, loi: kq.loi };

@@ -42,17 +42,41 @@ export function thayBienTinNhan(mau: string, bien: BienTinNhan): string {
 }
 
 /** Lọc danh sách theo từ khoá — khớp cả tiêu đề lẫn nội dung, bỏ dấu hoa/thường. */
-export function locTinNhanNhanh<T extends { tieuDe: string; noiDung: string }>(
-  ds: T[],
-  tu: string,
-): T[] {
-  const q = tu.trim().toLowerCase();
+export function locTinNhanNhanh<
+  T extends { tieuDe: string; noiDung: string; chuDe?: string | null },
+>(ds: T[], tu: string): T[] {
+  const q = tu.trim().replace(/^\//, "").toLowerCase();
   if (!q) return ds;
   return ds.filter(
     (t) =>
-      t.tieuDe.toLowerCase().includes(q) || t.noiDung.toLowerCase().includes(q),
+      t.tieuDe.toLowerCase().includes(q) ||
+      t.noiDung.toLowerCase().includes(q) ||
+      (t.chuDe ?? "").toLowerCase().includes(q),
   );
 }
 
 export const TIEU_DE_TOI_DA = 60;
 export const NOI_DUNG_TOI_DA = 2000;
+
+/** Tối đa ảnh một mẫu (Pancake cho ~10; mẫu "fb.xanh" của shop có 9). */
+export const ANH_TOI_DA = 10;
+export const CHU_DE_TOI_DA = 40;
+
+/** Chỉ nhận ảnh trên kho Pancake (link bền, máy chủ tải lại được lúc gửi). */
+export function laAnhHopLe(u: unknown): u is string {
+  return typeof u === "string" && /^https:\/\/content\.pancake\.vn\/[^\s]+$/.test(u) && u.length < 500;
+}
+
+/**
+ * Gợi ý khi gõ "/…" ở ô soạn tin (giống Pancake): khớp KÝ TỰ TẮT — bắt đầu bằng trước,
+ * chứa sau; bỏ dấu, không phân biệt hoa thường.
+ */
+export function goiYKyTuTat<T extends { tieuDe: string }>(ds: T[], go: string, toiDa = 8): T[] {
+  const bo = (s: string) =>
+    s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase();
+  const q = bo(go.trim());
+  if (!q) return ds.slice(0, toiDa);
+  const dau = ds.filter((t) => bo(t.tieuDe).startsWith(q));
+  const chua = ds.filter((t) => !bo(t.tieuDe).startsWith(q) && bo(t.tieuDe).includes(q));
+  return [...dau, ...chua].slice(0, toiDa);
+}

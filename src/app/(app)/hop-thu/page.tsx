@@ -599,6 +599,8 @@ export default async function InboxPage({
             id: tinNhanNhanh.id,
             tieuDe: tinNhanNhanh.tieuDe,
             noiDung: tinNhanNhanh.noiDung,
+            chuDe: tinNhanNhanh.chuDe,
+            anh: tinNhanNhanh.anh,
             nguoiTao: tinNhanNhanh.nguoiTao,
             tacGia: users.displayName,
           })

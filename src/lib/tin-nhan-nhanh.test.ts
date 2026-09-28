@@ -61,3 +61,14 @@ describe("locTinNhanNhanh", () => {
     expect(locTinNhanNhanh(ds, "  ")).toHaveLength(2);
   });
 });
+
+describe("gõ /ký tự tắt (28/09/2026)", () => {
+  it("bắt đầu bằng trước, chứa sau, bỏ dấu", async () => {
+    const { goiYKyTuTat, laAnhHopLe } = await import("@/lib/tin-nhan-nhanh");
+    const ds = [{ tieuDe: "fb.canxi" }, { tieuDe: "Canxi.váng.sữa" }, { tieuDe: "Giá.canxi" }, { tieuDe: "Lottexanh" }];
+    expect(goiYKyTuTat(ds, "canxi").map((x) => x.tieuDe)).toEqual(["Canxi.váng.sữa", "fb.canxi", "Giá.canxi"]);
+    expect(goiYKyTuTat(ds, "gia").map((x) => x.tieuDe)).toEqual(["Giá.canxi"]);
+    expect(laAnhHopLe("https://content.pancake.vn/2-24/a.jpg")).toBe(true);
+    expect(laAnhHopLe("https://evil.com/a.jpg")).toBe(false);
+  });
+});

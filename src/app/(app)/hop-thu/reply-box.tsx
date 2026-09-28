@@ -5,11 +5,13 @@ import { useRouter } from "next/navigation";
 import { ImagePlus, LoaderCircle, SendHorizontal, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
 import { loiTiengViet } from "@/lib/loi-api";
-import type { BienTinNhan } from "@/lib/tin-nhan-nhanh";
+import { goiYKyTuTat, thayBienTinNhan, type BienTinNhan } from "@/lib/tin-nhan-nhanh";
+import { cn } from "@/lib/utils";
+import { demLuotDung } from "./tin-nhan-nhanh-actions";
 import { TinNhanNhanh, type MauNhanh } from "./tin-nhan-nhanh";
 import { ThuVienAnh } from "./thu-vien-anh";
 
-const TOI_DA_ANH = 5;
+const TOI_DA_ANH = 10;
 
 /**
  * Thu nhỏ ảnh chụp điện thoại (3–5 MB, 4000px) về cạnh dài 1600px JPEG trước khi tải —
@@ -65,6 +67,7 @@ export function ReplyBox({
   const [moThuVien, setMoThuVien] = useState(false);
   const [dangGui, setDangGui] = useState(false);
   const [moNhanh, setMoNhanh] = useState(false);
+  const [chiSoLenh, setChiSoLenh] = useState(0);
   // GỢI Ý AI (28/09/2026, lib/ai/goi-y-tra-loi.ts): bấm ✨ → 2–3 phương án, bấm để chèn.
   const [goiY, setGoiY] = useState<{ noiDung: string; ghiChu: string }[] | null>(null);
   const [dangGoiY, setDangGoiY] = useState(false);
@@ -100,7 +103,26 @@ export function ReplyBox({
    * Chèn câu mẫu TẠI CON TRỎ, không đè phần đang gõ: người bán hay gõ nửa câu riêng
    * rồi mới dán bảng giá vào giữa. Thêm dấu cách nếu chèn ngay sau một chữ.
    */
-  function chen(noi: string) {
+  function chen(noi: string, anhMau: string[] = []) {
+    // Ảnh của mẫu tin nhanh → hàng chờ gửi (giống Pancake: chọn mẫu là có cả chữ lẫn ảnh).
+    if (anhMau.length) {
+      setAnh((cu) => [
+        ...cu,
+        ...anhMau
+          .filter((u) => !cu.some((a) => a.url === u))
+          .slice(0, Math.max(0, TOI_DA_ANH - cu.length))
+          .map((u) => ({ url: u, xem: u })),
+      ]);
+    }
+    // Đang gõ lệnh "/ký tự tắt" → thay cả lệnh bằng nội dung mẫu.
+    if (/^\/\S*$/.test(text)) {
+      setText(noi);
+      requestAnimationFrame(() => {
+        oNhap.current?.focus();
+        oNhap.current?.setSelectionRange(noi.length, noi.length);
+      });
+      return;
+    }
     const el = oNhap.current;
     const dau = el?.selectionStart ?? text.length;
     const cuoi = el?.selectionEnd ?? text.length;
@@ -192,6 +214,15 @@ export function ReplyBox({
     }
   }
 
+  // Lệnh "/ký tự tắt" đang gõ → gợi ý mẫu (goiYKyTuTat: bắt đầu bằng trước, chứa sau).
+  const lenh = /^\/(\S*)$/.exec(text);
+  const goiYLenh = lenh ? goiYKyTuTat(mauNhanh, lenh[1]) : [];
+  function dungMau(m: MauNhanh) {
+    chen(thayBienTinNhan(m.noiDung, bien), m.anh);
+    void demLuotDung(m.id);
+    setChiSoLenh(0);
+  }
+
   const coGiDeGui = text.trim().length > 0 || anh.length > 0;
 
   return (
@@ -244,6 +275,32 @@ export function ReplyBox({
           ))}
         </div>
       )}
+      {goiYLenh.length > 0 && (
+        <ul className="bg-card mb-1.5 max-h-64 overflow-y-auto rounded-lg border shadow-sm" role="listbox">
+          {goiYLenh.map((m, i) => (
+            <li key={m.id}>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => dungMau(m)}
+                onMouseEnter={() => setChiSoLenh(i)}
+                className={cn(
+                  "flex w-full items-center gap-2 px-2.5 py-1.5 text-left",
+                  i === chiSoLenh ? "bg-muted" : "hover:bg-muted/60",
+                )}
+              >
+                <span className="shrink-0 text-xs font-semibold">/{m.tieuDe}</span>
+                {m.anh.length > 0 && (
+                  <span className="text-muted-foreground shrink-0 text-[11px]">🖼 {m.anh.length}</span>
+                )}
+                <span className="text-muted-foreground min-w-0 truncate text-xs">
+                  {m.noiDung || "(chỉ ảnh)"}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="flex items-end gap-1.5">
         <TinNhanNhanh
           projectId={projectId}
@@ -254,6 +311,7 @@ export function ReplyBox({
           mo={moNhanh}
           doiMo={setMoNhanh}
           chen={chen}
+          conversationId={conversationId}
         />
         <textarea
           ref={oNhap}
@@ -268,12 +326,25 @@ export function ReplyBox({
             }
           }}
           onKeyDown={(e) => {
-            // "/" ở ô TRỐNG = mở tin nhắn nhanh (như Pancake). Chỉ khi trống nên không
-            // cướp phím của người đang gõ đường dẫn hay "và/hoặc" giữa câu.
-            if (e.key === "/" && text === "" && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              setMoNhanh(true);
-              return;
+            // GÕ "/ký tự tắt" (28/09/2026, như Pancake): hiện gợi ý ngay trên ô soạn tin;
+            // ↑↓ chọn, Enter/Tab chèn, Esc bỏ.
+            if (goiYLenh.length > 0 && !e.nativeEvent.isComposing) {
+              if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                e.preventDefault();
+                const d = e.key === "ArrowDown" ? 1 : -1;
+                setChiSoLenh((i) => (i + d + goiYLenh.length) % goiYLenh.length);
+                return;
+              }
+              if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") {
+                e.preventDefault();
+                dungMau(goiYLenh[Math.min(chiSoLenh, goiYLenh.length - 1)]);
+                return;
+              }
+              if (e.key === "Escape") {
+                e.preventDefault();
+                setText("");
+                return;
+              }
             }
             // Enter = gửi; Shift+Enter = xuống dòng. Đang gõ tiếng Việt (bộ gõ đang ghép
             // dấu, isComposing) thì Enter là chốt chữ, không gửi.

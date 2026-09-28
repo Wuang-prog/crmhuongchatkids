@@ -25,7 +25,7 @@ export function ThuVienAnh({
   mo: boolean;
   doiMo: (v: boolean) => void;
   conversationId: number;
-  /** Còn thêm được mấy ảnh (tối đa 5 ảnh / lần gửi). */
+  /** Còn thêm được mấy ảnh (tối đa 10 ảnh / lần gửi). */
   conCho: number;
   chon: (urls: string[]) => void;
   taiTuMay: () => void;
