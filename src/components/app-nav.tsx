@@ -173,7 +173,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
       items: [
         { href: "/my", label: "Việc", Icon: PhoneCall },
         { href: "/viec-hom-nay", label: "Việc cần làm hôm nay", Icon: ListChecks },
-        { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
+        // 28/09/2026: Telesale không vào hộp thư page (lib/pham-vi-don.ts `xemHopThu`).
       ],
     },
   ],

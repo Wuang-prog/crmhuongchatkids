@@ -48,9 +48,10 @@ const TABS_BY_ROLE: Record<string, Tab[]> = {
     { href: "/leads", label: "Lead", Icon: TableProperties },
     { href: "/search", label: "Tìm", Icon: Search },
   ],
+  // Telesale không vào hộp thư page (28/09/2026, lib/pham-vi-don.ts `xemHopThu`).
   sale: [
     { href: "/my", label: "Việc", Icon: PhoneCall, badge: "needCall" },
-    { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
+    { href: "/viec-hom-nay", label: "Hôm nay", Icon: ListChecks },
     { href: "/search", label: "Tìm", Icon: Search },
   ],
   // CSKH page (25/09/2026): làm việc ở hộp thư, không có hàng gọi. Ô Tìm chỉ ra khách

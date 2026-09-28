@@ -8,7 +8,7 @@ import { getProjectRole } from "@/lib/scope";
 import { dayThePancake } from "@/lib/hop-thu-pancake";
 
 export async function POST(req: NextRequest) {
-  const { user, error } = await requireApiUser("admin", "ql", "sale", "resale", "cskh");
+  const { user, error } = await requireApiUser("admin", "ql", "resale", "cskh");
   if (error) return error;
 
   const body = await req.json().catch(() => null);

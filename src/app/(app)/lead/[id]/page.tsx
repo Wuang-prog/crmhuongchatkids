@@ -62,7 +62,9 @@ import { danhTinhKhac, thongKeMuaTheoLead } from "@/lib/ho-so-khach";
 import {
   donLaCuaToi,
   ghiChuChamHien,
+  chiSdtVoiKhach,
   locNhatKy,
+  xemHopThu,
   xemTienLead,
   xemToanBoDon,
 } from "@/lib/pham-vi-don";
@@ -143,6 +145,8 @@ export default async function LeadDetailPage({
   // CSKH page (25/09/2026) chỉ vào được khách ĐÃ NHẮN PAGE của job — tra một lần ở đây.
   const laCskhPage = user.role === "cskh";
   const khachNhanPage = laCskhPage && (await laKhachNhanPage(lead.id, lead.projectId));
+  // Telesale nhận khách TỪ PAGE: chỉ lấy SĐT để gọi (28/09/2026, lib/pham-vi-don.ts).
+  const chiSdt = await chiSdtVoiKhach(user, lead);
   if (!canViewLead(user, { ...lead, khachNhanPage }, memberIds)) redirect("/");
 
   // ── PHẠM VI ĐƠN (28/09/2026, lib/pham-vi-don.ts) ──────────────────────────────────
@@ -157,7 +161,7 @@ export default async function LeadDetailPage({
       lead.value = null;
       lead.realValue = null;
     }
-    lead.resaleNote = ghiChuChamHien(user, lead.resaleNote);
+    lead.resaleNote = chiSdt ? null : ghiChuChamHien(user, lead.resaleNote);
   }
   // Nhật ký: dòng lên đơn / tái mua của người khác = lịch sử mua → ẩn; ghi chú người khác
   // che số tiền. Admin thấy nguyên.
@@ -165,6 +169,7 @@ export default async function LeadDetailPage({
     user,
     nhatKyGoc,
     lead.shippingOrders.map((d) => d.nhanhOrderId),
+    chiSdt,
   );
 
   const isManager = user.role === "admin" || user.role === "ql";
@@ -212,7 +217,7 @@ export default async function LeadDetailPage({
    * hộp thư). Một khách = một SĐT = các nick chat của họ; mở trang khách là thấy hết,
    * bấm là sang đúng cuộc trò chuyện.
    */
-  const hoiThoaiKhach = await db
+  const hoiThoaiKhach = !xemHopThu(user) ? [] : await db
     .select({
       id: conversations.id,
       khachTen: conversations.khachTen,

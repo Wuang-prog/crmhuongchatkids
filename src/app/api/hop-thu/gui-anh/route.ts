@@ -14,7 +14,7 @@ const TOI_DA_ANH = 10;
 const TOI_DA_BYTE = 10 * 1024 * 1024;
 
 export async function POST(req: NextRequest) {
-  const { user, error } = await requireApiUser("admin", "ql", "sale", "resale", "cskh");
+  const { user, error } = await requireApiUser("admin", "ql", "resale", "cskh");
   if (error) return error;
 
   const fd = await req.formData().catch(() => null);

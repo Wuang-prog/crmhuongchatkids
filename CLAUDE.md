@@ -240,6 +240,7 @@ Phase 2: cron nhắc quá hạn (CHƯA có kênh gửi — Zalo notify vẫn Pha
 - Kiểm thử: `lib/pham-vi-don.test.ts` (khoá cổng admin của từng trang/API) + bộ kiểm thử thật 205 ca (9 tài khoản, cùng/khác bộ phận, link trực tiếp, đổi ID, xuất file) — 204 đạt, 1 là lỗi token Meta có sẵn (`/api/ads` admin 502).
 - ⚠️ Trang chặn bằng `redirect()` khi đang stream trả **HTTP 200 + NEXT_REDIRECT** (không phải 307) — dữ liệu không được dựng; kiểm thử phải nhận diện kiểu này.
 - Migration 0052 nối 2 tài khoản Sale Page vào dòng nhân sự (nhuquynh → Quỳnh Như, phuongly → Vũ Phương Ly) — không nối thì họ thấy 0 đơn. Telesale (`sale`) chưa có dòng nhân sự: chỉ thấy đơn bấm từ CRM; đơn họ tự lên trên Nhanh cần thêm tên NV Nhanh vào bảng nhân sự (admin).
+- **Tách nguồn Telesale / Page (28/09/2026):** Telesale (`sale`) thấy thêm đơn Nhanh mang tên tài khoản chung **"Telesale"** (`TEN_NHANH_TELESALE`, cả nhóm dùng chung nên không tách từng người) — KHÔNG thấy đơn Sale Page / CSKH. "Doanh số của tôi" vẫn luật cá nhân (gọi với vai `resale`). Telesale **không vào hộp thư page** (`xemHopThu`: trang, API `/api/hop-thu/*`, `/api/fb/reply`, nhận hội thoại, menu). Khách từ page (`tu_hop_thu` hoặc có hội thoại) chia cho Telesale → **chỉ lấy SĐT** (`chiSdtVoiKhach`): ẩn hội thoại, ghi chú hộp thư, nhật ký/ghi chú của người khác, ghi chú chăm. Sale Page (`cskh`), CSKH (`resale`): chỉ đơn + doanh thu của mình (không đổi).
 
 ## TRỢ LÝ AI (28/09/2026 — Claude của Anthropic, `lib/ai/*`)
 

@@ -16,7 +16,9 @@ import {
   cheLichSuMua,
   dieuKienDonCuaToi,
   dieuKienTaiMuaCuaToi,
+  chiSdtVoiKhach,
   locNhatKy,
+  xemHopThu,
   xemToanBoDon,
 } from "@/lib/pham-vi-don";
 import { danhTinhKhac, thongKeMuaTheoLead, type ThongKeMua } from "@/lib/ho-so-khach";
@@ -148,6 +150,9 @@ export async function docHoSo360(
 ): Promise<HoSo360> {
   const donCuaToi = await dieuKienDonCuaToi(nguoiXem, "shipping_orders");
   const taiMuaCuaToi = dieuKienTaiMuaCuaToi(nguoiXem, "resale_orders");
+  // Telesale: không xem hội thoại page; khách từ page thì chỉ lấy SĐT (lib/pham-vi-don).
+  const coHopThu = xemHopThu(nguoiXem);
+  const chiSdt = await chiSdtVoiKhach(nguoiXem, l);
   const [tkMap, danhTinh, tinh, htRows, hdRows, donRows, tmRows, vcRows, noteRows, ghiChuHopThu] =
     await Promise.all([
       thongKeMuaTheoLead([l.id], nguoiXem, now),
@@ -273,7 +278,7 @@ export async function docHoSo360(
 
   // Kênh tương tác — chỉ kênh CÓ dữ liệu + điện thoại (luôn hiện, là kênh chính).
   const soTinTheoKenh = new Map<string, number>();
-  for (const h of htRows)
+  for (const h of coHopThu ? htRows : [])
     soTinTheoKenh.set(h.kenh, (soTinTheoKenh.get(h.kenh) ?? 0) + Number(h.soTin));
   const kenh: KenhTuongTac[] = [
     { key: "dien_thoai", label: "Điện thoại", so: Number(hd?.so_goi ?? 0), donVi: "cuộc gọi" },
@@ -287,7 +292,7 @@ export async function docHoSo360(
   if (donRows.length > 0)
     kenh.push({ key: "nhanh", label: "Nhanh.vn", so: donRows.length, donVi: "đơn giao" });
 
-  const hoiThoai: HoiThoai360[] = htRows.map((h) => ({
+  const hoiThoai: HoiThoai360[] = (coHopThu ? htRows : []).map((h) => ({
     id: h.id,
     khachTen: h.khachTen,
     page: h.page,
@@ -360,6 +365,7 @@ export async function docHoSo360(
     nguoiXem,
     noteRows,
     donRows.map((d) => d.nhanhOrderId),
+    chiSdt,
   );
   const ghiChu: GhiChu360[] = [
     ...noteHien.map((n) => ({
@@ -370,7 +376,7 @@ export async function docHoSo360(
       boi: n.boi ?? "Hệ thống",
       luc: n.createdAt.toISOString(),
     })),
-    ...ghiChuHopThu.rows.map((n) => ({
+    ...(coHopThu && !chiSdt ? ghiChuHopThu.rows : []).map((n) => ({
       id: `h${n.id}`,
       loai: "hop_thu" as const,
       noiDung: (cuaNguoiKhac(n.user_id) ? cheLichSuMua(n.noi_dung) : n.noi_dung) ?? "",

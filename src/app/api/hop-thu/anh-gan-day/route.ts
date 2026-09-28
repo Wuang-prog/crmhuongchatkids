@@ -8,7 +8,7 @@ import { getProjectRole } from "@/lib/scope";
 import { layAnhGanDay } from "@/lib/anh-gan-day";
 
 export async function GET(req: NextRequest) {
-  const { user, error } = await requireApiUser("admin", "ql", "sale", "resale", "cskh");
+  const { user, error } = await requireApiUser("admin", "ql", "resale", "cskh");
   if (error) return error;
   const conversationId = Number(req.nextUrl.searchParams.get("conversationId"));
   if (!Number.isInteger(conversationId)) return jsonError(400, "thieu_id");

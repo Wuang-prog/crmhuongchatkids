@@ -3,7 +3,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { leadActivities, leads, shippingOrders } from "@/db/schema";
 import { getMemberProjectIds, jsonError, requireApiUser } from "@/lib/api";
-import { dieuKienDonCuaToi, locNhatKy } from "@/lib/pham-vi-don";
+import { dieuKienDonCuaToi, chiSdtVoiKhach, locNhatKy } from "@/lib/pham-vi-don";
 import { canViewLead } from "@/lib/scope";
 
 /**
@@ -33,6 +33,7 @@ export async function GET(
         assignedTo: true,
         resaleUserId: true,
         wholesale: true,
+        sourceMeta: true,
       },
     });
     if (!lead) return jsonError(404, "lead_not_found");
@@ -62,7 +63,12 @@ export async function GET(
           await dieuKienDonCuaToi(user, "shipping_orders"),
         ),
       );
-    const notes = (await locNhatKy(user, rows, donCuaToi.map((d) => d.ma))).map((a) => ({
+    const notes = (await locNhatKy(
+      user,
+      rows,
+      donCuaToi.map((d) => d.ma),
+      await chiSdtVoiKhach(user, lead),
+    )).map((a) => ({
       id: a.id,
       type: a.type,
       content: a.content ?? "",
@@ -102,6 +108,7 @@ export async function POST(
         assignedTo: true,
         resaleUserId: true,
         wholesale: true,
+        sourceMeta: true,
       },
     });
     if (!lead) return jsonError(404, "lead_not_found");

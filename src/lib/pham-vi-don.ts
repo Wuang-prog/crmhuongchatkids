@@ -4,6 +4,7 @@ import { eq, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { nhanSuBanHang, nhanhSaleMap, type User } from "@/db/schema";
 import { chuanHoaTen } from "@/lib/nhan-su-ban-hang";
+import { laKhachNhanPage } from "@/lib/scope";
 
 // ════════════════════════════════════════════════════════════════════════════
 // PHẠM VI XEM ĐƠN & DOANH THU  (28/09/2026 — chủ yêu cầu siết phân quyền)
@@ -53,6 +54,34 @@ export const tenNhanhCuaToi = cache(async (userId: number): Promise<string[]> =>
   return [...ra];
 });
 
+/**
+ * TÁCH HAI NGUỒN ĐƠN (28/09/2026 — chủ: "Telesale chỉ nhìn được đơn của TLsale, không xem
+ * được đơn của CSKH page và Sale Page"):
+ *   · Telesale (`sale`) lên đơn trên Nhanh bằng TÀI KHOẢN CHUNG "Telesale" (207 đơn, không
+ *     tách được từng người) → cả nhóm Telesale cùng thấy đơn mang tên đó, cộng đơn mình tự
+ *     bấm từ CRM. Đơn của Sale Page / CSKH (tên NV riêng) vẫn khoá như cũ.
+ *   · Sale Page (`cskh`), CSKH (`resale`): chỉ đơn + doanh thu của chính mình (không đổi).
+ */
+export const TEN_NHANH_TELESALE = "telesale";
+
+export function laTelesale(user: Pick<User, "role">): boolean {
+  return user.role === "sale";
+}
+
+/** Tên NV Nhanh người này được xem đơn: tên của mình, Telesale thêm tài khoản chung. */
+export async function tenNhanhDuocXem(user: NguoiXem): Promise<string[]> {
+  const ten = await tenNhanhCuaToi(user.id);
+  return laTelesale(user) ? [...new Set([...ten, TEN_NHANH_TELESALE])] : ten;
+}
+
+/**
+ * HỘP THƯ PAGE — Telesale không vào (chủ 28/09: "khách hàng từ page, telesale chỉ lấy được
+ * SĐT để chia data chăm sóc thôi"). Hội thoại page là việc của Sale Page / CSKH.
+ */
+export function xemHopThu(user: Pick<User, "role">): boolean {
+  return !laTelesale(user);
+}
+
 /** Chuẩn hoá tên NV Nhanh phía SQL — khớp `chuanHoaTen` (NFC, gộp khoảng trắng, thường). */
 function tenNvSql(a: string): SQL {
   return sql`lower(regexp_replace(btrim(normalize(coalesce(${sql.raw(`${a}.raw_response`)}->'info'->>'saleName', ''), NFC)), '\\s+', ' ', 'g'))`;
@@ -64,7 +93,7 @@ function tenNvSql(a: string): SQL {
  */
 export async function dieuKienDonCuaToi(user: NguoiXem, a: string): Promise<SQL> {
   if (xemToanBoDon(user)) return sql`true`;
-  const ten = await tenNhanhCuaToi(user.id);
+  const ten = await tenNhanhDuocXem(user);
   const col = (c: string) => sql.raw(`${a}.${c}`);
   if (ten.length === 0) return sql`${col("created_by")} = ${user.id}`;
   return sql`(${col("created_by")} = ${user.id} or (${col("created_by")} is null and ${tenNvSql(a)} in (${sql.join(
@@ -88,7 +117,7 @@ export async function donLaCuaToi(
   if (don.createdBy != null) return don.createdBy === user.id;
   const ten = (don.rawResponse as { info?: { saleName?: unknown } } | null)?.info?.saleName;
   if (typeof ten !== "string" || !chuanHoaTen(ten)) return false;
-  return (await tenNhanhCuaToi(user.id)).includes(chuanHoaTen(ten));
+  return (await tenNhanhDuocXem(user)).includes(chuanHoaTen(ten));
 }
 
 /**
@@ -123,9 +152,16 @@ export function maDonTrongChu(s: string | null): string[] {
  */
 export async function locNhatKy<
   T extends { type: string; userId: number | null; content: string | null },
->(user: NguoiXem, ds: T[], maDonCuaToi: Iterable<string | null> = []): Promise<T[]> {
+>(
+  user: NguoiXem,
+  ds: T[],
+  maDonCuaToi: Iterable<string | null> = [],
+  /** Telesale xem khách từ page: chỉ còn dòng của chính mình (xem `chiLaySdt`). */
+  chiCuaToi = false,
+): Promise<T[]> {
   if (xemToanBoDon(user)) return ds;
-  const ten = await tenNhanhCuaToi(user.id);
+  if (chiCuaToi) ds = ds.filter((a) => a.userId === user.id);
+  const ten = await tenNhanhDuocXem(user);
   const donCuaToi = new Set([...maDonCuaToi].filter((x): x is string => !!x));
   const ra: T[] = [];
   for (const a of ds) {
@@ -142,6 +178,26 @@ export async function locNhatKy<
     ra.push(a.userId === user.id ? a : { ...a, content: cheLichSuMua(a.content) });
   }
   return ra;
+}
+
+/**
+ * KHÁCH TỪ PAGE mà Telesale được chia (chủ 28/09): Telesale chỉ lấy SĐT để gọi chăm —
+ * không thấy hội thoại page, ghi chú / nhật ký của Sale Page, CSKH, ghi chú chăm.
+ * "Từ page" = số lấy từ hộp thư (`tu_hop_thu`) hoặc khách đã có hội thoại page.
+ */
+export function chiLaySdt(user: Pick<User, "role">, khachTuPage: boolean): boolean {
+  return laTelesale(user) && khachTuPage;
+}
+
+/** `chiLaySdt` cho một khách cụ thể — chỉ tra hội thoại khi người xem là Telesale. */
+export async function chiSdtVoiKhach(
+  user: Pick<User, "role">,
+  lead: { id: number; projectId: number; sourceMeta: unknown },
+): Promise<boolean> {
+  if (!laTelesale(user)) return false;
+  const m = (lead.sourceMeta as Record<string, unknown> | null) ?? {};
+  const tuHopThu = m.tu_hop_thu === true || m.tu_hop_thu === "true";
+  return chiLaySdt(user, tuHopThu || (await laKhachNhanPage(lead.id, lead.projectId)));
 }
 
 /**

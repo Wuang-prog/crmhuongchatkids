@@ -74,7 +74,7 @@ import { LeadFilter } from "./lead-filter";
 import { CreateLeadDialog } from "@/app/(app)/leads/create-lead-dialog";
 import { docViecCham } from "@/lib/viec-cham-doc";
 import { tongGiaTriDonGocSql } from "@/lib/gia-tri-goc";
-import { ghiChuChamHien, xemTienLead, xemToanBoDon } from "@/lib/pham-vi-don";
+import { chiLaySdt, ghiChuChamHien, xemTienLead, xemToanBoDon } from "@/lib/pham-vi-don";
 import { thongKeMuaTheoLead } from "@/lib/ho-so-khach";
 import { CareTab, type CareLead, type TomTatDonCard } from "./care-tab";
 
@@ -437,7 +437,11 @@ export default async function MyLeadsPage({
       l.value = null;
       l.realValue = null;
     }
-    l.resaleNote = ghiChuChamHien(user, l.resaleNote);
+    // Telesale nhận khách từ page: chỉ lấy SĐT, không đọc ghi chú chăm của đội page.
+    const tuPage = (l.sourceMeta as Record<string, unknown> | null)?.tu_hop_thu;
+    l.resaleNote = chiLaySdt(user, tuPage === true || tuPage === "true")
+      ? null
+      : ghiChuChamHien(user, l.resaleNote);
   }
   const toCareLead = (l: Lead): CareLead => ({
     id: l.id,

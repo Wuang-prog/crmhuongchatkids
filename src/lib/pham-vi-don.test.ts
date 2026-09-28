@@ -125,3 +125,42 @@ describe("cheLichSuMua", () => {
     ).toBe("ngày giao: 2026-07-15T05:00:00.000Z · hẹn chăm sóc: xóa · Import Nhanh — cần chia resale");
   });
 });
+
+/**
+ * TÁCH NGUỒN TELESALE / PAGE (28/09/2026): Telesale thấy đơn tài khoản chung "Telesale",
+ * không vào hộp thư page; khách từ page thì Telesale chỉ lấy SĐT.
+ */
+describe("tách nguồn Telesale / Page", () => {
+  it("chỉ Telesale bị chặn hộp thư page", () => {
+    expect(mod.xemHopThu({ role: "sale" })).toBe(false);
+    for (const role of ["admin", "ql", "resale", "cskh"] as const) {
+      expect(mod.xemHopThu({ role })).toBe(true);
+    }
+  });
+  it("chiLaySdt chỉ áp cho Telesale với khách từ page", () => {
+    expect(mod.chiLaySdt({ role: "sale" }, true)).toBe(true);
+    expect(mod.chiLaySdt({ role: "sale" }, false)).toBe(false);
+    expect(mod.chiLaySdt({ role: "resale" }, true)).toBe(false);
+    expect(mod.chiLaySdt({ role: "cskh" }, true)).toBe(false);
+  });
+  it("tên tài khoản chung Telesale khớp chuẩn hoá", () => {
+    expect(mod.TEN_NHANH_TELESALE).toBe("telesale");
+  });
+  it("mọi API hộp thư không nhận role sale", () => {
+    const goc = join(process.cwd(), "src/app/api");
+    for (const p of [
+      "hop-thu/anh-gan-day", "hop-thu/cap-nhat", "hop-thu/gan-lead", "hop-thu/ghi-chu",
+      "hop-thu/ghim", "hop-thu/goi-y", "hop-thu/gui-anh", "hop-thu/moi", "fb/reply",
+    ]) {
+      const src = readFileSync(join(goc, p, "route.ts"), "utf8");
+      expect(src, p).not.toMatch(/requireApiUser\([^)]*"sale"/);
+    }
+  });
+  it("doanh số của tôi luôn là luật cá nhân (không cộng đơn chung Telesale)", () => {
+    const src = readFileSync(
+      join(process.cwd(), "src/app/(app)/doanh-so-cua-toi/page.tsx"),
+      "utf8",
+    );
+    expect(src).toContain(`dieuKienDonCuaToi({ id: user.id, role: "resale" }`);
+  });
+});

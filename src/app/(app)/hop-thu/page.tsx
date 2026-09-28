@@ -14,8 +14,10 @@ import {
   tinNhanNhanh,
   users,
 } from "@/db/schema";
+import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
-import { getProjectRole, getSelectedProject } from "@/lib/scope";
+import { xemHopThu } from "@/lib/pham-vi-don";
+import { getProjectRole, getSelectedProject, homePathForRole } from "@/lib/scope";
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/page-header";
@@ -81,6 +83,8 @@ export default async function InboxPage({
   }>;
 }) {
   const user = await requireUser();
+  // Telesale không vào hộp thư page (28/09/2026, lib/pham-vi-don.ts).
+  if (!xemHopThu(user)) redirect(homePathForRole(user.role));
   const sp = await searchParams;
   const { project } = await getSelectedProject(user);
   if (!project) {

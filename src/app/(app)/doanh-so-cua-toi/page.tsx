@@ -54,8 +54,10 @@ export default async function DoanhSoCuaToiPage({
   const to = cuoiThangVn(thang)!;
 
   // Đơn GHI NHẬN CHO MÌNH (28/09/2026): bấm từ CRM, hoặc đơn Nhanh mang tên NV Nhanh của
-  // mình — cùng luật với mọi màn khác (lib/pham-vi-don.ts).
-  const donCuaToi = await dieuKienDonCuaToi({ id: user.id, role: "sale" }, "shipping_orders");
+  // mình — cùng luật với mọi màn khác (lib/pham-vi-don.ts). Vai "resale" = luật CÁ NHÂN
+  // thuần: admin không bung ra toàn bộ, Telesale không cộng đơn tài khoản chung "Telesale"
+  // của cả nhóm vào doanh số riêng (28/09/2026).
+  const donCuaToi = await dieuKienDonCuaToi({ id: user.id, role: "resale" }, "shipping_orders");
   const [dauR, tmR, dangCamR, nhanChamR, giaoR, donGanDay] =
     await Promise.all([
       // Đơn đầu: lead mình gọi, chốt trong tháng.

@@ -6,6 +6,7 @@ import { db } from "@/db";
 import { conversations, users } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getProjectRole, vaiTroDat } from "@/lib/scope";
+import { xemHopThu } from "@/lib/pham-vi-don";
 
 /**
  * GIAO MỘT HỘI THOẠI CHO NGƯỜI CHĂM.
@@ -28,6 +29,7 @@ export async function giaoHoiThoai(input: {
   userId: number | null;
 }): Promise<GiaoResult> {
   const me = await requireUser();
+  if (!xemHopThu(me)) return { ok: false, error: "Telesale không nhận hội thoại page." };
 
   const ht = await db.query.conversations.findFirst({
     where: eq(conversations.id, input.conversationId),
