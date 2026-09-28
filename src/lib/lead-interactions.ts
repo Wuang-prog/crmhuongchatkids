@@ -3,7 +3,7 @@ import { dichNoiDungNhatKy } from "@/lib/nhat-ky-doc";
 import { and, count, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import { db } from "@/db";
 import { leadActivities, type User } from "@/db/schema";
-import { cheTien } from "@/lib/pham-vi-don";
+import { cheLichSuMua } from "@/lib/pham-vi-don";
 
 // Loại hoạt động tính là "đã đụng vào lead" (khác 'tao'/'chia' = mới tạo/mới giao,
 // và 'thu_hoi' = bị thu hồi). Dùng để phân biệt lead CHƯA ai xử lý vs ĐÃ xử lý.
@@ -106,7 +106,7 @@ export async function getLeadInteractions(
   for (const n of notes) {
     const e = map.get(n.leadId) ?? { ...EMPTY };
     const noiDung =
-      nguoiXem.role === "admin" || n.userId === nguoiXem.id ? n.content : cheTien(n.content);
+      nguoiXem.role === "admin" || n.userId === nguoiXem.id ? n.content : cheLichSuMua(n.content);
     map.set(n.leadId, { ...e, lastNote: dichNoiDungNhatKy(n.type, noiDung) });
   }
   for (const c of calls) {

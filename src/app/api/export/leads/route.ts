@@ -3,7 +3,7 @@ import { desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { leads, projects } from "@/db/schema";
 import { jsonError, requireApiUser, getMemberProjectIds } from "@/lib/api";
-import { cheTien, xemTienLead } from "@/lib/pham-vi-don";
+import { cheLichSuMua, xemTienLead } from "@/lib/pham-vi-don";
 import { andAll, buildLeadConditions, type LeadFilters } from "@/lib/lead-filters";
 import { STATUS_META } from "@/lib/status-meta";
 import { formatCsvDateTime } from "@/lib/format";
@@ -90,7 +90,7 @@ export async function GET(req: NextRequest) {
         formatCsvDateTime(l.closedAt),
         formatCsvDateTime(l.deliveredAt),
         formatCsvDateTime(l.henLaiAt),
-        xemTienLead(user, l) ? l.note : cheTien(l.note),
+        xemTienLead(user, l) ? l.note : cheLichSuMua(l.note),
       ]
         .map(csvCell)
         .join(","),

@@ -139,7 +139,7 @@ export async function locNhatKy<
       continue;
     }
     if (maDonTrongChu(a.content).some((ma) => !donCuaToi.has(ma))) continue;
-    ra.push(a.userId === user.id ? a : { ...a, content: cheTien(a.content) });
+    ra.push(a.userId === user.id ? a : { ...a, content: cheLichSuMua(a.content) });
   }
   return ra;
 }
@@ -152,7 +152,18 @@ export async function locNhatKy<
  */
 export function ghiChuChamHien(user: Pick<User, "role">, note: string | null): string | null {
   if (!note || xemToanBoDon(user)) return note;
-  const giu = note
+  return cheLichSuMua(note);
+}
+
+/**
+ * Che LỊCH SỬ MUA trong một đoạn chữ: bỏ các đoạn tóm tắt mua ("Đã mua n đơn…", "lần đầu …",
+ * "gần nhất …", "tổng …", "SP: …" — phân cách bằng " · ") rồi che số tiền phần còn lại. Dùng
+ * cho mọi ghi chú do NGƯỜI KHÁC viết (có người chép cả tóm tắt mua vào ghi chú — kiểm thử
+ * 28/09 bắt được ở màn chia data).
+ */
+export function cheLichSuMua(s: string | null): string | null {
+  if (!s) return s;
+  const giu = s
     .split(/\s+·\s+/)
     .filter((p) => !/^(đã mua \d+ đơn|lần đầu |gần nhất |ngày \d|tổng |sp:)/iu.test(p.trim()));
   const ra = cheTien(giu.join(" · "))?.trim();

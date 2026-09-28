@@ -13,7 +13,7 @@ import {
   type User,
 } from "@/db/schema";
 import {
-  cheTien,
+  cheLichSuMua,
   dieuKienDonCuaToi,
   dieuKienTaiMuaCuaToi,
   locNhatKy,
@@ -373,7 +373,7 @@ export async function docHoSo360(
     ...ghiChuHopThu.rows.map((n) => ({
       id: `h${n.id}`,
       loai: "hop_thu" as const,
-      noiDung: (cuaNguoiKhac(n.user_id) ? cheTien(n.noi_dung) : n.noi_dung) ?? "",
+      noiDung: (cuaNguoiKhac(n.user_id) ? cheLichSuMua(n.noi_dung) : n.noi_dung) ?? "",
       boi: n.boi ?? "?",
       luc: new Date(n.luc).toISOString(),
     })),
