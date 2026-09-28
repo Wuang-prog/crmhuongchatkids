@@ -29,6 +29,7 @@ import { khoaThe, kieuThe } from "@/lib/mau-the";
 import { dieuKienDonCuaToi, xemTienLead } from "@/lib/pham-vi-don";
 import { TuDongMoi } from "./tu-dong-moi";
 import { KhoiLoc, KhungHopThu, NutMoLoc } from "./khung-gon";
+import { DangMo } from "./dang-mo";
 import { UserAvatar } from "@/components/user-avatar";
 import { getNhanhCarriers, isNhanhMock } from "@/lib/nhanh";
 import { getNhanhProductPicks } from "@/lib/nhanh-catalog";
@@ -58,7 +59,9 @@ const SO_TIN_HIEN = 60;
  * trên tổng bao nhiêu. Vẫn giữ trần vì mỗi hội thoại là một khối HTML kết xuất sẵn —
  * nhồi cả chục nghìn xuống trình duyệt là treo máy sale.
  */
-const MOI_LUOT = 100;
+// 28/09/2026: 100 → 60 — danh sách gửi lại TRỌN mỗi lần bấm sang hội thoại khác (~1KB/dòng),
+// 60 dòng đủ kín màn hình; cần xa hơn thì "Xem thêm" / tìm kiếm.
+const MOI_LUOT = 60;
 const TRAN_MOT_LAN = 600;
 
 // HỘP THƯ FACEBOOK — đọc và trả lời tin khách ngay trong CRM (master–detail qua ?c=).
@@ -679,6 +682,7 @@ export default async function InboxPage({
                   : "hover:bg-muted/55",
               )}
             >
+              <DangMo />
               {/* ẢNH ĐẠI DIỆN khách (21/09/2026) — bám bố cục Pancake: ảnh bên trái,
                   nội dung bên phải. Pancake không trả ảnh thật qua API nên dùng ảnh chữ
                   cái (màu theo tên, ổn định) — vẫn giúp lướt danh sách bằng mắt nhanh

@@ -1,5 +1,5 @@
 // CẬP NHẬT NHÃN + ĐÁNH GIÁ của một hội thoại (kiểu Pancake).
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { conversations } from "@/db/schema";
@@ -48,15 +48,21 @@ export async function POST(req: NextRequest) {
 
   await db.update(conversations).set(capNhat).where(eq(conversations.id, conversationId));
 
-  // Thẻ đổi → đẩy sang Pancake (28/09/2026). CRM đã lưu xong; Pancake lỗi thì báo để
-  // người dùng biết Pancake chưa khớp, không trả lỗi cả lượt.
-  let pancake: Awaited<ReturnType<typeof dayThePancake>> | null = null;
+  // Thẻ đổi → đẩy sang Pancake CHẠY NỀN sau khi đã trả lời (28/09/2026 — chủ: "gắn thẻ
+  // chưa mượt"). Trước đây chờ Pancake gắn/gỡ từng thẻ (1–3 giây) rồi mới trả, bấm thẻ nào
+  // cũng khựng. CRM đã lưu xong là đủ để màn hình đi tiếp; lỗi Pancake ghi log (chiều về
+  // mỗi phút sẽ kéo lại đúng thẻ trên Pancake).
   if (capNhat.nhan) {
-    try {
-      pancake = await dayThePancake(conversationId, ht.nhan ?? [], capNhat.nhan);
-    } catch (e) {
-      pancake = { doi: 0, boQua: [], loi: e instanceof Error ? e.message : "lỗi" };
-    }
+    const cu = ht.nhan ?? [];
+    const moi = capNhat.nhan;
+    after(async () => {
+      try {
+        const r = await dayThePancake(conversationId, cu, moi);
+        if (r.loi) console.warn(`[the-pancake ht=${conversationId}] ${r.loi}`);
+      } catch (e) {
+        console.warn(`[the-pancake ht=${conversationId}]`, e);
+      }
+    });
   }
-  return NextResponse.json({ ok: true, pancake });
+  return NextResponse.json({ ok: true });
 }

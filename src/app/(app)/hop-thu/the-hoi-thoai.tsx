@@ -1,16 +1,15 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Search, Tag } from "lucide-react";
+import { Check, Tag } from "lucide-react";
 import { toast } from "sonner";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useIsMobile } from "@/hooks/use-is-mobile";
-import { NHAN_SAN, NHAN_TOI_DA, NHAN_TOI_DA_KY_TU } from "@/lib/nhan-khach";
+import { NHAN_SAN, NHAN_TOI_DA } from "@/lib/nhan-khach";
 import { loiTiengViet } from "@/lib/loi-api";
 import { khoaThe, kieuThe } from "@/lib/mau-the";
 import { cn } from "@/lib/utils";
-import { baoPancake } from "./bao-pancake";
 
 export type TheChon = { ten: string; mau: string };
 
@@ -49,13 +48,17 @@ export function TheHoiThoai({
   const laDt = useIsMobile();
   const [ds, setDs] = useState<string[]>(nhan ?? []);
   const [mo, setMo] = useState(false);
-  const [tim, setTim] = useState("");
-  const [busy, setBusy] = useState(false);
+  // GẮN THẺ MƯỢT (28/09/2026 — chủ: "gắn thẻ chưa mượt"): bấm là đổi NGAY trên màn hình,
+  // không khoá nút; LƯU GỘP một lần sau khi ngừng bấm 0,6 giây (tích 3 thẻ = 1 lượt gửi).
+  // Đẩy sang Pancake chạy nền ở máy chủ. Nạp lại trang chỉ khi đóng bảng thẻ.
+  const daLuu = useRef<string[]>(nhan ?? []);
+  const hen = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const moRef = useRef(false);
 
-  async function luu(moi: string[]) {
-    const cu = ds;
-    setDs(moi); // lạc quan — bấm là thấy, sai thì trả lại
-    setBusy(true);
+  async function guiLuu(moi: string[]) {
+    const giong =
+      moi.length === daLuu.current.length && moi.every((t, i) => t === daLuu.current[i]);
+    if (giong) return;
     try {
       const res = await fetch("/api/hop-thu/cap-nhat", {
         method: "POST",
@@ -65,28 +68,48 @@ export function TheHoiThoai({
       if (!res.ok) {
         const d = await res.json().catch(() => null);
         toast.error(loiTiengViet(d?.error, res.status, "Chưa gắn được thẻ"));
-        setDs(cu);
+        setDs(daLuu.current);
         return;
       }
-      baoPancake(await res.json().catch(() => null));
-      router.refresh();
+      daLuu.current = moi;
+      if (!moRef.current) router.refresh();
     } catch {
       toast.error("Lỗi mạng — chưa gắn được thẻ.");
-      setDs(cu);
-    } finally {
-      setBusy(false);
+      setDs(daLuu.current);
+    }
+  }
+
+  function datLich(moi: string[]) {
+    setDs(moi);
+    if (hen.current) clearTimeout(hen.current);
+    hen.current = setTimeout(() => {
+      hen.current = null;
+      void guiLuu(moi);
+    }, 600);
+  }
+
+  function doiMo(v: boolean) {
+    setMo(v);
+    moRef.current = v;
+    if (!v) {
+      // Đóng bảng: gửi ngay phần còn chờ, rồi nạp lại để danh sách hội thoại khớp.
+      if (hen.current) {
+        clearTimeout(hen.current);
+        hen.current = null;
+        void guiLuu(ds).then(() => router.refresh());
+      } else router.refresh();
     }
   }
 
   const dangCo = new Set(ds.map(khoaThe));
   function bat(t: string) {
     const k = khoaThe(t);
-    if (dangCo.has(k)) return luu(ds.filter((x) => khoaThe(x) !== k));
+    if (dangCo.has(k)) return datLich(ds.filter((x) => khoaThe(x) !== k));
     if (ds.length >= NHAN_TOI_DA) {
       toast.error(`Tối đa ${NHAN_TOI_DA} thẻ một hội thoại.`);
       return;
     }
-    return luu([...ds, t]);
+    return datLich([...ds, t]);
   }
 
   // Danh sách chọn: thẻ Pancake → nhãn chuẩn CRM → thẻ tự đặt đang dán (không trùng).
@@ -104,10 +127,6 @@ export function TheHoiThoai({
     for (const t of ds) them(t, mauThe[khoaThe(t)] ?? "");
     return out;
   }, [dsThe, mauThe, ds]);
-  const kTim = khoaThe(tim);
-  const loc = kTim ? luaChon.filter((t) => khoaThe(t.ten).includes(kTim)) : luaChon;
-  const coTheTao =
-    kTim.length > 0 && !luaChon.some((t) => khoaThe(t.ten) === kTim);
 
   const an = new Set(anThe);
   const chip = ds.filter((t) => !an.has(khoaThe(t)));
@@ -134,7 +153,7 @@ export function TheHoiThoai({
         <>
           <button
             type="button"
-            onClick={() => setMo(true)}
+            onClick={() => doiMo(true)}
             className="text-muted-foreground hover:text-foreground relative flex shrink-0 items-center gap-1 rounded-md border px-2 py-1 text-xs max-xl:px-1.5 pointer-coarse:min-h-8"
             aria-label="Gắn thẻ hội thoại"
             title="Gắn thẻ hội thoại"
@@ -149,10 +168,7 @@ export function TheHoiThoai({
           </button>
           <Sheet
             open={mo}
-            onOpenChange={(v: boolean) => {
-              setMo(v);
-              if (!v) setTim("");
-            }}
+            onOpenChange={doiMo}
           >
             <SheetContent
               side={laDt ? "bottom" : "right"}
@@ -163,26 +179,14 @@ export function TheHoiThoai({
             >
               <div className="px-4 pt-4 pb-2">
                 <SheetTitle className="text-center text-base">Gắn thẻ hội thoại</SheetTitle>
-                <div className="bg-muted mt-3 flex items-center gap-2 rounded-lg px-3">
-                  <Search className="text-muted-foreground size-4" aria-hidden />
-                  <input
-                    value={tim}
-                    onChange={(e) => setTim(e.target.value)}
-                    maxLength={NHAN_TOI_DA_KY_TU}
-                    placeholder="Tìm kiếm"
-                    aria-label="Tìm thẻ"
-                    className="min-w-0 flex-1 bg-transparent py-2 text-base outline-none md:text-sm"
-                  />
-                </div>
               </div>
               <ul className="min-h-0 flex-1 overflow-y-auto pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-                {loc.map((t) => {
+                {luaChon.map((t) => {
                   const on = dangCo.has(khoaThe(t.ten));
                   return (
                     <li key={t.ten}>
                       <button
                         type="button"
-                        disabled={busy}
                         onClick={() => bat(t.ten)}
                         aria-pressed={on}
                         className="hover:bg-muted/60 flex w-full items-center gap-3 border-b border-border/60 px-4 py-2.5 text-left disabled:opacity-70"
@@ -210,24 +214,6 @@ export function TheHoiThoai({
                     </li>
                   );
                 })}
-                {coTheTao && (
-                  <li>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => {
-                        void bat(tim.trim().slice(0, NHAN_TOI_DA_KY_TU));
-                        setTim("");
-                      }}
-                      className="text-primary hover:bg-muted/60 w-full px-4 py-2.5 text-left text-sm font-semibold"
-                    >
-                      + Tạo thẻ “{tim.trim()}”
-                    </button>
-                  </li>
-                )}
-                {loc.length === 0 && !coTheTao && (
-                  <li className="text-muted-foreground px-4 py-3 text-sm">Không có thẻ nào khớp.</li>
-                )}
               </ul>
             </SheetContent>
           </Sheet>

@@ -217,7 +217,13 @@ export function CareTab({
   henQuaHan,
   qs,
   nhan,
+  gioiHan = 200,
+  xemThemHref = null,
 }: {
+  /** Số khách tối đa đang tải (xem page.tsx CARE_LIST_LIMIT). */
+  gioiHan?: number;
+  /** Link tải thêm 60 khách; null = đã tới trần. */
+  xemThemHref?: string | null;
   /** Việc chăm tự sinh ở mốc 3/5/7/15/30 ngày sau giao hàng (bảng care_tasks). */
   viecCham?: ViecChamDoc[];
   due: CareLead[];
@@ -615,11 +621,25 @@ export function CareTab({
             {!searching && total > list.length ? (
               <p className="text-muted-foreground mt-3 text-center text-xs">
                 Đang xem {list.length} khách / tổng{" "}
-                {total.toLocaleString("vi-VN")}. Dùng ô tìm để tra khách cũ hơn.
+                {total.toLocaleString("vi-VN")}.{" "}
+                {xemThemHref ? (
+                  <a href={xemThemHref} className="text-primary font-semibold hover:underline">
+                    Xem thêm 60 khách
+                  </a>
+                ) : (
+                  "Dùng ô tìm để tra khách cũ hơn."
+                )}
               </p>
-            ) : list.length >= 200 ? (
+            ) : list.length >= gioiHan ? (
               <p className="text-muted-foreground mt-3 text-center text-xs">
-                Đang hiện 200 kết quả đầu — thu hẹp bộ lọc để thấy hết.
+                Đang hiện {gioiHan} kết quả đầu —{" "}
+                {xemThemHref ? (
+                  <a href={xemThemHref} className="text-primary font-semibold hover:underline">
+                    xem thêm 60
+                  </a>
+                ) : (
+                  "thu hẹp bộ lọc để thấy hết."
+                )}
               </p>
             ) : null}
           </>

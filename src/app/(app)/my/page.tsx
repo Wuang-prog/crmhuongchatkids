@@ -201,6 +201,8 @@ export default async function MyLeadsPage({
   // (chị QL 14/09/2026: "Lọc ngày giao · Lọc ghi chú gần nhất · Gắn thẻ" cho màn chăm sóc)
   searchParams: Promise<{
     tab?: string;
+    /** Số khách chăm hiện (60, 120, … 300) — nút "Xem thêm". */
+    cn?: string;
     cq?: string;
     cdf?: string;
     cdt?: string;
@@ -292,7 +294,13 @@ export default async function MyLeadsPage({
   // cuối rơi vào 31/07 16:59Z — tức KẾT THÚC TRƯỚC LÚC BẮT ĐẦU. Mọi tháng đều ra rỗng
   // trong khi ô chọn vẫn ghi "08/2026 (412)". Cả tính năng chết mà nhìn như không có lỗi.
 
-  const CARE_LIST_LIMIT = 200; // trang duyệt/kết quả tìm — có "đang xem X/Y" nếu vượt
+  // 28/09/2026 (chủ: "tối ưu tốc độ mượt mà"): tải 60 khách trước, bấm "Xem thêm" lên
+  // tới 300 — trước đây dựng sẵn 200 thẻ, trang của CSKH nặng ~700KB mỗi lần mở.
+  const CARE_LIST_LIMIT = Math.min(300, Math.max(60, Math.floor((Number(sp.cn) || 60) / 60) * 60));
+  const xemThemCham = (tab: string | null) =>
+    CARE_LIST_LIMIT >= 300
+      ? null
+      : `/my?${[tab ? `tab=${tab}` : "", locQs, `cn=${CARE_LIST_LIMIT + 60}`].filter(Boolean).join("&")}`;
 
   const [
     myLeads,
@@ -563,6 +571,8 @@ export default async function MyLeadsPage({
             henTo={sp.cht}
             henQuaHan={sp.chqh === "1"}
             qs={locQs}
+            gioiHan={CARE_LIST_LIMIT}
+            xemThemHref={xemThemCham(null)}
             nhan={careNhan || undefined}
             month={cmon || undefined}
             byMonth={careByMonth}
@@ -731,6 +741,8 @@ export default async function MyLeadsPage({
             henTo={sp.cht}
             henQuaHan={sp.chqh === "1"}
             qs={locQs}
+            gioiHan={CARE_LIST_LIMIT}
+            xemThemHref={xemThemCham("care")}
             nhan={careNhan || undefined}
             month={cmon || undefined}
             byMonth={careByMonth}

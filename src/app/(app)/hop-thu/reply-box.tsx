@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { loiTiengViet } from "@/lib/loi-api";
 import type { BienTinNhan } from "@/lib/tin-nhan-nhanh";
 import { TinNhanNhanh, type MauNhanh } from "./tin-nhan-nhanh";
+import { ThuVienAnh } from "./thu-vien-anh";
 
 const TOI_DA_ANH = 5;
 
@@ -59,7 +60,9 @@ export function ReplyBox({
 }) {
   const router = useRouter();
   const [text, setText] = useState("");
-  const [anh, setAnh] = useState<{ tep: File; xem: string }[]>([]);
+  // Ảnh chờ gửi: tệp từ máy (`tep`) hoặc ảnh chọn từ thư viện "Ảnh gần đây" (`url`).
+  const [anh, setAnh] = useState<{ tep?: File; url?: string; xem: string }[]>([]);
+  const [moThuVien, setMoThuVien] = useState(false);
   const [dangGui, setDangGui] = useState(false);
   const [moNhanh, setMoNhanh] = useState(false);
   // GỢI Ý AI (28/09/2026, lib/ai/goi-y-tra-loi.ts): bấm ✨ → 2–3 phương án, bấm để chèn.
@@ -81,7 +84,7 @@ export function ReplyBox({
   useEffect(() => {
     anhRef.current = anh;
   }, [anh]);
-  useEffect(() => () => anhRef.current.forEach((a) => URL.revokeObjectURL(a.xem)), []);
+  useEffect(() => () => anhRef.current.forEach((a) => a.tep && URL.revokeObjectURL(a.xem)), []);
 
   function themAnh(ds: File[]) {
     const hop = ds.filter((f) => f.type.startsWith("image/"));
@@ -133,14 +136,17 @@ export function ReplyBox({
       if (anh.length > 0) {
         const fd = new FormData();
         fd.append("conversationId", String(conversationId));
-        for (const a of anh) fd.append("anh", await nenAnh(a.tep));
+        for (const a of anh) {
+          if (a.tep) fd.append("anh", await nenAnh(a.tep));
+          else if (a.url) fd.append("url", a.url);
+        }
         const res = await fetch("/api/hop-thu/gui-anh", { method: "POST", body: fd });
         const d = await res.json().catch(() => null);
         if (!res.ok) {
           toast.error(cauLoi(String(d?.error ?? res.status)), { duration: 7000 });
           return;
         }
-        anh.forEach((a) => URL.revokeObjectURL(a.xem));
+        anh.forEach((a) => a.tep && URL.revokeObjectURL(a.xem));
         setAnh([]);
       }
       if (t) {
@@ -226,7 +232,7 @@ export function ReplyBox({
               <button
                 type="button"
                 onClick={() => {
-                  URL.revokeObjectURL(a.xem);
+                  if (a.tep) URL.revokeObjectURL(a.xem);
                   setAnh((cu) => cu.filter((_, j) => j !== i));
                 }}
                 aria-label="Bỏ ảnh này"
@@ -303,9 +309,9 @@ export function ReplyBox({
         />
         <button
           type="button"
-          onClick={() => oTep.current?.click()}
+          onClick={() => setMoThuVien(true)}
           aria-label="Gửi ảnh"
-          title="Gửi ảnh (hoặc dán ảnh Ctrl+V)"
+          title="Gửi ảnh — ảnh gần đây hoặc tải từ máy (dán Ctrl+V cũng được)"
           className="text-muted-foreground hover:text-foreground hover:bg-muted flex size-10 shrink-0 items-center justify-center rounded-full"
         >
           <ImagePlus className="size-5" aria-hidden />
@@ -325,6 +331,22 @@ export function ReplyBox({
           )}
         </button>
       </div>
+      <ThuVienAnh
+        mo={moThuVien}
+        doiMo={setMoThuVien}
+        conversationId={conversationId}
+        conCho={Math.max(0, TOI_DA_ANH - anh.length)}
+        taiTuMay={() => oTep.current?.click()}
+        chon={(urls) =>
+          setAnh((cu) => [
+            ...cu,
+            ...urls
+              .filter((u) => !cu.some((a) => a.url === u))
+              .slice(0, TOI_DA_ANH - cu.length)
+              .map((u) => ({ url: u, xem: u })),
+          ])
+        }
+      />
     </div>
   );
 }

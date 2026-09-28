@@ -21,6 +21,8 @@ const BANG: Record<string, string> = {
   qua_nhieu_anh: "Mỗi lần gửi tối đa 5 ảnh.",
   chi_gui_anh: "Chỉ gửi được tệp ảnh.",
   anh_qua_lon: "Ảnh quá lớn (tối đa 10 MB).",
+  anh_khong_trong_thu_vien: "Ảnh này không còn trong thư viện — tải lại danh sách ảnh.",
+  khong_tai_duoc_anh: "Không tải được ảnh từ thư viện Pancake — thử lại.",
   kenh_chua_gui_duoc_anh: "Kênh này chưa gửi ảnh được — chỉ page nối qua Pancake.",
   not_member_of_project: "Bạn không thuộc job của khách này.",
   not_member: "Bạn không thuộc job này.",
