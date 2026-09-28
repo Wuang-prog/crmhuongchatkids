@@ -1,10 +1,19 @@
 import Link from "next/link";
-import { ArrowRight, Package, PiggyBank, TriangleAlert } from "lucide-react";
+import {
+  ArrowRight,
+  Info,
+  Package,
+  PiggyBank,
+  ThumbsUp,
+  TriangleAlert,
+} from "lucide-react";
 import type { User } from "@/db/schema";
 import { formatMoney, vnDateString } from "@/lib/format";
 import { cuoiThangVn, dauThangVn } from "@/lib/thang-vn";
 import { nhanThang } from "@/lib/muc-tieu";
-import { docGiaVonPhanTram, tongChiPhiKy, topSanPham } from "@/lib/chi-phi";
+import { docGiaVonPhanTram, tongChiPhiKy } from "@/lib/chi-phi";
+import { phanTichSanPham } from "@/lib/phan-tich-san-pham-db";
+import { nhanXetSanPham, phanTram, tangGiam, tiLeHuy } from "@/lib/phan-tich-san-pham";
 import { tinhTaiChinh } from "@/lib/tai-chinh";
 import { cn } from "@/lib/utils";
 
@@ -38,11 +47,22 @@ export async function TaiChinhPanel({
   const tu = vnDateString(from);
   const den = vnDateString(to);
 
-  const [{ tong }, giaVon, top] = await Promise.all([
+  // CÙNG KỲ tháng trước: cùng số ngày tính từ đầu tháng (tháng đang chạy dở mà so với
+  // cả tháng trước thì SP nào cũng "giảm").
+  const [nam, thg] = thang.split("-").map(Number);
+  const thangTruoc = thg === 1 ? `${nam - 1}-12` : `${nam}-${String(thg - 1).padStart(2, "0")}`;
+  const tuTruoc = dauThangVn(thangTruoc)!;
+  const cuoiTruoc = cuoiThangVn(thangTruoc)!;
+  const doDai = Math.min(to.getTime(), Date.now()) - from.getTime();
+  const denTruoc = new Date(Math.min(cuoiTruoc.getTime(), tuTruoc.getTime() + Math.max(doDai, 0)));
+
+  const [{ tong }, giaVon, sp] = await Promise.all([
     tongChiPhiKy(projectId, tu, den),
     docGiaVonPhanTram(projectId),
-    topSanPham(projectId, from, to, user, 5),
+    phanTichSanPham(projectId, from, to, tuTruoc, denTruoc, user, 5),
   ]);
+  const top = sp.ds;
+  const nhanXet = nhanXetSanPham(top, sp.tongDoanhThu);
   const kq = tinhTaiChinh({ doanhThu, giaVonPhanTram: giaVon, chiPhi: tong });
   const lai = kq.loiNhuan >= 0;
 
@@ -98,44 +118,134 @@ export async function TaiChinhPanel({
       )}
 
       <div className="mt-3">
-        <h3 className="text-muted-foreground mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase">
-          <Package className="size-3.5" aria-hidden />
-          Top 5 sản phẩm bán chạy
-        </h3>
+        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-muted-foreground flex items-center gap-1.5 text-xs font-semibold uppercase">
+            <Package className="size-3.5" aria-hidden />
+            Top 5 sản phẩm bán chạy · phân tích
+          </h3>
+          <Link
+            href="/reports/product"
+            className="text-primary inline-flex items-center gap-1 text-xs font-semibold hover:underline"
+          >
+            Báo cáo sản phẩm đầy đủ <ArrowRight className="size-3.5" aria-hidden />
+          </Link>
+        </div>
         {top.length === 0 ? (
           <p className="text-muted-foreground text-sm">Chưa có đơn Nhanh nào trong tháng.</p>
         ) : (
-          <table className="w-full text-sm">
-            <thead className="text-muted-foreground text-xs">
-              <tr className="border-border border-b text-left">
-                <th className="w-7 py-1 font-medium">#</th>
-                <th className="py-1 pr-2 font-medium">Sản phẩm</th>
-                <th className="py-1 pr-2 text-right font-medium">Số lượng</th>
-                <th className="py-1 text-right font-medium">Doanh thu</th>
-              </tr>
-            </thead>
-            <tbody>
-              {top.map((s, i) => (
-                <tr key={s.nhanhId ?? s.ten} className="border-border/60 border-b last:border-b-0">
-                  <td className="text-muted-foreground py-1.5 tabular-nums">{i + 1}</td>
-                  <td className="py-1.5 pr-2 font-medium">{s.ten}</td>
-                  <td className="py-1.5 pr-2 text-right tabular-nums">
-                    {s.soLuong.toLocaleString("vi-VN")}
-                    {s.soLuongTang > 0 && (
-                      <span className="text-muted-foreground ml-1 text-xs" title="Tặng kèm (giá 0), không tính doanh thu">
-                        +{s.soLuongTang.toLocaleString("vi-VN")} tặng
-                      </span>
-                    )}
-                  </td>
-                  <td className="py-1.5 text-right font-semibold tabular-nums">{formatMoney(s.doanhThu)}</td>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[34rem] text-sm">
+              <thead className="text-muted-foreground text-xs">
+                <tr className="border-border border-b text-left">
+                  <th className="w-6 py-1 font-medium">#</th>
+                  <th className="py-1 pr-2 font-medium">Sản phẩm</th>
+                  <th className="py-1 pr-2 text-right font-medium">Số lượng</th>
+                  <th className="py-1 pr-2 text-right font-medium">Doanh thu</th>
+                  <th className="py-1 pr-2 text-right font-medium" title="So với cùng số ngày đầu tháng trước">
+                    So tháng trước
+                  </th>
+                  <th className="py-1 pr-2 text-right font-medium">Đơn · khách</th>
+                  <th className="py-1 pr-2 text-right font-medium" title="Khách đã từng mua sản phẩm này trước tháng">
+                    Khách cũ
+                  </th>
+                  <th className="py-1 text-right font-medium" title="Đơn có sản phẩm này bị huỷ / hoàn trong tháng">
+                    Huỷ/hoàn
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {top.map((s, i) => {
+                  const tt = phanTram(s.doanhThu, sp.tongDoanhThu);
+                  const tg = tangGiam(s.doanhThu, s.doanhThuKyTruoc);
+                  const kc = phanTram(s.khachCu, s.soKhach);
+                  const h = tiLeHuy(s);
+                  return (
+                    <tr key={s.nhanhId ?? s.ten} className="border-border/60 border-b align-top last:border-b-0">
+                      <td className="text-muted-foreground py-1.5 tabular-nums">{i + 1}</td>
+                      <td className="py-1.5 pr-2">
+                        <p className="font-medium">{s.ten}</p>
+                        {s.soLuong > 0 && (
+                          <p className="text-muted-foreground text-[11px]">
+                            giá TB {formatMoney(Math.round(s.doanhThu / s.soLuong))}/sp
+                          </p>
+                        )}
+                      </td>
+                      <td className="py-1.5 pr-2 text-right tabular-nums">
+                        {s.soLuong.toLocaleString("vi-VN")}
+                        {s.soLuongTang > 0 && (
+                          <span className="text-muted-foreground block text-[11px]" title="Tặng kèm (giá 0), không tính doanh thu">
+                            +{s.soLuongTang.toLocaleString("vi-VN")} tặng
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-1.5 pr-2 text-right tabular-nums">
+                        <p className="font-semibold">{formatMoney(s.doanhThu)}</p>
+                        {tt != null && (
+                          <div className="mt-0.5 flex items-center justify-end gap-1">
+                            <span className="bg-muted h-1 w-12 overflow-hidden rounded-full">
+                              <span className="bg-primary block h-full" style={{ width: `${Math.min(tt, 100)}%` }} />
+                            </span>
+                            <span className="text-muted-foreground text-[11px]">{tt}%</span>
+                          </div>
+                        )}
+                      </td>
+                      <td
+                        className={cn(
+                          "py-1.5 pr-2 text-right font-semibold tabular-nums",
+                          tg != null && tg >= 0 && "text-emerald-700",
+                          tg != null && tg < 0 && "text-rose-600",
+                        )}
+                      >
+                        {tg == null ? (
+                          <span className="text-muted-foreground text-xs font-normal">mới</span>
+                        ) : (
+                          `${tg >= 0 ? "▲" : "▼"} ${Math.abs(tg)}%`
+                        )}
+                      </td>
+                      <td className="py-1.5 pr-2 text-right tabular-nums">
+                        {s.soDon.toLocaleString("vi-VN")} · {s.soKhach.toLocaleString("vi-VN")}
+                      </td>
+                      <td className="py-1.5 pr-2 text-right tabular-nums">
+                        {kc == null ? "—" : `${kc}%`}
+                      </td>
+                      <td
+                        className={cn(
+                          "py-1.5 text-right tabular-nums",
+                          h != null && h >= 15 && "font-semibold text-rose-600",
+                        )}
+                      >
+                        {h == null ? "—" : `${h}%`}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
+
+        {nhanXet.length > 0 && (
+          <ul className="border-border/70 bg-card/60 mt-2.5 space-y-1 rounded-xl border p-2.5 text-[13px]">
+            {nhanXet.map((n) => (
+              <li key={n.noiDung} className="flex items-start gap-1.5">
+                {n.loai === "canh_bao" ? (
+                  <TriangleAlert className="text-accent-warm mt-0.5 size-3.5 shrink-0" aria-hidden />
+                ) : n.loai === "tot" ? (
+                  <ThumbsUp className="mt-0.5 size-3.5 shrink-0 text-emerald-700" aria-hidden />
+                ) : (
+                  <Info className="text-muted-foreground mt-0.5 size-3.5 shrink-0" aria-hidden />
+                )}
+                <span>{n.noiDung}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+
         <p className="text-muted-foreground mt-1.5 text-[11px]">
           Tính trên mọi đơn Nhanh lên trong tháng (từ CRM và lên thẳng trên Nhanh), trừ huỷ/hoàn;
-          tiền hàng sau chiết khấu, không gồm phí ship.
+          tiền hàng sau chiết khấu, không gồm phí ship. Tỉ lệ dưới doanh thu = phần trên tổng tiền
+          hàng tháng. So tháng trước = cùng số ngày đầu tháng. Khách cũ = đã từng mua sản phẩm này
+          trước tháng (theo SĐT).
         </p>
       </div>
     </section>
