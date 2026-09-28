@@ -488,6 +488,11 @@ export async function dongBoDuTinPancake(
     if (them < r.ds.length) break; // đã chạm phần CRM có sẵn
   }
 
+  // Có tin mới → cập nhật "TIN CUỐI" của hội thoại NGAY (28/09/2026 — chủ: "không muốn bị
+  // delay"). Trước đây chỉ lượt kéo danh sách mới cập nhật, nên tin về qua webhook nằm im:
+  // hộp thư không đẩy khách lên, thông báo không gửi, tới lượt kéo sau (~2 phút).
+  if (tinMoi > 0) await capNhatTinCuoi(conversationId);
+
   // Pha 2: lịch sử, chỉ khi chưa từng kéo đủ.
   let du = hetTin;
   if (!hetTin && ht.tinDongBoLuc === null) {
@@ -529,6 +534,39 @@ export async function dongBoDuTinPancake(
       .where(eq(conversations.id, conversationId));
   }
   return { tinMoi, du };
+}
+
+/**
+ * Đặt tin cuối / giờ tin cuối / ai nhắn cuối / số tin khách chưa được trả lời của hội thoại
+ * theo TIN MỚI NHẤT đã lưu — chỉ khi tin đó không cũ hơn cái đang có (lượt kéo danh sách
+ * có thể đã ghi mới hơn). Tin chỉ có đính kèm → "[Attachment]" (thông báo nói "Đã gửi…").
+ */
+export async function capNhatTinCuoi(conversationId: number): Promise<void> {
+  await db.execute(sql`
+    with m as (
+      select noi_dung, dinh_kem, tu_khach, gui_luc
+      from conversation_messages
+      where conversation_id = ${conversationId} and gui_luc is not null
+      order by gui_luc desc, id desc
+      limit 1
+    ),
+    k as (
+      select count(*)::int as n
+      from conversation_messages
+      where conversation_id = ${conversationId} and tu_khach
+        and gui_luc > coalesce((select max(gui_luc) from conversation_messages
+                                where conversation_id = ${conversationId} and not tu_khach),
+                               'epoch'::timestamptz)
+    )
+    update conversations c set
+      tin_cuoi = coalesce(nullif(left(btrim(m.noi_dung), 500), ''),
+                          case when m.dinh_kem is not null then '[Attachment]' else c.tin_cuoi end),
+      tin_cuoi_at = m.gui_luc,
+      tin_cuoi_tu_khach = m.tu_khach,
+      so_tin_chua_doc = case when m.tu_khach then greatest(c.so_tin_chua_doc, k.n) else 0 end
+    from m, k
+    where c.id = ${conversationId}
+      and m.gui_luc >= coalesce(c.tin_cuoi_at, 'epoch'::timestamptz)`);
 }
 
 /**

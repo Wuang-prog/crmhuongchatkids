@@ -95,28 +95,44 @@ export async function POST(
       // Page lạ (chưa nối vào job nào) → không làm gì. Không log nội dung payload.
       if (!tk) return;
 
-      // Kéo vỏ 60 hội thoại mới nhất — nhưng CHẶN DỘI: webhook lúc bận bắn hàng chục
-      // lần/phút cho cùng page; vừa kéo trong 15 giây thì thôi, lượt vừa rồi đã có nó.
-      const vuaKeo =
-        tk.syncedAt != null && Date.now() - tk.syncedAt.getTime() < 15_000;
-      if (!vuaKeo) await keoPancakeMotPage(tk.id, 1);
-
-      // Kéo ĐỦ tin của đúng hội thoại này — đây là phần "tức thì" người dùng thấy.
-      if (convId || khachId) {
-        const ht = await db.query.conversations.findFirst({
-          where: and(
-            eq(conversations.channelAccountId, tk.id),
-            or(
-              ...(convId ? [eq(conversations.externalId, convId)] : []),
-              ...(khachId ? [eq(conversations.khachExternalId, khachId)] : []),
-            ),
-          ),
-          columns: { id: true },
-        });
-        if (ht) await dongBoDuTinPancake(ht.id, 2);
+      // ĐƯỜNG NHANH (28/09/2026 — chủ: "không muốn bị delay"; đo trước đó: khách gửi
+      // 18:04:15, CRM có tin 18:04:46 và hộp thư/thông báo còn chờ lượt kéo 2 phút):
+      //   1. hội thoại đã có → kéo tin CỦA RIÊNG NÓ ngay (cập nhật tin cuối luôn);
+      //   2. khách mới chưa có hội thoại → kéo danh sách ngay rồi kéo tin;
+      //   3. gửi thông báo ngay;
+      //   4. sau cùng mới đồng bộ danh sách page (chặn dội 10 giây).
+      const t0 = Date.now();
+      const timHt = () =>
+        convId || khachId
+          ? db.query.conversations.findFirst({
+              where: and(
+                eq(conversations.channelAccountId, tk.id),
+                or(
+                  ...(convId ? [eq(conversations.externalId, convId)] : []),
+                  ...(khachId ? [eq(conversations.khachExternalId, khachId)] : []),
+                ),
+              ),
+              columns: { id: true },
+            })
+          : Promise.resolve(undefined);
+      let ht = await timHt();
+      let daKeoDs = false;
+      if (!ht) {
+        await keoPancakeMotPage(tk.id, 1);
+        daKeoDs = true;
+        ht = await timHt();
       }
-      // Thông báo đẩy tin mới NGAY (chống trùng từng tin ở lib/thong-bao/quet.ts).
-      await guiTinMoiNgay();
+      const t1 = Date.now();
+      const kq = ht ? await dongBoDuTinPancake(ht.id, 2) : null;
+      const t2 = Date.now();
+      const daBao = await guiTinMoiNgay();
+      const t3 = Date.now();
+      const vuaKeo =
+        tk.syncedAt != null && Date.now() - tk.syncedAt.getTime() < 10_000;
+      if (!daKeoDs && !vuaKeo) await keoPancakeMotPage(tk.id, 1);
+      console.log(
+        `[webhook pancake] ${tk.ten}: tìm ${t1 - t0}ms${daKeoDs ? " (kéo ds)" : ""} · tin ${t2 - t1}ms (+${kq?.tinMoi ?? 0}) · báo ${t3 - t2}ms (${daBao} máy)`,
+      );
     } catch (e) {
       console.error("[webhook pancake]", pageId, e instanceof Error ? e.message : e);
     }
