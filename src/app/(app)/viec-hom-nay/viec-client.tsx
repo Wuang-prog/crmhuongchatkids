@@ -48,7 +48,8 @@ export function nhanMoc(v: Pick<ViecCham, "moc" | "treNgay">): string {
 function DongViec({ v, onMo, choPhanCong }: { v: ViecCham; onMo: (id: number) => void; choPhanCong?: React.ReactNode }) {
   return (
     <li className="border-border/60 flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-3 py-2.5 last:border-b-0">
-      <button type="button" onClick={() => onMo(v.id)} className="min-w-0 flex-1 text-left">
+      {/* Điện thoại: chiếm cả dòng, ô "Giao cho…" xuống dưới (không ép tên khách 3 dòng). */}
+      <button type="button" onClick={() => onMo(v.id)} className="min-w-0 grow basis-full text-left sm:basis-0">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-semibold">{v.ten}</span>
           <span className="text-muted-foreground font-mono text-xs">{v.sdt}</span>
