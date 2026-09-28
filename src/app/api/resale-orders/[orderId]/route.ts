@@ -14,6 +14,7 @@ import {
   requireApiUser,
 } from "@/lib/api";
 import type { User } from "@/db/schema";
+import { xemToanBoDon } from "@/lib/pham-vi-don";
 
 type Denied = { error: string; code: number };
 
@@ -44,7 +45,7 @@ function permCheck(
   // 28/09/2026 — PHẠM VI ĐƠN: không phải admin thì CHỈ đơn ghi nhận cho chính mình
   // (resale_user_id), kể cả QL. Trước đây QL sửa/xoá được đơn tái mua của mọi người trong
   // job chỉ bằng cách đổi orderId trên URL.
-  return order.resaleUserId === user.id
+  return order.resaleUserId === user.id || xemToanBoDon(user)
     ? null
     : { error: "not_your_order", code: 403 };
 }

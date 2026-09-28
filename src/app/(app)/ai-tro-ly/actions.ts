@@ -18,7 +18,7 @@ import { NOI_DUNG_TOI_DA, TIEU_DE_TOI_DA } from "@/lib/tin-nhan-nhanh";
  */
 async function chiAdmin() {
   const user = await requireUser();
-  if (user.role !== "admin") throw new Error("Chỉ admin dùng được Trợ lý AI.");
+  if (user.role !== "admin" && user.role !== "ql") throw new Error("Chỉ admin / quản lý dùng được Trợ lý AI.");
   return user;
 }
 

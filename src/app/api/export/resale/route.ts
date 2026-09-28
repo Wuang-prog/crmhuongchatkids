@@ -28,7 +28,7 @@ function dayEnd(s: string | null): Date | null {
 export async function GET(req: NextRequest) {
   try {
     // Đơn / doanh thu TOÀN JOB → chỉ admin hệ thống (28/09/2026, lib/pham-vi-don.ts).
-    const { user, error } = await requireApiUser("admin");
+    const { user, error } = await requireApiUser("admin", "ql");
     if (error) return error;
 
     const sp = req.nextUrl.searchParams;

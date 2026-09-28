@@ -28,6 +28,7 @@ import {
 } from "@/lib/money";
 import { ckPhanTramHopLe, ckTienHopLe, tinhCkTungDong } from "@/lib/chiet-khau";
 import type { ShipInput } from "./ship-actions";
+import { xemToanBoDon } from "@/lib/pham-vi-don";
 
 /**
  * SỬA ĐƠN ĐÃ LÊN NHANH — chỉ khi đơn còn "Mới" (chị QL 15/09/2026).
@@ -93,7 +94,7 @@ export async function suaDonHang(input: SuaDonInput): Promise<SuaDonResult> {
 
   // QUYỀN (28/09/2026, lib/pham-vi-don.ts): người tạo đơn (còn trong job) hoặc admin. QL
   // KHÔNG sửa đơn người khác nữa — sửa được là xem được đơn/giá trị của người khác.
-  const isManager = user.role === "admin";
+  const isManager = xemToanBoDon(user);
   if (user.role !== "admin") {
     const memberIds = await getMemberProjectIds(user.id);
     if (!memberIds.includes(lead.projectId)) {

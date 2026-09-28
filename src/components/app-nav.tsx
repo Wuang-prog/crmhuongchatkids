@@ -127,37 +127,42 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
       ],
     },
   ],
-  // QL = NGƯỜI CHIA DATA (28/09/2026 — chủ siết phân quyền): không còn Dashboard, báo cáo
-  // doanh thu, Bán hàng, Sale & CSKH, COD, Quảng cáo (đơn/doanh thu toàn job → chỉ admin).
-  // Còn: chia data (tên + SĐT), việc gọi/doanh số CỦA MÌNH nếu kiêm bán, báo cáo không
-  // có tiền (cuộc gọi, tốc độ gọi), chi phí, quản trị người/kênh.
+  // QL XEM FULL GIỐNG ADMIN (28/09/2026 — chủ: "chỉnh lại quyền TK quản lý có thể xem
+  // full giống admin"): Dashboard, mọi báo cáo doanh thu, Bán hàng, Sale & CSKH, COD,
+  // Quảng cáo, Trợ lý AI. Chỉ khác admin: không Khách sỉ, không Import CSV.
   ql: [
     {
-      title: "Việc của tôi",
-      items: [
-        { href: "/my", label: "Việc", Icon: PhoneCall },
-        { href: "/doanh-so-cua-toi", label: "Doanh số của tôi", Icon: BadgeDollarSign },
-      ],
+      items: [{ href: "/dashboard", label: "Dashboard", Icon: LayoutDashboard }],
     },
     {
-      title: "Chia data",
+      title: "Vận hành",
       items: [
+        { href: "/my", label: "Việc", Icon: PhoneCall },
         { href: "/viec-hom-nay", label: "Việc cần làm hôm nay", Icon: ListChecks },
         { href: "/queue", label: "Hàng chờ", Icon: Inbox },
         { href: "/leads", label: "Khách hàng", Icon: TableProperties },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
+        { href: "/sales", label: "Bán hàng", Icon: ShoppingCart },
         { href: "/resale", label: "Chăm sóc", Icon: HeartHandshake },
         { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
-        { href: "/recall", label: "Thu hồi", Icon: Undo2 },
       ],
     },
     {
       title: "Báo cáo",
       items: [
+        { href: "/reports/overview", label: "Tổng quan", Icon: LayoutGrid },
+        { href: "/reports/monthly", label: "Doanh số", Icon: ChartColumn },
+        { href: "/sale", label: "Sale & CSKH", Icon: Contact },
         { href: "/chi-phi", label: "Marketing · chi phí", Icon: Receipt },
+        { href: "/reports/funnel", label: "Phễu", Icon: Filter },
         { href: "/reports/speed", label: "Tốc độ gọi", Icon: Timer },
-        { href: "/reports/calls", label: "Cuộc gọi", Icon: PhoneCall },
+        { href: "/ai-tro-ly", label: "Trợ lý AI", Icon: Bot },
       ],
+    },
+    {
+      title: "Thêm",
+      thuGon: true,
+      items: [...VAN_HANH_THEM, ...BAO_CAO_THEM],
     },
     {
       title: "Quản trị",

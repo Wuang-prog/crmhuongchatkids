@@ -15,9 +15,10 @@ import {
  * tình mở lại: chỉ admin xem toàn bộ; mọi trang/API tổng hợp doanh thu chặn ở máy chủ.
  */
 describe("xemToanBoDon", () => {
-  it("chỉ admin hệ thống", () => {
+  it("admin hệ thống + quản lý (QL xem full giống admin, 28/09/2026)", () => {
     expect(xemToanBoDon({ role: "admin" })).toBe(true);
-    for (const role of ["ql", "sale", "resale", "cskh"] as const) {
+    expect(xemToanBoDon({ role: "ql" })).toBe(true);
+    for (const role of ["sale", "resale", "cskh"] as const) {
       expect(xemToanBoDon({ role })).toBe(false);
     }
   });
@@ -25,10 +26,10 @@ describe("xemToanBoDon", () => {
 
 describe("xemTienLead", () => {
   const lead = { assignedTo: 5, resaleUserId: 9 };
-  it("người chốt (assigned_to) thấy, CSKH được giao chăm và QL không thấy", () => {
+  it("người chốt (assigned_to), admin, QL thấy; CSKH được giao chăm không thấy", () => {
     expect(xemTienLead({ id: 5, role: "sale" }, lead)).toBe(true);
     expect(xemTienLead({ id: 9, role: "resale" }, lead)).toBe(false);
-    expect(xemTienLead({ id: 16, role: "ql" }, lead)).toBe(false);
+    expect(xemTienLead({ id: 16, role: "ql" }, lead)).toBe(true);
     expect(xemTienLead({ id: 1, role: "admin" }, lead)).toBe(true);
   });
 });
@@ -46,7 +47,7 @@ describe("cheTien", () => {
 const goc = join(__dirname, "..");
 const doc = (p: string) => readFileSync(join(goc, p), "utf8");
 
-describe("trang tổng hợp đơn/doanh thu chỉ admin", () => {
+describe("trang tổng hợp đơn/doanh thu chỉ admin + QL", () => {
   const TRANG = [
     "app/(app)/dashboard/page.tsx",
     "app/(app)/board/page.tsx",
@@ -66,18 +67,18 @@ describe("trang tổng hợp đơn/doanh thu chỉ admin", () => {
     "app/(app)/ai-tro-ly/page.tsx",
   ];
   it.each(TRANG)("%s", (p) => {
-    expect(doc(p)).toMatch(/requireRolePage\(user, \["admin"\]\)/);
+    expect(doc(p)).toMatch(/requireRolePage\(user, \["admin", "ql"\]\)/);
   });
 });
 
-describe("API xuất file / doanh thu toàn job chỉ admin", () => {
+describe("API xuất file / doanh thu toàn job chỉ admin + QL", () => {
   it.each([
     "app/api/export/nhan-su/route.ts",
     "app/api/export/resale/route.ts",
     "app/api/export/sales/route.ts",
     "app/api/ads/route.ts",
   ])("%s", (p) => {
-    expect(doc(p)).toMatch(/requireApiUser\("admin"\)/);
+    expect(doc(p)).toMatch(/requireApiUser\("admin", "ql"\)/);
   });
 
   it("xuất danh sách khách: tiền theo xemTienLead", () => {
@@ -104,11 +105,12 @@ describe("maDonTrongChu", () => {
 describe("ghiChuChamHien", () => {
   const note =
     "Đã mua 2 đơn thành công (Nhanh) · lần đầu 24/08/2025 · gần nhất 24/02/2026 · tổng 3.613.200₫ · Import Nhanh — cần chia resale · SP: Canxi Hàn";
-  it("admin thấy nguyên", () => {
+  it("admin và QL thấy nguyên", () => {
     expect(ghiChuChamHien({ role: "admin" }, note)).toBe(note);
+    expect(ghiChuChamHien({ role: "ql" }, note)).toBe(note);
   });
   it("người khác: bỏ tóm tắt lịch sử mua, giữ phần việc", () => {
-    expect(ghiChuChamHien({ role: "ql" }, note)).toBe("Import Nhanh — cần chia resale");
+    expect(ghiChuChamHien({ role: "cskh" }, note)).toBe("Import Nhanh — cần chia resale");
     expect(ghiChuChamHien({ role: "resale" }, "Khách hẹn gọi lại, báo giá 780k")).toBe(
       "Khách hẹn gọi lại, báo giá •••",
     );

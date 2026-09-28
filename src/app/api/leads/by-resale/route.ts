@@ -6,6 +6,7 @@ import { jsonError, requireApiUser } from "@/lib/api";
 import { getSelectedProject } from "@/lib/scope";
 import { hideWholesaleCond } from "@/lib/wholesale";
 import { MAX_ASSIGN_BATCH, splitImportCode } from "@/lib/resale-queue";
+import { xemToanBoDon } from "@/lib/pham-vi-don";
 
 /**
  * KHÁCH ĐANG CHĂM CỦA MỘT RESALE — cho panel "Đảo số chăm sóc" (mục 17) nạp THEO YÊU CẦU
@@ -53,7 +54,7 @@ export async function GET(req: NextRequest) {
     // Admin: giá trị cao lên trước. Người khác (QL chia data) không được biết giá trị đơn
     // của khách người khác → không sắp theo tiền, không trả tiền (28/09/2026).
     .orderBy(
-      ...(user.role === "admin"
+      ...(xemToanBoDon(user)
         ? [desc(sql`coalesce(${leads.realValue}, ${leads.value}, 0)`), desc(leads.id)]
         : [desc(leads.id)]),
     )
@@ -65,7 +66,7 @@ export async function GET(req: NextRequest) {
       id: l.id,
       name: splitImportCode(l.name).name,
       phone: l.phone,
-      realValue: user.role === "admin" ? (l.realValue ?? l.value) : null,
+      realValue: xemToanBoDon(user) ? (l.realValue ?? l.value) : null,
     })),
   });
 }

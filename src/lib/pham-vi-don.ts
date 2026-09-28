@@ -31,9 +31,13 @@ type NguoiXem = Pick<User, "id" | "role">;
 /** ID nguồn CSKH trên Nhanh (đã tra, CLAUDE.md). */
 export const NGUON_CSKH_ID = 9;
 
-/** Người được xem TOÀN BỘ đơn và doanh thu — chỉ admin hệ thống. */
+/**
+ * Người được xem TOÀN BỘ đơn và doanh thu — admin hệ thống + tài khoản QUẢN LÝ (`ql`).
+ * Chủ 28/09/2026: "chỉnh lại quyền TK quản lý có thể xem full giống admin". QL vẫn chỉ
+ * trong các job mình là thành viên (lọc job ở từng trang như trước).
+ */
 export function xemToanBoDon(user: Pick<User, "role">): boolean {
-  return user.role === "admin";
+  return user.role === "admin" || user.role === "ql";
 }
 
 /**

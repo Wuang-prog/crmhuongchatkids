@@ -20,7 +20,7 @@ const BOARD_LIMIT = 300;
 export default async function BoardPage() {
   const user = await requireUser();
   // Kanban hiện giá trị từng khách + tổng tiền từng cột của cả job → chỉ admin (28/09/2026).
-  requireRolePage(user, ["admin"]);
+  requireRolePage(user, ["admin", "ql"]);
   const { project } = await getSelectedProject(user);
   if (!project) {
     return <NoProject coTheTao={user.role === "admin"} />;

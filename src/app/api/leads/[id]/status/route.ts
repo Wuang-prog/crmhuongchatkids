@@ -13,6 +13,7 @@ import {
 import { formatMoney } from "@/lib/format";
 import { blockedWholesale } from "@/lib/wholesale";
 import { firePurchaseForLead } from "@/lib/purchase-capi";
+import { xemToanBoDon } from "@/lib/pham-vi-don";
 
 // Purchase CAPI chạy trong after() với retry 1s+3s+9s + 4 lần fetch (8s/lần). 04/08:
 // chạy self-host (systemd trên VPS) — `next start` BỎ QUA maxDuration (chỉ có ý nghĩa
@@ -92,7 +93,7 @@ export async function PATCH(
     // Không phải admin thì chỉ chính người đó ghi — QL không ghi/sửa tiền khách người khác.
     if (
       body?.realValue !== undefined &&
-      user.role !== "admin" &&
+      !xemToanBoDon(user) &&
       lead.assignedTo !== user.id
     ) {
       return jsonError(403, "not_your_lead", "Chỉ người đang gọi khách này (hoặc admin) mới ghi được giá trị đơn.");

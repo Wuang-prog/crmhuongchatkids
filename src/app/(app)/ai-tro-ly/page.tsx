@@ -36,7 +36,7 @@ const MUC_DO: Record<string, string> = { rat_nhieu: "Rất nhiều", nhieu: "Nhi
  */
 export default async function AiTroLyPage() {
   const user = await requireUser();
-  requireRolePage(user, ["admin"]);
+  requireRolePage(user, ["admin", "ql"]);
   const { project } = await getSelectedProject(user);
   if (!project) return <NoProject coTheTao />;
 

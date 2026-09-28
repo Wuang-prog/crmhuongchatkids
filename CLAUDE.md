@@ -231,6 +231,8 @@ Phase 2: cron nhắc quá hạn (CHƯA có kênh gửi — Zalo notify vẫn Pha
 
 ## PHÂN QUYỀN ĐƠN & DOANH THU (28/09/2026 — chủ yêu cầu, bắt buộc)
 
+- ⚠️ **CẬP NHẬT 28/09/2026 chiều — QL XEM FULL GIỐNG ADMIN** (chủ: "chỉnh lại quyền TK quản lý có thể xem full giống admin"): `xemToanBoDon` = `admin` **hoặc `ql`**; mọi trang/API "chỉ admin" bên dưới giờ là `["admin", "ql"]` (Dashboard, báo cáo, Bán hàng, Sale & CSKH, COD, Kanban, Quảng cáo, Trợ lý AI, xuất file); QL về `/dashboard`; menu QL = menu admin trừ Khách sỉ + Import CSV. QL vẫn chỉ trong job mình là thành viên. Các dòng "QL chia data chỉ thấy tên + SĐT" bên dưới là luật CŨ.
+
 - **Chỉ admin hệ thống (`users.role = "admin"`) xem TOÀN BỘ đơn và doanh thu.** Mọi người khác (QL/chia data, Telesale `sale`, CSKH `resale`, Sale Page `cskh`) chỉ xem đơn + doanh thu **ghi nhận cho chính mình**. Cửa duy nhất: `lib/pham-vi-don.ts` — MỌI truy vấn đơn/doanh thu mới phải đi qua đây.
 - **"Ghi nhận cho mình"** = đơn bấm từ CRM (`shipping_orders.created_by`) HOẶC đơn Nhanh có tên NV (`raw_response.info.saleName`) nằm trong `ten_nhanh` của dòng nhân sự nối tài khoản mình (`nhan_su_ban_hang.user_id`, + `nhanh_sale_map`); đơn tái mua theo `resale_user_id`. Tiền trên lead (`value`/`real_value`) = doanh số người CHỐT (`assigned_to`) — CSKH được giao chăm KHÔNG thấy. **Khách chuyển người mới không mở đơn cũ** (lọc theo đơn, không theo lead).
 - **Chỉ admin:** Dashboard, mọi báo cáo doanh thu/xếp hạng, Sale & CSKH (bảng nhân sự QUYẾT ĐỊNH đơn của ai → sửa được là tự gán đơn người khác), Bán hàng, COD, Kanban, Quảng cáo, xuất sales/nhân sự/resale, `/api/ads`, gán NV Nhanh. QL về `/queue` (`homePathForRole`) — để "/dashboard" là vòng lặp chuyển hướng.

@@ -600,7 +600,7 @@ export default async function DashboardPage({
 }) {
   const user = await requireUser();
   // Doanh thu / đơn TOÀN JOB — chỉ admin hệ thống (28/09/2026, lib/pham-vi-don.ts).
-  requireRolePage(user, ["admin"]);
+  requireRolePage(user, ["admin", "ql"]);
   const { projects, project } = await getSelectedProject(user);
   if (projects.length === 0 || !project) {
     return <NoProject coTheTao={user.role === "admin"} />;

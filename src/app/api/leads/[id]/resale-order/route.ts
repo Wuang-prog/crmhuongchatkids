@@ -13,6 +13,7 @@ import { ngayChotHopLe } from "@/lib/closed-at-range";
 import { chuanHoaDong, tomTat } from "@/lib/resale-products";
 import { blockedWholesale } from "@/lib/wholesale";
 import { fireResalePurchase } from "@/lib/purchase-capi";
+import { xemToanBoDon } from "@/lib/pham-vi-don";
 
 /**
  * Ghi 1 ĐƠN TÁI MUA cho lead đã chốt (resale up thêm sau bán). KHÔNG đè đơn gốc.
@@ -47,7 +48,7 @@ export async function POST(
     // resale chỉ ghi cho lead mình chăm; ql/admin phải thuộc project của lead.
     // 28/09/2026: đơn tái mua ghi nhận cho người chăm (resale_user_id) — không phải admin
     // thì chỉ chính người đó ghi (QL ghi hộ = sinh doanh thu cho người khác, rồi xem được).
-    if (user.role !== "admin" && lead.resaleUserId !== user.id) {
+    if (!xemToanBoDon(user) && lead.resaleUserId !== user.id) {
       return jsonError(403, "not_your_lead");
     }
     if (user.role !== "admin") {

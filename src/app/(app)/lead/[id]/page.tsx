@@ -182,9 +182,9 @@ export default async function LeadDetailPage({
       ((user.role === "sale" || user.role === "resale") &&
         lead.resaleUserId === user.id));
   // Ghi/sửa đơn tái mua: admin, hoặc chính người chăm (đơn ghi nhận cho người đó).
-  // 28/09/2026: bỏ QL — khớp API resale-order / resale-orders (lib/pham-vi-don.ts).
+  // Admin + QL (xem full, 28/09/2026) ghi được cho mọi khách trong job.
   const canWriteResaleOrder =
-    user.role === "admin" ||
+    xemToanBoDon(user) ||
     ((user.role === "resale" || user.role === "ql") && lead.resaleUserId === user.id);
   const resaleOrderRows: ResaleOrderRow[] = (lead.resaleOrders ?? []).map(
     (o) => ({
