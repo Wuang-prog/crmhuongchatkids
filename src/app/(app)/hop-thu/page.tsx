@@ -769,7 +769,7 @@ export default async function InboxPage({
               [<] ảnh · tên + page  ……  [thẻ] [ghi chú] [≡]. Điện thoại gọn MỘT dòng: chip
               thẻ, nút Lên đơn và ô giao sale dời vào ≡ (Lên đơn còn ở tab "Tạo đơn" bên
               dưới); từ md hiện lại đủ trên cùng hàng như trước. */}
-          <div className="border-border/75 bg-card/85 relative flex items-center gap-2 border-b px-2.5 py-1.5 md:flex-wrap md:gap-y-1">
+          <div className="border-border/75 bg-card/85 relative flex items-center gap-2 border-b px-2.5 py-1.5">
             {/* Quay lại danh sách — chỉ cần trên điện thoại (máy tính thấy cả 2 cột). */}
             <Link
               href={duongDan({ c: undefined })}
@@ -822,7 +822,7 @@ export default async function InboxPage({
               mauThe={mauThe}
               dsThe={dsThe}
               anThe={saleTheo.length > 0 && vaiTro ? saleTheo.flatMap((s) => s.cacThe.map(khoaThe)) : []}
-              lopThe="max-md:hidden md:flex-wrap"
+              lopThe="max-md:hidden md:overflow-hidden"
             />
             <a
               href="#ghi-chu"
