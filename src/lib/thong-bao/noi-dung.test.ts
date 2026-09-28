@@ -11,7 +11,7 @@ import {
 describe("nội dung thông báo", () => {
   it("tin mới: tên khách + page, mở đúng hội thoại, tag theo hội thoại", () => {
     const t = tbTinMoi({ id: 7, khachTen: "Hoài Thu", tinCuoi: "mẹ ơi  bé\nuống sao", page: "Hương Chất Kids" });
-    expect(t.tieuDe).toBe("💬 Hoài Thu · Hương Chất Kids");
+    expect(t.tieuDe).toBe("Hoài Thu · Hương Chất Kids");
     expect(t.noiDung).toBe("mẹ ơi bé uống sao");
     expect(t.url).toBe("/hop-thu?c=7");
     expect(t.tag).toBe("tin-7");
@@ -32,5 +32,20 @@ describe("nội dung thông báo", () => {
   it("giờ VN", () => {
     expect(ngayGioVn(new Date("2026-09-28T01:30:00Z"))).toEqual({ ngay: "2026-09-28", gio: 8 });
     expect(ngayGioVn(new Date("2026-09-28T17:30:00Z"))).toEqual({ ngay: "2026-09-29", gio: 0 });
+  });
+});
+
+describe("giống Messenger", () => {
+  it("mô tả tin đính kèm + đếm số tin", async () => {
+    const { moTaTin, tbTinMoi } = await import("@/lib/thong-bao/noi-dung");
+    expect(moTaTin("[Sticker]")).toBe("Đã gửi một nhãn dán");
+    expect(moTaTin("[4 Photos]")).toBe("📷 Đã gửi 4 ảnh");
+    expect(moTaTin("[Photo]")).toBe("📷 Đã gửi một ảnh");
+    expect(moTaTin("[Link] https://x.y/z")).toBe("🔗 Đã gửi một liên kết");
+    expect(moTaTin("[❤ Nguyễn Dung] Vâng")).toBe("[❤ Nguyễn Dung] Vâng");
+    expect(moTaTin("")).toBe("Đã gửi tin nhắn");
+    const n = tbTinMoi({ id: 1, khachTen: "An", tinCuoi: "[Photo]", page: null, soTin: 3 });
+    expect(n.tieuDe).toBe("An");
+    expect(n.noiDung).toBe("(3) 📷 Đã gửi một ảnh");
   });
 });

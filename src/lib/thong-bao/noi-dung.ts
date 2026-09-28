@@ -21,22 +21,52 @@ export type NoiDungThongBao = {
   noiDung: string;
   url: string;
   tag: string;
+  /** Số hội thoại đang chờ mình trả lời — số đỏ trên biểu tượng app (như Zalo). */
+  soChuaDoc?: number;
 };
+
+/**
+ * Tin chỉ có đính kèm Pancake ghi dạng "[Sticker]", "[4 Photos]", "[Link] https://…" —
+ * nói như Messenger: "Đã gửi 4 ảnh", "Đã gửi một nhãn dán".
+ */
+export function moTaTin(tin: string | null | undefined): string {
+  const t = (tin ?? "").replace(/\s+/g, " ").trim();
+  if (!t) return "Đã gửi tin nhắn";
+  const m = /^\[(\d+)?\s*([A-Za-z]+)\](.*)$/.exec(t);
+  if (!m) return t;
+  const so = m[1] ? Number(m[1]) : 1;
+  const loai = m[2].toLowerCase();
+  if (loai.startsWith("sticker")) return "Đã gửi một nhãn dán";
+  if (loai.startsWith("photo") || loai.startsWith("image")) return so > 1 ? `📷 Đã gửi ${so} ảnh` : "📷 Đã gửi một ảnh";
+  if (loai.startsWith("video")) return "🎬 Đã gửi video";
+  if (loai.startsWith("audio")) return "🎤 Đã gửi tin nhắn thoại";
+  if (loai.startsWith("link")) return "🔗 Đã gửi một liên kết";
+  if (loai.startsWith("attachment") || loai.startsWith("file")) return so > 1 ? `📎 Đã gửi ${so} tệp` : "📎 Đã gửi một tệp";
+  if (loai.startsWith("template")) return "Đã gửi một thẻ tin nhắn";
+  return t;
+}
 
 const cat = (s: string | null | undefined, n: number) => {
   const t = (s ?? "").replace(/\s+/g, " ").trim();
   return t.length > n ? t.slice(0, n - 1) + "…" : t;
 };
 
+/**
+ * GIỐNG MESSENGER / ZALO (28/09/2026): tiêu đề = TÊN KHÁCH, thân = nội dung tin (khách
+ * nhắn liền nhiều tin thì "(3) …"), page ghi nhỏ sau tên khi job có nhiều page. Cùng một
+ * khách = cùng tag → thông báo mới THAY cái cũ (không chất 5 cái cho 5 tin).
+ */
 export function tbTinMoi(h: {
   id: number;
   khachTen: string | null;
   tinCuoi: string | null;
   page: string | null;
+  soTin?: number | null;
 }): NoiDungThongBao {
+  const so = h.soTin && h.soTin > 1 ? `(${h.soTin > 99 ? "99+" : h.soTin}) ` : "";
   return {
-    tieuDe: `💬 ${cat(h.khachTen, 40) || "Khách"}${h.page ? ` · ${cat(h.page, 30)}` : ""}`,
-    noiDung: cat(h.tinCuoi, 140) || "Tin nhắn mới",
+    tieuDe: `${cat(h.khachTen, 40) || "Khách"}${h.page ? ` · ${cat(h.page, 28)}` : ""}`,
+    noiDung: so + cat(moTaTin(h.tinCuoi), 150),
     url: `/hop-thu?c=${h.id}`,
     tag: `tin-${h.id}`,
   };
@@ -45,7 +75,7 @@ export function tbTinMoi(h: {
 /** Gộp khi một lượt quét có quá nhiều hội thoại cho cùng một người. */
 export function tbTinMoiGop(soHoiThoai: number): NoiDungThongBao {
   return {
-    tieuDe: `💬 ${soHoiThoai} khách vừa nhắn tin`,
+    tieuDe: `${soHoiThoai} khách vừa nhắn tin`,
     noiDung: "Mở hộp thư để trả lời.",
     url: "/hop-thu?chuaDoc=1",
     tag: "tin-gop",

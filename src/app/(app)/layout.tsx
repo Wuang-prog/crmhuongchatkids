@@ -5,6 +5,8 @@ import { needCallCond } from "@/lib/call-queue";
 import { AppSidebar } from "@/components/app-sidebar";
 import { Topbar } from "@/components/topbar";
 import { MobileTabbar } from "@/components/mobile-tabbar";
+import { HuyHieuApp } from "@/components/huy-hieu-app";
+import { MoiBatThongBao } from "@/components/moi-bat-thong-bao";
 import { PageTransition } from "@/components/page-transition";
 import { requireUser } from "@/lib/auth";
 import { xemHopThu } from "@/lib/pham-vi-don";
@@ -97,6 +99,7 @@ export default async function AppLayout({
         />
         <main className="flex-1 overflow-y-auto p-2.5 pb-24 md:p-5 md:pb-5 xl:p-6">
           <div className="mx-auto w-full max-w-[1720px]">
+            <MoiBatThongBao />
             <PageTransition>{children}</PageTransition>
           </div>
         </main>
@@ -104,6 +107,8 @@ export default async function AppLayout({
       {/* Thanh tab dưới — chỉ mobile. `pb-24` ở <main> chừa chỗ để dòng cuối không bị
           thanh tab che. */}
       <MobileTabbar role={user.role} badges={badges} anHopThu={anHopThu} />
+      {/* Số đỏ trên biểu tượng app — chỉ người vào được hộp thư. */}
+      {!anHopThu && <HuyHieuApp />}
     </div>
   );
 }

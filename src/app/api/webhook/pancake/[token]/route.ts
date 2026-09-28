@@ -7,6 +7,7 @@ import {
   dongBoDuTinPancake,
   keoPancakeMotPage,
 } from "@/lib/hop-thu-pancake";
+import { guiTinMoiNgay } from "@/lib/thong-bao/quet";
 
 // ════════════════════════════════════════════════════════════════════════════
 // WEBHOOK PANCAKE — tin về TỨC THÌ thay vì chờ cron mỗi phút.
@@ -106,6 +107,8 @@ export async function POST(
         });
         if (ht) await dongBoDuTinPancake(ht.id, 2);
       }
+      // Thông báo đẩy tin mới NGAY (chống trùng từng tin ở lib/thong-bao/quet.ts).
+      await guiTinMoiNgay();
     } catch (e) {
       console.error("[webhook pancake]", pageId, e instanceof Error ? e.message : e);
     }

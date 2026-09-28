@@ -11,16 +11,28 @@ self.addEventListener("push", (e) => {
   } catch {
     d = { tieuDe: "HC CRM", noiDung: e.data ? e.data.text() : "" };
   }
+  // SỐ ĐỎ TRÊN BIỂU TƯỢNG APP (như Zalo) — máy chủ gửi kèm số hội thoại đang chờ mình.
+  const huyHieu =
+    typeof d.soChuaDoc === "number" && self.navigator && "setAppBadge" in self.navigator
+      ? d.soChuaDoc > 0
+        ? self.navigator.setAppBadge(d.soChuaDoc)
+        : self.navigator.clearAppBadge()
+      : Promise.resolve();
   e.waitUntil(
-    self.registration.showNotification(d.tieuDe || "HC CRM", {
-      body: d.noiDung || "",
-      tag: d.tag || undefined,
-      // Cùng tag (vd tin tiếp của cùng khách) → vẫn rung/kêu lại.
-      renotify: Boolean(d.tag),
-      icon: "/icons/icon-192.png",
-      badge: "/icons/icon-192.png",
-      data: { url: d.url || "/" },
-    }),
+    Promise.all([
+      huyHieu.catch(() => {}),
+      self.registration.showNotification(d.tieuDe || "HC CRM", {
+        body: d.noiDung || "",
+        tag: d.tag || undefined,
+        // Cùng tag (tin tiếp của cùng khách) → thay thông báo cũ nhưng vẫn kêu/rung lại.
+        renotify: Boolean(d.tag),
+        icon: "/icons/icon-192.png",
+        badge: "/icons/icon-192.png",
+        vibrate: [180, 80, 180],
+        timestamp: Date.now(),
+        data: { url: d.url || "/" },
+      }),
+    ]),
   );
 });
 

@@ -59,44 +59,80 @@ async function danhDauMoi(khoa: string[]): Promise<Set<string>> {
   return ra;
 }
 
+/** Người vào được hộp thư page: admin, QL, CSKH page, resale khai nguồn riêng CSKH. */
+const SQL_DOI_PAGE = sql`(u.role = 'cskh'
+  or (u.role = 'resale' and exists (
+        select 1 from nhanh_nguon_nhan_su n
+        where n.user_id = u.id
+          and (n.traffic_source_id = 9 or lower(btrim(n.traffic_source)) = 'cskh'))))`;
+
+/**
+ * SỐ ĐỎ TRÊN BIỂU TƯỢNG APP (như Zalo) — số hội thoại đang chờ người này trả lời: hội
+ * thoại mình phụ trách có tin cuối từ khách, cộng (đội Page) hội thoại CHƯA ai phụ trách
+ * có tin cuối từ khách trong các job mình tham gia. Chỉ mục `conversations_dang_cho_idx`.
+ */
+export async function demChoTraLoi(userIds: number[]): Promise<Map<number, number>> {
+  const ra = new Map<number, number>();
+  if (userIds.length === 0) return ra;
+  const r = await db.execute<{ id: number; so: number }>(sql`
+    select u.id,
+      (select count(*)::int from conversations c
+        where c.tin_cuoi_tu_khach and c.assigned_to = u.id)
+      + case when ${SQL_DOI_PAGE} then
+          (select count(*)::int from conversations c
+            where c.tin_cuoi_tu_khach and c.assigned_to is null
+              and c.tin_cuoi_at > now() - interval '7 days'
+              and c.project_id in (select pm.project_id from project_members pm where pm.user_id = u.id))
+        else 0 end as so
+    from users u
+    where u.id in (${sql.join(
+      userIds.map((i) => sql`${i}`),
+      sql`, `,
+    )})`);
+  for (const x of r.rows) ra.set(x.id, Number(x.so));
+  return ra;
+}
+
 // ── 1. TIN NHẮN MỚI ─────────────────────────────────────────────────────────────────
 /**
  * Hội thoại có TIN CUỐI TỪ KHÁCH trong khoảng quét. Người nhận: người đang phụ trách hội
  * thoại (nếu vào được hộp thư — đội TLsale thì không); chưa ai phụ trách → cả đội Page của
  * job (CSKH page + người khai nguồn riêng CSKH). Mỗi người tối đa 3 thông báo / lượt,
  * nhiều hơn thì gộp một.
+ *
+ * Chống trùng theo TỪNG TIN (`tin:<hội thoại>:<giờ tin>`) — có 3 đường cùng gọi (cron mỗi
+ * phút, ngay sau lượt kéo Pancake, webhook Pancake) mà khách chỉ nhận 1 thông báo / tin.
  */
-async function quetTinMoi(tu: Date, den: Date) {
+async function quetTinMoi(tuMoc: Date, den: Date) {
+  // `tin_cuoi_at` là GIỜ KHÁCH GỬI trên Pancake, không phải giờ tin về CRM — lượt kéo 2
+  // phút/lần ghi tin 17:40 vào lúc 17:41:30, khi mốc đã qua 17:41. Quét lùi 10 phút; khoá
+  // chống trùng từng tin lo phần lặp.
+  const tu = new Date(tuMoc.getTime() - 10 * 60_000);
   const r = await db.execute<{
     id: number;
     project_id: number;
-    assigned_to: number | null;
     khach_ten: string | null;
     tin_cuoi: string | null;
+    tin_cuoi_at: string;
+    so_tin: number | null;
     page: string | null;
+    nhieu_page: boolean;
     nguoi_nhan: number[] | null;
   }>(sql`
     with doi_page as (
       select pm.project_id, u.id as user_id
       from users u
       join project_members pm on pm.user_id = u.id
-      where u.active
-        and (u.role = 'cskh'
-             or (u.role = 'resale' and exists (
-                   select 1 from nhanh_nguon_nhan_su n
-                   where n.user_id = u.id
-                     and (n.traffic_source_id = 9 or lower(btrim(n.traffic_source)) = 'cskh'))))
+      where u.active and ${SQL_DOI_PAGE}
     ),
     duoc_vao as (
       select u.id from users u
-      where u.active
-        and (u.role in ('admin', 'ql', 'cskh')
-             or (u.role = 'resale' and exists (
-                   select 1 from nhanh_nguon_nhan_su n
-                   where n.user_id = u.id
-                     and (n.traffic_source_id = 9 or lower(btrim(n.traffic_source)) = 'cskh'))))
+      where u.active and (u.role in ('admin', 'ql') or ${SQL_DOI_PAGE})
     )
-    select c.id, c.project_id, c.assigned_to, c.khach_ten, c.tin_cuoi, ca.ten as page,
+    select c.id, c.project_id, c.khach_ten, c.tin_cuoi, c.tin_cuoi_at,
+           c.so_tin_chua_doc as so_tin, ca.ten as page,
+           (select count(*) from channel_accounts x
+             where x.project_id = c.project_id and x.active) > 1 as nhieu_page,
            case
              when c.assigned_to is not null then
                (select array_agg(d.id) from duoc_vao d where d.id = c.assigned_to)
@@ -110,20 +146,47 @@ async function quetTinMoi(tu: Date, den: Date) {
     order by c.tin_cuoi_at desc
     limit 1000`);
 
-  const theoNguoi = new Map<number, typeof r.rows>();
-  for (const h of r.rows)
+  const khoa = (h: (typeof r.rows)[number]) => `tin:${h.id}:${new Date(h.tin_cuoi_at).getTime()}`;
+  const moi = await danhDauMoi(r.rows.map(khoa));
+  const hs = r.rows.filter((h) => moi.has(khoa(h)));
+
+  const theoNguoi = new Map<number, typeof hs>();
+  for (const h of hs)
     for (const uid of h.nguoi_nhan ?? []) theoNguoi.set(uid, [...(theoNguoi.get(uid) ?? []), h]);
+  const dem = await demChoTraLoi([...theoNguoi.keys()]);
   const ds: { userId: number; noiDung: NoiDungThongBao }[] = [];
-  for (const [userId, hs] of theoNguoi) {
-    if (hs.length > 3) ds.push({ userId, noiDung: tbTinMoiGop(hs.length) });
+  for (const [userId, cua] of theoNguoi) {
+    const soChuaDoc = dem.get(userId);
+    if (cua.length > 3) ds.push({ userId, noiDung: { ...tbTinMoiGop(cua.length), soChuaDoc } });
     else
-      for (const h of hs)
+      for (const h of cua)
         ds.push({
           userId,
-          noiDung: tbTinMoi({ id: h.id, khachTen: h.khach_ten, tinCuoi: h.tin_cuoi, page: h.page }),
+          noiDung: {
+            ...tbTinMoi({
+              id: h.id,
+              khachTen: h.khach_ten,
+              tinCuoi: h.tin_cuoi,
+              page: h.nhieu_page ? h.page : null,
+              soTin: h.so_tin,
+            }),
+            soChuaDoc,
+          },
         });
   }
   return guiThongBao(ds, "tin_moi");
+}
+
+/**
+ * GỬI TIN MỚI NGAY (28/09/2026 — chủ: "nhận thông báo giống Mess và Zalo"): gọi ngay sau
+ * lượt kéo Pancake và khi webhook Pancake báo tin, không chờ cron phút sau. Dùng chung mốc
+ * `tin_moi` + khoá chống trùng từng tin nên gọi chồng nhau cũng không gửi 2 lần.
+ */
+export async function guiTinMoiNgay(bayGio = new Date()): Promise<number> {
+  const tu = await docMoc("tin_moi", bayGio);
+  const so = await quetTinMoi(tu, bayGio);
+  await datMoc("tin_moi", bayGio);
+  return so;
 }
 
 // ── 2. ĐƯỢC CHIA KHÁCH ──────────────────────────────────────────────────────────────

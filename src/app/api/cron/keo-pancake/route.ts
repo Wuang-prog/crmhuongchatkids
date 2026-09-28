@@ -22,6 +22,7 @@ import {
   keoPancakeTatCa,
 } from "@/lib/hop-thu-pancake";
 import { banLeadInboxConThieu } from "@/lib/capi-inbox";
+import { guiTinMoiNgay } from "@/lib/thong-bao/quet";
 
 export const maxDuration = 300;
 
@@ -69,6 +70,12 @@ export async function GET(req: NextRequest) {
 
   const t0 = Date.now();
   const nong = await keoPancakeTatCa(soTrangNong, 35_000);
+  // THÔNG BÁO TIN MỚI NGAY sau phần kéo nóng (28/09/2026 — "giống Mess, Zalo"): chạy SONG
+  // SONG với phần kéo lịch sử / nội dung (không dùng after() — nó chờ cả route ~100 giây).
+  const guiNgay = guiTinMoiNgay().catch((e) => {
+    console.error("[thong-bao] sau keo", e);
+    return 0;
+  });
   const lichSu =
     soTrangLichSu > 0 && !pancakeDangBiHan()
       ? await keoLichSuPancake(10, soTrangLichSu, 30_000)
@@ -78,6 +85,7 @@ export async function GET(req: NextRequest) {
       ? await dongBoTinConThieu(soCuuTin, 35_000)
       : { hoiThoai: 0, tinMoi: 0 };
 
+  const daBao = await guiNgay;
   await ghiNhipCron(
     "keo-pancake",
     nong.every((r) => r.ok),
@@ -100,5 +108,6 @@ export async function GET(req: NextRequest) {
       chiTiet: lichSu,
     },
     cuuTin,
+    thongBaoTinMoi: daBao,
   });
 }
