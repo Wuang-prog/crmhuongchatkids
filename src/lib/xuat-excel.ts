@@ -1,4 +1,5 @@
 import "server-only";
+import { PassThrough } from "node:stream";
 import ExcelJS from "exceljs";
 
 /**
@@ -13,7 +14,7 @@ import ExcelJS from "exceljs";
  *
  * Chữ bắt đầu bằng = + - @ bị chèn dấu ' (chống chèn công thức — CSV injection).
  */
-const LA_COT_TIEN = /tiền|giá trị|doanh thu|doanh số|cod|thưởng|trung bình|tổng mua|đơn giá|chiết khấu|phí/i;
+const LA_COT_TIEN = /tiền|giá trị|doanh thu|doanh số|cod|thưởng|trung bình|đã mua|tổng mua|đơn giá|chiết khấu|phí/i;
 
 type O = string | number | boolean | Date | null | undefined;
 
@@ -37,16 +38,28 @@ export async function taoExcel(
   header: string[],
   rows: O[][],
 ): Promise<Buffer> {
-  const wb = new ExcelJS.Workbook();
+  // GHI THEO LUỒNG (29/09/2026): bản thường giữ mọi ô trong bộ nhớ — 23k khách × 16 cột
+  // làm app HẾT BỘ NHỚ và sập (đo 13:16). Luồng: mỗi dòng ghi xong là commit, giải phóng.
+  const khuc: Buffer[] = [];
+  const dich = new PassThrough();
+  dich.on("data", (c: Buffer) => khuc.push(c));
+  const xong = new Promise<void>((ok, loi) => {
+    dich.on("end", () => ok());
+    dich.on("error", loi);
+  });
+  const wb = new ExcelJS.stream.xlsx.WorkbookWriter({
+    stream: dich,
+    useStyles: true,
+    useSharedStrings: false,
+  });
   wb.creator = "HC CRM";
-  wb.created = new Date();
   const ws = wb.addWorksheet(tenSheet.slice(0, 31) || "Du lieu", {
     views: [{ state: "frozen", ySplit: 1 }],
   });
   const laTien = header.map((h) => LA_COT_TIEN.test(h));
   ws.columns = header.map((h, i) => {
     let dai = h.length;
-    for (const r of rows.slice(0, 500)) {
+    for (const r of rows.slice(0, 300)) {
       const v = r[i];
       const n = v == null ? 0 : laTien[i] && typeof v === "number" ? v.toLocaleString("vi-VN").length : String(v).length;
       if (n > dai) dai = n;
@@ -58,6 +71,11 @@ export async function taoExcel(
       style: laTien[i] ? { numFmt: "#,##0" } : {},
     };
   });
+  const dau = ws.getRow(1);
+  dau.font = { bold: true };
+  dau.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDBEAFE" } };
+  ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: header.length } };
+  dau.commit();
   for (const r of rows) {
     ws.addRow(
       header.map((_, i) => {
@@ -66,14 +84,12 @@ export async function taoExcel(
         if (laTien[i] && typeof v === "string" && /^-?\d+(\.\d+)?$/.test(v)) return Number(v);
         return v;
       }),
-    );
+    ).commit();
   }
-  const dau = ws.getRow(1);
-  dau.font = { bold: true };
-  dau.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDBEAFE" } };
-  dau.alignment = { vertical: "middle" };
-  ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: header.length } };
-  return Buffer.from(await wb.xlsx.writeBuffer());
+  ws.commit();
+  await wb.commit();
+  await xong;
+  return Buffer.concat(khuc);
 }
 
 /**

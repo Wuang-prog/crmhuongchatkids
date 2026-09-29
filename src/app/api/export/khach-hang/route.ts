@@ -5,7 +5,8 @@
 import { NextRequest } from "next/server";
 import { and, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
-import { leads, projects } from "@/db/schema";
+import { leads, projects, users } from "@/db/schema";
+import { alias } from "drizzle-orm/pg-core";
 import { getMemberProjectIds, jsonError, requireApiUser } from "@/lib/api";
 import { formatCsvDateTime } from "@/lib/format";
 import { STATUS_META } from "@/lib/status-meta";
@@ -50,15 +51,35 @@ export async function GET(req: NextRequest) {
     const q = (sp.get("q") ?? "").trim();
     if (q.length >= 2) conds.push(or(ilike(leads.phone, `%${q}%`), ilike(leads.name, `%${q}%`))!);
 
-    const rows = await db.query.leads.findMany({
-      where: and(...conds),
-      orderBy: desc(leads.createdAt),
-      limit: 30000,
-      with: {
-        assignee: { columns: { displayName: true } },
-        resaleUser: { columns: { displayName: true } },
-      },
-    });
+    // CHỈ CÁC CỘT CẦN (29/09/2026): lấy nguyên dòng lead (có source_meta landing, ghi chú dài)
+    // cho 23k khách làm app hết bộ nhớ và sập.
+    const nguoiGoi = alias(users, "nguoi_goi");
+    const nguoiCham = alias(users, "nguoi_cham");
+    const rows = await db
+      .select({
+        id: leads.id,
+        name: leads.name,
+        phone: leads.phone,
+        address: leads.address,
+        tongMua: leads.tongMua,
+        hangKhach: leads.hangKhach,
+        status: leads.status,
+        product: leads.product,
+        assignedTo: leads.assignedTo,
+        resaleUserId: leads.resaleUserId,
+        createdAt: leads.createdAt,
+        closedAt: leads.closedAt,
+        deliveredAt: leads.deliveredAt,
+        resaleNote: leads.resaleNote,
+        tenGoi: nguoiGoi.displayName,
+        tenCham: nguoiCham.displayName,
+      })
+      .from(leads)
+      .leftJoin(nguoiGoi, eq(nguoiGoi.id, leads.assignedTo))
+      .leftJoin(nguoiCham, eq(nguoiCham.id, leads.resaleUserId))
+      .where(and(...conds))
+      .orderBy(desc(leads.createdAt))
+      .limit(30000);
 
     const header = [
       "ID",
@@ -92,8 +113,8 @@ export async function GET(req: NextRequest) {
         TEN_HANG[l.hangKhach ?? "tiem_nang"] ?? "",
         STATUS_META[l.status].label,
         l.product,
-        l.assignee?.displayName,
-        l.resaleUser?.displayName,
+        l.tenGoi,
+        l.tenCham,
         formatCsvDateTime(l.createdAt),
         formatCsvDateTime(l.closedAt),
         formatCsvDateTime(l.deliveredAt),
