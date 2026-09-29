@@ -14,6 +14,7 @@ import { PeriodFilter } from "@/components/period-filter";
 import { StatTile } from "@/components/stat-tile";
 import { NoProject } from "@/components/no-project";
 import { ChiPhiForm, GiaVonForm, NutXoaChiPhi } from "./chi-phi-client";
+import { laVanPhong } from "@/lib/vai-tro";
 
 export const metadata = { title: "Marketing · chi phí · HC CRM" };
 
@@ -29,7 +30,9 @@ const ngayVn = (s: string) => `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4
  */
 export default async function ChiPhiPage({ searchParams }: { searchParams: Promise<SP> }) {
   const user = await requireUser();
-  requireRolePage(user, ["admin", "ql"]);
+  // + Kế toán, Marketing (01/10/2026) — CHỈ XEM, ẩn ô nhập/xoá.
+  requireRolePage(user, ["admin", "ql", "ke_toan", "marketing"]);
+  const chiXem = laVanPhong(user.role);
   const { project } = await getSelectedProject(user);
   if (!project) return <NoProject coTheTao={user.role === "admin"} />;
 
@@ -129,6 +132,7 @@ export default async function ChiPhiPage({ searchParams }: { searchParams: Promi
           )}
         </section>
 
+        {!chiXem && (
         <div className="space-y-3">
           <section className="hc-panel p-3">
             <h2 className="font-heading mb-2 text-sm">Nhập chi phí</h2>
@@ -143,6 +147,7 @@ export default async function ChiPhiPage({ searchParams }: { searchParams: Promi
             <GiaVonForm projectId={project.id} giaTri={giaVon} />
           </section>
         </div>
+        )}
       </div>
 
       <section className="hc-panel p-3">
@@ -173,7 +178,7 @@ export default async function ChiPhiPage({ searchParams }: { searchParams: Promi
                     <td className="text-muted-foreground py-1.5 pr-2 text-xs">{r.nguoiNhap ?? ""}</td>
                     <td className="py-1.5 pr-2 text-right font-medium tabular-nums">{formatMoney(r.soTien)}</td>
                     <td className="py-1.5 text-right">
-                      <NutXoaChiPhi projectId={project.id} id={r.id} moTa={`${formatMoney(r.soTien)} ngày ${ngayVn(r.ngay)}`} />
+                      {!chiXem && <NutXoaChiPhi projectId={project.id} id={r.id} moTa={`${formatMoney(r.soTien)} ngày ${ngayVn(r.ngay)}`} />}
                     </td>
                   </tr>
                 ))}

@@ -12,7 +12,7 @@ import { hideWholesaleByLeadCond, hideWholesaleCond } from "@/lib/wholesale";
 export async function GET(req: NextRequest) {
   try {
     // Đơn / doanh thu TOÀN JOB → chỉ admin hệ thống (28/09/2026, lib/pham-vi-don.ts).
-    const { user, error } = await requireApiUser("admin", "ql");
+    const { user, error } = await requireApiUser("admin", "ql", "ke_toan");
     if (error) return error;
 
     const sp = req.nextUrl.searchParams;
@@ -23,7 +23,8 @@ export async function GET(req: NextRequest) {
       where: eq(projects.id, projectId),
     });
     if (!project) return jsonError(404, "project_not_found");
-    if (user.role === "ql") {
+    // Mọi người trừ admin (QL, Kế toán — 01/10/2026) phải là thành viên job đó.
+    if (user.role !== "admin") {
       const memberIds = await getMemberProjectIds(user.id);
       if (!memberIds.includes(projectId)) {
         return jsonError(403, "not_member_of_project");

@@ -11,6 +11,7 @@ import {
   type SidebarUser,
 } from "@/components/app-sidebar";
 import { CommandPalette } from "@/components/command-palette";
+import { laVanPhong } from "@/lib/vai-tro";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -92,6 +93,8 @@ export function Topbar({
         </div>
       )}
 
+      {/* Văn phòng (kế toán/kho/marketing) không tra khách — ẩn ô tìm (01/10/2026). */}
+      {laVanPhong(user.role) ? <div className="flex-1" /> : (
       <form action="/search" method="GET" className="relative max-w-xl flex-1">
         <Search
           className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2"
@@ -112,6 +115,7 @@ export function Topbar({
           Ctrl K
         </kbd>
       </form>
+      )}
 
       <div className="ml-auto flex shrink-0 items-center gap-2">
         {/* Bỏ nút đổi sáng/tối (app chưa có theme tối — nút vẽ bấm không ra gì).

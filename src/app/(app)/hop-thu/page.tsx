@@ -584,11 +584,13 @@ export default async function InboxPage({
       // Nguồn HIỆN = nguồn SẼ GỬI, đúng thứ tự ship-actions (tab này gửi tuHopThu):
       // ghi đè theo người → CSKH page → nguồn hộp thư của job, không khai thì CSKH (chủ
       // 28/09/2026: mọi người trong hộp thư đều đi nguồn CSKH).
-      nguonPage: nguonPage
-        ? { chonId: nguonPage.chon.id, bienThe: nguonPage.bienThe }
-        : null,
+      // CSKH page luôn đi nguồn CSKH (01/10/2026) — không hiện chọn nguồn theo page.
+      nguonPage:
+        nguonPage && user.role !== "cskh"
+          ? { chonId: nguonPage.chon.id, bienThe: nguonPage.bienThe }
+          : null,
       nguonDon:
-        nguonPage?.chon.ten ||
+        (user.role !== "cskh" ? nguonPage?.chon.ten : null) ||
         nguonRieng?.trafficSource?.trim() ||
         (user.role === "cskh" ? nSet?.sourceCskh?.trim() || "CSKH" : null) ||
         nSet?.sourceInbox?.trim() ||

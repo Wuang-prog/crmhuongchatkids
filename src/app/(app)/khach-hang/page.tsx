@@ -26,6 +26,7 @@ import { hangHieuLuc, khoangHangTv, timHangTv, type HangTv } from "@/lib/hang-th
 import { layDsHangTv, tongHieuLucSql } from "@/lib/hang-thanh-vien-db";
 import { MAU_TV } from "@/lib/mau-hang-tv";
 import { cn } from "@/lib/utils";
+import { laDoiPage } from "@/lib/vai-tro";
 
 export const metadata = { title: "Thông tin khách hàng · HC CRM" };
 
@@ -67,7 +68,7 @@ export default async function KhachHangListPage({
       or(eq(leads.assignedTo, user.id), eq(leads.resaleUserId, user.id))!,
     );
   }
-  if (user.role === "cskh") {
+  if (laDoiPage(user.role)) {
     // CSKH page (25/09/2026): khách ĐÃ NHẮN PAGE của job — cùng phạm vi quyền xem.
     conds.push(
       sql`exists (select 1 from conversations c where c.lead_id = ${leads.id} and c.project_id = ${leads.projectId})`,

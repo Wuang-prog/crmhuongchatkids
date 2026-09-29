@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
+import { laDoiPage, laVanPhong, TRANG_CHU_VAN_PHONG } from "@/lib/vai-tro";
 import {
   conversations,
   projectMembers,
@@ -62,7 +63,16 @@ export function requireRolePage(user: User, roles: User["role"][]): void {
 //   - ql / sale / resale → như cũ, nhưng chỉ trong job được gán
 // ════════════════════════════════════════════════════════════════════════════
 
-export type VaiTroJob = "project_admin" | "ql" | "sale" | "resale" | "cskh";
+export type VaiTroJob =
+  | "project_admin"
+  | "ql"
+  | "sale"
+  | "resale"
+  | "cskh"
+  | "sale_page"
+  | "ke_toan"
+  | "kho"
+  | "marketing";
 /** Vai trò hiệu dụng tại một job: vai trò job, hoặc "admin" nếu là admin hệ thống. */
 export type VaiTroHieuDung = VaiTroJob | "admin";
 
@@ -93,13 +103,18 @@ export async function getProjectRole(
   projectId: number,
 ): Promise<VaiTroHieuDung | null> {
   if (laAdminHeThong(user)) return "admin";
+  // VĂN PHÒNG (kế toán/kho/marketing — 01/10/2026) chỉ XEM: không có vai trò làm việc
+  // trong job → mọi server action kiểm vai trò job đều từ chối họ. Trang họ được xem
+  // lấy job qua getSelectedProject (theo dòng thành viên), không qua hàm này.
+  if (laVanPhong(user.role)) return null;
   const row = await db.query.projectMembers.findFirst({
     where: and(
       eq(projectMembers.userId, user.id),
       eq(projectMembers.projectId, projectId),
     ),
   });
-  return (row?.role as VaiTroJob | undefined) ?? null;
+  const vt = (row?.role as VaiTroJob | undefined) ?? null;
+  return vt && laVanPhong(vt) ? null : vt;
 }
 
 /** Vai trò này có nằm trong nhóm được phép không (admin hệ thống luôn qua). */
@@ -141,8 +156,9 @@ export class LoiQuyen extends Error {
 
 export function homePathForRole(role: User["role"]): string {
   if (role === "sale" || role === "resale") return "/my";
-  // CSKH page làm việc ở hộp thư, không có hàng gọi (/my) nào.
-  if (role === "cskh") return "/hop-thu";
+  // Đội page (CSKH page + Sale page) làm việc ở hộp thư, không có hàng gọi (/my) nào.
+  if (laDoiPage(role)) return "/hop-thu";
+  if (laVanPhong(role)) return TRANG_CHU_VAN_PHONG[role];
   return "/dashboard";
 }
 
@@ -189,7 +205,7 @@ export async function getProjectTeam(
       and(
         eq(projectMembers.projectId, projectId),
         // vai trò TRONG JOB (23/08/2026) — xem chú thích ở getProjectStaff
-        inArray(projectMembers.role, ["project_admin", "ql", "sale", "resale", "cskh"]),
+        inArray(projectMembers.role, ["project_admin", "ql", "sale", "resale", "cskh", "sale_page"]),
         eq(users.active, true),
       ),
     )
@@ -271,7 +287,9 @@ export function canViewLead(
   if (vaiTro === "resale") return lead.resaleUserId === user.id;
   // cskh (25/09/2026): khách ĐÃ NHẮN PAGE của job — ai trực page cũng phục vụ được, như
   // Pancake. Không thấy khách telesale/resale đang giữ mà chưa từng nhắn page.
-  if (vaiTro === "cskh") return lead.khachNhanPage === true;
+  if (laDoiPage(vaiTro)) return lead.khachNhanPage === true;
+  // Văn phòng (kế toán/kho/marketing) không mở hồ sơ khách.
+  if (laVanPhong(vaiTro)) return false;
   // sale: thấy lead mình gọi (assigned_to) HOẶC lead mình chăm (resale_user_id legacy)
   return lead.assignedTo === user.id || lead.resaleUserId === user.id;
 }

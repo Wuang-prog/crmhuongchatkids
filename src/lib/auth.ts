@@ -1,10 +1,21 @@
 import "server-only";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { users, type User } from "@/db/schema";
 import { SESSION_COOKIE, verifySession } from "./session";
+import { duocVaoDuongDan, laVanPhong, TRANG_CHU_VAN_PHONG } from "./vai-tro";
+
+/**
+ * Vai trò VĂN PHÒNG (kế toán / kho / marketing) chỉ vào trang trong danh sách của mình
+ * (lib/vai-tro.ts). Đường dẫn lấy từ header proxy gắn — không tin trình duyệt.
+ */
+export async function vanPhongBiChan(user: Pick<User, "role">): Promise<boolean> {
+  if (!laVanPhong(user.role)) return false;
+  const h = await headers();
+  return !duocVaoDuongDan(user.role, h.get("x-duong-dan"));
+}
 
 export { hashPassword, verifyPassword } from "./auth-hash";
 
@@ -35,6 +46,7 @@ export async function getCurrentUser(): Promise<User | null> {
 export async function requireUser(): Promise<User> {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
+  if (laVanPhong(user.role) && (await vanPhongBiChan(user))) redirect(TRANG_CHU_VAN_PHONG[user.role]);
   return user;
 }
 

@@ -7,7 +7,7 @@ export type SessionPayload = {
   userId: number;
   username: string;
   displayName: string;
-  role: "admin" | "ql" | "sale" | "resale" | "cskh";
+  role: import("./vai-tro").VaiTro;
   /** Mốc thu hồi phiên — khớp users.session_epoch lúc đăng nhập (xem requireUser). */
   epoch?: number;
 };

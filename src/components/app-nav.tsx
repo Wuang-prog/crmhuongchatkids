@@ -214,6 +214,46 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
       ],
     },
   ],
+  // SALE PAGE (01/10/2026 — tách khỏi CSKH page): cùng màn làm việc, chỉ khác nguồn đơn.
+  sale_page: [
+    {
+      items: [
+        { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
+        { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
+        { href: "/doanh-so-cua-toi", label: "Doanh số của tôi", Icon: BadgeDollarSign },
+      ],
+    },
+  ],
+  // VĂN PHÒNG — CHỈ XEM (01/10/2026). Danh sách trang = lib/vai-tro.ts TRANG_VAN_PHONG
+  // (máy chủ chặn theo danh sách đó; menu chỉ để khớp).
+  ke_toan: [
+    {
+      items: [
+        { href: "/dashboard", label: "Dashboard", Icon: LayoutDashboard },
+        { href: "/reports/monthly", label: "Doanh số", Icon: ChartColumn },
+        { href: "/sales", label: "Bán hàng", Icon: ShoppingCart },
+        { href: "/reconcile", label: "COD · đơn hàng", Icon: HandCoins },
+        { href: "/chi-phi", label: "Marketing · chi phí", Icon: Receipt },
+      ],
+    },
+  ],
+  kho: [
+    {
+      items: [{ href: "/kho", label: "Kho · đơn hàng", Icon: Package }],
+    },
+  ],
+  marketing: [
+    {
+      items: [
+        { href: "/ads", label: "Quảng cáo", Icon: Megaphone },
+        { href: "/chi-phi", label: "Marketing · chi phí", Icon: Receipt },
+        { href: "/reports/overview", label: "Tổng quan", Icon: LayoutGrid },
+        { href: "/reports/funnel", label: "Phễu", Icon: Filter },
+        { href: "/reports/tin-nhan", label: "Phễu tin nhắn", Icon: MessagesSquare },
+        { href: "/reports/product", label: "Sản phẩm", Icon: Package },
+      ],
+    },
+  ],
   resale: [
     {
       items: [

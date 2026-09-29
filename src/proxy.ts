@@ -21,7 +21,11 @@ export default async function proxy(req: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  return NextResponse.next();
+  // Đường dẫn THẬT cho requireUser/requireApiUser chặn vai trò văn phòng (lib/vai-tro.ts).
+  // Ghi đè mọi giá trị trình duyệt tự gửi.
+  const h = new Headers(req.headers);
+  h.set("x-duong-dan", req.nextUrl.pathname);
+  return NextResponse.next({ request: { headers: h } });
 }
 
 export const config = {

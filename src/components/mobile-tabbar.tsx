@@ -12,6 +12,13 @@ import {
   PhoneCall,
   Search,
   TableProperties,
+  LayoutDashboard,
+  ShoppingCart,
+  HandCoins,
+  Receipt,
+  Package,
+  Megaphone,
+  Filter,
   type LucideIcon,
 } from "lucide-react";
 import type { NavBadges } from "@/components/app-nav";
@@ -61,6 +68,26 @@ const TABS_BY_ROLE: Record<string, Tab[]> = {
     { href: "/khach-hang", label: "Khách", Icon: IdCard },
     { href: "/doanh-so-cua-toi", label: "Doanh số", Icon: BadgeDollarSign },
     { href: "/search", label: "Tìm", Icon: Search },
+  ],
+  sale_page: [
+    { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
+    { href: "/khach-hang", label: "Khách", Icon: IdCard },
+    { href: "/doanh-so-cua-toi", label: "Doanh số", Icon: BadgeDollarSign },
+    { href: "/search", label: "Tìm", Icon: Search },
+  ],
+  // Văn phòng (01/10/2026): khớp lib/vai-tro.ts TRANG_VAN_PHONG.
+  ke_toan: [
+    { href: "/dashboard", label: "Tổng", Icon: LayoutDashboard },
+    { href: "/sales", label: "Bán hàng", Icon: ShoppingCart },
+    { href: "/reconcile", label: "COD", Icon: HandCoins },
+    { href: "/chi-phi", label: "Chi phí", Icon: Receipt },
+  ],
+  kho: [{ href: "/kho", label: "Kho", Icon: Package }],
+  marketing: [
+    { href: "/ads", label: "Quảng cáo", Icon: Megaphone },
+    { href: "/reports/funnel", label: "Phễu", Icon: Filter },
+    { href: "/chi-phi", label: "Chi phí", Icon: Receipt },
+    { href: "/reports/product", label: "Sản phẩm", Icon: Package },
   ],
   resale: [
     // 28/09/2026 — việc chăm sau giao hôm nay (D3/D7/D15/D30/D45/D60).

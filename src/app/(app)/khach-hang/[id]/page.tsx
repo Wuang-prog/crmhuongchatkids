@@ -54,6 +54,7 @@ import { ScoreRing } from "./score-ring";
 import { Journey } from "./journey";
 import { HangThanhVienBadge } from "@/components/hang-thanh-vien-badge";
 import { NangHangButton } from "./nang-hang-button";
+import { laDoiPage } from "@/lib/vai-tro";
 
 export const metadata = { title: "Thông tin khách hàng · HC CRM" };
 
@@ -89,7 +90,7 @@ export default async function KhachHang360Page({
   if (!lead) notFound();
   const memberIds = user.role === "admin" ? [] : await getMemberProjectIds(user.id);
   const khachNhanPage =
-    user.role === "cskh" && (await laKhachNhanPage(lead.id, lead.projectId));
+    laDoiPage(user.role) && (await laKhachNhanPage(lead.id, lead.projectId));
   if (!canViewLead(user, { ...lead, khachNhanPage }, memberIds)) redirect("/");
 
   // Không phải admin: lịch sử mua / tổng tiền chỉ gồm đơn ghi nhận cho mình, tiền trên lead

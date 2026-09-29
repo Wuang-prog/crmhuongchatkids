@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { nhanSuBanHang, nhanhNguonNhanSu, nhanhSaleMap, type User } from "@/db/schema";
 import { chuanHoaTen } from "@/lib/nhan-su-ban-hang";
 import { laKhachNhanPage } from "@/lib/scope";
+import { laVanPhong } from "@/lib/vai-tro";
 
 // ════════════════════════════════════════════════════════════════════════════
 // PHẠM VI XEM ĐƠN & DOANH THU  (28/09/2026 — chủ yêu cầu siết phân quyền)
@@ -37,7 +38,14 @@ export const NGUON_CSKH_ID = 9;
  * trong các job mình là thành viên (lọc job ở từng trang như trước).
  */
 export function xemToanBoDon(user: Pick<User, "role">): boolean {
-  return user.role === "admin" || user.role === "ql";
+  // + KẾ TOÁN, MARKETING (01/10/2026): chỉ vào được trang tiền/báo cáo trong danh sách của
+  // họ (lib/vai-tro.ts) — ở đó cần số của cả job; hồ sơ khách thì không mở được.
+  return (
+    user.role === "admin" ||
+    user.role === "ql" ||
+    user.role === "ke_toan" ||
+    user.role === "marketing"
+  );
 }
 
 /**
@@ -110,6 +118,7 @@ export async function tenNhanhDuocXem(user: NguoiXem): Promise<string[]> {
  * được SĐT để chia data chăm sóc thôi"). Hội thoại page là việc của đội Page.
  */
 export async function xemHopThu(user: NguoiXem): Promise<boolean> {
+  if (laVanPhong(user.role)) return false;
   return !(await laDoiTelesale(user));
 }
 

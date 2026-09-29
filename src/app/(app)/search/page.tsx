@@ -16,6 +16,7 @@ import { PhoneChip } from "@/components/phone-chip";
 import { CallButton } from "@/components/call-button";
 import { EmptyState } from "@/components/empty-state";
 import { xemTienLead } from "@/lib/pham-vi-don";
+import { laDoiPage } from "@/lib/vai-tro";
 
 export const metadata = { title: "Tìm kiếm · HC CRM" };
 
@@ -49,7 +50,7 @@ export default async function SearchPage({
       const scope =
         user.role === "ql"
           ? inMembers
-          : user.role === "cskh"
+          : laDoiPage(user.role)
             ? // CSKH page (25/09/2026): khách ĐÃ NHẮN PAGE của job — cùng phạm vi với
               // quyền xem khách (canViewLead + laKhachNhanPage ở lib/scope.ts).
               and(

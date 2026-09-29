@@ -17,6 +17,7 @@ import { SyncNhanhButton } from "./sync-button";
 import { NoProject } from "@/components/no-project";
 import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { laVanPhong } from "@/lib/vai-tro";
 
 export const metadata = { title: "Đối soát COD · HC CRM" };
 
@@ -68,7 +69,8 @@ export default async function ReconcilePage({
 }) {
   const user = await requireUser();
   // Doanh thu / đơn TOÀN JOB — chỉ admin hệ thống (28/09/2026, lib/pham-vi-don.ts).
-  requireRolePage(user, ["admin", "ql"]);
+  // + Kế toán (01/10/2026, chỉ xem — lib/vai-tro.ts).
+  requireRolePage(user, ["admin", "ql", "ke_toan"]);
   const { project } = await getSelectedProject(user);
   if (!project) {
     return <NoProject coTheTao={user.role === "admin"} />;
@@ -218,7 +220,7 @@ export default async function ReconcilePage({
                 Tải Excel đơn hàng
               </a>
             </Button>
-            <SyncNhanhButton />
+            {!laVanPhong(user.role) && <SyncNhanhButton />}
             <PeriodFilter
               period={sp.period ?? "month"}
               from={sp.from}

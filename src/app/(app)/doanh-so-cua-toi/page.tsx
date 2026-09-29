@@ -27,6 +27,7 @@ import { soLieuCaNhanPage } from "@/lib/so-lieu-ban-hang";
 import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { vnDateString } from "@/lib/format";
+import { laDoiPage } from "@/lib/vai-tro";
 
 export const metadata = { title: "Doanh số của tôi · HC CRM" };
 
@@ -46,7 +47,7 @@ export default async function DoanhSoCuaToiPage({
 }) {
   const user = await requireUser();
   // QL/admin đã có báo cáo đầy đủ ở /reports/nhan-su; màn này cho người trực tiếp bán.
-  requireRolePage(user, ["sale", "resale", "cskh", "ql", "admin"]);
+  requireRolePage(user, ["sale", "resale", "cskh", "sale_page", "ql", "admin"]);
   const { project } = await getSelectedProject(user);
   if (!project) return <NoProject coTheTao={user.role === "admin"} />;
 
@@ -167,7 +168,7 @@ export default async function DoanhSoCuaToiPage({
   // CSKH page (25/09/2026): không có "đơn đầu / tái mua / khách giao chăm" — số của họ là
   // đơn Nhanh + mess nhận, tính y như tab Sale & CSKH (lib/so-lieu-ban-hang.ts).
   const soPage =
-    user.role === "cskh" ? await soLieuCaNhanPage(project.id, user.id, from, to, user) : null;
+    laDoiPage(user.role) ? await soLieuCaNhanPage(project.id, user.id, from, to, user) : null;
 
   return (
     <div className="lg:max-h-[calc(100dvh-6.5rem)] lg:overflow-y-auto lg:pr-1">

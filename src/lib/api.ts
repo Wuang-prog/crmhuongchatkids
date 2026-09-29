@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { projectMembers, type User } from "@/db/schema";
-import { getCurrentUser } from "./auth";
+import { getCurrentUser, vanPhongBiChan } from "./auth";
 
 /**
  * Lỗi API. `error` là MÃ máy đọc (giữ nguyên, client cũ vẫn chạy); `message` là câu
@@ -26,6 +26,7 @@ export async function requireApiUser(
 ): Promise<{ user: User; error?: never } | { user?: never; error: NextResponse }> {
   const user = await getCurrentUser();
   if (!user) return { error: jsonError(401, "unauthorized") };
+  if (await vanPhongBiChan(user)) return { error: jsonError(403, "forbidden") };
   if (roles.length > 0 && !roles.includes(user.role)) {
     return { error: jsonError(403, "forbidden") };
   }

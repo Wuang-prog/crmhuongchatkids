@@ -32,6 +32,7 @@ import {
 import { NoProject } from "@/components/no-project";
 import { GanNvInline } from "./gan-nv-inline";
 import { getProjectTeam } from "@/lib/scope";
+import { laVanPhong } from "@/lib/vai-tro";
 
 export const metadata = { title: "Bán hàng · HC CRM" };
 
@@ -65,7 +66,9 @@ export default async function SalesPage({
 }) {
   const user = await requireUser();
   // Doanh thu / đơn TOÀN JOB — chỉ admin hệ thống (28/09/2026, lib/pham-vi-don.ts).
-  requireRolePage(user, ["admin", "ql"]);
+  // + Kế toán (01/10/2026, chỉ xem — lib/vai-tro.ts).
+  requireRolePage(user, ["admin", "ql", "ke_toan"]);
+  const chiXem = laVanPhong(user.role);
   const { project } = await getSelectedProject(user);
   if (!project) {
     return <NoProject coTheTao={user.role === "admin"} />;
@@ -442,7 +445,7 @@ export default async function SalesPage({
                             Đơn đầu về từ Nhanh không mang tài khoản CRM nào — tháng 9
                             có 17/17 đơn đầu vô chủ. Khai một lần ở đây thì đơn cũ được
                             gán bù ngay, và mọi lần đồng bộ sau tự gán đúng người. */}
-                        {d.tenNhanh && (
+                        {d.tenNhanh && !chiXem && (
                           <GanNvInline
                             projectId={pid}
                             tenNhanh={d.tenNhanh}
@@ -487,12 +490,14 @@ export default async function SalesPage({
                     <span className="text-muted-foreground text-xs">
                       {tenNhanSu.get(m.userId) ?? "?"}
                     </span>
-                    <GanNvInline
-                      projectId={pid}
-                      tenNhanh={m.tenNhanh}
-                      daGan={m.userId}
-                      staff={nhanSuJob}
-                    />
+                    {!chiXem && (
+                      <GanNvInline
+                        projectId={pid}
+                        tenNhanh={m.tenNhanh}
+                        daGan={m.userId}
+                        staff={nhanSuJob}
+                      />
+                    )}
                   </li>
                 ))}
               </ul>

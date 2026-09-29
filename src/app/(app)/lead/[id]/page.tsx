@@ -73,6 +73,7 @@ import { lienKetNgoai } from "@/lib/lien-ket-hoi-thoai";
 import { HoSoKhachCard } from "./ho-so-khach-card";
 import { HangThanhVienBadge } from "@/components/hang-thanh-vien-badge";
 import { layCauHinhNhanh } from "@/lib/nhanh-cred";
+import { laDoiPage } from "@/lib/vai-tro";
 
 export const metadata = { title: "Chi tiết lead · HC CRM" };
 
@@ -146,7 +147,8 @@ export default async function LeadDetailPage({
   const memberIds =
     user.role === "admin" ? [] : await getMemberProjectIds(user.id);
   // CSKH page (25/09/2026) chỉ vào được khách ĐÃ NHẮN PAGE của job — tra một lần ở đây.
-  const laCskhPage = user.role === "cskh";
+  // Đội page = CSKH page + Sale page (01/10/2026). Cùng quyền; chỉ khác nguồn đơn.
+  const laCskhPage = laDoiPage(user.role);
   const khachNhanPage = laCskhPage && (await laKhachNhanPage(lead.id, lead.projectId));
   // Telesale nhận khách TỪ PAGE: chỉ lấy SĐT để gọi (28/09/2026, lib/pham-vi-don.ts).
   const chiSdt = await chiSdtVoiKhach(user, lead);
@@ -339,7 +341,8 @@ export default async function LeadDetailPage({
     // Khách từ đơn web (29/09/2026) → nguồn Nhanh "Web" — cùng thứ tự ship-actions.
     ((lead.sourceMeta as Record<string, unknown> | null)?.tu_web === true ? "Web" : null) ||
     nguonRieng?.trafficSource?.trim() ||
-    (laCskhPage ? nSet?.sourceCskh?.trim() || "CSKH" : null) ||
+    (user.role === "sale_page" ? "Theo page (KT/KM ads/mess)" : null) ||
+    (user.role === "cskh" ? nSet?.sourceCskh?.trim() || "CSKH" : null) ||
     nSet?.sourceDefault?.trim() ||
     "TLsale";
   // CAPI: chỉ hiện cho đơn chốt KHÔNG phải import cũ (import đã bắn từ hệ kia).

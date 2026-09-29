@@ -201,6 +201,10 @@ export const ROLE_LABEL: Record<string, string> = {
   sale: "Sale",
   resale: "Resale",
   cskh: "CSKH page",
+  sale_page: "Sale page",
+  ke_toan: "Kế toán",
+  kho: "Kho tổng",
+  marketing: "Marketing",
 };
 
 /**

@@ -23,6 +23,7 @@ import { firePurchaseForLead, fireResalePurchase } from "@/lib/purchase-capi";
 import { clampDeposit, computeCod, isValidMoney, sumOrderLines } from "@/lib/money";
 import { ckPhanTramHopLe, ckTienHopLe, tinhCkTungDong } from "@/lib/chiet-khau";
 import { layDsNguonNhanh, nguonHopThuCuaKhach } from "@/lib/nguon-page-db";
+import { laDoiPage } from "@/lib/vai-tro";
 
 export type ShipInput = {
   leadId: number;
@@ -157,8 +158,8 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
         ? lead.resaleUserId === user.id
         : lead.assignedTo === user.id || lead.resaleUserId === user.id;
     if (!mine) return fail("sale_not_owner", "Chỉ lên đơn cho lead của bạn.");
-  } else if (user.role === "cskh") {
-    // CSKH PAGE (25/09/2026): lên đơn cho MỌI khách đã nhắn page của job (chủ chọn —
+  } else if (laDoiPage(user.role)) {
+    // ĐỘI PAGE — CSKH page + Sale page (25/09 · 01/10/2026): lên đơn cho MỌI khách đã nhắn page của job (chủ chọn —
     // ai trực page cũng phục vụ được, như Pancake). Không đụng khách telesale/resale
     // đang giữ mà chưa từng nhắn page.
     const memberIds = await getMemberProjectIds(user.id);
@@ -176,8 +177,11 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
   // NGOẠI LỆ CSKH page: khách nhắn page không đi qua bước "Chốt" của telesale — đo
   // 25/09: 1.664/3.457 khách nhắn page 30 ngày đang "Chờ chia". Chốt ngay trong chat là
   // lên đơn luôn; lên đơn thành công thì lead tự sang "Đã lên đơn" (khối giao dịch dưới).
+  // Đội page (CSKH page + Sale page) cùng quyền lên đơn; chỉ khác NGUỒN (xem dưới).
+  const laDoiPageChat = laDoiPage(user.role);
+  // CHỈ CSKH page đi nguồn CSKH (01/10/2026 — tách Sale page): Sale page đi nguồn theo page.
   const laCskhPage = user.role === "cskh";
-  if (!laCskhPage && lead.status !== "chot" && lead.status !== "len_don") {
+  if (!laDoiPageChat && lead.status !== "chot" && lead.status !== "len_don") {
     return fail(`bad_status(${lead.status})`, "Chỉ lên đơn cho lead đã Chốt.");
   }
 
@@ -368,7 +372,9 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
   // "<KT|KM> <ads|mess> <mới|cũ>" theo page của hội thoại (lib/nguon-page.ts) — đứng TRƯỚC
   // mọi tầng trên. Nhân viên đổi được sang biến thể khác CỦA CÙNG PAGE (`nguonPageId`) —
   // máy chủ chỉ nhận ID nằm trong 4 biến thể đó, không nhận tên nguồn từ trình duyệt.
-  if (input.tuHopThu) {
+  // 01/10/2026 — tách vai trò: SALE PAGE luôn đi nguồn theo page (cả khi bấm ở trang khách);
+  // CSKH PAGE luôn đi nguồn CSKH (tầng 2 ở trên), không áp khối này.
+  if ((input.tuHopThu || user.role === "sale_page") && !laCskhPage) {
     const np = await nguonHopThuCuaKhach(lead.id, cauHinhNhanh);
     if (np) {
       const doi = input.nguonPageId
@@ -702,7 +708,7 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
 
     // chốt -> lên đơn (nếu chưa)
     if (lead.status !== "len_don") {
-      if (laCskhPage) {
+      if (laDoiPageChat) {
         // CSKH page chốt ngay trong chat: khách từ bất kỳ trạng thái nào (thường "Chờ
         // chia") sang thẳng "Đã lên đơn", ghi luôn mốc chốt nếu chưa có — để báo cáo
         // theo ngày chốt và Purchase CAPI (chạy hậu-commit, tự kiểm lại) thấy đơn này.

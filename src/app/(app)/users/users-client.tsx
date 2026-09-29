@@ -38,6 +38,7 @@ import {
 } from "@/components/ui/table";
 import { ROLE_LABEL } from "@/lib/format";
 import { createUser, deleteUser, updateUser } from "./actions";
+import { laDoiPage } from "@/lib/vai-tro";
 
 type UserRow = {
   id: number;
@@ -120,9 +121,9 @@ function CreateDialog({
         username: username.trim(),
         displayName: displayName.trim(),
         password,
-        role: role as "ql" | "sale" | "resale" | "cskh",
+        role: role as "ql" | "sale" | "resale" | "cskh" | "sale_page" | "ke_toan" | "kho" | "marketing",
         projectIds,
-        nhanSuId: role === "cskh" ? nhanSuId : null,
+        nhanSuId: laDoiPage(role) ? nhanSuId : null,
       });
       if (res.ok) {
         toast.success(
@@ -206,13 +207,19 @@ function CreateDialog({
             >
               <option value="sale">Telesale — gọi lead (đội TLsale)</option>
               <option value="resale">Resale — chăm sóc sau bán (đội TLsale)</option>
-              <option value="cskh">
-                CSKH page / Sale page — người trong hộp thư (đội Page, nguồn CSKH)
-              </option>
+              <option value="cskh">CSKH page — hộp thư, đơn đi nguồn CSKH</option>
+              <option value="sale_page">Sale page — hộp thư, đơn đi nguồn theo page (KT/KM)</option>
               {actorRole === "admin" && <option value="ql">Quản lý (leader)</option>}
+              {actorRole === "admin" && (
+                <>
+                  <option value="ke_toan">Kế toán — xem tiền & đơn (chỉ xem)</option>
+                  <option value="kho">Kho tổng — xem đơn + tồn kho</option>
+                  <option value="marketing">Marketing — quảng cáo & phễu, ẩn SĐT</option>
+                </>
+              )}
             </select>
           </div>
-          {role === "cskh" && nhanSuPage.length > 0 && (
+          {laDoiPage(role) && nhanSuPage.length > 0 && (
             <div className="space-y-1.5">
               <Label>Là ai trong hộp thư</Label>
               <select
@@ -284,8 +291,8 @@ function EditDialog({
   // Vai được phép đặt: admin đặt mọi vai; QL chỉ sale/resale (server chặn lại lần nữa).
   const roleOptions =
     actorRole === "admin"
-      ? (["admin", "ql", "sale", "resale", "cskh"] as const)
-      : (["sale", "resale", "cskh"] as const);
+      ? (["admin", "ql", "sale", "resale", "cskh", "sale_page", "ke_toan", "kho", "marketing"] as const)
+      : (["sale", "resale", "cskh", "sale_page"] as const);
 
   function submit(formData: FormData) {
     const password = String(formData.get("password") ?? "");
@@ -296,7 +303,7 @@ function EditDialog({
         ...(password ? { password } : {}),
         // NÂNG/GIẢM QUYỀN — chỉ gửi khi thực sự đổi (server vẫn tự kiểm whitelist).
         ...(editRole !== user.role
-          ? { role: editRole as "admin" | "ql" | "sale" | "resale" | "cskh" }
+          ? { role: editRole as (typeof roleOptions)[number] }
           : {}),
         projectIds,
       });
@@ -492,7 +499,7 @@ export function UsersClient({
           const editable =
             actorRole === "admin"
               ? u.role !== "admin" || u.id === actorId
-              : u.role === "sale" || u.role === "resale" || u.role === "cskh";
+              : u.role === "sale" || u.role === "resale" || laDoiPage(u.role);
           const projectNames =
             u.projectIds
               .map((id) => projects.find((p) => p.id === id)?.name)
@@ -580,7 +587,7 @@ export function UsersClient({
               const editable =
                 actorRole === "admin"
                   ? u.role !== "admin" || u.id === actorId
-                  : u.role === "sale" || u.role === "resale" || u.role === "cskh";
+                  : u.role === "sale" || u.role === "resale" || laDoiPage(u.role);
               return (
                 <TableRow key={u.id}>
                   <TableCell className="font-mono text-sm">{u.username}</TableCell>

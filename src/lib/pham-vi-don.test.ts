@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import * as mod from "@/lib/pham-vi-don";
 import { join } from "node:path";
+import { duocVaoDuongDan, VAI_TRO_VAN_PHONG } from "@/lib/vai-tro";
 import {
   cheTien,
   ghiChuChamHien,
@@ -48,7 +49,7 @@ describe("cheTien", () => {
 const goc = join(__dirname, "..");
 const doc = (p: string) => readFileSync(join(goc, p), "utf8");
 
-describe("trang tổng hợp đơn/doanh thu chỉ admin + QL", () => {
+describe("trang tổng hợp đơn/doanh thu chỉ admin + QL (+ đúng vai trò văn phòng được chủ cho)", () => {
   const TRANG = [
     "app/(app)/dashboard/page.tsx",
     "app/(app)/board/page.tsx",
@@ -67,8 +68,17 @@ describe("trang tổng hợp đơn/doanh thu chỉ admin + QL", () => {
     "app/(app)/reports/tin-nhan/page.tsx",
     "app/(app)/ai-tro-ly/page.tsx",
   ];
+  // 01/10/2026 — vai trò VĂN PHÒNG (kế toán/marketing) được thêm vào ĐÚNG những trang có
+  // trong TRANG_VAN_PHONG (lib/vai-tro.ts). Đội bán (sale/resale/cskh/sale_page) KHÔNG BAO
+  // GIỜ vào trang tổng hợp doanh thu.
   it.each(TRANG)("%s", (p) => {
-    expect(doc(p)).toMatch(/requireRolePage\(user, \["admin", "ql"\]\)/);
+    const m = doc(p).match(/requireRolePage\(user, \[([^\]]*)\]\)/);
+    expect(m).not.toBeNull();
+    const vaiTro = [...m![1].matchAll(/"([a-z_]+)"/g)].map((x) => x[1]);
+    expect(vaiTro.slice(0, 2)).toEqual(["admin", "ql"]);
+    const duong = "/" + p.replace(/^app\/\(app\)\//, "").replace(/\/page\.tsx$/, "");
+    const mongDoi = VAI_TRO_VAN_PHONG.filter((v) => duocVaoDuongDan(v, duong));
+    expect(vaiTro.slice(2).sort()).toEqual([...mongDoi].sort());
   });
 });
 
@@ -79,7 +89,7 @@ describe("API xuất file / doanh thu toàn job chỉ admin + QL", () => {
     "app/api/export/sales/route.ts",
     "app/api/ads/route.ts",
   ])("%s", (p) => {
-    expect(doc(p)).toMatch(/requireApiUser\("admin", "ql"\)/);
+    expect(doc(p)).toMatch(/requireApiUser\("admin", "ql"(, "(ke_toan|marketing)")?\)/);
   });
 
   it("xuất danh sách khách: tiền theo xemTienLead", () => {

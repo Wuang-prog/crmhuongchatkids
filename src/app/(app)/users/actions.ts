@@ -11,6 +11,7 @@ import {
   getProjectsForUser,
   laAdminHeThong,
 } from "@/lib/scope";
+import { laDoiPage } from "@/lib/vai-tro";
 
 type Result = { ok: true } | { ok: false; error: string };
 
@@ -50,10 +51,12 @@ async function getActorScope() {
  * ngoài admin hệ thống tạo ra được admin hệ thống.
  */
 function vaiTroDuocGan(vaiTroCaoNhat: "admin" | "project_admin" | "ql"): string[] {
+  // Vai trò VĂN PHÒNG (kế toán / kho / marketing — 01/10/2026) xem được tiền cả job →
+  // CHỈ admin hệ thống gán.
   if (vaiTroCaoNhat === "admin")
-    return ["admin", "project_admin", "ql", "sale", "resale", "cskh"];
-  if (vaiTroCaoNhat === "project_admin") return ["ql", "sale", "resale", "cskh"];
-  return ["sale", "resale", "cskh"];
+    return ["admin", "project_admin", "ql", "sale", "resale", "cskh", "sale_page", "ke_toan", "kho", "marketing"];
+  if (vaiTroCaoNhat === "project_admin") return ["ql", "sale", "resale", "cskh", "sale_page"];
+  return ["sale", "resale", "cskh", "sale_page"];
 }
 
 /**
@@ -97,7 +100,7 @@ export async function createUser(input: {
   username: string;
   displayName: string;
   password: string;
-  role: "project_admin" | "ql" | "sale" | "resale" | "cskh";
+  role: "project_admin" | "ql" | "sale" | "resale" | "cskh" | "sale_page" | "ke_toan" | "kho" | "marketing";
   projectIds: number[];
   /** Dòng nhân sự hộp thư chọn tay (chỉ khi role cskh). null = tự khớp theo tên. */
   nhanSuId?: number | null;
@@ -151,7 +154,7 @@ export async function createUser(input: {
           )
       : [];
   let noi: { id: number; ten: string } | null = null;
-  if (input.role === "cskh") {
+  if (laDoiPage(input.role)) {
     if (input.nhanSuId != null) {
       noi = nhanSuPage.find((d) => d.id === input.nhanSuId) ?? null;
       if (!noi) return { ok: false, error: "Người trong hộp thư đã chọn không hợp lệ hoặc đã có tài khoản." };
@@ -210,7 +213,7 @@ export async function updateUser(input: {
   password?: string;
   active?: boolean;
   /** NÂNG/GIẢM QUYỀN (chốt 24/07/2026) — trước đây không đổi được quyền sau khi tạo. */
-  role?: "admin" | "project_admin" | "ql" | "sale" | "resale" | "cskh";
+  role?: "admin" | "project_admin" | "ql" | "sale" | "resale" | "cskh" | "sale_page" | "ke_toan" | "kho" | "marketing";
   projectIds?: number[];
 }): Promise<Result> {
   const { actor, allowedProjects, error, laAdmin, vaiTroCaoNhat } =

@@ -35,15 +35,15 @@ function parseIds(v: string | null): string[] {
 
 export async function GET(req: NextRequest) {
   // Doanh thu CRM + ROAS toàn job → chỉ admin hệ thống (28/09/2026, lib/pham-vi-don.ts).
-  const { user, error } = await requireApiUser("admin", "ql");
+  const { user, error } = await requireApiUser("admin", "ql", "marketing");
   if (error) return error;
 
   const sp = req.nextUrl.searchParams;
   const projectId = Number(sp.get("project"));
   if (!Number.isInteger(projectId)) return jsonError(400, "project_required");
 
-  // ql phải là member của project; admin toàn quyền.
-  if (user.role === "ql") {
+  // Mọi người trừ admin (QL, Marketing — 01/10/2026) phải là thành viên job đó.
+  if (user.role !== "admin") {
     const memberIds = await getMemberProjectIds(user.id);
     if (!memberIds.includes(projectId)) return jsonError(403, "not_member");
   }
