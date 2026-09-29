@@ -32,3 +32,16 @@ export function conThieuLenHang(
   const ke = [...HANG_TV].reverse().find((h) => t < h.tu);
   return ke ? { hang: ke, thieu: ke.tu - t } : null;
 }
+
+export function isKhoaHangTv(v: unknown): v is KhoaHangTv {
+  return HANG_TV.some((h) => h.khoa === v);
+}
+
+/**
+ * Khoảng tổng mua của một hạng — để LỌC theo hạng (30/09/2026, trang Thông tin khách
+ * hàng). `den` = ngưỡng hạng kế trên (không gồm), null = không trần.
+ */
+export function khoangHangTv(khoa: KhoaHangTv): { tu: number; den: number | null } {
+  const i = HANG_TV.findIndex((h) => h.khoa === khoa);
+  return { tu: HANG_TV[i].tu, den: i > 0 ? HANG_TV[i - 1].tu : null };
+}
