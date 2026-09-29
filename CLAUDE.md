@@ -296,3 +296,7 @@ Phase 2: cron nhắc quá hạn (CHƯA có kênh gửi — Zalo notify vẫn Pha
 ## MỐC CHĂM D3 · D7 · D15 · D30 · D45 · D60 (29/09/2026, migration 0060)
 
 - Chủ đổi từ 3/5/7/15 sang 6 mốc. Một chỗ gốc: `MOC_CHAM` (lib/viec-cham.ts) + `MOC_KICH_BAN` (lib/kich-ban-cham.ts) — mọi truy vấn/màn đọc từ đây (đừng ghi cứng mốc). Việc mốc 5 cũ còn trong CSDL nhưng không hiện; việc mốc 30 cũ hiện lại. Kịch bản có sẵn được thêm nội dung mặc định D30/D45/D60 (giữ nguyên nội dung cũ); AI soạn kịch bản theo 6 mốc. Cron sinh việc tự quét tới 60+7 ngày.
+
+## NHẬT KÝ LÀM VIỆC `/nhat-ky` (29/09/2026, `lib/nhat-ky-lam-viec.ts`)
+
+- Chủ: "ghi chú gần nhất cần lọc được để biết 1 ngày nhân sự làm gì, kết quả như thế nào" (theo mẫu CRM cũ). Nguồn `lead_activities` do NGƯỜI ghi: note, cham_soc, goi, doi_trang_thai, len_don, tai_mua (bỏ dòng hệ thống viết hộ: "Giá trị thật khi chốt…", "Webhook trùng…", "Khách cũ —"). Lọc ngày (mặc định hôm nay), nhân viên, loại khách (Telesale = chưa có resale_user_id), loại việc, tìm; mặc định GHI CHÚ GẦN NHẤT mỗi khách (distinct on lead_id). Bảng "Kết quả theo nhân viên" đếm MỌI việc. Admin/QL cả đội; nhân viên chỉ của mình. Excel: `/api/export/nhat-ky`.

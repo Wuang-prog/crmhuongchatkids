@@ -37,6 +37,7 @@ import {
   Webhook,
   type LucideIcon,
   Globe,
+  NotebookPen,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -83,6 +84,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
       items: [
         // 28/09/2026 — chăm sóc sau giao D3/D7/D15/D30/D45/D60 theo từng đơn.
         { href: "/viec-hom-nay", label: "Việc cần làm hôm nay", Icon: ListChecks },
+        { href: "/nhat-ky", label: "Nhật ký làm việc", Icon: NotebookPen },
         { href: "/queue", label: "Hàng chờ", Icon: Inbox },
         { href: "/leads", label: "Khách hàng", Icon: TableProperties },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
@@ -141,6 +143,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
       items: [
         { href: "/my", label: "Việc", Icon: PhoneCall },
         { href: "/viec-hom-nay", label: "Việc cần làm hôm nay", Icon: ListChecks },
+        { href: "/nhat-ky", label: "Nhật ký làm việc", Icon: NotebookPen },
         { href: "/queue", label: "Hàng chờ", Icon: Inbox },
         { href: "/leads", label: "Khách hàng", Icon: TableProperties },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
@@ -180,6 +183,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
       items: [
         { href: "/my", label: "Việc", Icon: PhoneCall },
         { href: "/viec-hom-nay", label: "Việc cần làm hôm nay", Icon: ListChecks },
+        { href: "/nhat-ky", label: "Nhật ký làm việc", Icon: NotebookPen },
         // 28/09/2026: Telesale không vào hộp thư page (lib/pham-vi-don.ts `xemHopThu`).
       ],
     },
@@ -212,6 +216,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
     {
       items: [
         { href: "/viec-hom-nay", label: "Việc cần làm hôm nay", Icon: ListChecks },
+        { href: "/nhat-ky", label: "Nhật ký làm việc", Icon: NotebookPen },
         { href: "/my", label: "Chăm sóc", Icon: HeartHandshake },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
         { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
