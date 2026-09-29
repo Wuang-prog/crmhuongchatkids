@@ -12,6 +12,9 @@ import {
   PhoneCall,
   Search,
   TableProperties,
+  Gauge,
+  Truck,
+  UsersRound,
   LayoutDashboard,
   ShoppingCart,
   HandCoins,
@@ -70,9 +73,10 @@ const TABS_BY_ROLE: Record<string, Tab[]> = {
     { href: "/search", label: "Tìm", Icon: Search },
   ],
   sale_page: [
+    { href: "/sale-page", label: "Dashboard", Icon: Gauge },
     { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
-    { href: "/khach-hang", label: "Khách", Icon: IdCard },
-    { href: "/doanh-so-cua-toi", label: "Doanh số", Icon: BadgeDollarSign },
+    { href: "/tinh-trang-don", label: "Đơn", Icon: Truck },
+    { href: "/doanh-thu-team", label: "Team", Icon: UsersRound },
     { href: "/search", label: "Tìm", Icon: Search },
   ],
   // Văn phòng (01/10/2026): khớp lib/vai-tro.ts TRANG_VAN_PHONG.

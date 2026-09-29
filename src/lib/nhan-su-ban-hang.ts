@@ -19,6 +19,8 @@ export type DongNhanSu = {
   thePancake: string[];
   tenNhanh: string[];
   dangLam: boolean;
+  /** Team (nhom_ban_hang) — null = chưa vào nhóm. */
+  teamId?: number | null;
 };
 
 /**

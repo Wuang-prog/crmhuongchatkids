@@ -1,0 +1,175 @@
+import Link from "next/link";
+import { sql } from "drizzle-orm";
+import { PackageSearch, Search, Truck } from "lucide-react";
+import { db } from "@/db";
+import { requireUser } from "@/lib/auth";
+import { getSelectedProject, requireRolePage } from "@/lib/scope";
+import { docKy } from "@/lib/ky-loc";
+import { dkDonCuaNguoi } from "@/lib/doanh-thu-team";
+import { docNhanSuBanHang } from "@/lib/so-lieu-ban-hang";
+import { dongSpSql, slDongSql } from "@/lib/tien-hang-don";
+import { canSeeWholesale } from "@/lib/wholesale";
+import { formatDateTime, formatMoney } from "@/lib/format";
+import { PageHeader } from "@/components/page-header";
+import { NoProject } from "@/components/no-project";
+import { EmptyState } from "@/components/empty-state";
+import { KyLocForm } from "@/components/ky-loc-form";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+
+export const metadata = { title: "Tình trạng đơn · HC CRM" };
+
+/**
+ * TÌNH TRẠNG ĐƠN (01/10/2026 — chủ: "Sale xem được các đơn hàng của mình đang ở tình trạng
+ * thế nào, lấy dữ liệu từ Nhanh đẩy về"). Trạng thái = `shipping_orders.status`, do webhook
+ * Nhanh + cron đồng bộ 2h/lần cập nhật. Đơn "của mình" theo đúng luật tính doanh số
+ * (dkDonCuaNguoi). Hiện MỌI trạng thái, kể cả huỷ / hoàn.
+ */
+const TT: Record<string, { nhan: string; mau: string }> = {
+  cho_xac_nhan: { nhan: "Chờ xác nhận", mau: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200" },
+  da_xac_nhan: { nhan: "Đã xác nhận", mau: "bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-200" },
+  dang_giao: { nhan: "Đang giao", mau: "bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-200" },
+  da_giao: { nhan: "Đã giao", mau: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200" },
+  tra_hang: { nhan: "Hoàn", mau: "bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-200" },
+  huy: { nhan: "Huỷ", mau: "bg-muted text-muted-foreground" },
+};
+
+export default async function TinhTrangDonPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ ky?: string; v?: string; tt?: string; q?: string; ns?: string }>;
+}) {
+  const user = await requireUser();
+  requireRolePage(user, ["admin", "ql", "sale_page"]);
+  const { project } = await getSelectedProject(user);
+  if (!project) return <NoProject coTheTao={user.role === "admin"} />;
+  const sp = await searchParams;
+  const ky = docKy(sp.ky, sp.v);
+  const tt = sp.tt && TT[sp.tt] ? sp.tt : "";
+  const q = (sp.q ?? "").trim();
+  const quanLy = user.role === "admin" || user.role === "ql";
+
+  const ds = await docNhanSuBanHang(project.id);
+  const dong = quanLy ? ds.find((d) => d.id === Number(sp.ns)) : ds.find((d) => d.userId === user.id);
+  // Sale page: đơn của mình (chưa nối bảng nhân sự → đơn tự lên từ CRM). Quản lý: mọi đơn
+  // hoặc của người đang chọn.
+  const cuaAi = quanLy && !dong ? sql`true` : dkDonCuaNguoi(dong ? [dong] : [], "s", quanLy ? undefined : user.id);
+  const anSi = canSeeWholesale(user) ? sql`` : sql`and l.wholesale = false`;
+  const tim =
+    q.length >= 2
+      ? sql`and (s.nhanh_order_id ilike ${`%${q}%`} or s.customer_mobile ilike ${`%${q}%`} or s.customer_name ilike ${`%${q}%`})`
+      : sql``;
+  const pham = sql`s.project_id = ${project.id} and s.is_mock = false and s.nhanh_order_id is not null
+    and s.created_at >= ${ky.from} and s.created_at <= ${ky.to} and ${cuaAi} ${anSi} ${tim}`;
+
+  const [dem, rows] = await Promise.all([
+    db.execute<{ status: string; n: number }>(sql`
+      select s.status::text as status, count(*)::int as n
+      from shipping_orders s join leads l on l.id = s.lead_id where ${pham} group by 1`),
+    db.execute<{
+      id: number;
+      lead_id: number;
+      ma: string;
+      luc: string;
+      status: string;
+      ten: string;
+      sdt: string;
+      cod: string | null;
+      carrier: string | null;
+      van_don: string | null;
+      hang: string | null;
+      xac_nhan: string | null;
+      gui_di: string | null;
+    }>(sql`
+      select s.id, s.lead_id, s.nhanh_order_id as ma, s.created_at as luc, s.status::text as status,
+             s.customer_name as ten, s.customer_mobile as sdt, s.cod_amount as cod,
+             coalesce(nullif(s.carrier, ''), nullif(s.raw_response->'data'->'carrier'->>'name', '')) as carrier,
+             nullif(s.raw_response->'data'->'carrier'->>'carrierCode', '') as van_don,
+             (select string_agg(coalesce(p->>'name', '?') || ' ×' || ${slDongSql("p")}::int, ' · ')
+                from jsonb_array_elements(${dongSpSql("s")}) p) as hang,
+             s.confirmed_at as xac_nhan, s.shipped_at as gui_di
+      from shipping_orders s join leads l on l.id = s.lead_id
+      where ${pham} ${tt ? sql`and s.status = ${tt}` : sql``}
+      order by s.created_at desc
+      limit 300`),
+  ]);
+  const soTheo = new Map(dem.rows.map((r) => [r.status, Number(r.n)]));
+  const tong = [...soTheo.values()].reduce((a, b) => a + b, 0);
+  const href = (o: Record<string, string>) => {
+    const p = new URLSearchParams({ ky: ky.kieu, v: ky.giaTri, ...(tt ? { tt } : {}), ...(q ? { q } : {}), ...(dong && quanLy ? { ns: String(dong.id) } : {}), ...o });
+    for (const [k, v] of [...p.entries()]) if (!v) p.delete(k);
+    return `/tinh-trang-don?${p}`;
+  };
+
+  return (
+    <div className="space-y-3">
+      <PageHeader
+        icon={Truck}
+        title="Tình trạng đơn"
+        description={`${project.name} · ${quanLy ? (dong?.ten ?? "mọi người") : "đơn của bạn"} · ${ky.nhan} · trạng thái Nhanh gửi về`}
+      />
+      <KyLocForm kieu={ky.kieu} giaTri={ky.giaTri} />
+      <form method="GET" className="flex flex-wrap gap-2">
+        <input type="hidden" name="ky" value={ky.kieu} />
+        <input type="hidden" name="v" value={ky.giaTri} />
+        {tt && <input type="hidden" name="tt" value={tt} />}
+        {dong && quanLy && <input type="hidden" name="ns" value={dong.id} />}
+        <Input name="q" defaultValue={q} placeholder="Mã đơn / tên / SĐT khách…" className="h-9 min-w-0 flex-1 pointer-coarse:h-11" />
+        <Button type="submit" size="sm" variant="outline" className="pointer-coarse:h-11">
+          <Search className="size-4" /> Tìm
+        </Button>
+      </form>
+      <div className="flex flex-wrap gap-1.5">
+        <Link href={href({ tt: "" })} className={chip(!tt)}>
+          Tất cả <span className="tabular-nums opacity-80">{tong.toLocaleString("vi-VN")}</span>
+        </Link>
+        {Object.entries(TT).map(([k, v]) => (
+          <Link key={k} href={href({ tt: k })} className={chip(tt === k)}>
+            {v.nhan} <span className="tabular-nums opacity-80">{(soTheo.get(k) ?? 0).toLocaleString("vi-VN")}</span>
+          </Link>
+        ))}
+      </div>
+
+      {rows.rows.length === 0 ? (
+        <EmptyState icon={PackageSearch} title="Không có đơn" description="Đổi kỳ lọc hoặc trạng thái." />
+      ) : (
+        <ul className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(300px,1fr))]">
+          {rows.rows.map((r) => (
+            <li key={r.id} className="hc-panel space-y-1 p-3 text-sm">
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-xs">#{r.ma}</span>
+                <span className={cn("ml-auto rounded-full px-2 py-0.5 text-xs font-semibold", TT[r.status]?.mau)}>
+                  {TT[r.status]?.nhan ?? r.status}
+                </span>
+              </div>
+              <Link href={`/khach-hang/${r.lead_id}`} className="block font-medium hover:underline">
+                {r.ten} · <span className="font-normal tabular-nums">{r.sdt}</span>
+              </Link>
+              <p className="text-muted-foreground line-clamp-2 text-xs">{r.hang ?? "—"}</p>
+              <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
+                <span className="font-semibold tabular-nums">COD {formatMoney(Number(r.cod ?? 0))}</span>
+                <span className="text-muted-foreground">
+                  {r.carrier ?? "Chưa có hãng"}
+                  {r.van_don ? ` · ${r.van_don}` : ""}
+                </span>
+              </p>
+              <p className="text-muted-foreground text-[11px] tabular-nums">
+                Lên {formatDateTime(r.luc)}
+                {r.xac_nhan ? ` · xác nhận ${formatDateTime(r.xac_nhan)}` : ""}
+                {r.gui_di ? ` · gửi đi ${formatDateTime(r.gui_di)}` : ""}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+      {rows.rows.length === 300 && <p className="text-muted-foreground text-xs">Hiện 300 đơn mới nhất — thu hẹp kỳ để xem hết.</p>}
+    </div>
+  );
+}
+
+function chip(dang: boolean) {
+  return `inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium pointer-coarse:min-h-11 ${
+    dang ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground hover:text-foreground"
+  }`;
+}

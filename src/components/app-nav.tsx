@@ -36,6 +36,8 @@ import {
   UsersRound,
   Webhook,
   type LucideIcon,
+  Gauge,
+  Truck,
   Gem,
   Globe,
   NotebookPen,
@@ -57,6 +59,8 @@ const VAN_HANH_THEM: NavItem[] = [
   { href: "/reconcile", label: "COD · đơn hàng", Icon: HandCoins },
   { href: "/recall", label: "Thu hồi", Icon: Undo2 },
   { href: "/board", label: "Kanban", Icon: SquareKanban },
+  { href: "/sale-page", label: "Dashboard Sale page", Icon: Gauge },
+  { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
 ];
 const BAO_CAO_THEM: NavItem[] = [
   { href: "/reports/calls", label: "Cuộc gọi", Icon: PhoneCall },
@@ -109,6 +113,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/reports/monthly", label: "Doanh số", Icon: ChartColumn },
         // 25/09/2026 — chủ: "tag riêng Sale" + "tab marketing-chi phí".
         { href: "/sale", label: "Sale & CSKH", Icon: Contact },
+        // 01/10/2026 — team bán hàng (chia team, so sánh doanh số / SL sản phẩm).
+        { href: "/doanh-thu-team", label: "Doanh thu team", Icon: UsersRound },
         { href: "/chi-phi", label: "Marketing · chi phí", Icon: Receipt },
         { href: "/reports/funnel", label: "Phễu", Icon: Filter },
         { href: "/reports/speed", label: "Tốc độ gọi", Icon: Timer },
@@ -160,6 +166,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/reports/overview", label: "Tổng quan", Icon: LayoutGrid },
         { href: "/reports/monthly", label: "Doanh số", Icon: ChartColumn },
         { href: "/sale", label: "Sale & CSKH", Icon: Contact },
+        // 01/10/2026 — team bán hàng (chia team, so sánh doanh số / SL sản phẩm).
+        { href: "/doanh-thu-team", label: "Doanh thu team", Icon: UsersRound },
         { href: "/chi-phi", label: "Marketing · chi phí", Icon: Receipt },
         { href: "/reports/funnel", label: "Phễu", Icon: Filter },
         { href: "/reports/speed", label: "Tốc độ gọi", Icon: Timer },
@@ -215,12 +223,16 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
     },
   ],
   // SALE PAGE (01/10/2026 — tách khỏi CSKH page): cùng màn làm việc, chỉ khác nguồn đơn.
+  // 01/10/2026 — thêm Dashboard (doanh thu / mục tiêu / hiệu suất / sản phẩm), Tình trạng
+  // đơn (trạng thái Nhanh gửi về), Doanh thu team.
   sale_page: [
     {
       items: [
+        { href: "/sale-page", label: "Dashboard", Icon: Gauge },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
+        { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
+        { href: "/doanh-thu-team", label: "Doanh thu team", Icon: UsersRound },
         { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
-        { href: "/doanh-so-cua-toi", label: "Doanh số của tôi", Icon: BadgeDollarSign },
       ],
     },
   ],

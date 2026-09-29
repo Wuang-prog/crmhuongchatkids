@@ -1345,6 +1345,8 @@ export const nhanSuBanHang = pgTable("nhan_su_ban_hang", {
   userId: integer("user_id").references(() => users.id),
   thePancake: text("the_pancake").array().notNull().default(sql`'{}'::text[]`),
   tenNhanh: text("ten_nhanh").array().notNull().default(sql`'{}'::text[]`),
+  /** Nhóm (team) admin chia — Doanh thu team (01/10/2026, migration 0065). */
+  nhomBanHangId: integer("nhom_ban_hang_id"),
   dangLam: boolean("dang_lam").notNull().default(true),
   updatedBy: integer("updated_by").references(() => users.id),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -1524,3 +1526,37 @@ export const hangThanhVienCauHinh = pgTable("hang_thanh_vien_cau_hinh", {
   capNhatBoi: integer("cap_nhat_boi").references(() => users.id),
   capNhatLuc: timestamp("cap_nhat_luc", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * TEAM BÁN HÀNG (01/10/2026, migration 0065) — admin chia người trong bảng nhân sự
+ * (nhan_su_ban_hang.nhom_ban_hang_id) thành từng nhóm; trang Doanh thu team.
+ */
+export const nhomBanHang = pgTable("nhom_ban_hang", {
+  id: serial("id").primaryKey(),
+  projectId: integer("project_id")
+    .notNull()
+    .references(() => projects.id),
+  ten: text("ten").notNull(),
+  thuTu: integer("thu_tu").notNull().default(0),
+  updatedBy: integer("updated_by").references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** MỤC TIÊU DOANH THU THÁNG TỪNG NGƯỜI (01/10/2026, migration 0065) — "YYYY-MM". */
+export const mucTieuCaNhan = pgTable(
+  "muc_tieu_ca_nhan",
+  {
+    id: serial("id").primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id),
+    nhanSuId: integer("nhan_su_id")
+      .notNull()
+      .references(() => nhanSuBanHang.id, { onDelete: "cascade" }),
+    thang: text("thang").notNull(),
+    doanhThu: bigint("doanh_thu", { mode: "number" }).notNull(),
+    updatedBy: integer("updated_by").references(() => users.id),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("muc_tieu_ca_nhan_uniq").on(t.nhanSuId, t.thang)],
+);

@@ -64,6 +64,7 @@ export async function docNhanSuBanHang(projectId: number): Promise<DongNhanSu[]>
       thePancake: r.thePancake,
       tenNhanh: ten,
       dangLam: r.dangLam,
+      teamId: r.nhomBanHangId,
     };
   });
 }
