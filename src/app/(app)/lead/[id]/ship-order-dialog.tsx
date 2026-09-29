@@ -27,6 +27,7 @@ import { suaDonHang } from "./sua-don-action";
 // (lib/bat-dau-sua-don.ts). Chỉ mở cho đơn còn "Mới" (trang khách quyết định), server
 // kiểm lại lần nữa với Nhanh.
 import type { BatDauSuaDon } from "@/lib/bat-dau-sua-don";
+import { ChonSanPham } from "./chon-san-pham";
 
 export type ProductPick = {
   nhanhId: number;
@@ -344,7 +345,6 @@ export function ShipOrderDialog({
   const usePicker = products.length > 0;
   // Chữ đang gõ ở ô tìm mã SP (lọc chung cho mọi dòng sản phẩm trong đơn).
   // Điền sẵn chữ máy suy ra từ sản phẩm khách đặt → danh sách mở ra đã thu hẹp.
-  const [timSP, setTimSP] = useState(goiY?.tuKhoa ?? "");
   // ckPct / ckTien: CHIẾT KHẤU RIÊNG của dòng (chị QL 03/09/2026 — trước chỉ có CK
   // cả đơn). Để chuỗi rỗng = dòng ăn theo CK % của cả đơn.
   type Line = {
@@ -445,16 +445,6 @@ export function ShipOrderDialog({
         ? String(dichVu[0].id)
         : serviceId || String(dichVu[0].id);
 
-  // Số mã KHỚP THẬT với chữ đang gõ (locSP trả lại toàn bộ khi không khớp gì, nên
-  // không đọc được từ độ dài kết quả).
-  const soMaKhop =
-    timSP.trim() === ""
-      ? products.length
-      : products.filter((x) =>
-          boDau(timSP.trim())
-            .split(/\s+/)
-            .every((t) => boDau(`${x.code ?? ""} ${x.name}`).includes(t)),
-        ).length;
   const thieuMaSP = usePicker && lines.some((l) => !l.productId);
   // CHẶN GỬI KHI CÂY ĐỊA GIỚI CHƯA VỀ. `useAddr` còn false thì `thieuDiaGioi` cũng false
   // → nút mở khoá, mà lúc đó form đang ở nhánh Ô CHỮ nên gửi đi KHÔNG CÓ cityId/districtId/
@@ -901,26 +891,8 @@ export function ShipOrderDialog({
               <Label>
                 Sản phẩm (khách mua nhiều mã thì bấm “Thêm sản phẩm”)
               </Label>
-              {/* Ô TÌM MÃ — danh mục 274 mã, cuộn tay trên điện thoại rất lâu. Gõ vài
-                  chữ (không cần dấu) là lọc cả mã lẫn tên cho mọi dòng bên dưới. */}
-              <Input
-                value={timSP}
-                onChange={(e) => setTimSP(e.target.value)}
-                placeholder="Tìm nhanh: gõ mã hoặc tên (vd: vang sua, d3k2, TPCN)"
-                aria-label="Tìm mã sản phẩm"
-                className="h-9"
-              />
-              {timSP.trim() !== "" &&
-                (soMaKhop > 0 ? (
-                  <p className="text-muted-foreground text-xs">
-                    {soMaKhop}/{products.length} mã khớp
-                  </p>
-                ) : (
-                  <p className="text-accent-warm text-xs">
-                    Không mã nào khớp “{timSP.trim()}” — đang hiện lại toàn bộ{" "}
-                    {products.length} mã để bạn chọn.
-                  </p>
-                ))}
+              {/* 29/09/2026 — TÌM THEO TÊN ngay trong ô chọn của từng dòng (ChonSanPham);
+                  bỏ ô tìm chung phía trên (chủ: "sửa thành tìm kiếm theo tên sản phẩm"). */}
               {/* HÀNG TẶNG: phải là MỘT DÒNG có mã thật, đơn giá 0 — chốt với chị QL
                   11/08/2026. Ghi quà vào ô "Ghi chú nội bộ" thì Nhanh KHÔNG trừ tồn kho
                   và kế toán không kiểm soát được số hàng đã cho đi. */}
@@ -950,45 +922,14 @@ export function ShipOrderDialog({
                     className="border-border min-w-0 space-y-1.5 rounded-md border p-2"
                   >
                     <div className="flex min-w-0 items-center gap-2">
-                      <select
+                      {/* CHỈ đổi mã, KHÔNG auto-điền giá: giá kho là giá BÁN LẺ, thường
+                          KHÁC giá chốt thật (combo/upsell). Sale tự nhập giá bán thật. */}
+                      <ChonSanPham
+                        ds={products}
                         value={l.productId}
-                        onChange={(e) => {
-                          // CHỈ đổi mã, KHÔNG auto-điền giá: giá kho là giá BÁN LẺ,
-                          // thường KHÁC giá chốt thật (combo/upsell) → auto-điền dễ làm
-                          // sale gửi nhầm COD thu thiếu. Sale tự nhập giá bán thật.
-                          setLine(l.key, { productId: e.target.value });
-                        }}
-                        className="border-input bg-card focus-visible:border-ring focus-visible:ring-ring/30 h-9 w-full min-w-0 flex-1 truncate rounded-lg border px-2 text-sm shadow-[inset_0_1px_0_oklch(1_0_0/0.76)] outline-none transition-colors hover:border-foreground/20 focus-visible:ring-3 pointer-coarse:min-h-11"
-                        aria-label="Mã sản phẩm"
-                      >
-                        <option value="">— chọn mã sản phẩm —</option>
-                        {/* 05/08/2026 — MỘT DANH SÁCH PHẲNG, KHÔNG chia "còn/hết hàng".
-                            Nhanh không dùng để quản kho nên cột tồn chỉ là ảnh chụp cũ:
-                            256/274 mã hiện "hết" → sale tưởng không lên đơn được, bỏ
-                            qua bước chọn mã, đơn sang kho không có mã SP phải dò sửa
-                            tay. Lọc bằng ô tìm bên trên thay cho việc chia nhóm. */}
-                        {locSP(products, timSP).map((x) => (
-                          <option key={x.nhanhId} value={x.nhanhId}>
-                            {/* Mã KHÔNG có code thường là mã Nhanh tự đẻ ra từ một đơn
-                                cũ gửi tên chữ (vd "dk3 | 1 lọ 30ml × 2"): không mã,
-                                khối lượng 0. Ghi rõ để sale đừng chọn nhầm lại. */}
-                            {x.code ? `${x.code} · ` : "(chưa có mã) "}
-                            {x.name}
-                          </option>
-                        ))}
-                        {/* Mã đang chọn mà bị ô tìm lọc mất thì vẫn phải nằm trong
-                            danh sách, nếu không trình duyệt tự nhảy về "chưa chọn". */}
-                        {l.productId &&
-                          !locSP(products, timSP).some(
-                            (x) => String(x.nhanhId) === l.productId,
-                          ) &&
-                          p && (
-                            <option value={l.productId}>
-                              {p.code ? `${p.code} · ` : ""}
-                              {p.name}
-                            </option>
-                          )}
-                      </select>
+                        onChange={(id) => setLine(l.key, { productId: id })}
+                        goiY={iDong === 0 ? (goiY?.tuKhoa ?? "") : ""}
+                      />
                       {lines.length > 1 && (
                         <button
                           type="button"
