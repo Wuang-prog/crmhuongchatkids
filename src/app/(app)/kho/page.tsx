@@ -122,12 +122,16 @@ async function BangDon({
       luc: string;
       status: string;
       carrier: string | null;
+      van_don: string | null;
       cod: string | null;
       hang: string | null;
       sl: string | null;
     }>(sql`
       select s.id, s.nhanh_order_id as ma, s.created_at as luc, s.status::text as status,
-             s.carrier, s.cod_amount as cod,
+             -- Hãng + mã vận đơn: webhook Nhanh gửi trong raw_response.data.carrier (cột carrier thường trống).
+             coalesce(nullif(s.carrier, ''), nullif(s.raw_response->'data'->'carrier'->>'name', '')) as carrier,
+             nullif(s.raw_response->'data'->'carrier'->>'carrierCode', '') as van_don,
+             s.cod_amount as cod,
              (select string_agg(coalesce(p->>'name', p->>'code', '?') || ' ×' || ${slDongSql("p")}::int, ' · ')
                 from jsonb_array_elements(${dongSpSql("s")}) p) as hang,
              (select sum(${slDongSql("p")}) from jsonb_array_elements(${dongSpSql("s")}) p) as sl
@@ -196,7 +200,10 @@ async function BangDon({
                   <td className="min-w-56 px-3 py-2">{r.hang ?? <span className="text-muted-foreground">—</span>}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{r.sl ? Number(r.sl) : "—"}</td>
                   <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">{formatMoney(Number(r.cod ?? 0))}</td>
-                  <td className="px-3 py-2 text-xs">{r.carrier ?? "—"}</td>
+                  <td className="px-3 py-2 text-xs">
+                    {r.carrier ?? "—"}
+                    {r.van_don && <span className="text-muted-foreground block font-mono">{r.van_don}</span>}
+                  </td>
                   <td className="px-3 py-2">
                     <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap", TT[r.status]?.mau)}>
                       {TT[r.status]?.nhan ?? r.status}
