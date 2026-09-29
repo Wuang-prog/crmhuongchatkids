@@ -426,6 +426,7 @@ export function ShipOrderDialog({
   }, 0);
   // NHÃN KHÁCH: Hà Nội = "Khách nội", tỉnh khác = "Khách tỉnh" (chốt 03/08/2026).
   // Sale nhìn thấy ngay để chọn đúng hãng vận chuyển; nhãn cũng được đẩy sang Nhanh.
+  // Nhãn theo TỈNH — chỉ dùng để GỢI Ý hãng; nhãn thật đi theo hãng đã chọn (tagHienThi).
   const tag = customerTag(cityId ? Number(cityId) : null, city);
 
   // CHẶN TRƯỚC KHI GỬI — audit 03/08/2026 phát hiện đơn thật thiếu 2 thứ khiến kho
@@ -447,6 +448,12 @@ export function ShipOrderDialog({
   })();
   const carrierHieuDung = tuChonHang || !hangGoiY ? carrierId : hangGoiY;
   const hangDangChon = carriers.find((c) => String(c.id) === carrierHieuDung);
+  // NHÃN THẬT (30/09/2026): theo HÃNG đang chọn — J&T = Khách tỉnh, Tự vận chuyển = Khách nội.
+  const tagHienThi = customerTag(
+    cityId ? Number(cityId) : null,
+    city,
+    carrierHieuDung ? Number(carrierHieuDung) : null,
+  );
   const dichVu = hangDangChon?.services ?? [];
   // Hãng có ĐÚNG 1 dịch vụ (JT Express, GHN, Best…) → chọn sẵn, sale khỏi bấm thêm.
   // Nhiều dịch vụ → lấy lựa chọn của sale, chưa chọn thì lấy cái đầu để không gửi rỗng.
@@ -1209,15 +1216,15 @@ export function ShipOrderDialog({
             <div className="space-y-1.5">
               <Label htmlFor="ship-carrier">
                 Hãng vận chuyển
-                {tag && (
+                {tagHienThi && (
                   <span
                     className={
-                      tag === "Khách nội"
+                      tagHienThi === "Khách nội"
                         ? "bg-primary/15 text-primary ml-2 rounded px-1.5 py-0.5 text-[10px] font-semibold"
                         : "bg-accent-warm/15 text-accent-warm ml-2 rounded px-1.5 py-0.5 text-[10px] font-semibold"
                     }
                   >
-                    {tag}
+                    {tagHienThi}
                   </span>
                 )}
               </Label>

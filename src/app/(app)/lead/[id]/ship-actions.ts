@@ -508,7 +508,7 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
           .join(" — ") || undefined,
       // Nhãn khách tính ở SERVER theo tỉnh/TP thật của đơn (Hà Nội = nội, còn lại =
       // tỉnh) — không tin client gửi lên.
-      customerTag: customerTag(input.cityId ?? null, input.cityName ?? null),
+      customerTag: customerTag(input.cityId ?? null, input.cityName ?? null, input.carrierId ?? null),
       // productList: khách mua NHIỀU mã → mỗi dòng riêng (Nhanh trừ kho đúng từng mã).
       // 1 mã (hoặc client cũ) → giữ đường gộp 1 dòng: giá = TRỌN goods, qty 1.
       // Cả 2 nhánh gửi NGUYÊN GIÁ + `discount` (tiền CK cả dòng) để trên Nhanh hiện đúng

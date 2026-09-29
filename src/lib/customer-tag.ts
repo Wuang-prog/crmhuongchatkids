@@ -18,10 +18,20 @@ export const HA_NOI_CITY_ID = 254;
  * địa chỉ nhập tay/khách import không kèm id vẫn gắn được nhãn.
  * Trả null khi chưa biết tỉnh (chưa chọn) — không đoán bừa.
  */
+/** Hãng "Tự vận chuyển" trên Nhanh (ship nội thành). */
+export const TU_VAN_CHUYEN_ID = 12;
+
+/**
+ * 30/09/2026 — chủ: "chọn vận chuyển JT mà nhãn khách vẫn là KHÁCH NỘI". Nhãn đi theo HÃNG
+ * đã chọn: Tự vận chuyển → Khách nội; hãng ngoài (J&T, GHN…) → Khách tỉnh — kể cả địa chỉ Hà
+ * Nội (ngoại thành đi J&T). Chưa chọn hãng mới đoán theo tỉnh/thành như cũ.
+ */
 export function customerTag(
   cityId: number | null | undefined,
   cityName?: string | null,
+  carrierId?: number | null,
 ): typeof TAG_NOI | typeof TAG_TINH | null {
+  if (carrierId != null && carrierId > 0) return carrierId === TU_VAN_CHUYEN_ID ? TAG_NOI : TAG_TINH;
   if (cityId != null) return cityId === HA_NOI_CITY_ID ? TAG_NOI : TAG_TINH;
   const ten = (cityName ?? "").trim().toLowerCase();
   if (!ten) return null;

@@ -30,3 +30,15 @@ describe("customerTag", () => {
     expect(customerTag(undefined, "   ")).toBeNull();
   });
 });
+
+describe("nhãn theo hãng vận chuyển (30/09/2026)", () => {
+  it("J&T / hãng ngoài = Khách tỉnh kể cả địa chỉ Hà Nội; Tự vận chuyển = Khách nội", async () => {
+    const { customerTag, HA_NOI_CITY_ID, TU_VAN_CHUYEN_ID } = await import("./customer-tag");
+    expect(customerTag(HA_NOI_CITY_ID, "Hà Nội", 24)).toBe("Khách tỉnh"); // J&T
+    expect(customerTag(HA_NOI_CITY_ID, "Hà Nội", TU_VAN_CHUYEN_ID)).toBe("Khách nội");
+    expect(customerTag(300, "Bắc Ninh", TU_VAN_CHUYEN_ID)).toBe("Khách nội");
+    // Chưa chọn hãng → theo tỉnh như cũ
+    expect(customerTag(HA_NOI_CITY_ID, "Hà Nội", null)).toBe("Khách nội");
+    expect(customerTag(300, "Bắc Ninh")).toBe("Khách tỉnh");
+  });
+});

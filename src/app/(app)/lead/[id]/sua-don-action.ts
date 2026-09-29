@@ -271,7 +271,7 @@ export async function suaDonHang(input: SuaDonInput): Promise<SuaDonResult> {
         ]
           .filter(Boolean)
           .join(" — ") || undefined,
-      customerTag: customerTag(input.cityId, input.cityName ?? null),
+      customerTag: customerTag(input.cityId, input.cityName ?? null, input.carrierId ?? null),
       productList: items.map((it, i) => ({
         name: it.name.trim() || (lead.product ?? "Sản phẩm"),
         quantity: it.quantity,
