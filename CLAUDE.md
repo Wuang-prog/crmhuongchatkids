@@ -278,3 +278,9 @@ Phase 2: cron nhắc quá hạn (CHƯA có kênh gửi — Zalo notify vẫn Pha
 - Chủ chốt: **Silver 5–50tr giảm 5% · Gold 50–100tr giảm 10% · Diamond từ 100tr giảm 12%**; dưới 5tr không hạng. Ngưỡng/% chỉ sửa mảng `HANG_TV`.
 - Theo `leads.tong_mua` = tổng `cod_amount` đơn Nhanh ĐÃ GIAO của mọi hồ sơ CÙNG SĐT (9 số cuối) trong job — KHÔNG lọc theo người xem (quyền lợi của khách). Tính trong `capNhatHangKhach` → `capNhatTongMua` (cron tinh-hang-khach đêm + khi đơn đổi trạng thái).
 - Nhãn `HangThanhVienBadge` (chỉ hạng + %, KHÔNG hiện số tiền) ở trang khách, hồ sơ 360, Thông tin khách hàng, /leads, thẻ chăm sóc /my, /resale. Lên đơn MỚI tự điền CK % theo hạng (sửa được; đang sửa đơn thì giữ CK cũ).
+
+## NGUỒN ĐƠN THEO PAGE (29/09/2026, migration 0059, `lib/nguon-page*.ts`)
+
+- Nhanh có sẵn nguồn theo page (API v3 `/order/source`, nhớ 1 giờ): **KT** (page Kids) ads mới 1 · ads cũ 2 · mess mới 3 · mess cũ 4; **KM** (page Mommy) ads cũ 5 · ads mới 6 · mess mới 7 · mess cũ 8; CSKH 9 · **Web 12** · TLsale 31 · KOL 32 · Resale 33 (tắt)…
+- `channel_accounts.nguon_nhanh` = tiền tố của page (KT/KM). Đơn bấm TỪ HỘP THƯ đi `<tiền tố> <ads|mess> <mới|cũ>`: ads = hội thoại có `quang_cao_ids`; cũ = khách đã có đơn giao (`tong_mua` > 0). Tầng này đứng TRƯỚC ghi đè người / CSKH page / source_inbox. Nhân viên đổi được sang biến thể khác CỦA CÙNG page (`nguonPageId`, máy chủ chỉ nhận ID trong 4 biến thể). Page chưa gắn tiền tố → nguồn cũ.
+- Xuất Excel khách hàng: chỉ admin/QL tải TOÀN BỘ; nhân viên (kể cả Sale Page) chỉ khách mình gọi/chăm.

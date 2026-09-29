@@ -46,6 +46,8 @@ import { MenuHoiThoai } from "./menu-hoi-thoai";
 import { NoProject } from "@/components/no-project";
 import { goiYLeadTheoTen } from "@/lib/goi-y-ghep-lead";
 import { docNguonNhanSu } from "@/lib/nhanh-nguon-nhan-su";
+import { layCauHinhNhanh } from "@/lib/nhanh-cred";
+import { nguonHopThuCuaKhach } from "@/lib/nguon-page-db";
 
 export const metadata = { title: "Hộp thư · HC CRM" };
 
@@ -542,7 +544,7 @@ export default async function InboxPage({
     : null;
   let donTrongChat: DonTrongChat | null = null;
   if (leadChat && vaiTro) {
-    const [carriers, products, nSet, nguonRieng, soDon] = await Promise.all([
+    const [carriers, products, nSet, nguonRieng, soDon, nguonPage] = await Promise.all([
       getNhanhCarriers(),
       getNhanhProductPicks(),
       db.query.nhanhSettings.findFirst({
@@ -559,6 +561,10 @@ export default async function InboxPage({
             await dieuKienDonCuaToi(user, "shipping_orders"),
           ),
         ),
+      // NGUỒN THEO PAGE (29/09/2026): "KT ads mới"… — cùng hàm máy chủ dùng lúc lên đơn.
+      layCauHinhNhanh(leadChat.projectId).then((c) =>
+        c ? nguonHopThuCuaKhach(leadChat.id, c).catch(() => null) : null,
+      ),
     ]);
     // Tiền trên khách chỉ người chốt / admin thấy — người khác tự nhập COD khi lên đơn.
     const cod = xemTienLead(user, leadChat)
@@ -576,7 +582,11 @@ export default async function InboxPage({
       // Nguồn HIỆN = nguồn SẼ GỬI, đúng thứ tự ship-actions (tab này gửi tuHopThu):
       // ghi đè theo người → CSKH page → nguồn hộp thư của job, không khai thì CSKH (chủ
       // 28/09/2026: mọi người trong hộp thư đều đi nguồn CSKH).
+      nguonPage: nguonPage
+        ? { chonId: nguonPage.chon.id, bienThe: nguonPage.bienThe }
+        : null,
       nguonDon:
+        nguonPage?.chon.ten ||
         nguonRieng?.trafficSource?.trim() ||
         (user.role === "cskh" ? nSet?.sourceCskh?.trim() || "CSKH" : null) ||
         nSet?.sourceInbox?.trim() ||

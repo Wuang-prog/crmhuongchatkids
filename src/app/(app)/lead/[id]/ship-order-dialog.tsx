@@ -135,7 +135,10 @@ export function ShipOrderDialog({
   dongTaiMua = null,
   suaDon = null,
   tongMua = 0,
+  nguonPageId = null,
 }: {
+  /** Đơn từ hộp thư: biến thể nguồn page nhân viên chọn (máy chủ kiểm lại). */
+  nguonPageId?: number | null;
   /** Tổng đã mua của khách (cùng SĐT) — HẠNG THÀNH VIÊN tự điền chiết khấu (29/09/2026). */
   tongMua?: number;
   leadId: number;
@@ -552,6 +555,7 @@ export function ShipOrderDialog({
         // (gọi điện). Máy chủ đổi nó thành nguồn đơn theo cấu hình job; ai đã khai
         // nguồn riêng thì nguồn của người đó thắng. Xem ship-actions.ts.
         tuHopThu,
+        nguonPageId: tuHopThu ? nguonPageId : null,
         // Đơn tái mua: ghi doanh thu NGAY trong lần lên đơn này, không có bước hai.
         taiMua,
         // NHIỀU dòng SP (khi có danh mục): mỗi dòng mã + SL + giá. Chưa chọn mã → tên

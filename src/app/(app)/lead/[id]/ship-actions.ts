@@ -22,6 +22,7 @@ import { docNguonNhanSu } from "@/lib/nhanh-nguon-nhan-su";
 import { firePurchaseForLead, fireResalePurchase } from "@/lib/purchase-capi";
 import { clampDeposit, computeCod, isValidMoney, sumOrderLines } from "@/lib/money";
 import { ckPhanTramHopLe, ckTienHopLe, tinhCkTungDong } from "@/lib/chiet-khau";
+import { nguonHopThuCuaKhach } from "@/lib/nguon-page-db";
 
 export type ShipInput = {
   leadId: number;
@@ -64,6 +65,8 @@ export type ShipInput = {
    * Chỉ là cờ NƠI BẤM; tên/ID nguồn vẫn do cấu hình job quyết định (21/09/2026).
    */
   tuHopThu?: boolean;
+  /** Đơn từ hộp thư: nhân viên đổi sang biến thể nguồn khác của CÙNG page (ID Nhanh). */
+  nguonPageId?: number | null;
   customerNote?: string; // ghi chú khách (in đơn)
   internalNote?: string; // ghi chú nội bộ (kèm tên sale)
   note?: string; // tương thích cũ (ghi vào note bản ghi + customerNote)
@@ -327,13 +330,13 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
       ? (settings?.sourceInboxId ?? null)
       : (settings?.sourceCskhId ?? 9)
     : null;
-  const cfgSource =
+  let cfgSource =
     ghiDe?.trafficSource?.trim() ||
     nguonCskhPage ||
     nguonLuong ||
     settings?.sourceDefault?.trim() ||
     NHANH_DEFAULT_SOURCE;
-  const cfgSourceId =
+  let cfgSourceId: number | null =
     ghiDe?.trafficSourceId ?? idCskhPage ?? idLuong ?? NHANH_DEFAULT_SOURCE_ID;
   const cfgSaleId =
     ghiDe?.nhanhSaleId ??
@@ -354,6 +357,22 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
       "nhanh_chua_cau_hinh",
       "Job này chưa cắm tài khoản Nhanh.vn — báo quản trị job vào Cài đặt để thêm.",
     );
+  }
+
+  // NGUỒN THEO PAGE (29/09/2026 — chủ chọn "tự chọn theo page"): đơn bấm TỪ HỘP THƯ đi
+  // "<KT|KM> <ads|mess> <mới|cũ>" theo page của hội thoại (lib/nguon-page.ts) — đứng TRƯỚC
+  // mọi tầng trên. Nhân viên đổi được sang biến thể khác CỦA CÙNG PAGE (`nguonPageId`) —
+  // máy chủ chỉ nhận ID nằm trong 4 biến thể đó, không nhận tên nguồn từ trình duyệt.
+  if (input.tuHopThu) {
+    const np = await nguonHopThuCuaKhach(lead.id, cauHinhNhanh);
+    if (np) {
+      const doi = input.nguonPageId
+        ? np.bienThe.find((x) => x.id === input.nguonPageId)
+        : undefined;
+      const n = doi ?? np.chon;
+      cfgSource = n.ten;
+      cfgSourceId = n.id;
+    }
   }
 
   // Bắn BÙ Purchase CAPI: nếu lúc chốt CAPI skip vì chưa có giá (no_value) thì lần lên

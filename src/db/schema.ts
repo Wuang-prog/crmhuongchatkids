@@ -949,6 +949,9 @@ export const channelAccounts = pgTable(
     backfillXong: boolean("backfill_xong").notNull().default(false),
     /** Đã quét được bao nhiêu hội thoại theo diện lịch sử — để báo tiến độ. */
     backfillDaQuet: integer("backfill_da_quet").notNull().default(0),
+    /** Tiền tố nguồn Nhanh của page ("KT" page Kids, "KM" page Mommy) — đơn từ hộp thư đi
+     *  "<tiền tố> <ads|mess> <mới|cũ>" (lib/nguon-page.ts, migration 0059). */
+    nguonNhanh: text("nguon_nhanh"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

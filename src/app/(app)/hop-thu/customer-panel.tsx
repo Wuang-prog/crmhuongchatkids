@@ -53,6 +53,8 @@ export type DonTrongChat = {
   soLuong: number | null;
   nhanSanPham: string;
   nguonDon: string;
+  /** Nguồn theo page (29/09/2026): tự chọn + 4 biến thể của page để đổi. */
+  nguonPage: { chonId: number; bienThe: { id: number; ten: string }[] } | null;
   /** Tổng đã mua (cùng SĐT) — hạng thành viên tự điền chiết khấu (29/09/2026). */
   tongMua: number;
   laThu: boolean;
@@ -91,6 +93,8 @@ export function CustomerPanel({
    * SĐT sang — vừa chậm vừa dễ lên nhầm người.
    */
   const [tab, setTab] = useState<"thong-tin" | "tao-don">("thong-tin");
+  // Biến thể nguồn page nhân viên chọn (null = dùng nguồn tự chọn).
+  const [nguonPageId, setNguonPageId] = useState<number | null>(null);
   const router = useRouter();
   const [labels, setLabels] = useState<string[]>(nhan ?? []);
   const [rating, setRating] = useState<number | null>(danhGia);
@@ -222,10 +226,30 @@ export function CustomerPanel({
                     {don.diaChi}
                   </p>
                 )}
-                <p className="text-muted-foreground mt-1">
-                  Nguồn đơn: <b className="text-foreground">{don.nguonDon}</b>
-                  {don.laThu && " · chế độ thử"}
-                </p>
+                {don.nguonPage && don.nguonPage.bienThe.length > 1 ? (
+                  <label className="text-muted-foreground mt-1 flex items-center gap-1.5">
+                    Nguồn đơn:
+                    <select
+                      value={nguonPageId ?? don.nguonPage.chonId}
+                      onChange={(e) => setNguonPageId(Number(e.target.value))}
+                      className="border-input bg-card text-foreground h-7 rounded-md border px-1.5 text-xs font-semibold"
+                      aria-label="Nguồn đơn Nhanh"
+                    >
+                      {don.nguonPage.bienThe.map((n) => (
+                        <option key={n.id} value={n.id}>
+                          {n.ten}
+                          {n.id === don.nguonPage!.chonId ? " (tự chọn)" : ""}
+                        </option>
+                      ))}
+                    </select>
+                    {don.laThu && " · chế độ thử"}
+                  </label>
+                ) : (
+                  <p className="text-muted-foreground mt-1">
+                    Nguồn đơn: <b className="text-foreground">{don.nguonDon}</b>
+                    {don.laThu && " · chế độ thử"}
+                  </p>
+                )}
               </div>
               {/* Dùng LẠI đúng hộp thoại lên đơn của trang khách: cùng một đường ghi đơn
                   nên giữ nguyên chống trùng đơn (idempotency), cách tính COD, chiết khấu,
@@ -235,6 +259,7 @@ export function CustomerPanel({
                 key={`chat-${don.leadId}-${don.cod ?? 0}`}
                 leadId={don.leadId}
                 tongMua={don.tongMua}
+                nguonPageId={nguonPageId ?? don.nguonPage?.chonId ?? null}
                 defaultName={don.ten}
                 defaultMobile={don.sdt}
                 defaultAddress={don.diaChi}
@@ -244,7 +269,10 @@ export function CustomerPanel({
                 isMock={don.laThu}
                 reship={don.daCoDon > 0}
                 carriers={don.carriers}
-                defaultSource={don.nguonDon}
+                defaultSource={
+                  don.nguonPage?.bienThe.find((n) => n.id === (nguonPageId ?? don.nguonPage?.chonId))?.ten ??
+                  don.nguonDon
+                }
                 products={don.products}
                 goiY={don.goiY}
                 tuHopThu

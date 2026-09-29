@@ -1,9 +1,8 @@
-// XUẤT THÔNG TIN KHÁCH HÀNG ra Excel (29/09/2026). CÙNG PHẠM VI với màn "Thông tin khách
-// hàng" (/khach-hang): admin/QL cả job; telesale/CSKH khách mình gọi hoặc chăm; Sale Page
-// khách đã nhắn page. Tiền (tổng đã mua) chỉ hiện khi người xem được xem tiền khách đó
-// (xemTienLead — người chốt, người được giao chăm, admin/QL); hạng thành viên luôn hiện.
+// XUẤT THÔNG TIN KHÁCH HÀNG ra Excel (29/09/2026). Admin/QL: toàn bộ khách của job. Nhân
+// viên: chỉ khách mình gọi (assigned_to) hoặc chăm (resale_user_id) — kể cả Sale Page.
+// Tiền (tổng đã mua) chỉ hiện khi được xem tiền khách đó (xemTienLead); hạng luôn hiện.
 import { NextRequest } from "next/server";
-import { and, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, ilike, or, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { leads, projects, users } from "@/db/schema";
 import { alias } from "drizzle-orm/pg-core";
@@ -11,7 +10,7 @@ import { getMemberProjectIds, jsonError, requireApiUser } from "@/lib/api";
 import { formatCsvDateTime } from "@/lib/format";
 import { STATUS_META } from "@/lib/status-meta";
 import { hangThanhVien } from "@/lib/hang-thanh-vien";
-import { ghiChuChamHien, laNguoiCham, xemTienLead } from "@/lib/pham-vi-don";
+import { ghiChuChamHien, laNguoiCham, xemTienLead, xemToanBoDon } from "@/lib/pham-vi-don";
 import { hideWholesaleCond } from "@/lib/wholesale";
 import { phanHoiBang } from "@/lib/xuat-excel";
 
@@ -40,13 +39,11 @@ export async function GET(req: NextRequest) {
     const conds: SQL[] = [eq(leads.projectId, projectId)];
     const anSi = hideWholesaleCond(user);
     if (anSi) conds.push(anSi);
-    if (user.role === "sale" || user.role === "resale") {
+    // TẢI HÀNG LOẠT (chủ chốt 29/09/2026): chỉ admin/QL tải TOÀN BỘ khách. Mọi nhân viên
+    // (kể cả Sale Page — trên màn hình vẫn xem khách đã nhắn page) chỉ tải khách MÌNH đang
+    // gọi / đang chăm: tải được là mang ra ngoài được cả danh sách tên, SĐT, địa chỉ.
+    if (!xemToanBoDon(user)) {
       conds.push(or(eq(leads.assignedTo, user.id), eq(leads.resaleUserId, user.id))!);
-    }
-    if (user.role === "cskh") {
-      conds.push(
-        sql`exists (select 1 from conversations c where c.lead_id = ${leads.id} and c.project_id = ${leads.projectId})`,
-      );
     }
     const q = (sp.get("q") ?? "").trim();
     if (q.length >= 2) conds.push(or(ilike(leads.phone, `%${q}%`), ilike(leads.name, `%${q}%`))!);

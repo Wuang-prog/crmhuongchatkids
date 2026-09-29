@@ -21,7 +21,7 @@ describe("xuất Excel", () => {
     expect(tangMb).toBeLessThan(400);
 
     const wb = new ExcelJS.Workbook();
-    await wb.xlsx.load(buf);
+    await wb.xlsx.load(buf as unknown as ArrayBuffer);
     const ws = wb.worksheets[0];
     expect(ws.getRow(1).getCell(2).value).toBe("Tên khách");
     expect(ws.getRow(1).font?.bold).toBe(true);
