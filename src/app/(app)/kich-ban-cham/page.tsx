@@ -32,7 +32,7 @@ export default async function KichBanChamPage() {
         className="mb-3"
         icon={NotebookPen}
         title="Kịch bản chăm sau giao"
-        description={`${project.name} · câu hỏi + tin nhắn gợi ý theo sản phẩm cho các mốc 3 · 5 · 7 · 15 ngày. Đơn khớp nhóm đầu tiên theo thứ tự; không khớp dùng kịch bản mặc định.`}
+        description={`${project.name} · câu hỏi + tin nhắn gợi ý theo sản phẩm cho các mốc D3 · D7 · D15 · D30 · D45 · D60. Đơn khớp nhóm đầu tiên theo thứ tự; không khớp dùng kịch bản mặc định.`}
       />
       <KichBanClient
         projectId={project.id}

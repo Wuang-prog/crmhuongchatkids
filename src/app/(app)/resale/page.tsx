@@ -866,7 +866,7 @@ export default async function ResalePage({
               Lịch chăm sau giao hàng ({viecCham.length})
             </h2>
             <p className="text-muted-foreground mb-2 text-xs">
-              Tự nổi lên ở mốc 3 · 5 · 7 · 15 · 30 ngày kể từ ngày giao thành
+              Tự nổi lên ở mốc D3 · D7 · D15 · D30 · D45 · D60 kể từ ngày giao thành
               công. Gọi xong bấm <b>Đã gọi</b> để mốc sau còn hiện đúng.
             </p>
             <CareTaskList rows={viecCham} />

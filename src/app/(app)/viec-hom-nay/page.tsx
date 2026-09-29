@@ -45,7 +45,7 @@ export default async function ViecHomNayPage({
         className="mb-3"
         icon={ListChecks}
         title="Việc cần làm hôm nay"
-        description={`${project.name} · chăm sóc sau giao hàng 3 · 5 · 7 · 15 ngày${vh.laQuanLy ? " · cả đội" : " · khách bạn phụ trách"}`}
+        description={`${project.name} · chăm sóc sau giao hàng D3 · D7 · D15 · D30 · D45 · D60${vh.laQuanLy ? " · cả đội" : " · khách bạn phụ trách"}`}
         actions={
           vh.laQuanLy ? (
             <Link href="/kich-ban-cham" className="text-primary text-xs font-semibold hover:underline">

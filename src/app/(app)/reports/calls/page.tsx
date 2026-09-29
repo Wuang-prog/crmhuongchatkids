@@ -300,7 +300,7 @@ export default async function CallsReportPage({
       <p className="text-muted-foreground text-xs">
         <b>Lượt gọi</b> = số lần bấm gọi trong CRM. <b>Khách đã gọi</b> = số khách khác
         nhau — bấm 5 lần vào một khách không bằng gọi 5 khách. <b>Việc chăm đến hạn</b>{" "}
-        = số việc trong lịch chăm 3·5·7·15·30 ngày rơi vào kỳ này của khách người đó
+        = số việc trong lịch chăm D3·D7·D15·D30·D45·D60 rơi vào kỳ này của khách người đó
         đang giữ. <b>Đã chạm</b> = khách đã gọi ÷ việc đến hạn, chặn trần 100%.
       </p>
     </div>
