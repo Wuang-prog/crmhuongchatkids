@@ -441,7 +441,7 @@ export default async function MyLeadsPage({
     // Đội TLsale nhận khách từ page: chỉ lấy SĐT, không đọc ghi chú chăm của đội page.
     l.resaleNote = doiTls && laKhachTuPageMeta(l.sourceMeta)
       ? null
-      : ghiChuChamHien(user, l.resaleNote);
+      : ghiChuChamHien(user, l.resaleNote, l.resaleUserId === user.id);
   }
   const toCareLead = (l: Lead): CareLead => ({
     id: l.id,

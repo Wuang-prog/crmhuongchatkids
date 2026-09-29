@@ -569,7 +569,7 @@ export default async function ResalePage({
       l.value = null;
       l.realValue = null;
     }
-    l.resaleNote = ghiChuChamHien(user, l.resaleNote);
+    l.resaleNote = ghiChuChamHien(user, l.resaleNote, l.resaleUserId === user.id);
   }
 
   const viecCham = vcThieuNote.map((v) => ({

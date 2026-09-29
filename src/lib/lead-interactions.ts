@@ -2,7 +2,7 @@ import "server-only";
 import { dichNoiDungNhatKy } from "@/lib/nhat-ky-doc";
 import { and, count, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import { db } from "@/db";
-import { leadActivities, type User } from "@/db/schema";
+import { leadActivities, leads, type User } from "@/db/schema";
 import { cheLichSuMua, xemToanBoDon } from "@/lib/pham-vi-don";
 
 // Loại hoạt động tính là "đã đụng vào lead" (khác 'tao'/'chia' = mới tạo/mới giao,
@@ -103,10 +103,23 @@ export async function getLeadInteractions(
       lastAt: w.createdAt.toISOString(),
     });
   }
+  // Khách mình được giao chăm (29/09/2026): đọc nguyên ghi chú (có lịch sử mua).
+  const toiCham = xemToanBoDon(nguoiXem)
+    ? new Set<number>()
+    : new Set(
+        (
+          await db
+            .select({ id: leads.id })
+            .from(leads)
+            .where(and(inArray(leads.id, leadIds), eq(leads.resaleUserId, nguoiXem.id)))
+        ).map((x) => x.id),
+      );
   for (const n of notes) {
     const e = map.get(n.leadId) ?? { ...EMPTY };
     const noiDung =
-      xemToanBoDon(nguoiXem) || n.userId === nguoiXem.id ? n.content : cheLichSuMua(n.content);
+      xemToanBoDon(nguoiXem) || n.userId === nguoiXem.id || toiCham.has(n.leadId)
+        ? n.content
+        : cheLichSuMua(n.content);
     map.set(n.leadId, { ...e, lastNote: dichNoiDungNhatKy(n.type, noiDung) });
   }
   for (const c of calls) {

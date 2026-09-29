@@ -231,6 +231,8 @@ Phase 2: cron nhắc quá hạn (CHƯA có kênh gửi — Zalo notify vẫn Pha
 
 ## PHÂN QUYỀN ĐƠN & DOANH THU (28/09/2026 — chủ yêu cầu, bắt buộc)
 
+- ⚠️ **CẬP NHẬT 29/09/2026 — NGƯỜI ĐƯỢC GIAO CHĂM XEM LỊCH SỬ MUA** (QL Thanh Mai: "TK CSKH của nhân sự vẫn chưa có đơn hàng và số tiền, để nhân sự gọi điện biết lịch sử mua hàng còn chăm"): khách có `resale_user_id` = mình → thấy MỌI đơn, tiền chốt, tái mua, số đơn/tổng tiền/hạng, tóm tắt mua trong ghi chú, nhật ký lên đơn (`laNguoiCham`, `dieuKienDonXemDuoc`, `dieuKienTaiMuaXemDuoc`, `xemTienLead`, `ghiChuChamHien(…, nguoiCham)`, `locNhatKy(…, xemMua)`). Hai khái niệm TÁCH: **đơn XEM ĐƯỢC** (xem) ≠ **đơn TÍNH DOANH SỐ** (`dieuKienDonCuaToi` — "Doanh số của tôi", báo cáo KHÔNG đổi). Khách không giao cho mình vẫn che.
+
 - ⚠️ **CẬP NHẬT 28/09/2026 chiều — QL XEM FULL GIỐNG ADMIN** (chủ: "chỉnh lại quyền TK quản lý có thể xem full giống admin"): `xemToanBoDon` = `admin` **hoặc `ql`**; mọi trang/API "chỉ admin" bên dưới giờ là `["admin", "ql"]` (Dashboard, báo cáo, Bán hàng, Sale & CSKH, COD, Kanban, Quảng cáo, Trợ lý AI, xuất file); QL về `/dashboard`; menu QL = menu admin trừ Khách sỉ + Import CSV. QL vẫn chỉ trong job mình là thành viên. Các dòng "QL chia data chỉ thấy tên + SĐT" bên dưới là luật CŨ.
 
 - **Chỉ admin hệ thống (`users.role = "admin"`) xem TOÀN BỘ đơn và doanh thu.** Mọi người khác (QL/chia data, Telesale `sale`, CSKH `resale`, Sale Page `cskh`) chỉ xem đơn + doanh thu **ghi nhận cho chính mình**. Cửa duy nhất: `lib/pham-vi-don.ts` — MỌI truy vấn đơn/doanh thu mới phải đi qua đây.

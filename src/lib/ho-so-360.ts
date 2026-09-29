@@ -14,8 +14,9 @@ import {
 } from "@/db/schema";
 import {
   cheLichSuMua,
-  dieuKienDonCuaToi,
-  dieuKienTaiMuaCuaToi,
+  dieuKienDonXemDuoc,
+  dieuKienTaiMuaXemDuoc,
+  laNguoiCham,
   chiSdtVoiKhach,
   locNhatKy,
   xemHopThu,
@@ -124,6 +125,7 @@ type LeadDauVao = {
   henLaiAt: Date | null;
   assignee?: { displayName: string } | null;
   resaleUser?: { displayName: string } | null;
+  resaleUserId?: number | null;
 };
 
 function nguonCua(l: LeadDauVao): string {
@@ -148,8 +150,10 @@ export async function docHoSo360(
   nguoiXem: Pick<User, "id" | "role">,
   now = Date.now(),
 ): Promise<HoSo360> {
-  const donCuaToi = await dieuKienDonCuaToi(nguoiXem, "shipping_orders");
-  const taiMuaCuaToi = dieuKienTaiMuaCuaToi(nguoiXem, "resale_orders");
+  // Đơn XEM ĐƯỢC: của mình + mọi đơn nếu mình là người được giao chăm khách (29/09/2026).
+  const donCuaToi = await dieuKienDonXemDuoc(nguoiXem, "shipping_orders");
+  const taiMuaCuaToi = dieuKienTaiMuaXemDuoc(nguoiXem, "resale_orders");
+  const nguoiCham = laNguoiCham(nguoiXem, l);
   // Telesale: không xem hội thoại page; khách từ page thì chỉ lấy SĐT (lib/pham-vi-don).
   const coHopThu = await xemHopThu(nguoiXem);
   const chiSdt = await chiSdtVoiKhach(nguoiXem, l);
@@ -359,13 +363,14 @@ export async function docHoSo360(
   ].sort((a, b) => b.luc.localeCompare(a.luc));
 
   const cuaNguoiKhac = (uid: number | null) =>
-    !xemToanBoDon(nguoiXem) && uid !== nguoiXem.id;
+    !xemToanBoDon(nguoiXem) && !nguoiCham && uid !== nguoiXem.id;
   // Lọc nhật ký theo người xem: bỏ dòng nhắc mã đơn không phải của mình (lib/pham-vi-don).
   const noteHien = await locNhatKy(
     nguoiXem,
     noteRows,
     donRows.map((d) => d.nhanhOrderId),
     chiSdt,
+    nguoiCham,
   );
   const ghiChu: GhiChu360[] = [
     ...noteHien.map((n) => ({

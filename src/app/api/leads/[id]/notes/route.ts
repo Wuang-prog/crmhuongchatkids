@@ -3,7 +3,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { leadActivities, leads, shippingOrders } from "@/db/schema";
 import { getMemberProjectIds, jsonError, requireApiUser } from "@/lib/api";
-import { dieuKienDonCuaToi, chiSdtVoiKhach, locNhatKy } from "@/lib/pham-vi-don";
+import { dieuKienDonXemDuoc, chiSdtVoiKhach, laNguoiCham, locNhatKy } from "@/lib/pham-vi-don";
 import { canViewLead } from "@/lib/scope";
 
 /**
@@ -60,7 +60,7 @@ export async function GET(
       .where(
         and(
           eq(shippingOrders.leadId, leadId),
-          await dieuKienDonCuaToi(user, "shipping_orders"),
+          await dieuKienDonXemDuoc(user, "shipping_orders"),
         ),
       );
     const notes = (await locNhatKy(
@@ -68,6 +68,7 @@ export async function GET(
       rows,
       donCuaToi.map((d) => d.ma),
       await chiSdtVoiKhach(user, lead),
+      laNguoiCham(user, lead),
     )).map((a) => ({
       id: a.id,
       type: a.type,

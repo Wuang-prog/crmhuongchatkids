@@ -1,7 +1,7 @@
 import "server-only";
 import { sql, type SQL } from "drizzle-orm";
 import type { User } from "@/db/schema";
-import { dieuKienDonCuaToi, dieuKienTaiMuaCuaToi, xemToanBoDon } from "@/lib/pham-vi-don";
+import { dieuKienDonXemDuoc, dieuKienTaiMuaXemDuoc, xemToanBoDon } from "@/lib/pham-vi-don";
 import { db } from "@/db";
 import { tinhHangKhach, type HangKhach, type KetQuaHang } from "@/lib/hang-khach";
 
@@ -106,7 +106,8 @@ type PhamThongKe = { donS: SQL; taiMua: SQL; uid: number } | null;
 async function truyVanThongKe(where: ReturnType<typeof sql>, pham: PhamThongKe = null) {
   const tienLead = (c: "real_value" | "value") =>
     pham
-      ? sql`case when assigned_to = ${pham.uid} then ${sql.raw(c)} end`
+      ? // Người chốt HOẶC người được giao chăm (29/09/2026) thấy tiền chốt.
+        sql`case when assigned_to = ${pham.uid} or resale_user_id = ${pham.uid} then ${sql.raw(c)} end`
       : sql.raw(c);
   const donCuaToi = pham ? sql`and ${pham.donS}` : sql``;
   const taiMuaCuaToi = pham ? sql`and ${pham.taiMua}` : sql``;
@@ -183,8 +184,9 @@ export async function thongKeMuaTheoLead(
   const pham: PhamThongKe =
     nguoiXem && !xemToanBoDon(nguoiXem)
       ? {
-          donS: await dieuKienDonCuaToi(nguoiXem, "s"),
-          taiMua: dieuKienTaiMuaCuaToi(nguoiXem, "r"),
+          // ĐƠN XEM ĐƯỢC (29/09/2026): của mình + mọi đơn của khách mình được giao chăm.
+          donS: await dieuKienDonXemDuoc(nguoiXem, "s"),
+          taiMua: dieuKienTaiMuaXemDuoc(nguoiXem, "r"),
           uid: nguoiXem.id,
         }
       : null;

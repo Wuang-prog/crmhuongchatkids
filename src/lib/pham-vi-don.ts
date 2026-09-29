@@ -139,6 +139,37 @@ export function dieuKienTaiMuaCuaToi(user: NguoiXem, a: string): SQL {
   return sql`${sql.raw(`${a}.resale_user_id`)} = ${user.id}`;
 }
 
+// ════════════════════════════════════════════════════════════════════════════
+// NGƯỜI CHĂM XEM ĐƯỢC LỊCH SỬ MUA (29/09/2026 — QL Thanh Mai: "TK CSKH của nhân sự vẫn
+// chưa có đơn hàng và số tiền, để nhân sự gọi điện biết lịch sử mua hàng còn chăm").
+//
+// Khách được GIAO CHO MÌNH CHĂM (`leads.resale_user_id` = mình) → thấy TOÀN BỘ đơn, số
+// tiền, sản phẩm, tái mua, tóm tắt mua của khách đó — kể cả đơn người khác bán. Hai khái
+// niệm tách bạch:
+//   · ĐƠN XEM ĐƯỢC  (`dieuKienDonXemDuoc`)  = đơn của mình + mọi đơn của khách mình chăm;
+//   · ĐƠN TÍNH DOANH SỐ (`dieuKienDonCuaToi`) = CHỈ đơn ghi nhận cho mình — "Doanh số của
+//     tôi", báo cáo KHÔNG đổi (nhìn thấy lịch sử không có nghĩa được cộng doanh số).
+// Khách KHÔNG giao cho mình: vẫn che như cũ.
+// ════════════════════════════════════════════════════════════════════════════
+
+/** Mình là người được giao chăm khách này. */
+export function laNguoiCham(user: NguoiXem, lead: { resaleUserId?: number | null }): boolean {
+  return lead.resaleUserId != null && lead.resaleUserId === user.id;
+}
+
+/** SQL: đơn giao (alias `a`) người xem được NHÌN (không phải được tính doanh số). */
+export async function dieuKienDonXemDuoc(user: NguoiXem, a: string): Promise<SQL> {
+  if (xemToanBoDon(user)) return sql`true`;
+  const cuaToi = await dieuKienDonCuaToi(user, a);
+  return sql`(${cuaToi} or exists (select 1 from leads lx where lx.id = ${sql.raw(`${a}.lead_id`)} and lx.resale_user_id = ${user.id}))`;
+}
+
+/** SQL: đơn tái mua (alias `a`) người xem được NHÌN. */
+export function dieuKienTaiMuaXemDuoc(user: NguoiXem, a: string): SQL {
+  if (xemToanBoDon(user)) return sql`true`;
+  return sql`(${sql.raw(`${a}.resale_user_id`)} = ${user.id} or exists (select 1 from leads lx where lx.id = ${sql.raw(`${a}.lead_id`)} and lx.resale_user_id = ${user.id}))`;
+}
+
 /** Kiểm MỘT đơn giao (đã đọc ra) — dùng ở trang chi tiết / action sửa đơn. */
 export async function donLaCuaToi(
   user: NguoiXem,
@@ -153,16 +184,16 @@ export async function donLaCuaToi(
 
 /**
  * Giá trị tiền GẮN TRÊN LEAD (`value` dự kiến, `real_value` = đơn đầu đã chốt) — là
- * doanh số của người GỌI & CHỐT (`assigned_to`; lead đã chốt không chia lại được). Admin và
- * chính người đó thấy. CSKH được giao chăm sau bán KHÔNG thấy (đó là đơn người khác bán —
- * đơn tái mua của CSKH nằm ở resale_orders), QL chia data cũng không.
+ * doanh số của người GỌI & CHỐT (`assigned_to`). Admin/QL, chính người đó, và (29/09/2026)
+ * NGƯỜI ĐƯỢC GIAO CHĂM khách đó thấy — cần biết khách đã mua gì, bao nhiêu để gọi chăm.
+ * Chỉ là NHÌN; doanh số vẫn tính cho người chốt.
  */
 export function xemTienLead(
   user: NguoiXem,
   lead: { assignedTo: number | null; resaleUserId?: number | null },
 ): boolean {
   if (xemToanBoDon(user)) return true;
-  return lead.assignedTo === user.id;
+  return lead.assignedTo === user.id || laNguoiCham(user, lead);
 }
 
 /** Mã đơn Nhanh nhắc tới trong một dòng nhật ký ("[Nhanh #854626891]", "cập nhật đơn
@@ -189,9 +220,12 @@ export async function locNhatKy<
   maDonCuaToi: Iterable<string | null> = [],
   /** Telesale xem khách từ page: chỉ còn dòng của chính mình (xem `chiSdtVoiKhach`). */
   chiCuaToi = false,
+  /** Người được giao chăm khách (29/09/2026): thấy nguyên lịch sử mua trong nhật ký. */
+  xemMua = false,
 ): Promise<T[]> {
   if (xemToanBoDon(user)) return ds;
   if (chiCuaToi) ds = ds.filter((a) => a.userId === user.id);
+  if (xemMua) return ds;
   const ten = await tenNhanhDuocXem(user);
   const donCuaToi = new Set([...maDonCuaToi].filter((x): x is string => !!x));
   const ra: T[] = [];
@@ -236,8 +270,13 @@ export async function chiSdtVoiKhach(
  * SP: Canxi Hàn"). Kiểm thử 28/09 bắt được nó lộ ở màn chia data của QL và thẻ khách của
  * CSKH. Không phải admin: bỏ các đoạn tóm tắt mua, che tiền phần còn lại.
  */
-export function ghiChuChamHien(user: Pick<User, "role">, note: string | null): string | null {
-  if (!note || xemToanBoDon(user)) return note;
+export function ghiChuChamHien(
+  user: Pick<User, "role">,
+  note: string | null,
+  /** Người xem là người được giao chăm khách này (29/09/2026) → thấy nguyên tóm tắt mua. */
+  nguoiCham = false,
+): string | null {
+  if (!note || xemToanBoDon(user) || nguoiCham) return note;
   return cheLichSuMua(note);
 }
 

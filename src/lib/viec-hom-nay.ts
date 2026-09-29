@@ -281,7 +281,9 @@ export async function docChiTietViec(opts: {
       trangThai: null,
       // Ghi chú người khác: bỏ tóm tắt lịch sử mua + che tiền (phân quyền đơn).
       noiDung:
-        (laAdmin || g.userId === opts.user.id ? g.noiDung : cheLichSuMua(g.noiDung)) ?? "",
+        (laAdmin || g.userId === opts.user.id || Number(d.resale_user_id) === opts.user.id
+          ? g.noiDung
+          : cheLichSuMua(g.noiDung)) ?? "",
       boi: g.boi,
     })),
   ]

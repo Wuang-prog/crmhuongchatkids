@@ -63,6 +63,7 @@ import {
   donLaCuaToi,
   ghiChuChamHien,
   chiSdtVoiKhach,
+  laNguoiCham,
   locNhatKy,
   xemHopThu,
   xemTienLead,
@@ -153,7 +154,10 @@ export default async function LeadDetailPage({
   // Xem được KHÁCH không có nghĩa xem được MỌI ĐƠN của khách: không phải admin thì chỉ
   // thấy đơn ghi nhận cho chính mình — khách chuyển từ người khác sang, đơn cũ của người
   // trước vẫn khoá. Lọc NGAY đây (trước mọi chỗ dùng) để không nhánh hiển thị nào sót.
-  if (!xemToanBoDon(user)) {
+  // 29/09/2026 (QL Thanh Mai): NGƯỜI ĐƯỢC GIAO CHĂM khách này thấy TOÀN BỘ lịch sử mua —
+  // cần biết khách đã mua gì, bao nhiêu để gọi chăm. Doanh số vẫn tính theo người bán.
+  const nguoiCham = laNguoiCham(user, lead);
+  if (!xemToanBoDon(user) && !nguoiCham) {
     const giu = await Promise.all(lead.shippingOrders.map((d) => donLaCuaToi(user, d)));
     lead.shippingOrders = lead.shippingOrders.filter((_, i) => giu[i]);
     lead.resaleOrders = lead.resaleOrders.filter((o) => o.resaleUserId === user.id);
@@ -170,6 +174,7 @@ export default async function LeadDetailPage({
     nhatKyGoc,
     lead.shippingOrders.map((d) => d.nhanhOrderId),
     chiSdt,
+    nguoiCham,
   );
 
   const isManager = user.role === "admin" || user.role === "ql";

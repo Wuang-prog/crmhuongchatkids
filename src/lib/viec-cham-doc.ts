@@ -50,7 +50,8 @@ export async function docViecCham(opts: {
   }>(sql`
     select t.id, t.lead_id, t.moc, t.due_at,
            l.name, l.phone,
-           case when ${opts.nguoiXem.role === "admin"} or l.assigned_to = ${opts.nguoiXem.id}
+           case when ${opts.nguoiXem.role === "admin" || opts.nguoiXem.role === "ql"} or l.assigned_to = ${opts.nguoiXem.id}
+                     or l.resale_user_id = ${opts.nguoiXem.id}
                 then coalesce(l.real_value, l.value) end as value,
            l.delivered_at,
            u.display_name as nguoi_cham

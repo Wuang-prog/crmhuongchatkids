@@ -26,9 +26,10 @@ describe("xemToanBoDon", () => {
 
 describe("xemTienLead", () => {
   const lead = { assignedTo: 5, resaleUserId: 9 };
-  it("người chốt (assigned_to), admin, QL thấy; CSKH được giao chăm không thấy", () => {
+  it("người chốt, người ĐƯỢC GIAO CHĂM (29/09/2026), admin, QL thấy; người khác không", () => {
     expect(xemTienLead({ id: 5, role: "sale" }, lead)).toBe(true);
-    expect(xemTienLead({ id: 9, role: "resale" }, lead)).toBe(false);
+    expect(xemTienLead({ id: 9, role: "resale" }, lead)).toBe(true);
+    expect(xemTienLead({ id: 10, role: "resale" }, lead)).toBe(false);
     expect(xemTienLead({ id: 16, role: "ql" }, lead)).toBe(true);
     expect(xemTienLead({ id: 1, role: "admin" }, lead)).toBe(true);
   });
@@ -170,5 +171,24 @@ describe("tách nguồn Telesale / Page", () => {
       "utf8",
     );
     expect(src).toContain(`dieuKienDonCuaToi({ id: user.id, role: "resale" }`);
+  });
+});
+
+/** CSKH chăm khách thấy lịch sử mua (29/09/2026 — QL Thanh Mai). */
+describe("người được giao chăm xem lịch sử mua", () => {
+  it("laNguoiCham chỉ đúng khi resale_user_id = mình", () => {
+    expect(mod.laNguoiCham({ id: 9, role: "resale" }, { resaleUserId: 9 })).toBe(true);
+    expect(mod.laNguoiCham({ id: 9, role: "resale" }, { resaleUserId: 10 })).toBe(false);
+    expect(mod.laNguoiCham({ id: 9, role: "resale" }, { resaleUserId: null })).toBe(false);
+  });
+  it("ghi chú chăm: người chăm thấy nguyên tóm tắt mua, người khác bị che", () => {
+    const note = "Đã mua 2 đơn thành công (Nhanh) · tổng 3.613.200₫ · SP: Canxi Hàn";
+    expect(mod.ghiChuChamHien({ role: "resale" }, note, true)).toBe(note);
+    expect(mod.ghiChuChamHien({ role: "resale" }, note, false)).toBeNull();
+  });
+  it("Doanh số của tôi vẫn dùng luật CÁ NHÂN (không cộng đơn khách mình chăm)", () => {
+    const src = readFileSync(join(process.cwd(), "src/app/(app)/doanh-so-cua-toi/page.tsx"), "utf8");
+    expect(src).toContain("dieuKienDonCuaToi(");
+    expect(src).not.toContain("dieuKienDonXemDuoc");
   });
 });
