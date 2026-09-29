@@ -329,6 +329,8 @@ export default async function LeadDetailPage({
   // ghi đè theo người trước, rồi nguồn job. Trước 25/09 chỉ hiện nguồn job nên người
   // được khai CSKH (Thuỷ Tiên) vẫn thấy chữ "TLsale" — màn hình nói sai với đơn thật.
   const shipDefaultSource =
+    // Khách từ đơn web (29/09/2026) → nguồn Nhanh "Web" — cùng thứ tự ship-actions.
+    ((lead.sourceMeta as Record<string, unknown> | null)?.tu_web === true ? "Web" : null) ||
     nguonRieng?.trafficSource?.trim() ||
     (laCskhPage ? nSet?.sourceCskh?.trim() || "CSKH" : null) ||
     nSet?.sourceDefault?.trim() ||

@@ -1,0 +1,49 @@
+import { describe, expect, it } from "vitest";
+import { cheTen, docDonWeb, duoiSdt, ghiChuDonWeb } from "@/lib/web-ket-noi";
+
+// Đúng khuôn web huongchatkids.vn gửi (js/app.js — submitOrder, loại "quick").
+const DON = {
+  type: "quick",
+  customer: { name: "Nguyễn Thị Hằng", phone: "0912 345 678", address: "Hà Nội|Phường Cầu Giấy|12 Trần Thái Tông" },
+  payment: "cod",
+  coupon: "",
+  hang: "silver",
+  hangLabel: "Silver",
+  giamHang: 124000,
+  qua: { soQua: 1, ten: "D3K2", moTa: "Tặng 1 lọ D3K2 (lọ)" },
+  items: [{ id: "canxi", name: "Canxi Hàn váng sữa", short: "Canxi Hàn", variant: "Hộp 30 gói", qty: 1, price: 2480000 }],
+  subtotal: 2480000,
+  discount: 124000,
+  ship: 0,
+  total: 2356000,
+  code: "HCK260929123",
+  createdAt: "2026-09-29T08:00:00.000Z",
+  site: "huongchatkids.vn",
+};
+
+describe("đơn web", () => {
+  it("đọc đúng khuôn web gửi", () => {
+    const d = docDonWeb(DON)!;
+    expect(d.sdt).toBe("0912345678");
+    expect(d.ma).toBe("HCK260929123");
+    expect(d.diaChi).toBe("12 Trần Thái Tông, Phường Cầu Giấy, Hà Nội");
+    expect(d.sanPham).toEqual([{ ten: "Canxi Hàn (Hộp 30 gói)", sl: 1, gia: 2480000 }]);
+    expect(d.tong).toBe(2356000);
+    const g = ghiChuDonWeb(d);
+    expect(g).toContain("ĐƠN WEB HCK260929123");
+    expect(g).toContain("TỔNG 2.356.000đ");
+    expect(g).toContain("hạng Silver");
+  });
+  it("thiếu / sai SĐT thì bỏ; khách bấm Gọi lại ghi rõ", () => {
+    expect(docDonWeb({ customer: { phone: "123" } })).toBeNull();
+    expect(docDonWeb(null)).toBeNull();
+    const cb = docDonWeb({ type: "callback", customer: { phone: "+84912345678" }, items: [{ name: "D3K2" }] })!;
+    expect(cb.sdt).toBe("0912345678");
+    expect(ghiChuDonWeb(cb)).toContain("GỌI LẠI");
+  });
+  it("che tên + chuẩn SĐT", () => {
+    expect(cheTen("Nguyễn Thị Hằng")).toBe("Nguyễn T** H***");
+    expect(cheTen("")).toBe("");
+    expect(duoiSdt("+84 912-345-678")).toBe("912345678");
+  });
+});

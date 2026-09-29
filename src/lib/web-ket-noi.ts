@@ -1,0 +1,103 @@
+/**
+ * KẾT NỐI WEB huongchatkids.vn (29/09/2026 — chủ chọn: đưa đơn web vào CRM mà vẫn giữ Google
+ * Sheet; web tra SĐT chỉ thấy HẠNG + % GIẢM). Web là trang tĩnh (GitHub Pages) nên:
+ *   · ĐƠN: web POST text/plain JSON (no-cors) tới /api/webhook/web-don/<WEB_ORDER_TOKEN> —
+ *     CRM tạo khách "Đơn web" rồi chuyển NGUYÊN đơn sang Apps Script cũ (WEB_GAS_URL).
+ *   · TRA HẠNG (công khai, JSONP): /api/webhook/web-hang?sdt=…&callback=… — chỉ hạng, % giảm,
+ *     số đơn, tên đã che. Chặn tra dồn dập theo IP.
+ *   · HỒ SƠ ĐẦY ĐỦ (máy chủ ↔ máy chủ): Apps Script — sau khi khách nhập đúng OTP — gọi
+ *     /api/webhook/web-khach?sdt=…&key=<WEB_API_KEY> lấy tổng chi tiêu thật + đơn gần đây.
+ * Hàm thuần ở đây (test ở web-ket-noi.test.ts).
+ */
+
+export type DonWeb = {
+  ma: string;
+  loai: "quick" | "callback" | string;
+  ten: string;
+  sdt: string;
+  diaChi: string;
+  sanPham: { ten: string; sl: number; gia: number }[];
+  tamTinh: number;
+  giam: number;
+  phiShip: number;
+  tong: number;
+  thanhToan: string;
+  maGiam: string;
+  hang: string;
+  qua: string;
+  luc: string;
+};
+
+const chuoi = (v: unknown, max = 300) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+const so = (v: unknown) => {
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 && n < 1e10 ? Math.round(n) : 0;
+};
+
+/** Đọc + làm sạch đơn web. null = không có SĐT (không tạo được khách). */
+export function docDonWeb(raw: unknown): DonWeb | null {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Record<string, unknown>;
+  const kh = (o.customer ?? {}) as Record<string, unknown>;
+  const sdt = chuoi(kh.phone, 20).replace(/[^0-9+]/g, "").replace(/^\+84/, "0");
+  if (!/^0\d{9,10}$/.test(sdt)) return null;
+  const items = Array.isArray(o.items) ? o.items.slice(0, 30) : [];
+  const qua = (o.qua ?? null) as Record<string, unknown> | null;
+  return {
+    ma: chuoi(o.code, 40) || `WEB-${Date.now()}`,
+    loai: chuoi(o.type, 20) || "quick",
+    ten: chuoi(kh.name, 120) || "Khách web",
+    sdt,
+    diaChi: chuoi(kh.address, 400).split("|").map((x) => x.trim()).filter(Boolean).reverse().join(", "),
+    sanPham: items.map((x) => {
+      const i = (x ?? {}) as Record<string, unknown>;
+      const ten = chuoi(i.short, 120) || chuoi(i.name, 160) || "Sản phẩm";
+      const bien = chuoi(i.variant, 60);
+      return { ten: bien ? `${ten} (${bien})` : ten, sl: so(i.qty) || 1, gia: so(i.price) };
+    }),
+    tamTinh: so(o.subtotal),
+    giam: so(o.discount),
+    phiShip: so(o.ship),
+    tong: so(o.total),
+    thanhToan: chuoi(o.payment, 40),
+    maGiam: chuoi(o.coupon, 40),
+    hang: chuoi(o.hangLabel, 40),
+    qua: qua ? chuoi(qua.moTa, 200) || chuoi(qua.ten, 120) : "",
+    luc: chuoi(o.createdAt, 40),
+  };
+}
+
+const tien = (n: number) => `${n.toLocaleString("vi-VN")}đ`;
+
+/** Ghi chú đơn web cho nhật ký khách — nhân viên đọc là lên đơn Nhanh được. */
+export function ghiChuDonWeb(d: DonWeb): string {
+  if (d.loai === "callback") {
+    const sp = d.sanPham.map((x) => x.ten).join(", ");
+    return `🌐 Khách để lại SĐT trên web (mã ${d.ma}) — cần GỌI LẠI tư vấn${sp ? ` · quan tâm: ${sp}` : ""}.`;
+  }
+  const dong = d.sanPham.map((x) => `${x.ten} × ${x.sl}${x.gia ? ` (${tien(x.gia)})` : ""}`).join("; ");
+  const phan = [
+    `🌐 ĐƠN WEB ${d.ma}: ${dong || "(không rõ sản phẩm)"}`,
+    `Tạm tính ${tien(d.tamTinh)}`,
+    d.giam ? `giảm ${tien(d.giam)}${d.hang ? ` (hạng ${d.hang})` : ""}${d.maGiam ? ` mã ${d.maGiam}` : ""}` : "",
+    `ship ${tien(d.phiShip)}`,
+    `TỔNG ${tien(d.tong)}`,
+    d.thanhToan ? `thanh toán: ${d.thanhToan}` : "",
+    d.qua ? `quà: ${d.qua}` : "",
+    d.diaChi ? `giao: ${d.diaChi}` : "",
+  ].filter(Boolean);
+  return phan.join(" · ");
+}
+
+/** Che tên: "Nguyễn Thị Hằng" → "Nguyễn T** H***" (người gõ SĐT lạ không biết tên thật). */
+export function cheTen(ten: string | null | undefined): string {
+  const tu = (ten ?? "").trim().split(/\s+/).filter(Boolean);
+  if (tu.length === 0) return "";
+  return tu.map((t, i) => (i === 0 ? t : t[0] + "*".repeat(Math.max(1, Math.min(4, t.length - 1))))).join(" ");
+}
+
+/** Chuẩn hoá SĐT về 9 số cuối để so khớp mọi cách viết (0912…, +84912…, 84912…). */
+export function duoiSdt(sdt: string): string {
+  const d = sdt.replace(/\D/g, "");
+  return d.length >= 9 ? d.slice(-9) : "";
+}

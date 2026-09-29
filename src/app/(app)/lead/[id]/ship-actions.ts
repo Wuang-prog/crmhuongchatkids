@@ -22,7 +22,7 @@ import { docNguonNhanSu } from "@/lib/nhanh-nguon-nhan-su";
 import { firePurchaseForLead, fireResalePurchase } from "@/lib/purchase-capi";
 import { clampDeposit, computeCod, isValidMoney, sumOrderLines } from "@/lib/money";
 import { ckPhanTramHopLe, ckTienHopLe, tinhCkTungDong } from "@/lib/chiet-khau";
-import { nguonHopThuCuaKhach } from "@/lib/nguon-page-db";
+import { layDsNguonNhanh, nguonHopThuCuaKhach } from "@/lib/nguon-page-db";
 
 export type ShipInput = {
   leadId: number;
@@ -372,6 +372,15 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
       const n = doi ?? np.chon;
       cfgSource = n.ten;
       cfgSourceId = n.id;
+    }
+  }
+  // ĐƠN WEB (29/09/2026): khách vào từ web huongchatkids.vn (lib/web-ket-noi*.ts) → nguồn
+  // Nhanh "Web" (id 12, lấy theo tên từ danh sách nguồn thật). Không áp khi bấm từ hộp thư.
+  if (!input.tuHopThu && (lead.sourceMeta as Record<string, unknown> | null)?.tu_web === true) {
+    const web = (await layDsNguonNhanh(cauHinhNhanh)).find((x) => x.ten.trim().toLowerCase() === "web");
+    if (web) {
+      cfgSource = web.ten;
+      cfgSourceId = web.id;
     }
   }
 

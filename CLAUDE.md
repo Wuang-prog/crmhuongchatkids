@@ -284,3 +284,11 @@ Phase 2: cron nhắc quá hạn (CHƯA có kênh gửi — Zalo notify vẫn Pha
 - Nhanh có sẵn nguồn theo page (API v3 `/order/source`, nhớ 1 giờ): **KT** (page Kids) ads mới 1 · ads cũ 2 · mess mới 3 · mess cũ 4; **KM** (page Mommy) ads cũ 5 · ads mới 6 · mess mới 7 · mess cũ 8; CSKH 9 · **Web 12** · TLsale 31 · KOL 32 · Resale 33 (tắt)…
 - `channel_accounts.nguon_nhanh` = tiền tố của page (KT/KM). Đơn bấm TỪ HỘP THƯ đi `<tiền tố> <ads|mess> <mới|cũ>`: ads = hội thoại có `quang_cao_ids`; cũ = khách đã có đơn giao (`tong_mua` > 0). Tầng này đứng TRƯỚC ghi đè người / CSKH page / source_inbox. Nhân viên đổi được sang biến thể khác CỦA CÙNG page (`nguonPageId`, máy chủ chỉ nhận ID trong 4 biến thể). Page chưa gắn tiền tố → nguồn cũ.
 - Xuất Excel khách hàng: chỉ admin/QL tải TOÀN BỘ; nhân viên (kể cả Sale Page) chỉ khách mình gọi/chăm.
+
+## KẾT NỐI WEB huongchatkids.vn (29/09/2026, `lib/web-ket-noi*.ts`, trang admin `/settings/web`)
+
+- Web = trang TĨNH trên GitHub Pages (js/app.js, js/data.js; mã nguồn KHÔNG ở máy này). Đơn web vốn POST (no-cors, text/plain) sang Google Apps Script `SITE.orderEndpoint`; phần khách thân thiết (OTP `guiOtp`/`xacThuc`/`hoSo`, JSONP) cũng gọi Apps Script. Bảng hạng web (`window.TIERS`) TRÙNG bảng CRM.
+- **Đơn**: `/api/webhook/web-don/<WEB_ORDER_TOKEN>` → khách mới `cho_chia`, nhãn "Đơn web", `source_meta.tu_web/web_ma` (chống trùng theo mã HCK…), nhật ký đủ SP/giảm/ship/tổng; báo đẩy admin+QL; chuyển nguyên đơn sang `WEB_GAS_URL` (giữ Sheet; `?thu=1` = không chuyển). Lên đơn Nhanh tự nguồn **Web (12)**. Web phải đổi `orderEndpoint` VÀ điền `loyalty.endpoint` = link Apps Script cũ (nếu trống, OTP gọi nhầm CRM).
+- **Tra hạng công khai**: `/api/webhook/web-hang?sdt=` (JSON có CORS huongchatkids.* hoặc JSONP `callback`) — chỉ hạng/%/số đơn/tên che; 30 lần/10 phút/IP.
+- **Hồ sơ cho Apps Script** (sau OTP): `/api/webhook/web-khach?sdt=&key=<WEB_API_KEY>` — tổng chi tiêu thật + 10 đơn, khuôn `kh.tongChiTieu`/`donHang`. Khoá chỉ hiện ở `/settings/web`.
+- Env: WEB_ORDER_TOKEN, WEB_API_KEY, WEB_GAS_URL, WEB_PROJECT_SLUG (hcmab). Bản sao .env: `/root/crm.env.bak-2026-09-29-web`.

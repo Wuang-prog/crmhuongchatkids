@@ -36,6 +36,7 @@ import {
   UsersRound,
   Webhook,
   type LucideIcon,
+  Globe,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -124,6 +125,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/projects", label: "Project", Icon: Webhook },
         { href: "/import", label: "Import CSV", Icon: FileUp },
         { href: "/settings/channels", label: "Kênh chat", Icon: Link2 },
+        { href: "/settings/web", label: "Kết nối web", Icon: Globe },
       ],
     },
   ],
