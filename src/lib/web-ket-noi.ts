@@ -89,11 +89,27 @@ export function ghiChuDonWeb(d: DonWeb): string {
   return phan.join(" · ");
 }
 
-/** Che tên: "Nguyễn Thị Hằng" → "Nguyễn T** H***" (người gõ SĐT lạ không biết tên thật). */
+/** Chữ nội bộ hay chèn vào tên khách trong CRM ("CS07.066.03 CSKH (VIP 10%) Ms Linh"). */
+const TU_NOI_BO = new Set([
+  "cskh", "kh", "khach", "khách", "ads", "mess", "mới", "moi", "cũ", "cu", "sale", "vip",
+  "ms", "mr", "chị", "chi", "anh", "em", "c", "a", "e", "mẹ", "me", "bé", "be", "c.", "a.",
+  "quà", "qua", "test", "kt", "km", "tv",
+]);
+
+/**
+ * Che tên cho web công khai: bỏ mã nội bộ (có chữ số), phần trong ngoặc, chữ viết tắt
+ * nội bộ; giữ tối đa 2 chữ CUỐI (tên thật thường ở cuối) và chỉ lộ chữ cái đầu:
+ * "Nguyễn Thị Hằng" → "T** H***"; "CS07.066.03 CSKH (VIP 10%) Ms Linh" → "L***".
+ */
 export function cheTen(ten: string | null | undefined): string {
-  const tu = (ten ?? "").trim().split(/\s+/).filter(Boolean);
-  if (tu.length === 0) return "";
-  return tu.map((t, i) => (i === 0 ? t : t[0] + "*".repeat(Math.max(1, Math.min(4, t.length - 1))))).join(" ");
+  const sach = (ten ?? "").replace(/\([^)]*\)|\[[^\]]*\]/g, " ");
+  const tu = sach
+    .split(/[\s:,;|/_-]+/)
+    .filter((t) => t && !/\d/.test(t) && !TU_NOI_BO.has(t.toLowerCase()) && /\p{L}/u.test(t));
+  return tu
+    .slice(-2)
+    .map((t) => t[0].toUpperCase() + "*".repeat(Math.max(1, Math.min(4, t.length - 1))))
+    .join(" ");
 }
 
 /** Chuẩn hoá SĐT về 9 số cuối để so khớp mọi cách viết (0912…, +84912…, 84912…). */

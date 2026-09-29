@@ -42,7 +42,11 @@ describe("đơn web", () => {
     expect(ghiChuDonWeb(cb)).toContain("GỌI LẠI");
   });
   it("che tên + chuẩn SĐT", () => {
-    expect(cheTen("Nguyễn Thị Hằng")).toBe("Nguyễn T** H***");
+    expect(cheTen("Nguyễn Thị Hằng")).toBe("T** H***");
+    // Không lộ mã / chữ nội bộ ra web công khai.
+    expect(cheTen("CS07.066.03 CSKH (VIP 10%) Ms Linh")).toBe("L***");
+    expect(cheTen("KM07.48/02 ads mới Chị Vũ Huyền")).toBe("V* H****");
+    expect(cheTen("KT09.214/003 Tâm Nguyên")).toBe("T** N****");
     expect(cheTen("")).toBe("");
     expect(duoiSdt("+84 912-345-678")).toBe("912345678");
   });
