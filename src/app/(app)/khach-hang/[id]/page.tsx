@@ -52,6 +52,7 @@ import { EmptyState } from "@/components/empty-state";
 import { LeadTags } from "@/app/(app)/lead/[id]/lead-tags";
 import { ScoreRing } from "./score-ring";
 import { Journey } from "./journey";
+import { HangThanhVienBadge } from "@/components/hang-thanh-vien-badge";
 
 export const metadata = { title: "Thông tin khách hàng · HC CRM" };
 
@@ -170,6 +171,7 @@ export default async function KhachHang360Page({
                   <h2 className="font-heading text-lg font-semibold tracking-tight">
                     {lead.name}
                   </h2>
+                  <HangThanhVienBadge tongMua={lead.tongMua} />
                   <HangKhachBadge
                     hang={tk.hang.hang}
                     nguDong={tk.hang.nguDong}

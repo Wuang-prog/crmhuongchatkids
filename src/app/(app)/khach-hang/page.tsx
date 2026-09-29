@@ -20,6 +20,7 @@ import { HangKhachBadge } from "@/components/hang-khach-badge";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { CreateLeadDialog } from "@/app/(app)/leads/create-lead-dialog";
+import { HangThanhVienBadge } from "@/components/hang-thanh-vien-badge";
 
 export const metadata = { title: "Thông tin khách hàng · HC CRM" };
 
@@ -189,6 +190,7 @@ export default async function KhachHangListPage({
                   >
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <span className="font-medium">{l.name}</span>
+                      <HangThanhVienBadge tongMua={l.tongMua} />
                       <HangKhachBadge
                         hang={t?.hang.hang}
                         nguDong={t?.hang.nguDong}

@@ -246,7 +246,40 @@ export async function capNhatHangKhach(
     `);
     soDoi += Number(u.rowCount ?? 0);
   }
+  await capNhatTongMua(opts);
   return { soLead: ids.length, soDoi, theoHang };
+}
+
+/**
+ * TỔNG ĐÃ MUA cho HẠNG THÀNH VIÊN (29/09/2026, lib/hang-thanh-vien.ts): tổng tiền đơn Nhanh
+ * ĐÃ GIAO của mọi hồ sơ CÙNG SĐT (9 số cuối) trong job — khách mua qua 2 hồ sơ vẫn đủ hạng.
+ * Không lọc theo người xem: hạng là quyền lợi của KHÁCH. Chỉ ghi dòng có đổi.
+ */
+async function capNhatTongMua(opts: { projectId?: number; leadIds?: number[] }): Promise<void> {
+  const sdt = (a: string) =>
+    sql.raw(`right(regexp_replace(coalesce(${a}.phone, ''), '[^0-9]', '', 'g'), 9)`);
+  let pham;
+  if (opts.leadIds && opts.leadIds.length > 0) {
+    const idArr = `{${opts.leadIds.join(",")}}`;
+    pham = sql`(x.project_id, ${sdt("x")}) in (
+      select project_id, ${sdt("y")} from leads y where y.id = any(${idArr}::int[]))`;
+  } else if (opts.projectId != null) {
+    pham = sql`x.project_id = ${opts.projectId}`;
+  } else return;
+  await db.execute(sql`
+    with k as (
+      select x.id, x.project_id, ${sdt("x")} as p from leads x where ${pham}
+    ),
+    t as (
+      select l.project_id, ${sdt("l")} as p, sum(s.cod_amount)::bigint as tong
+      from shipping_orders s join leads l on l.id = s.lead_id
+      where s.status = 'da_giao' and s.is_mock = false
+        and (l.project_id, ${sdt("l")}) in (select project_id, p from k)
+      group by 1, 2
+    )
+    update leads l set tong_mua = coalesce(t.tong, 0)
+      from k left join t on t.project_id = k.project_id and t.p = k.p
+     where l.id = k.id and length(k.p) = 9 and l.tong_mua is distinct from coalesce(t.tong, 0)`);
 }
 
 /**

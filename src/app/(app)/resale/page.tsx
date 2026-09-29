@@ -78,6 +78,7 @@ import { ResaleAssignClient } from "./resale-assign-client";
 import { ResaleReassignClient } from "./resale-reassign-client";
 import { ImportNhanhSuccessButton } from "./import-success-button";
 import { NoProject } from "@/components/no-project";
+import { HangThanhVienBadge } from "@/components/hang-thanh-vien-badge";
 
 export const metadata = { title: "Chăm sóc sau bán · HC CRM" };
 
@@ -143,6 +144,7 @@ function ResaleRow({
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="font-medium">{name}</span>
         <StatusBadge status={lead.status} />
+        <HangThanhVienBadge tongMua={lead.tongMua} />
         <HangKhachBadge
           hang={don?.hang.hang}
           nguDong={don?.hang.nguDong}

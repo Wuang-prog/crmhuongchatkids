@@ -24,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { NHAN_SAN } from "@/lib/nhan-khach";
 import type { KetQuaHang } from "@/lib/hang-khach";
 import { HangKhachBadge } from "@/components/hang-khach-badge";
+import { HangThanhVienBadge } from "@/components/hang-thanh-vien-badge";
 
 /** Tóm tắt đơn của khách — dựng từ lib/ho-so-khach.ts (đơn GIAO THÀNH CÔNG + hạng). */
 export type TomTatDonCard = {
@@ -37,6 +38,8 @@ export type TomTatDonCard = {
 
 export type CareLead = {
   id: number;
+  /** Tổng đã mua (cùng SĐT) — hạng thành viên (29/09/2026). */
+  tongMua: number;
   name: string;
   phone: string;
   status: LeadStatusValue;
@@ -99,6 +102,7 @@ function CareRow({
             {splitImportCode(lead.name).name}
           </span>
           <StatusBadge status={lead.status} />
+          <HangThanhVienBadge tongMua={lead.tongMua} />
           <HangKhachBadge
             hang={don?.hang.hang}
             nguDong={don?.hang.nguDong}

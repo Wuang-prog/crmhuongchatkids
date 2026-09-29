@@ -39,8 +39,11 @@ import type { DupSuspect } from "@/lib/lead-quality";
 import type { KetQuaHang } from "@/lib/hang-khach";
 import { HangKhachBadge } from "@/components/hang-khach-badge";
 import { deleteLeads } from "./delete-actions";
+import { HangThanhVienBadge } from "@/components/hang-thanh-vien-badge";
 
 export type LeadRow = {
+  /** Tổng đã mua (cùng SĐT) — hạng thành viên (29/09/2026). */
+  tongMua: number;
   id: number;
   name: string;
   phone: string;
@@ -214,6 +217,7 @@ export function LeadsTable({
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="font-medium">{l.name}</span>
                   {l.returning && <ReturningBadge />}
+                  <HangThanhVienBadge tongMua={l.tongMua} />
                   <HangKhachBadge
                     hang={l.hang?.hang}
                     nguDong={l.hang?.nguDong}
@@ -323,6 +327,7 @@ export function LeadsTable({
                     {l.name}
                   </Link>{" "}
                   {l.returning && <ReturningBadge />}
+                  <HangThanhVienBadge tongMua={l.tongMua} />
                   <HangKhachBadge
                     hang={l.hang?.hang}
                     nguDong={l.hang?.nguDong}

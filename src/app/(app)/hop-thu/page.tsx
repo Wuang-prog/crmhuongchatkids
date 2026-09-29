@@ -566,6 +566,7 @@ export default async function InboxPage({
       : null;
     donTrongChat = {
       leadId: leadChat.id,
+      tongMua: leadChat.tongMua,
       ten: leadChat.name,
       sdt: leadChat.phone,
       diaChi: leadChat.address ?? "",

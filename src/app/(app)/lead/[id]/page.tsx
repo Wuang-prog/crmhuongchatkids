@@ -71,6 +71,7 @@ import {
 } from "@/lib/pham-vi-don";
 import { lienKetNgoai } from "@/lib/lien-ket-hoi-thoai";
 import { HoSoKhachCard } from "./ho-so-khach-card";
+import { HangThanhVienBadge } from "@/components/hang-thanh-vien-badge";
 
 export const metadata = { title: "Chi tiết lead · HC CRM" };
 
@@ -387,6 +388,7 @@ export default async function LeadDetailPage({
       <ShipOrderDialog
         key={`${shipCod ?? 0}|${lead.qty ?? 0}|${lead.name}|${lead.phone}|${lead.address ?? ""}`}
         leadId={lead.id}
+        tongMua={lead.tongMua}
         defaultName={lead.name}
         defaultMobile={lead.phone}
         defaultAddress={lead.address ?? ""}
@@ -592,6 +594,7 @@ export default async function LeadDetailPage({
               </h1>
               <StatusBadge status={lead.status} />
               {returning && <ReturningBadge />}
+              <HangThanhVienBadge tongMua={lead.tongMua} />
               {/* Hạng khách ngay cạnh tên — chưa mua (tiềm năng) thì không hiện. */}
               {thongKe && (
                 <HangKhachBadge

@@ -183,6 +183,9 @@ export const leads = pgTable(
      */
     hangKhach: text("hang_khach"),
     hangKhachAt: timestamp("hang_khach_at", { withTimezone: true }),
+    /** Tổng tiền đơn Nhanh ĐÃ GIAO của mọi hồ sơ cùng SĐT trong job — hạng thành viên
+     *  (lib/hang-thanh-vien.ts, migration 0058). Tính lại đêm + khi đơn đổi trạng thái. */
+    tongMua: bigint("tong_mua", { mode: "number" }).notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

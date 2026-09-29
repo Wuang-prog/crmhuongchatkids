@@ -28,6 +28,7 @@ import { suaDonHang } from "./sua-don-action";
 // kiểm lại lần nữa với Nhanh.
 import type { BatDauSuaDon } from "@/lib/bat-dau-sua-don";
 import { ChonSanPham } from "./chon-san-pham";
+import { hangThanhVien } from "@/lib/hang-thanh-vien";
 
 export type ProductPick = {
   nhanhId: number;
@@ -133,7 +134,10 @@ export function ShipOrderDialog({
   tuHopThu = false,
   dongTaiMua = null,
   suaDon = null,
+  tongMua = 0,
 }: {
+  /** Tổng đã mua của khách (cùng SĐT) — HẠNG THÀNH VIÊN tự điền chiết khấu (29/09/2026). */
+  tongMua?: number;
   leadId: number;
   /** Đang SỬA đơn Nhanh đã lên (còn Mới) — điền sẵn và gửi /order/edit thay vì tạo. */
   suaDon?: {
@@ -312,7 +316,12 @@ export function ShipOrderDialog({
   );
   const [shipFee, setShipFee] = useState(bd?.shipFee ?? "");
   const [deposit, setDeposit] = useState(bd?.deposit ?? "");
-  const [chietKhau, setChietKhau] = useState(bd?.ckPct ?? ""); // CK % cả đơn
+  // HẠNG THÀNH VIÊN (29/09/2026): đơn MỚI của khách Silver/Gold/Diamond tự điền % giảm
+  // (5/10/12%) — nhân viên sửa/xoá được. Đang SỬA đơn thì giữ CK của đơn.
+  const hangTv = hangThanhVien(tongMua);
+  const [chietKhau, setChietKhau] = useState(
+    bd?.ckPct ?? (hangTv && !suaDon ? String(hangTv.giam) : ""),
+  ); // CK % cả đơn
   // CK bằng TIỀN cho cả đơn (chị QL 03/09/2026 — "thêm 1 phần ck tiền nữa").
   const [chietKhauTien, setChietKhauTien] = useState("");
 
@@ -1120,6 +1129,12 @@ export function ShipOrderDialog({
           {(moTuyChon || chietKhau || chietKhauTien) && (
             <div className="space-y-1.5">
               <Label htmlFor="ship-ck">Chiết khấu cả đơn</Label>
+              {hangTv && (
+                <p className="text-xs font-medium text-amber-700 dark:text-amber-300">
+                  Khách hạng {hangTv.ten} — được giảm {hangTv.giam}%
+                  {!suaDon && String(hangTv.giam) === String(chietKhau) ? " (đã tự điền, sửa được)" : ""}
+                </p>
+              )}
               <div className="grid grid-cols-2 gap-2">
                 <Input
                   id="ship-ck"

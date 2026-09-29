@@ -53,6 +53,8 @@ export type DonTrongChat = {
   soLuong: number | null;
   nhanSanPham: string;
   nguonDon: string;
+  /** Tổng đã mua (cùng SĐT) — hạng thành viên tự điền chiết khấu (29/09/2026). */
+  tongMua: number;
   laThu: boolean;
   daCoDon: number;
   carriers: { id: number; name: string }[];
@@ -232,6 +234,7 @@ export function CustomerPanel({
               <ShipOrderDialog
                 key={`chat-${don.leadId}-${don.cod ?? 0}`}
                 leadId={don.leadId}
+                tongMua={don.tongMua}
                 defaultName={don.ten}
                 defaultMobile={don.sdt}
                 defaultAddress={don.diaChi}

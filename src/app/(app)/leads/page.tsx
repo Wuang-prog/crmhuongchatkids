@@ -139,6 +139,7 @@ export default async function LeadsPage({
     invalidPhone: !isValidVnPhone(l.phone),
     dupOf: dupMap.get(l.id) ?? null,
     hang: thongKe.get(l.id)?.hang ?? null,
+    tongMua: l.tongMua,
   }));
 
   // Đếm điều kiện đang bật để (a) hiện số trên nút "Xóa lọc", (b) tự bung khối nâng cao
