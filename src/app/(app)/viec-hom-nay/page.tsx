@@ -11,11 +11,12 @@ import { docViecHomNay } from "@/lib/viec-hom-nay";
 import { PageHeader } from "@/components/page-header";
 import { NoProject } from "@/components/no-project";
 import { ViecHomNayClient } from "./viec-client";
+import { MOC_CHAM } from "@/lib/viec-cham";
 
 export const metadata = { title: "Việc cần làm hôm nay · HC CRM" };
 
 /**
- * VIỆC CẦN LÀM HÔM NAY (28/09/2026 — chủ đặc tả): chăm sóc sau giao 3/5/7/15 ngày theo
+ * VIỆC CẦN LÀM HÔM NAY (28/09/2026 — chủ đặc tả; 29/09 đổi mốc D3/D7/D15/D30/D45/D60): chăm sóc sau giao theo
  * từng đơn. Nhân viên thấy việc của khách mình phụ trách; QL/admin thấy cả đội + "Chờ
  * phân công". Dữ liệu + quyền: lib/viec-hom-nay.ts.
  */
@@ -32,7 +33,7 @@ export default async function ViecHomNayPage({
   if (!vaiTro) return <NoProject />;
 
   const sp = await searchParams;
-  const moc = [3, 5, 7, 15].includes(Number(sp.moc)) ? Number(sp.moc) : null;
+  const moc = (MOC_CHAM as readonly number[]).includes(Number(sp.moc)) ? Number(sp.moc) : null;
   const [vh, staff] = await Promise.all([
     docViecHomNay({ user, vaiTro, projectId: project.id, mocQuaHan: moc ?? undefined }),
     getProjectResaleStaff(project.id),

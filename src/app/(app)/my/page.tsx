@@ -510,7 +510,7 @@ export default async function MyLeadsPage({
   const closedToday = Number(closedTodayR[0]?.n ?? 0);
   const revToday = Number(closedTodayR[0]?.rev ?? 0);
 
-  // LỊCH CHĂM SAU GIAO HÀNG — việc do cron sinh ở mốc 3/5/7/15/30 ngày.
+  // LỊCH CHĂM SAU GIAO HÀNG — việc do cron sinh ở mốc D3/D7/D15/D30/D45/D60.
   // Lấy khách CỦA MÌNH + khách chưa ai chăm (3.153 khách đã giao hiện không thuộc về
   // ai; khoá lại thì không ai gọi được). Không tự gán — ai gọi thì bấm "Đã gọi".
   // Đơn đã mua của các khách đang hiện — CSKH cần biết trước khi bấm gọi.

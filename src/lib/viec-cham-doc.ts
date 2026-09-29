@@ -1,7 +1,7 @@
 // Đọc việc chăm đang chờ, dùng chung cho /resale (QL nhìn cả job) và /my (người chăm).
 import { sql, SQL } from "drizzle-orm";
 import { db } from "@/db";
-import { MocCham, NHAN_MOC } from "@/lib/viec-cham";
+import { MOC_CHAM, MocCham, NHAN_MOC } from "@/lib/viec-cham";
 
 export type ViecChamDoc = {
   id: number;
@@ -59,7 +59,7 @@ export async function docViecCham(opts: {
     join leads l on l.id = t.lead_id
     left join users u on u.id = l.resale_user_id
     where t.status in ('cho', 'da_lien_he')
-      and t.moc in (3, 5, 7, 15)
+      and t.moc in (${sql.join(MOC_CHAM.map((m) => sql`${m}`), sql`, `)})
       and t.project_id in (${sql.join(
         opts.projectIds.map((i) => sql`${i}`),
         sql`, `,

@@ -81,7 +81,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
     {
       title: "Vận hành",
       items: [
-        // 28/09/2026 — chăm sóc sau giao 3/5/7/15 ngày theo từng đơn.
+        // 28/09/2026 — chăm sóc sau giao D3/D7/D15/D30/D45/D60 theo từng đơn.
         { href: "/viec-hom-nay", label: "Việc cần làm hôm nay", Icon: ListChecks },
         { href: "/queue", label: "Hàng chờ", Icon: Inbox },
         { href: "/leads", label: "Khách hàng", Icon: TableProperties },

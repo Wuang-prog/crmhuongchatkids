@@ -292,3 +292,7 @@ Phase 2: cron nhắc quá hạn (CHƯA có kênh gửi — Zalo notify vẫn Pha
 - **Tra hạng công khai**: `/api/webhook/web-hang?sdt=` (JSON có CORS huongchatkids.* hoặc JSONP `callback`) — chỉ hạng/%/số đơn/tên che; 30 lần/10 phút/IP.
 - **Hồ sơ cho Apps Script** (sau OTP): `/api/webhook/web-khach?sdt=&key=<WEB_API_KEY>` — tổng chi tiêu thật + 10 đơn, khuôn `kh.tongChiTieu`/`donHang`. Khoá chỉ hiện ở `/settings/web`.
 - Env: WEB_ORDER_TOKEN, WEB_API_KEY, WEB_GAS_URL, WEB_PROJECT_SLUG (hcmab). Bản sao .env: `/root/crm.env.bak-2026-09-29-web`.
+
+## MỐC CHĂM D3 · D7 · D15 · D30 · D45 · D60 (29/09/2026, migration 0060)
+
+- Chủ đổi từ 3/5/7/15 sang 6 mốc. Một chỗ gốc: `MOC_CHAM` (lib/viec-cham.ts) + `MOC_KICH_BAN` (lib/kich-ban-cham.ts) — mọi truy vấn/màn đọc từ đây (đừng ghi cứng mốc). Việc mốc 5 cũ còn trong CSDL nhưng không hiện; việc mốc 30 cũ hiện lại. Kịch bản có sẵn được thêm nội dung mặc định D30/D45/D60 (giữ nguyên nội dung cũ); AI soạn kịch bản theo 6 mốc. Cron sinh việc tự quét tới 60+7 ngày.

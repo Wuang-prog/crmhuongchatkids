@@ -536,7 +536,7 @@ export default async function ResalePage({
     // giấu mất khách của nhân viên gán lâu → panel báo "chưa giữ khách nào" dù đang giữ).
   ]);
 
-  // LỊCH CHĂM SAU GIAO HÀNG (mốc 3/5/7/15/30 ngày) — do cron sinh-viec-cham sinh ra.
+  // LỊCH CHĂM SAU GIAO HÀNG (mốc D3/D7/D15/D30/D45/D60) — do cron sinh-viec-cham sinh ra.
   // Khác với "Hôm nay cần chăm" bên dưới: cái đó chỉ hiện khách được GÕ HẸN TAY, còn
   // cái này tự nổi lên theo ngày giao nên không phụ thuộc ai có nhớ đặt hẹn hay không.
   // Màn này chỉ admin/QL vào được nên xem cả job; người chăm xem bản của mình ở /my.

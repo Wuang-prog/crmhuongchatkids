@@ -1,4 +1,4 @@
-// Cron SINH VIỆC CHĂM SAU GIAO HÀNG — mốc 3/5/7/15/30 ngày.
+// Cron SINH VIỆC CHĂM SAU GIAO HÀNG — mốc D3/D7/D15/D30/D45/D60 (lib/viec-cham.ts).
 //
 // Vì sao có: đo 13/08/2026 — 4.412 khách đã nhận hàng, chỉ 13 khách có hẹn chăm và cả
 // 13 đều quá hạn. Ô hẹn đặt tay chỉ giữ được một mốc nên gần như không ai được gọi lại;

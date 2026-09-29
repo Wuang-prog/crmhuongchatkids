@@ -228,7 +228,7 @@ export function CareTab({
   gioiHan?: number;
   /** Link tải thêm 60 khách; null = đã tới trần. */
   xemThemHref?: string | null;
-  /** Việc chăm tự sinh ở mốc 3/5/7/15/30 ngày sau giao hàng (bảng care_tasks). */
+  /** Việc chăm tự sinh ở mốc D3/D7/D15/D30/D45/D60 sau giao hàng (bảng care_tasks). */
   viecCham?: ViecChamDoc[];
   due: CareLead[];
   list: CareLead[];

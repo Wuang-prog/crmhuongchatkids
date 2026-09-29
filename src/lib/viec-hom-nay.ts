@@ -18,7 +18,7 @@ import type { VaiTroHieuDung } from "@/lib/scope";
 // ════════════════════════════════════════════════════════════════════════════
 // TAB "VIỆC CẦN LÀM HÔM NAY" (28/09/2026 — chủ đặc tả)
 //
-//  · Lịch 3/5/7/15 ngày tính từ NGÀY GIAO THÀNH CÔNG CỦA TỪNG ĐƠN (viec-cham-sinh.ts).
+//  · Lịch D3/D7/D15/D30/D45/D60 tính từ NGÀY GIAO THÀNH CÔNG CỦA TỪNG ĐƠN (viec-cham-sinh.ts).
 //  · "Đến hạn hôm nay" chia 4 nhóm theo mốc; "Quá hạn chưa hoàn thành" ghi mốc gốc, ngày
 //    đến hạn, số ngày trễ — việc cũ chưa xong VẪN giữ khi khách tới mốc sau.
 //  · Trạng thái: Chưa làm (cho) / Đã liên hệ, chờ phản hồi (da_lien_he) / Hoàn thành (xong).

@@ -462,7 +462,7 @@ export const resaleOrders = pgTable(
   ],
 );
 
-// VIỆC CHĂM SAU GIAO HÀNG — sinh tự động ở mốc 3/5/7/15/30 ngày kể từ ngày giao.
+// VIỆC CHĂM SAU GIAO HÀNG — sinh tự động ở mốc D3/D7/D15/D30/D45/D60 kể từ ngày giao.
 // Vì sao cần bảng riêng thay vì dùng lại `leads.resale_next_at`: cột đó chỉ giữ được
 // MỘT hẹn, chăm xong phải nhớ gõ hẹn kế tiếp — đo ngày 13/08/2026 thì 4.412 khách đã
 // giao chỉ có 13 hẹn, cả 13 đều quá hạn. Mỗi mốc là một dòng riêng mới theo dõi được
@@ -486,7 +486,7 @@ export const careTasks = pgTable(
     projectId: integer("project_id")
       .notNull()
       .references(() => projects.id),
-    // 3 | 5 | 7 | 15 | 30 — xem MOC_CHAM trong lib/viec-cham.ts
+    // 3 | 7 | 15 | 30 | 45 | 60 (mốc 5 cũ còn trong CSDL) — xem MOC_CHAM trong lib/viec-cham.ts
     moc: integer("moc").notNull(),
     dueAt: timestamp("due_at", { withTimezone: true }).notNull(),
     status: viecChamTrangThai("status").notNull().default("cho"),

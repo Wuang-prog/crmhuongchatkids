@@ -20,6 +20,7 @@ import { loiTiengViet } from "@/lib/loi-api";
 import { cn } from "@/lib/utils";
 import type { ChiTietViec, TrangThaiViec, ViecCham } from "@/lib/viec-hom-nay";
 import { layChiTietViec } from "./actions";
+import { MOC_CHAM } from "@/lib/viec-cham";
 
 const TEN_TT: Record<TrangThaiViec, string> = {
   cho: "Chưa làm",
@@ -164,8 +165,8 @@ export function ViecHomNayClient({
           <CalendarClock className="text-primary size-4" aria-hidden /> Đến hạn hôm nay ({tongHomNay})
         </h2>
         <div className="grid gap-3 lg:grid-cols-2">
-          {[3, 5, 7, 15].map((m) => (
-            <Nhom key={m} tieuDe={`Chăm sóc sau ${m} ngày`} ds={denHan[m] ?? []} onMo={setMoId} />
+          {MOC_CHAM.map((m) => (
+            <Nhom key={m} tieuDe={`D${m} · chăm sóc sau ${m} ngày`} ds={denHan[m] ?? []} onMo={setMoId} />
           ))}
         </div>
       </div>
@@ -175,7 +176,7 @@ export function ViecHomNayClient({
           Quá hạn chưa hoàn thành ({quaHanTong.toLocaleString("vi-VN")})
         </h2>
         <div className="mb-2 flex flex-wrap gap-1.5 text-xs">
-          {[null, 3, 5, 7, 15].map((m) => (
+          {[null, ...MOC_CHAM].map((m) => (
             <Link
               key={String(m)}
               href={m ? `/viec-hom-nay?moc=${m}` : "/viec-hom-nay"}
@@ -184,7 +185,7 @@ export function ViecHomNayClient({
                 mocQuaHan === m ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground",
               )}
             >
-              {m ? `Mốc ${m} ngày` : "Tất cả mốc"}
+              {m ? `D${m}` : "Tất cả mốc"}
             </Link>
           ))}
         </div>

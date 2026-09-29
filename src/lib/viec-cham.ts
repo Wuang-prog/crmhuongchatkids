@@ -1,5 +1,5 @@
-// LỊCH CHĂM SAU GIAO HÀNG — 3 · 5 · 7 · 15 ngày (28/09/2026: chủ chốt 4 mốc, bỏ mốc 30 —
-// tab "Việc cần làm hôm nay"; việc mốc 30 đã sinh trước đó giữ trong CSDL nhưng không hiện).
+// LỊCH CHĂM SAU GIAO HÀNG — D3 · D7 · D15 · D30 · D45 · D60 (29/09/2026: chủ đổi từ 3/5/7/15
+// sang 6 mốc; bỏ mốc 5 — việc mốc 5 đã sinh giữ trong CSDL nhưng không hiện; mốc 30 hiện lại).
 //
 // Vì sao phải có: 13/08/2026 đo trên dữ liệu thật — 4.412 khách đã nhận hàng, chỉ 13
 // khách có hẹn chăm (và cả 13 hẹn đó đều đã quá hạn 7-30 ngày). Ô "hẹn chăm sóc" đặt
@@ -13,15 +13,17 @@ const GIO_VN = "+07:00";
 const MOT_NGAY_MS = 86_400_000;
 
 /** Mốc chăm tính từ NGÀY GIAO THÀNH CÔNG (không phải ngày lên đơn). */
-export const MOC_CHAM = [3, 5, 7, 15] as const;
+export const MOC_CHAM = [3, 7, 15, 30, 45, 60] as const;
 export type MocCham = (typeof MOC_CHAM)[number];
 
 /** Việc cần làm ở từng mốc — hiện thẳng cho người gọi, khỏi phải tự nghĩ kịch bản. */
 export const NHAN_MOC: Record<MocCham, string> = {
   3: "Hỏi đã nhận hàng chưa, hướng dẫn dùng đúng liều",
-  5: "Hỏi bé có hợp không, có phản ứng gì lạ không",
-  7: "Chốt cảm nhận tuần đầu, dặn dùng đủ liệu trình",
-  15: "Hỏi tiến triển, nhắc sắp hết thì báo trước",
+  7: "Bé có hợp không, chốt cảm nhận tuần đầu, dặn dùng đều",
+  15: "Hỏi tiến triển, vướng mắc, nhắc sắp hết thì báo trước",
+  30: "Đánh giá sau 1 tháng, sắp hết hàng — mời dùng tiếp liệu trình",
+  45: "Hỏi đã dùng hết chưa, nhắc tái mua + ưu đãi hạng thành viên",
+  60: "Tổng kết 2 tháng, mời liệu trình dài / sản phẩm đi kèm",
 };
 
 /**

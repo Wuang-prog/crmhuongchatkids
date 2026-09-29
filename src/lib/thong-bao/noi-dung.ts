@@ -11,7 +11,7 @@ export type LoaiThongBao = "tin_moi" | "chia_khach" | "viec_hom_nay" | "hen_goi"
 export const LOAI_THONG_BAO: { khoa: LoaiThongBao; ten: string; moTa: string }[] = [
   { khoa: "tin_moi", ten: "Khách nhắn tin mới", moTa: "Hội thoại bạn phụ trách; đội Page nhận cả tin chưa ai nhận." },
   { khoa: "chia_khach", ten: "Được chia khách mới", moTa: "Khách mới cần gọi, hoặc khách được giao chăm sóc." },
-  { khoa: "viec_hom_nay", ten: "Việc chăm sóc hôm nay", moTa: "Nhắc một lần lúc 8 giờ sáng: số việc 3/5/7/15 ngày cần làm." },
+  { khoa: "viec_hom_nay", ten: "Việc chăm sóc hôm nay", moTa: "Nhắc một lần lúc 8 giờ sáng: số việc chăm D3/D7/D15/D30/D45/D60 cần làm." },
   { khoa: "hen_goi", ten: "Hẹn gọi lại tới giờ", moTa: "Đúng giờ hẹn gọi lại / hẹn chăm sóc khách." },
   { khoa: "don_hoan", ten: "Đơn bị huỷ / hoàn", moTa: "Đơn bạn lên bị huỷ hoặc hoàn về." },
 ];
@@ -115,7 +115,7 @@ export function tbViecHomNay(soViec: number, soQuaHan: number): NoiDungThongBao 
     noiDung:
       soQuaHan > 0
         ? `Trong đó ${soQuaHan} việc đã quá hạn — làm trước nhé.`
-        : "Khách mốc 3/5/7/15 ngày sau giao hàng.",
+        : "Khách mốc D3 · D7 · D15 · D30 · D45 · D60 sau giao hàng.",
     url: "/viec-hom-nay",
     tag: "viec-hom-nay",
   };

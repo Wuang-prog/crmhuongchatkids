@@ -28,7 +28,7 @@ export type ViecChamRow = {
 };
 
 /**
- * Danh sách việc chăm sau giao hàng (mốc 3/5/7/15/30 ngày).
+ * Danh sách việc chăm sau giao hàng (mốc D3/D7/D15/D30/D45/D60).
  *
  * Cố ý KHÔNG tự gán người: khách chưa có người chăm vẫn hiện cho cả đội, ai gọi thì
  * bấm "Đã gọi" và tên người đó được ghi lại. Việc chia khách vẫn do QL làm tay.

@@ -14,6 +14,7 @@ import {
   tbViecHomNay,
   type NoiDungThongBao,
 } from "@/lib/thong-bao/noi-dung";
+import { MOC_CHAM } from "@/lib/viec-cham";
 
 /**
  * QUÉT & GỬI THÔNG BÁO (28/09/2026) — cron mỗi phút (/api/cron/thong-bao). Mỗi loại một
@@ -303,7 +304,7 @@ async function quetViecHomNay(bayGio: Date) {
     from care_tasks t
     join leads l on l.id = t.lead_id
     where t.status = 'cho'
-      and t.moc in (3, 5, 7, 15)
+      and t.moc in (${sql.join(MOC_CHAM.map((m) => sql`${m}`), sql`, `)})
       and t.due_at < (date_trunc('day', now() at time zone 'Asia/Ho_Chi_Minh') + interval '1 day') at time zone 'Asia/Ho_Chi_Minh'
       and l.resale_user_id is not null
       and coalesce(l.wholesale, false) = false

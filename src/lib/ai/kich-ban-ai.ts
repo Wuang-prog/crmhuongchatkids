@@ -22,7 +22,7 @@ import { MOC_KICH_BAN, type NoiDungMoc } from "@/lib/kich-ban-cham";
 
 export type NhomSanPham = { ten: string; tuKhoa: string[]; sanPham: string[]; soDon: number };
 
-const BOI_CANH = `Bạn hỗ trợ đội chăm sóc khách hàng (CSKH) của một shop Việt Nam bán sản phẩm dinh dưỡng cho mẹ và bé (canxi, vitamin D3K2, gạc hươu, nước ép, men vi sinh, hồng sâm…) qua Facebook Messenger. Sau khi khách nhận hàng, CSKH hỏi thăm ở các mốc 3, 5, 7 và 15 ngày.`;
+const BOI_CANH = `Bạn hỗ trợ đội chăm sóc khách hàng (CSKH) của một shop Việt Nam bán sản phẩm dinh dưỡng cho mẹ và bé (canxi, vitamin D3K2, gạc hươu, nước ép, men vi sinh, hồng sâm…) qua Facebook Messenger. Sau khi khách nhận hàng, CSKH hỏi thăm ở các mốc 3, 7, 15, 30, 45 và 60 ngày.`;
 
 /** Top sản phẩm đã giao 90 ngày (tên trên đơn). */
 async function topSanPham(projectId: number) {
@@ -183,7 +183,7 @@ async function bangChung(projectId: number, tuKhoa: string[]) {
 }
 
 /**
- * Bước 2: AI soạn kịch bản 3/5/7/15 ngày cho một nhóm → lưu CHƯA DUYỆT. Trả id kịch bản.
+ * Bước 2: AI soạn kịch bản D3/D7/D15/D30/D45/D60 cho một nhóm → lưu CHƯA DUYỆT. Trả id kịch bản.
  * `huongDan` = hướng dẫn sử dụng admin dán (nguồn ưu tiên, đã duyệt).
  */
 export async function aiSoanKichBan(opts: {
@@ -202,14 +202,16 @@ export async function aiSoanKichBan(opts: {
     fallbacks: "default",
     system: `${BOI_CANH}
 
-Nhiệm vụ: soạn KỊCH BẢN CHĂM SÓC SAU GIAO cho một nhóm sản phẩm, cho 4 mốc 3 / 5 / 7 / 15 ngày sau khi khách nhận hàng. Đọc kỹ dữ liệu thật được cung cấp: hướng dẫn sử dụng (nếu có — ưu tiên tuyệt đối), tin nhắn nhanh của shop, cách nhân viên đã hướng dẫn khách, và những gì KHÁCH đã nhắn sau khi nhận hàng (thắc mắc, khó khăn, phản ứng hay gặp).
+Nhiệm vụ: soạn KỊCH BẢN CHĂM SÓC SAU GIAO cho một nhóm sản phẩm, cho 6 mốc 3 / 7 / 15 / 30 / 45 / 60 ngày sau khi khách nhận hàng. Đọc kỹ dữ liệu thật được cung cấp: hướng dẫn sử dụng (nếu có — ưu tiên tuyệt đối), tin nhắn nhanh của shop, cách nhân viên đã hướng dẫn khách, và những gì KHÁCH đã nhắn sau khi nhận hàng (thắc mắc, khó khăn, phản ứng hay gặp).
 
 Mỗi mốc gồm:
 - cauHoi: 2–4 câu hỏi CSKH cần hỏi, đúng trọng tâm của mốc đó với nhóm sản phẩm này:
   · 3 ngày: đã nhận/đã bắt đầu dùng chưa, dùng đúng cách chưa, có cần gửi lại hướng dẫn không;
-  · 5 ngày: bé có dễ uống/dễ dùng không, khó khăn khi cho bé dùng (dựa vào khó khăn khách thật hay gặp);
-  · 7 ngày: có biểu hiện gì cần trao đổi (chọn đúng những điều khách thật hay hỏi với sản phẩm này), có dùng đều không;
-  · 15 ngày: cảm nhận, sự thuận tiện, vướng mắc, sắp hết chưa (nhắc nhẹ đợt tiếp, không ép mua).
+  · 7 ngày: bé có dễ uống/dễ dùng không, có biểu hiện gì cần trao đổi (đúng những điều khách thật hay hỏi), có dùng đều không;
+  · 15 ngày: cảm nhận, sự thuận tiện, vướng mắc, sắp hết chưa (nhắc nhẹ đợt tiếp, không ép mua);
+  · 30 ngày: đánh giá sau 1 tháng (ăn, ngủ, tiêu hoá… đúng nhóm sản phẩm), hàng sắp hết — gợi ý dùng tiếp liệu trình;
+  · 45 ngày: đã dùng hết chưa, nhắc tái mua nhẹ nhàng, nhắc ưu đãi hạng thành viên nếu có (không bịa % giảm);
+  · 60 ngày: tổng kết 2 tháng, mời liệu trình dài hơn hoặc sản phẩm đi kèm hợp lý, xin phản hồi / đánh giá.
 - tinNhan: MỘT tin nhắn mẫu (2–4 câu) CSKH có thể gửi luôn, giọng thân mật lễ phép (xưng "em", gọi "chị"/"mẹ"), dùng {ten} cho tên khách.
 
 RÀNG BUỘC:

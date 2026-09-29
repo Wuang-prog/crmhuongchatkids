@@ -3,7 +3,8 @@
  * Dữ liệu: bảng `kich_ban_cham` (migration 0054). Chỉ kịch bản ĐÃ DUYỆT được dùng.
  */
 
-export const MOC_KICH_BAN = [3, 5, 7, 15] as const;
+// Cùng danh sách mốc với lịch chăm (29/09/2026: D3 · D7 · D15 · D30 · D45 · D60).
+export const MOC_KICH_BAN = [3, 7, 15, 30, 45, 60] as const;
 export type MocKichBan = (typeof MOC_KICH_BAN)[number];
 
 export type NoiDungMoc = { cauHoi: string[]; tinNhan: string };

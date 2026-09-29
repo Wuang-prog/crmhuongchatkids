@@ -12,7 +12,7 @@ import { KichBanClient } from "./kich-ban-client";
 
 export const metadata = { title: "Kịch bản chăm sau giao · HC CRM" };
 
-/** Kịch bản câu hỏi theo sản phẩm × mốc 3/5/7/15 (28/09/2026) — QL/admin; admin duyệt. */
+/** Kịch bản câu hỏi theo sản phẩm × mốc D3/D7/D15/D30/D45/D60 (28/09/2026) — QL/admin; admin duyệt. */
 export default async function KichBanChamPage() {
   const user = await requireUser();
   const { project } = await getSelectedProject(user);
