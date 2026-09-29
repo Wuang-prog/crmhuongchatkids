@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { CreateLeadDialog } from "@/app/(app)/leads/create-lead-dialog";
 import { HangThanhVienBadge } from "@/components/hang-thanh-vien-badge";
+import { Download } from "lucide-react";
 
 export const metadata = { title: "Thông tin khách hàng · HC CRM" };
 
@@ -119,9 +120,17 @@ export default async function KhachHangListPage({
         title="Thông tin khách hàng"
         description={`${project.name} · ${Number(total).toLocaleString("vi-VN")} khách${hang ? ` · ${HANG_META[hang as HangKhach].label}` : ""}`}
         actions={
-          (user.role === "admin" || user.role === "ql") && (
-            <CreateLeadDialog projectId={project.id} staff={staff} canAssign />
-          )
+          <div className="flex flex-wrap items-center gap-2">
+            <Button asChild variant="outline" size="sm" className="h-9 pointer-coarse:min-h-11">
+              <a href={`/api/export/khach-hang?project=${project.id}${q ? `&q=${encodeURIComponent(q)}` : ""}`}>
+                <Download />
+                Tải Excel
+              </a>
+            </Button>
+            {(user.role === "admin" || user.role === "ql") && (
+              <CreateLeadDialog projectId={project.id} staff={staff} canAssign />
+            )}
+          </div>
         }
       />
 

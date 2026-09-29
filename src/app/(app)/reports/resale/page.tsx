@@ -398,7 +398,7 @@ export default async function ResaleReportPage({
             >
               <a href={`/api/export/resale?project=${project.id}&${qs}`}>
                 <Download />
-                CSV
+                Tải Excel
               </a>
             </Button>
           </div>

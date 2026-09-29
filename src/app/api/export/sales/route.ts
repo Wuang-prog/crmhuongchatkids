@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { phanHoiBang } from "@/lib/xuat-excel";
 import { and, desc, eq, gte, isNotNull, lte } from "drizzle-orm";
 import { db } from "@/db";
 import { leads, projects, resaleOrders } from "@/db/schema";
@@ -6,12 +7,6 @@ import { getMemberProjectIds, jsonError, requireApiUser } from "@/lib/api";
 import { formatCsvDateTime, resolvePeriod } from "@/lib/format";
 import { hideWholesaleByLeadCond, hideWholesaleCond } from "@/lib/wholesale";
 
-function csvCell(v: unknown): string {
-  if (v === null || v === undefined) return "";
-  let s = String(v);
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
 
 /** Xuất CSV toàn bộ đơn (đơn đầu + tái mua) trong kỳ — cho màn Bán hàng. */
 export async function GET(req: NextRequest) {
@@ -126,17 +121,15 @@ export async function GET(req: NextRequest) {
         r.product,
         r.staff,
         r.value,
-      ]
-        .map(csvCell)
-        .join(","),
+      ],
     );
-    const csv = "﻿" + [header.join(","), ...lines].join("\r\n");
-
-    return new Response(csv, {
-      headers: {
-        "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="ban-hang-${project.slug}-${new Date().toISOString().slice(0, 10)}.csv"`,
-      },
+    // Excel .xlsx (29/09/2026, lib/xuat-excel.ts) — `?csv=1` vẫn ra CSV.
+    return phanHoiBang({
+      req,
+      tenFile: `ban-hang-${project.slug}-${new Date().toISOString().slice(0, 10)}`,
+      tenSheet: "Ban hang",
+      header,
+      rows: lines,
     });
   } catch (e) {
     console.error("export sales error:", e);

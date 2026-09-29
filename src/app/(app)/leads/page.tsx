@@ -224,7 +224,7 @@ export default async function LeadsPage({
             >
               <a href={csvHref}>
                 <Download />
-                Xuất CSV
+                Tải Excel
               </a>
             </Button>
           </div>
@@ -267,7 +267,7 @@ export default async function LeadsPage({
             className="border-border bg-card text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors pointer-coarse:min-h-11"
           >
             <Download className="size-3.5" aria-hidden />
-            Xuất CSV
+            Tải Excel
           </a>
         </div>
       </details>

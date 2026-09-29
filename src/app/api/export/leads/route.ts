@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { phanHoiBang } from "@/lib/xuat-excel";
 import { desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { leads, projects } from "@/db/schema";
@@ -8,13 +9,6 @@ import { andAll, buildLeadConditions, type LeadFilters } from "@/lib/lead-filter
 import { STATUS_META } from "@/lib/status-meta";
 import { formatCsvDateTime } from "@/lib/format";
 
-function csvCell(v: unknown): string {
-  if (v === null || v === undefined) return "";
-  let s = String(v);
-  // Chống CSV formula injection: name/note đến từ webhook không kiểm soát
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
 
 /** Xuất CSV theo đúng bộ lọc của trang danh sách. ?project=<id> + filter params. */
 export async function GET(req: NextRequest) {
@@ -91,18 +85,15 @@ export async function GET(req: NextRequest) {
         formatCsvDateTime(l.deliveredAt),
         formatCsvDateTime(l.henLaiAt),
         xemTienLead(user, l) ? l.note : cheLichSuMua(l.note),
-      ]
-        .map(csvCell)
-        .join(","),
+      ],
     );
-    // BOM để Excel nhận UTF-8 tiếng Việt
-    const csv = "﻿" + [header.join(","), ...lines].join("\r\n");
-
-    return new Response(csv, {
-      headers: {
-        "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="leads-${project.slug}-${new Date().toISOString().slice(0, 10)}.csv"`,
-      },
+    // Excel .xlsx (29/09/2026, lib/xuat-excel.ts) — `?csv=1` vẫn ra CSV.
+    return phanHoiBang({
+      req,
+      tenFile: `leads-${project.slug}-${new Date().toISOString().slice(0, 10)}`,
+      tenSheet: "Khach hang",
+      header,
+      rows: lines,
     });
   } catch (e) {
     console.error("export error:", e);

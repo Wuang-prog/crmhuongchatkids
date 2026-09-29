@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { phanHoiBang } from "@/lib/xuat-excel";
 import { and, desc, eq, gte, lte } from "drizzle-orm";
 import { db } from "@/db";
 import { projects, resaleOrders } from "@/db/schema";
@@ -6,12 +7,6 @@ import { getMemberProjectIds, jsonError, requireApiUser } from "@/lib/api";
 import { formatCsvDateTime } from "@/lib/format";
 import { hideWholesaleByLeadCond } from "@/lib/wholesale";
 
-function csvCell(v: unknown): string {
-  if (v === null || v === undefined) return "";
-  let s = String(v);
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
 
 function dayStart(s: string | null): Date | null {
   if (!s) return null;
@@ -97,17 +92,15 @@ export async function GET(req: NextRequest) {
         o.capiSent ? "đã gửi" : "chưa",
         o.creator?.displayName,
         o.note,
-      ]
-        .map(csvCell)
-        .join(","),
+      ],
     );
-    const csv = "﻿" + [header.join(","), ...lines].join("\r\n");
-
-    return new Response(csv, {
-      headers: {
-        "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="thuong-resale-${project.slug}-${new Date().toISOString().slice(0, 10)}.csv"`,
-      },
+    // Excel .xlsx (29/09/2026, lib/xuat-excel.ts) — `?csv=1` vẫn ra CSV.
+    return phanHoiBang({
+      req,
+      tenFile: `thuong-resale-${project.slug}-${new Date().toISOString().slice(0, 10)}`,
+      tenSheet: "Thuong resale",
+      header,
+      rows: lines,
     });
   } catch (e) {
     console.error("export resale error:", e);

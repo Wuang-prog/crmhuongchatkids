@@ -15,6 +15,8 @@ import { cn } from "@/lib/utils";
 import { ReconcileTable, type ReconcileOrder } from "./reconcile-table";
 import { SyncNhanhButton } from "./sync-button";
 import { NoProject } from "@/components/no-project";
+import { Download } from "lucide-react";
+import { Button } from "@/components/ui/button";
 
 export const metadata = { title: "Đối soát COD · HC CRM" };
 
@@ -210,6 +212,12 @@ export default async function ReconcilePage({
         description={`${project.name} · ${label} · đơn Nhanh khớp SĐT lead, theo ${MOC[moc].nhan}`}
         actions={
           <>
+            <Button asChild variant="outline" size="sm" className="h-9 pointer-coarse:min-h-11">
+              <a href={`/api/export/don-hang?project=${project.id}&${qsBase.toString()}`}>
+                <Download />
+                Tải Excel đơn hàng
+              </a>
+            </Button>
             <SyncNhanhButton />
             <PeriodFilter
               period={sp.period ?? "month"}

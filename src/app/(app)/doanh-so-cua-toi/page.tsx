@@ -24,6 +24,9 @@ import { NoProject } from "@/components/no-project";
 import { ShippingBadge } from "@/lib/shipping-meta";
 import { ThangCuaToi } from "./thang-cua-toi";
 import { soLieuCaNhanPage } from "@/lib/so-lieu-ban-hang";
+import { Download } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { vnDateString } from "@/lib/format";
 
 export const metadata = { title: "Doanh số của tôi · HC CRM" };
 
@@ -173,7 +176,19 @@ export default async function DoanhSoCuaToiPage({
         icon={BadgeDollarSign}
         title="Doanh số của tôi"
         description={`${user.displayName} · ${project.name} · tháng ${nhanThang(thang)}`}
-        actions={<ThangCuaToi thang={thang} danhSach={ds} />}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Button asChild variant="outline" size="sm" className="h-9 pointer-coarse:min-h-11">
+              <a
+                href={`/api/export/don-hang?project=${project.id}&cuaToi=1&period=custom&from=${vnDateString(from)}&to=${vnDateString(to)}`}
+              >
+                <Download />
+                Tải Excel đơn của tôi
+              </a>
+            </Button>
+            <ThangCuaToi thang={thang} danhSach={ds} />
+          </div>
+        }
       />
 
       {soPage ? (

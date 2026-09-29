@@ -74,7 +74,7 @@ export default async function StaffSalesPage({
             <Button asChild variant="outline" size="sm">
               <a href={`/api/export/nhan-su?${qs}`}>
                 <FileDown />
-                CSV
+                Tải Excel
               </a>
             </Button>
           </div>

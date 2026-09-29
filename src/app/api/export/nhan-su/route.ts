@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { phanHoiBang } from "@/lib/xuat-excel";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { projects } from "@/db/schema";
@@ -6,12 +7,6 @@ import { getMemberProjectIds, jsonError, requireApiUser } from "@/lib/api";
 import { ROLE_LABEL, resolvePeriod } from "@/lib/format";
 import { doanhSoNhanSu } from "@/lib/doanh-so-nhan-su";
 
-function csvCell(v: unknown): string {
-  if (v === null || v === undefined) return "";
-  let s = String(v);
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
 
 /** Xuất CSV doanh số từng nhân sự trong kỳ — cho màn Doanh số nhân sự. */
 export async function GET(req: NextRequest) {
@@ -60,17 +55,15 @@ export async function GET(req: NextRequest) {
         r.chot,
         r.revenue,
         r.aov,
-      ]
-        .map(csvCell)
-        .join(","),
+      ],
     );
-    const csv = "﻿" + [header.join(","), ...lines].join("\r\n");
-
-    return new Response(csv, {
-      headers: {
-        "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="doanh-so-nhan-su-${project.slug}-${new Date().toISOString().slice(0, 10)}.csv"`,
-      },
+    // Excel .xlsx (29/09/2026, lib/xuat-excel.ts) — `?csv=1` vẫn ra CSV.
+    return phanHoiBang({
+      req,
+      tenFile: `doanh-so-nhan-su-${project.slug}-${new Date().toISOString().slice(0, 10)}`,
+      tenSheet: "Doanh so nhan su",
+      header,
+      rows: lines,
     });
   } catch (e) {
     console.error("export nhan-su error:", e);

@@ -340,7 +340,7 @@ export default async function SalesPage({
             >
               <a href={`/api/export/sales?project=${pid}&${qs}`}>
                 <Download />
-                CSV
+                Tải Excel
               </a>
             </Button>
           </>
