@@ -8,8 +8,7 @@ import {
   mapNhanhStatus,
   isNhanhMock,
   isNhanhV3Configured,
-  postV3,
-} from "@/lib/nhanh";
+  postV3, type NhanhCred } from "@/lib/nhanh";
 import {
   addDaysStr,
   normPhone,
@@ -21,6 +20,7 @@ import {
   buildNhanhResaleNote,
   extractNhanhProductNames,
 } from "@/lib/nhanh-import-success";
+import { layCauHinhNhanh } from "@/lib/nhanh-cred";
 
 export type SyncResult = {
   ok: boolean;
@@ -56,6 +56,7 @@ type V3Money = {
 async function listNhanhOrdersV3Money(
   fromStr: string,
   toStr: string,
+  cred: NhanhCred | undefined,
 ): Promise<Map<string, V3Money>> {
   const map = new Map<string, V3Money>();
   if (!isNhanhV3Configured()) return map;
@@ -77,7 +78,7 @@ async function listNhanhOrdersV3Money(
         const j = (await postV3("/order/list", {
           filters: { createdAtFrom: fromTs(curFrom), createdAtTo: toTs(winTo) },
           paginator: { size: 100, ...(next ? { next } : {}) },
-        })) as {
+        }, cred)) as {
           code?: number;
           paginator?: { next?: unknown };
           data?: Array<{
@@ -136,6 +137,14 @@ export async function syncNhanhOrders(
     partial: false,
   };
   if (isNhanhMock()) return { ...base, reason: "nhanh_not_configured" };
+  // 30/09/2026 — NHIỀU CỬA HÀNG: có job thì hỏi Nhanh bằng tài khoản CỦA JOB đó (HC COS có
+  // cửa hàng riêng); job chưa cắm Nhanh → thôi. Không job (dọn tổng) = tài khoản chung.
+  let cred: NhanhCred | undefined;
+  if (scopeProjectId) {
+    const ch = await layCauHinhNhanh(scopeProjectId);
+    if (!ch) return { ...base, reason: "nhanh_not_configured" };
+    cred = ch;
+  }
 
   // 1) Bản đồ SĐT -> lead (mới nhất theo phone) + ngày lead cũ nhất.
   //    scopeProjectId: chỉ khớp lead của project đang chọn (đúng dữ liệu /reconcile hiển
@@ -228,6 +237,8 @@ export async function syncNhanhOrders(
         winEnd,
         page,
         100,
+        undefined,
+        cred,
       );
       totalPages = tp;
       for (const o of orders) {
@@ -278,7 +289,7 @@ export async function syncNhanhOrders(
   // NGUỒN COD MỚI (v3 payment.codAmount) — kéo theo mã đơn, CHẠY SONG SONG với cách tính
   // cũ (v2) để log đối chiếu ≥5 ngày rồi mới gỡ nhánh v2. Lỗi/thiếu token → Map rỗng →
   // tự lùi về COD tính kiểu v2 (không chặn đối soát).
-  const v3Money = await listNhanhOrdersV3Money(startStr, endStr);
+  const v3Money = await listNhanhOrdersV3Money(startStr, endStr, cred);
 
   // 3) Upsert thủ công (không có unique constraint trên nhanh_order_id). Bọc TRANSACTION
   //    + advisory lock cấp giao dịch để TUẦN TỰ HÓA nhiều lần sync chạy chồng nhau: nếu

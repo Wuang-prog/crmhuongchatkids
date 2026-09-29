@@ -298,6 +298,9 @@ export async function importNhanhSuccessOrders(
   };
 
   if (isNhanhMock()) return { ...base, reason: "nhanh_not_configured" };
+  // 30/09/2026 — job chưa cắm Nhanh (riêng hoặc dùng chung có chủ ý) thì THÔI: trước đây
+  // listNhanhOrders bên dưới gọi bằng tài khoản CHUNG → job khác sẽ hút đơn HCMAB về.
+  if (!cauHinh) return { ...base, reason: "nhanh_not_configured" };
 
   const startStr = opts.fromDate ?? NHANH_IMPORT_DEFAULT_FROM;
   const endStr = opts.toDate ?? vnDateStr(new Date());
@@ -353,6 +356,7 @@ export async function importNhanhSuccessOrders(
         page,
         100,
         { statuses: [...SUCCESS_STATUSES] },
+        cauHinh,
       );
       totalPages = tp;
       for (const o of orders) {

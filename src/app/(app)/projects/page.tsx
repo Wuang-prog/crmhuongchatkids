@@ -8,13 +8,25 @@ import { dsNguonNhanSu } from "@/lib/nhanh-nguon-nhan-su";
 import { ROLE_LABEL } from "@/lib/format";
 import { isAdsCryptoReady } from "@/lib/crypto";
 import { isNhanhConfigured } from "@/lib/nhanh";
+import { layCauHinhNhanh } from "@/lib/nhanh-cred";
+import type { CuaHangNhanhView } from "./nhanh-rieng-panel";
 import { ProjectsClient } from "./projects-client";
 import type { AdConfigView } from "./ad-config-form";
 import type { NhanhConfigView } from "./nhanh-config-form";
 
 export const metadata = { title: "Project & webhook · HC CRM" };
 
-export default async function ProjectsPage() {
+/** Số ngày còn lại tới hạn token Nhanh (ngoài render — luật purity). */
+function soNgayCon(han: Date | null): number | null {
+  return han ? Math.floor((han.getTime() - Date.now()) / 86_400_000) : null;
+}
+
+export default async function ProjectsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ nhanh_ok?: string; nhanh_loi?: string }>;
+}) {
+  const sp = await searchParams;
   const user = await requireUser();
   requireRolePage(user, ["admin", "ql"]);
   const list = await getProjectsForUser(user);
@@ -58,13 +70,30 @@ export default async function ProjectsPage() {
     // Nhân sự + ghi đè nguồn của từng job (21/09/2026). Hiện cho MỌI job có cấu hình
     // Nhanh, kể cả job chưa có dòng nhanh_settings — nếu không thì job mới không có
     // chỗ khai ghi đè.
-    const [teams, ghiDes] = await Promise.all([
+    const [teams, ghiDes, cauHinhs] = await Promise.all([
       Promise.all(projectIds.map((pid) => getProjectTeam(pid))),
       Promise.all(projectIds.map((pid) => dsNguonNhanSu(pid))),
+      Promise.all(projectIds.map((pid) => layCauHinhNhanh(pid))),
     ]);
     projectIds.forEach((pid, i) => {
       const cu = nRows.find((n) => n.projectId === pid);
       const theoUser = new Map(ghiDes[i].map((g) => [g.userId, g]));
+      const ch = cauHinhs[i];
+      const cuaHang: CuaHangNhanhView = !ch
+        ? { loai: "chua" }
+        : ch.dungChung
+          ? { loai: "chung" }
+          : {
+              loai: "rieng",
+              businessId: ch.businessId,
+              hetHan: cu?.nhanhTokenHetHan?.toISOString() ?? null,
+              conNgay: soNgayCon(cu?.nhanhTokenHetHan ?? null),
+              depotId: ch.depotId,
+              sourceId: cu?.sourceDefaultId ?? null,
+              sourceName: cu?.sourceDefault ?? "",
+              staffId: cu?.nhanhStaffId ? Number(cu.nhanhStaffId) : null,
+              staffName: cu?.nhanhStaffName ?? "",
+            };
       nhanhConfigs[pid] = {
         sourceDefault: cu?.sourceDefault || "TLsale",
         sourceInbox: cu?.sourceInbox ?? "",
@@ -72,6 +101,7 @@ export default async function ProjectsPage() {
         staffName: cu?.nhanhStaffName || "TLsale",
         staffId: cu?.nhanhStaffId ?? "",
         configured: nhanhConfigured,
+        cuaHang,
         nhanSu: teams[i].map((u) => {
           const g = theoUser.get(u.id);
           return {
@@ -89,6 +119,18 @@ export default async function ProjectsPage() {
 
   return (
     <div className="lg:max-h-[calc(100dvh-6.5rem)] lg:overflow-y-auto lg:pr-1">
+      {/* Kết quả kết nối cửa hàng Nhanh riêng (/api/nhanh/ket-noi/callback). */}
+      {sp.nhanh_ok && (
+        <p className="bg-status-chot/10 text-status-chot mb-3 rounded-lg p-3 text-sm">
+          Đã kết nối cửa hàng Nhanh #{sp.nhanh_ok}. Mở “Giao hàng Nhanh.vn” của job để chọn
+          kho, nguồn và nhân viên mặc định.
+        </p>
+      )}
+      {sp.nhanh_loi && (
+        <p className="bg-destructive/10 text-destructive mb-3 rounded-lg p-3 text-sm">
+          Kết nối Nhanh không thành công: {sp.nhanh_loi}
+        </p>
+      )}
       <ProjectsClient
         isAdmin={isAdmin}
         cryptoReady={isAdsCryptoReady()}

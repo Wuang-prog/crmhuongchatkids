@@ -139,8 +139,8 @@ export async function datPhiShipBaoKhach(
 }
 
 /** Danh sách hãng VC v3 (kèm services[].id — serviceId cần cho order/add v3 sau này). */
-export async function getNhanhCarriersV3(): Promise<NhanhCarrier[]> {
-  const j = (await postV3("/shipping/carrier", {})) as {
+export async function getNhanhCarriersV3(cred?: NhanhCred): Promise<NhanhCarrier[]> {
+  const j = (await postV3("/shipping/carrier", {}, cred)) as {
     code?: number;
     data?: unknown;
   } | null;
@@ -202,36 +202,40 @@ function objValues<T>(data: unknown): T[] {
 // Cache danh sách hãng VC (per-lambda 10'): hàm này gọi API NHANH THẬT, mà mỗi trang lead
 // đã chốt gọi 1 lần → phí + chậm + tốn quota. Chỉ cache KẾT QUẢ THẬT (không cache mock khi
 // API lỗi, để lượt sau thử lại). Hãng VC gần như không đổi.
-let carrierCache: { at: number; data: NhanhCarrier[] } | null = null;
-let dangLamMoiCarrier = false;
+// 30/09/2026 — NHIỀU CỬA HÀNG NHANH (HC COS có tài khoản riêng): cache theo businessId.
+const carrierCaches = new Map<string, { at: number; data: NhanhCarrier[] }>();
+const dangLamMoi = new Set<string>();
 const CARRIER_TTL_MS = 10 * 60 * 1000;
 
-/** Danh sách hãng vận chuyển (cache 10'). Lỗi API → danh sách dự phòng tối thiểu. */
-export async function getNhanhCarriers(): Promise<NhanhCarrier[]> {
+/** Danh sách hãng vận chuyển (cache 10'). Lỗi API → danh sách dự phòng tối thiểu.
+ *  `cred` trống = tài khoản chung (biến môi trường) như trước. */
+export async function getNhanhCarriers(cred?: NhanhCred): Promise<NhanhCarrier[]> {
+  const khoa = cred?.businessId ?? "env";
+  const carrierCache = carrierCaches.get(khoa) ?? null;
   if (carrierCache && Date.now() - carrierCache.at < CARRIER_TTL_MS) {
     return carrierCache.data;
   }
   // HẾT HẠN NHƯNG CÓ BẢN CŨ → trả ngay, gọi Nhanh làm mới ở nền (16/09/2026). Đo trang
   // khách: 205ms khi cache còn, 600ms khi hết hạn — cứ 10 phút lại có một người ăn
   // 400ms chờ Nhanh trả lời chỉ để nhận danh sách hãng VC y như cũ.
-  if (carrierCache && !dangLamMoiCarrier) {
-    dangLamMoiCarrier = true;
-    void getNhanhCarriersV3()
+  if (carrierCache && !dangLamMoi.has(khoa)) {
+    dangLamMoi.add(khoa);
+    void getNhanhCarriersV3(cred)
       .then((list) => {
-        if (list.length) carrierCache = { at: Date.now(), data: list };
+        if (list.length) carrierCaches.set(khoa, { at: Date.now(), data: list });
       })
       .catch((e) => console.error("[nhanh] làm mới hãng VC nền lỗi:", e))
       .finally(() => {
-        dangLamMoiCarrier = false;
+        dangLamMoi.delete(khoa);
       });
     return carrierCache.data;
   }
   const cacheReal = (list: NhanhCarrier[]) => {
-    carrierCache = { at: Date.now(), data: list };
+    carrierCaches.set(khoa, { at: Date.now(), data: list });
     return list;
   };
   try {
-    const list = await getNhanhCarriersV3();
+    const list = await getNhanhCarriersV3(cred);
     if (list.length) return cacheReal(list);
     console.error("[nhanh] /shipping/carrier trả danh sách RỖNG");
   } catch (e) {
@@ -280,6 +284,8 @@ export async function listNhanhOrders(
   page = 1,
   icpp = 100,
   opts?: ListNhanhOrdersOpts,
+  /** Tài khoản Nhanh của job (30/09/2026). Trống = tài khoản chung (biến môi trường). */
+  cred?: NhanhCred,
 ): Promise<{
   orders: NhanhOrderRow[];
   totalPages: number;
@@ -296,7 +302,8 @@ export async function listNhanhOrders(
   const tsTo = Math.floor(
     new Date(`${toDate}T23:59:59+07:00`).getTime() / 1000,
   );
-  const cursorKey = `${fromDate}|${toDate}|${opts?.statuses?.join(",") ?? ""}`;
+  // Con trỏ theo TỪNG cửa hàng — 2 job cùng quét một khoảng ngày không lẫn trang của nhau.
+  const cursorKey = `${cred?.businessId ?? "env"}|${fromDate}|${toDate}|${opts?.statuses?.join(",") ?? ""}`;
   if (page <= 1) orderListCursor.delete(cursorKey);
   const next = page > 1 ? orderListCursor.get(cursorKey) : undefined;
   if (page > 1 && next === undefined) {
@@ -310,7 +317,7 @@ export async function listNhanhOrders(
       ...(opts?.statuses?.length ? { statuses: opts.statuses } : {}),
     },
     paginator: { size: Math.min(icpp, 100), ...(next ? { next } : {}) },
-  })) as {
+  }, cred)) as {
     code?: number;
     paginator?: { next?: unknown };
     data?: Array<Record<string, unknown>>;

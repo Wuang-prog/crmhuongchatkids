@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { saveNhanhConfig, saveNguonNhanSu } from "./nhanh-actions";
+import { NhanhRiengPanel, type CuaHangNhanhView } from "./nhanh-rieng-panel";
 
 export type NguonNhanSuView = {
   userId: number;
@@ -28,6 +29,8 @@ export type NhanhConfigView = {
   configured: boolean; // đã cắm token thật (tắt mock) chưa
   /** Nhân sự của job + ghi đè nguồn/NV hiện có (21/09/2026). */
   nhanSu: NguonNhanSuView[];
+  /** Cửa hàng Nhanh của job: chung (HCMAB) / riêng (vd HC COS) / chưa cắm (30/09/2026). */
+  cuaHang: CuaHangNhanhView;
 };
 
 /** ID nguồn trên Nhanh đã tra thật (20/09/2026) — gợi ý khi khai ghi đè. */
@@ -92,7 +95,15 @@ export function NhanhConfigForm({
       <summary className="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm font-medium">
         <Truck className="text-muted-foreground size-4" aria-hidden />
         Giao hàng Nhanh.vn
-        {initial.configured ? (
+        {initial.cuaHang.loai === "rieng" ? (
+          <span className="bg-status-chot/10 text-status-chot rounded px-1.5 py-0.5 font-mono text-[10px] tracking-[0.05em] uppercase">
+            Cửa hàng riêng
+          </span>
+        ) : initial.cuaHang.loai === "chua" ? (
+          <span className="text-accent-warm bg-accent-warm/10 rounded px-1.5 py-0.5 font-mono text-[10px] tracking-[0.05em] uppercase">
+            Chưa cắm Nhanh
+          </span>
+        ) : initial.configured ? (
           <span className="bg-status-chot/10 text-status-chot rounded px-1.5 py-0.5 font-mono text-[10px] tracking-[0.05em] uppercase">
             Đã kết nối
           </span>
@@ -104,6 +115,10 @@ export function NhanhConfigForm({
       </summary>
 
       <div className="space-y-3 px-3 pt-1 pb-3">
+        <NhanhRiengPanel projectId={projectId} ch={initial.cuaHang} />
+        {/* Các ô nguồn/NV dưới đây là ID của cửa hàng CHUNG (HCMAB) — cửa hàng riêng chọn
+            ở khung trên, chỉ giữ "Nguồn riêng theo người". */}
+        {initial.cuaHang.loai === "chung" && (<>
         {!initial.configured && (
           <p className="text-muted-foreground text-xs">
             Chưa cắm API thật — đơn chỉ tạo thử, không đẩy ra Nhanh. Cấu hình dưới
@@ -217,6 +232,7 @@ export function NhanhConfigForm({
           {saving && <LoaderCircle className="animate-spin" />}
           Lưu
         </Button>
+        </>)}
 
         {/* GHI ĐÈ THEO NGƯỜI (21/09/2026) — người có tài khoản Nhanh riêng (vd CSKH)
             thì đơn của họ đi đúng nguồn + mã NV của họ, khỏi phải vào Nhanh sửa tay. */}

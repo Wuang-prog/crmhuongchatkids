@@ -6,6 +6,8 @@ import { db } from "@/db";
 import { nhanhSettings } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { datNguonNhanSu, xoaNguonNhanSu } from "@/lib/nhanh-nguon-nhan-su";
+import { layCauHinhNhanh } from "@/lib/nhanh-cred";
+import { danhMucCuaHang, type MucNhanh } from "@/lib/nhanh-ket-noi";
 
 type Result = { ok: true } | { ok: false; error: string };
 
@@ -147,6 +149,85 @@ export async function saveNguonNhanSu(input: {
     nhanhSaleId: saleIdRaw ? Number(saleIdRaw) : null,
     actorId: actor.id,
   });
+  revalidatePath("/projects");
+  return { ok: true };
+}
+
+// ── CỬA HÀNG NHANH RIÊNG (30/09/2026 — HC COS) ───────────────────────────────
+// Kết nối qua OAuth ở /api/nhanh/ket-noi. Sau khi nối, admin chọn kho / nguồn / NV mặc
+// định từ danh sách THẬT của cửa hàng đó (ID mỗi cửa hàng một khác — không dùng ID HCMAB).
+
+async function cuaHangRiengCuaJob(projectId: number) {
+  const c = await layCauHinhNhanh(projectId);
+  return c && !c.dungChung ? c : null;
+}
+
+export async function taiDanhMucNhanhRieng(projectId: number): Promise<
+  | { ok: true; kho: MucNhanh[]; nguon: MucNhanh[]; nhanVien: MucNhanh[]; loi?: string }
+  | { ok: false; error: string }
+> {
+  const actor = await requireUser();
+  if (actor.role !== "admin") return { ok: false, error: "Chỉ admin." };
+  const c = await cuaHangRiengCuaJob(Number(projectId));
+  if (!c) return { ok: false, error: "Job chưa kết nối cửa hàng Nhanh riêng." };
+  return { ok: true, ...(await danhMucCuaHang(c)) };
+}
+
+export async function luuCuaHangRieng(input: {
+  projectId: number;
+  depotId: number | null;
+  sourceId: number | null;
+  sourceName: string;
+  staffId: number | null;
+  staffName: string;
+}): Promise<Result> {
+  const actor = await requireUser();
+  if (actor.role !== "admin") return { ok: false, error: "Chỉ admin." };
+  const projectId = Number(input.projectId);
+  const c = await cuaHangRiengCuaJob(projectId);
+  if (!c) return { ok: false, error: "Job chưa kết nối cửa hàng Nhanh riêng." };
+  const so = (v: number | null) => (v != null && Number.isInteger(Number(v)) && Number(v) > 0 ? Number(v) : null);
+  // Chỉ nhận ID nằm trong danh sách thật của cửa hàng — không tin số trình duyệt gửi.
+  const dm = await danhMucCuaHang(c);
+  const kho = so(input.depotId);
+  const nguon = so(input.sourceId);
+  const nv = so(input.staffId);
+  if (kho && dm.kho.length && !dm.kho.some((x) => x.id === kho)) return { ok: false, error: "Kho không thuộc cửa hàng này." };
+  if (nguon && dm.nguon.length && !dm.nguon.some((x) => x.id === nguon)) return { ok: false, error: "Nguồn không thuộc cửa hàng này." };
+  if (nv && dm.nhanVien.length && !dm.nhanVien.some((x) => x.id === nv)) return { ok: false, error: "Nhân viên không thuộc cửa hàng này." };
+  await db
+    .update(nhanhSettings)
+    .set({
+      nhanhDepotId: kho,
+      sourceDefaultId: nguon,
+      sourceDefault: nguon ? input.sourceName.trim().slice(0, 100) : "",
+      nhanhStaffId: nv ? String(nv) : null,
+      nhanhStaffName: nv ? input.staffName.trim().slice(0, 100) : "",
+      updatedBy: actor.id,
+      updatedAt: new Date(),
+    })
+    .where(eq(nhanhSettings.projectId, projectId));
+  revalidatePath("/projects");
+  return { ok: true };
+}
+
+/** Gỡ cửa hàng riêng khỏi job (token xoá khỏi CRM; bên Nhanh tự hết hạn). */
+export async function ngatNhanhRieng(projectId: number): Promise<Result> {
+  const actor = await requireUser();
+  if (actor.role !== "admin") return { ok: false, error: "Chỉ admin." };
+  await db
+    .update(nhanhSettings)
+    .set({
+      nhanhAppId: null,
+      nhanhBusinessId: null,
+      nhanhTokenCipher: null,
+      nhanhTokenHetHan: null,
+      nhanhDepotId: null,
+      sourceDefaultId: null,
+      updatedBy: actor.id,
+      updatedAt: new Date(),
+    })
+    .where(eq(nhanhSettings.projectId, Number(projectId)));
   revalidatePath("/projects");
   return { ok: true };
 }

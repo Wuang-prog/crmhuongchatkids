@@ -2,7 +2,8 @@ import "server-only";
 import { and, eq, notInArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { nhanhProducts } from "@/db/schema";
-import { isNhanhV3Configured, postV3 } from "@/lib/nhanh";
+import { isNhanhV3Configured, postV3, type NhanhCred } from "@/lib/nhanh";
+import { dsCuaHangRieng } from "@/lib/nhanh-cred";
 
 // ════════════════════════════════════════════════════════════════════════════
 // ĐỒNG BỘ DANH MỤC SẢN PHẨM TỪ NHANH  (/v3.0/product/list)
@@ -19,8 +20,9 @@ import { isNhanhV3Configured, postV3 } from "@/lib/nhanh";
 // CHỈ ĐỌC từ Nhanh. Không tạo/sửa gì bên Nhanh.
 // ════════════════════════════════════════════════════════════════════════════
 
-/** Kho Hương Chất — tồn kho lấy theo đúng kho này (Nhanh có thể có nhiều kho). */
-const DEPOT_ID = 216221;
+/** Kho Hương Chất (cửa hàng CHUNG) — tồn kho lấy theo đúng kho này. Cửa hàng riêng dùng
+ *  kho đã chọn khi kết nối (nhanh_settings.nhanh_depot_id). */
+const DEPOT_CHUNG = 216221;
 
 type NhanhProductRow = {
   id?: number;
@@ -35,8 +37,8 @@ type NhanhProductRow = {
   };
 };
 
-function tonKho(p: NhanhProductRow): number | null {
-  const depot = p.inventory?.depots?.find((d) => d.id === DEPOT_ID);
+function tonKho(p: NhanhProductRow, depotId: number | null): number | null {
+  const depot = depotId ? p.inventory?.depots?.find((d) => d.id === depotId) : undefined;
   const v = depot?.remain ?? p.inventory?.remain;
   return typeof v === "number" ? v : null;
 }
@@ -56,10 +58,33 @@ export type KetQuaDongBoSP = {
  * id nhỏ nhất của trang vừa lấy. Có chốt chặn `MAX_TRANG` để một ngày nào đó Nhanh đổi
  * kiểu trả con trỏ thì vòng lặp dừng, chứ không quay vô hạn nuốt hết quota API.
  */
-export async function dongBoSanPhamNhanh(): Promise<KetQuaDongBoSP> {
-  if (!isNhanhV3Configured()) {
+export async function dongBoSanPhamNhanh(): Promise<KetQuaDongBoSP & { cuaHang?: Record<string, KetQuaDongBoSP> }> {
+  // 30/09/2026 — NHIỀU CỬA HÀNG: cửa hàng chung (biến môi trường, business_id '') + mọi
+  // cửa hàng riêng đã kết nối (vd HC COS). Mỗi cửa hàng một danh mục, không lẫn mã.
+  const cuaHang: Record<string, KetQuaDongBoSP> = {};
+  if (isNhanhV3Configured()) cuaHang["chung"] = await dongBoMotCuaHang("", undefined, DEPOT_CHUNG);
+  for (const ch of await dsCuaHangRieng()) {
+    cuaHang[ch.businessId] = await dongBoMotCuaHang(ch.businessId, ch, ch.depotId);
+  }
+  const ds = Object.values(cuaHang);
+  if (ds.length === 0) {
     return { ok: false, soTrang: 0, soSanPham: 0, soTatDi: 0, loi: "Chưa cấu hình Nhanh v3" };
   }
+  return {
+    ok: ds.every((x) => x.ok),
+    soTrang: ds.reduce((t, x) => t + x.soTrang, 0),
+    soSanPham: ds.reduce((t, x) => t + x.soSanPham, 0),
+    soTatDi: ds.reduce((t, x) => t + x.soTatDi, 0),
+    loi: ds.map((x) => x.loi).filter(Boolean).join(" | ") || undefined,
+    cuaHang,
+  };
+}
+
+async function dongBoMotCuaHang(
+  businessId: string,
+  cred: NhanhCred | undefined,
+  depotId: number | null,
+): Promise<KetQuaDongBoSP> {
 
   const MAX_TRANG = 60;
   const SIZE = 100;
@@ -71,7 +96,7 @@ export async function dongBoSanPhamNhanh(): Promise<KetQuaDongBoSP> {
     const j = (await postV3("/product/list", {
       filters: {},
       paginator: { size: SIZE, ...(next ? { next } : {}) },
-    })) as {
+    }, cred)) as {
       code?: number;
       messages?: unknown;
       paginator?: { next?: unknown };
@@ -94,12 +119,13 @@ export async function dongBoSanPhamNhanh(): Promise<KetQuaDongBoSP> {
     const rows = j.data
       .filter((p) => typeof p.id === "number" && p.name)
       .map((p) => ({
+        businessId,
         nhanhId: p.id!,
         code: p.code ?? null,
         name: String(p.name),
         weight: typeof p.shipping?.weight === "number" ? p.shipping.weight : null,
         price: typeof p.prices?.retail === "number" ? p.prices.retail : null,
-        remain: tonKho(p),
+        remain: tonKho(p, depotId),
         // status 1 = đang kinh doanh. Mã ngừng bán vẫn giữ lại trong bảng (đơn cũ còn
         // trỏ tới) nhưng cờ active=false để không hiện ra picker lúc lên đơn mới.
         active: p.status === 1,
@@ -112,7 +138,7 @@ export async function dongBoSanPhamNhanh(): Promise<KetQuaDongBoSP> {
         .insert(nhanhProducts)
         .values(rows)
         .onConflictDoUpdate({
-          target: nhanhProducts.nhanhId,
+          target: [nhanhProducts.businessId, nhanhProducts.nhanhId],
           set: {
             code: sql`excluded.code`,
             name: sql`excluded.name`,
@@ -147,7 +173,13 @@ export async function dongBoSanPhamNhanh(): Promise<KetQuaDongBoSP> {
     const r = await db
       .update(nhanhProducts)
       .set({ active: false })
-      .where(and(notInArray(nhanhProducts.nhanhId, thayId), eq(nhanhProducts.active, true)))
+      .where(
+        and(
+          eq(nhanhProducts.businessId, businessId),
+          notInArray(nhanhProducts.nhanhId, thayId),
+          eq(nhanhProducts.active, true),
+        ),
+      )
       .returning({ id: nhanhProducts.id });
     soTatDi = r.length;
   }

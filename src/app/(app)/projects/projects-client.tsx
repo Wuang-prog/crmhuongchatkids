@@ -64,6 +64,7 @@ const emptyNhanhConfig = (configured: boolean): NhanhConfigView => ({
   staffId: "",
   configured,
   nhanSu: [],
+  cuaHang: { loai: "chua" },
 });
 
 function CopyButton({ value, label }: { value: string; label: string }) {

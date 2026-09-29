@@ -42,7 +42,9 @@ describe("nguồn đơn Nhanh là cố định theo job", () => {
    * Không tầng nào đọc TÊN NGUỒN do trình duyệt gửi — chỉ cờ "bấm ở đâu".
    */
   it("bốn tầng ưu tiên nguồn, tầng cuối là TLsale", () => {
-    expect(ACTIONS).toContain('const NHANH_DEFAULT_SOURCE = "TLsale"');
+    // Cửa hàng chung (HCMAB) mặc định TLsale; cửa hàng riêng (HC COS, 30/09/2026) không mượn ID HCMAB.
+    expect(ACTIONS).toContain('const NHANH_DEFAULT_SOURCE = cuaHangRieng ? "" : "TLsale"');
+    expect(ACTIONS).toContain("const ID_CSKH_MAC_DINH = cuaHangRieng ? null : 9");
     expect(ACTIONS).toContain("ghiDe?.trafficSource?.trim() ||");
     expect(ACTIONS).toContain("nguonCskhPage ||");
     expect(ACTIONS).toContain("nguonLuong ||");
@@ -64,7 +66,7 @@ describe("nguồn đơn Nhanh là cố định theo job", () => {
   it("nguồn CSKH chỉ theo vai trò `cskh`, KHÔNG BAO GIỜ theo `resale`", () => {
     expect(ACTIONS).toContain('const laCskhPage = user.role === "cskh"');
     expect(ACTIONS).toContain('laCskhPage ? settings?.sourceCskh?.trim() || "CSKH" : null');
-    expect(ACTIONS).toContain("laCskhPage ? (settings?.sourceCskhId ?? 9) : null");
+    expect(ACTIONS).toContain("laCskhPage ? (settings?.sourceCskhId ?? ID_CSKH_MAC_DINH) : null");
     // Không dòng nào vừa nhắc resale vừa chọn nguồn CSKH.
     for (const dong of ACTIONS.split("\n")) {
       if (/"resale"/.test(dong)) expect(dong).not.toMatch(/sourceCskh|CSKH/);
@@ -108,7 +110,7 @@ describe("nguồn đơn Nhanh là cố định theo job", () => {
   // 28/09/2026 — chủ: "tất cả người trong hộp thư đều là nguồn đơn Nhanh là CSKH".
   it("đơn lên từ hộp thư mà job không khai nguồn hộp thư → CSKH (id 9)", () => {
     expect(ACTIONS).toContain('nguonInbox || settings?.sourceCskh?.trim() || "CSKH"');
-    expect(ACTIONS).toContain("(settings?.sourceCskhId ?? 9)");
+    expect(ACTIONS).toContain("(settings?.sourceCskhId ?? ID_CSKH_MAC_DINH)");
   });
 
   it("sửa đơn giữ nguồn của NGƯỜI TẠO đơn, không phải người đang sửa", () => {

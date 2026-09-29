@@ -132,3 +132,28 @@ export async function cacJobDungNhanh(): Promise<
   }
   return ra;
 }
+
+/**
+ * CỬA HÀNG NHANH RIÊNG đã kết nối (30/09/2026) — mỗi businessId một lần (2 job cùng một
+ * cửa hàng riêng thì đồng bộ 1 lần). Dùng cho đồng bộ danh mục sản phẩm.
+ */
+export async function dsCuaHangRieng(): Promise<(CauHinhNhanh & { projectId: number })[]> {
+  const rows = await db.query.nhanhSettings.findMany();
+  const ra = new Map<string, CauHinhNhanh & { projectId: number }>();
+  for (const row of rows) {
+    const c = tuBanGhi(row);
+    if (!c || c === "hong" || ra.has(c.businessId)) continue;
+    ra.set(c.businessId, { ...c, projectId: row.projectId });
+  }
+  return [...ra.values()];
+}
+
+/**
+ * Khoá danh mục sản phẩm của một job: "" = cửa hàng chung (biến môi trường), còn lại =
+ * businessId cửa hàng riêng. null = job chưa cắm Nhanh.
+ */
+export async function khoaCuaHang(projectId: number): Promise<string | null> {
+  const c = await layCauHinhNhanh(projectId);
+  if (!c) return null;
+  return c.dungChung ? "" : c.businessId;
+}

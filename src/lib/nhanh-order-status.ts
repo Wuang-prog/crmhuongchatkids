@@ -3,10 +3,11 @@ import { and, desc, eq, inArray, isNotNull, notInArray, sql } from "drizzle-orm"
 import { db } from "@/db";
 import { hideWholesaleByLeadCond } from "@/lib/wholesale";
 import { leadActivities, leads, shippingOrders, type User } from "@/db/schema";
-import { isNhanhV3Configured, mapNhanhStatus, postV3 } from "@/lib/nhanh";
+import { isNhanhV3Configured, mapNhanhStatus, postV3, type NhanhCred } from "@/lib/nhanh";
 import { SHIPPING_META, type ShippingStatusValue } from "@/lib/shipping-meta";
 import { capNhatHangMotLead } from "@/lib/ho-so-khach";
 import { nguonNhanhGhi } from "@/lib/nguon-don-lech";
+import { layCauHinhNhanh } from "@/lib/nhanh-cred";
 
 // ════════════════════════════════════════════════════════════════════════════
 // KÉO TRẠNG THÁI ĐƠN TỪ NHANH VỀ (không chờ webhook)
@@ -135,11 +136,11 @@ type DonNhanh = {
 };
 
 /** Hỏi Nhanh trạng thái hiện tại của một mẻ đơn (theo id). */
-async function hoiTrangThai(ids: string[]): Promise<Map<string, DonNhanh>> {
+async function hoiTrangThai(ids: string[], cred: NhanhCred): Promise<Map<string, DonNhanh>> {
   const j = (await postV3("/order/list", {
     filters: { ids: ids.map((s) => Number(s)).filter(Number.isFinite) },
     paginator: { size: Math.min(ids.length, 100) },
-  })) as { code?: number; data?: DonNhanh[] } | null;
+  }, cred)) as { code?: number; data?: DonNhanh[] } | null;
 
   const map = new Map<string, DonNhanh>();
   if (!j || j.code !== 1 || !Array.isArray(j.data)) return map;
@@ -148,6 +149,23 @@ async function hoiTrangThai(ids: string[]): Promise<Map<string, DonNhanh>> {
     if (id != null) map.set(String(id), o);
   }
   return map;
+}
+
+/**
+ * NHIỀU CỬA HÀNG NHANH (30/09/2026 — HC COS có tài khoản riêng): chia đơn theo JOB, hỏi
+ * Nhanh bằng tài khoản của đúng job (lib/nhanh-cred.ts). Job chưa cắm Nhanh → bỏ qua (không
+ * coi là "không còn trên Nhanh"). Trước đây mọi đơn hỏi bằng tài khoản chung.
+ */
+async function* meTheoJob<T extends { projectId: number }>(
+  ds: T[],
+): AsyncGenerator<{ me: T[]; cred: NhanhCred }> {
+  const theoJob = new Map<number, T[]>();
+  for (const d of ds) theoJob.set(d.projectId, [...(theoJob.get(d.projectId) ?? []), d]);
+  for (const [projectId, cua] of theoJob) {
+    const cred = await layCauHinhNhanh(projectId);
+    if (!cred) continue;
+    for (let i = 0; i < cua.length; i += CO_MOI_ME) yield { me: cua.slice(i, i + CO_MOI_ME), cred };
+  }
 }
 
 export async function dongBoTrangThaiDon(): Promise<KetQuaDongBoTrangThai> {
@@ -162,6 +180,7 @@ export async function dongBoTrangThaiDon(): Promise<KetQuaDongBoTrangThai> {
   const canHoi = await db
     .select({
       id: shippingOrders.id,
+      projectId: shippingOrders.projectId,
       leadId: shippingOrders.leadId,
       nhanhOrderId: shippingOrders.nhanhOrderId,
       status: shippingOrders.status,
@@ -185,11 +204,10 @@ export async function dongBoTrangThaiDon(): Promise<KetQuaDongBoTrangThai> {
   const khongCon: string[] = [];
   let giuNguyen = 0;
 
-  for (let i = 0; i < canHoi.length; i += CO_MOI_ME) {
-    const me = canHoi.slice(i, i + CO_MOI_ME);
+  for await (const { me, cred } of meTheoJob(canHoi)) {
     let ketQua: Map<string, DonNhanh>;
     try {
-      ketQua = await hoiTrangThai(me.map((d) => d.nhanhOrderId!));
+      ketQua = await hoiTrangThai(me.map((d) => d.nhanhOrderId!), cred);
     } catch (e) {
       // Một mẻ hỏng KHÔNG được làm hỏng cả lượt chạy: những mẻ khác vẫn cập nhật được,
       // mẻ này lượt sau hỏi lại.
@@ -269,6 +287,7 @@ export async function capNhatNguonNhanh(
   const canDoc = await db
     .select({
       id: shippingOrders.id,
+      projectId: shippingOrders.projectId,
       nhanhOrderId: shippingOrders.nhanhOrderId,
       nguonCu: shippingOrders.nhanhTrafficSource,
       status: shippingOrders.status,
@@ -291,11 +310,10 @@ export async function capNhatNguonNhanh(
   const now = new Date();
   let daDoc = 0;
   let daGhi = 0;
-  for (let i = 0; i < canDoc.length; i += CO_MOI_ME) {
-    const me = canDoc.slice(i, i + CO_MOI_ME);
+  for await (const { me, cred } of meTheoJob(canDoc)) {
     let ketQua: Map<string, DonNhanh>;
     try {
-      ketQua = await hoiTrangThai(me.map((d) => d.nhanhOrderId!));
+      ketQua = await hoiTrangThai(me.map((d) => d.nhanhOrderId!), cred);
     } catch (e) {
       console.error("[nguon don] mẻ lỗi:", e);
       continue;

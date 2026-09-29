@@ -33,6 +33,7 @@ import { NoProject } from "@/components/no-project";
 // cáo này ra số KHÁC các báo cáo đã lọc cùng kỳ, và QL nhìn thấy doanh số khách sỉ
 // mà sếp giữ riêng. Hàm trả undefined với admin nên admin vẫn thấy đủ.
 import { canSeeWholesale, hideWholesaleCond } from "@/lib/wholesale";
+import { khoaCuaHang } from "@/lib/nhanh-cred";
 
 export const metadata = { title: "Báo cáo sản phẩm · HC CRM" };
 
@@ -220,7 +221,13 @@ export default async function ProductReportPage({
       syncedAt: nhanhProducts.syncedAt,
     })
     .from(nhanhProducts)
-    .where(and(eq(nhanhProducts.active, true), gt(nhanhProducts.remain, 0)))
+    .where(
+      and(
+        eq(nhanhProducts.active, true),
+        gt(nhanhProducts.remain, 0),
+        eq(nhanhProducts.businessId, (await khoaCuaHang(pid)) ?? ""),
+      ),
+    )
     .orderBy(sql`${nhanhProducts.remain} desc`)
     .limit(200);
   const stockSyncedAt = stockRows[0]?.syncedAt ?? null;

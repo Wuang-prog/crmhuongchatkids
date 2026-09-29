@@ -72,6 +72,7 @@ import {
 import { lienKetNgoai } from "@/lib/lien-ket-hoi-thoai";
 import { HoSoKhachCard } from "./ho-so-khach-card";
 import { HangThanhVienBadge } from "@/components/hang-thanh-vien-badge";
+import { layCauHinhNhanh } from "@/lib/nhanh-cred";
 
 export const metadata = { title: "Chi tiết lead · HC CRM" };
 
@@ -308,8 +309,14 @@ export default async function LeadDetailPage({
     shipOrders.length > 0 || (canShip && (!isNhanhMock() || isManager));
   // Danh mục + nguồn đơn cho form lên đơn (chỉ khi có nút lên đơn).
   // Danh mục SP + cây địa giới (đọc DB, đã sync) — chọn mã thật + tồn kho + ID địa chỉ v3.
+  // Cửa hàng Nhanh CỦA JOB này (30/09/2026 — HC COS có cửa hàng riêng): hãng VC + danh mục
+  // SP lấy đúng cửa hàng; cửa hàng chung (HCMAB/HC3DO) = như cũ.
+  const cuaHangJob = hasShipping ? await layCauHinhNhanh(lead.projectId) : null;
   const [shipCarriers, shipProducts] = hasShipping
-    ? await Promise.all([getNhanhCarriers(), getNhanhProductPicks()])
+    ? await Promise.all([
+        getNhanhCarriers(cuaHangJob && !cuaHangJob.dungChung ? cuaHangJob : undefined),
+        getNhanhProductPicks(cuaHangJob && !cuaHangJob.dungChung ? cuaHangJob.businessId : ""),
+      ])
     : [[], []];
   // CÂY ĐỊA GIỚI KHÔNG CÒN NHÚNG VÀO TRANG NỮA (03/09/2026).
   // Đo thật trước khi sửa: trang này nặng 707 KB, tải 1.204 ms, `wardId` xuất hiện đúng

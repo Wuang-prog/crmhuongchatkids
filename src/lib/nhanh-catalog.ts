@@ -1,5 +1,5 @@
 import "server-only";
-import { asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { nhanhDiaGioiMoi, nhanhLocations, nhanhProducts } from "@/db/schema";
 import { boTienTo } from "@/lib/do-dia-gioi";
@@ -13,7 +13,8 @@ import { boTienTo } from "@/lib/do-dia-gioi";
 // lại. Cache 5' cắt hẳn phần lặp đó. Không đụng logic tiền/dialog.
 
 const CATALOG_TTL_MS = 5 * 60 * 1000;
-let productCache: { at: number; data: ProductPick[] } | null = null;
+// Theo cửa hàng Nhanh ("" = cửa hàng chung; businessId = cửa hàng riêng — 30/09/2026).
+const productCaches = new Map<string, { at: number; data: ProductPick[] }>();
 let locationCache: { at: number; data: CityNode[] } | null = null;
 
 export type ProductPick = {
@@ -37,7 +38,11 @@ export type ProductPick = {
  * Giờ xếp thuần theo TÊN. Tồn kho vẫn giữ trong bảng cho báo cáo /reports/product —
  * chỉ thôi dùng nó để quyết định thứ tự hay chặn lên đơn.
  */
-export async function getNhanhProductPicks(): Promise<ProductPick[]> {
+export async function getNhanhProductPicks(
+  /** Khoá cửa hàng của job (lib/nhanh-cred.ts `khoaCuaHang`). "" = cửa hàng chung. */
+  cuaHang = "",
+): Promise<ProductPick[]> {
+  const productCache = productCaches.get(cuaHang);
   if (productCache && Date.now() - productCache.at < CATALOG_TTL_MS) {
     return productCache.data;
   }
@@ -51,10 +56,10 @@ export async function getNhanhProductPicks(): Promise<ProductPick[]> {
       weight: nhanhProducts.weight,
     })
     .from(nhanhProducts)
-    .where(eq(nhanhProducts.active, true))
+    .where(and(eq(nhanhProducts.active, true), eq(nhanhProducts.businessId, cuaHang)))
     .orderBy(asc(nhanhProducts.name))
-    .limit(500);
-  productCache = { at: Date.now(), data: rows };
+    .limit(1000);
+  productCaches.set(cuaHang, { at: Date.now(), data: rows });
   return rows;
 }
 
@@ -149,10 +154,10 @@ export async function getNhanhLocationTree(): Promise<CityNode[]> {
 }
 
 /** Có danh mục SP đã sync chưa (để ẩn/hiện picker). */
-export async function hasNhanhCatalog(): Promise<boolean> {
+export async function hasNhanhCatalog(cuaHang = ""): Promise<boolean> {
   const [row] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(nhanhProducts)
-    .where(eq(nhanhProducts.active, true));
+    .where(and(eq(nhanhProducts.active, true), eq(nhanhProducts.businessId, cuaHang)));
   return (row?.n ?? 0) > 0;
 }

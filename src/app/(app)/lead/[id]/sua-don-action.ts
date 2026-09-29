@@ -217,12 +217,15 @@ export async function suaDonHang(input: SuaDonInput): Promise<SuaDonResult> {
   // của CSKH thì đơn vẫn phải nằm ở nguồn của CSKH đó, nếu không mỗi lần sửa là nguồn
   // nhảy sang TLsale và báo cáo theo nguồn lại lệch.
   const ghiDe = await docNguonNhanSu(lead.projectId, don.createdBy);
+  // Cửa hàng Nhanh RIÊNG (30/09/2026): không dùng ID mặc định của HCMAB (xem ship-actions).
+  const cuaHangRieng = !cauHinhNhanh.dungChung;
   const cfgSource =
-    ghiDe?.trafficSource?.trim() || settings?.sourceDefault?.trim() || "TLsale";
-  const cfgSourceId = ghiDe?.trafficSourceId ?? 31;
+    ghiDe?.trafficSource?.trim() || settings?.sourceDefault?.trim() || (cuaHangRieng ? "" : "TLsale");
+  const cfgSourceId =
+    ghiDe?.trafficSourceId ?? (cuaHangRieng ? (settings?.sourceDefaultId ?? null) : 31);
   const cfgSaleId =
     ghiDe?.nhanhSaleId ??
-    (settings?.nhanhStaffId ? Number(settings.nhanhStaffId) : 3666391);
+    (settings?.nhanhStaffId ? Number(settings.nhanhStaffId) : cuaHangRieng ? null : 3666391);
 
   // Khối lượng theo mã SP (server tra, không tin client) — như lúc tạo.
   const wantIds = [...new Set(items.map((it) => it.nhanhProductId as number))];
@@ -230,7 +233,12 @@ export async function suaDonHang(input: SuaDonInput): Promise<SuaDonResult> {
   const rows = await db
     .select({ id: nhanhProducts.nhanhId, w: nhanhProducts.weight })
     .from(nhanhProducts)
-    .where(inArray(nhanhProducts.nhanhId, wantIds));
+    .where(
+      and(
+        inArray(nhanhProducts.nhanhId, wantIds),
+        eq(nhanhProducts.businessId, cuaHangRieng ? cauHinhNhanh.businessId : ""),
+      ),
+    );
   for (const r of rows) if (r.w && r.w > 0) weightById.set(r.id, r.w);
 
   // Giữ nguyên appOrderId của lần tạo (đọc từ request đã lưu) — không sinh mã mới.
@@ -251,7 +259,7 @@ export async function suaDonHang(input: SuaDonInput): Promise<SuaDonResult> {
       customerDistrictId: input.districtId,
       customerWardId: input.wardId,
       nhanhSaleId: cfgSaleId,
-      depotId: cauHinhNhanh.depotId ?? 216221,
+      depotId: cauHinhNhanh.depotId ?? (cuaHangRieng ? null : 216221),
       trafficSource: cfgSource,
       trafficSourceId: cfgSourceId,
       codMoney: cod,

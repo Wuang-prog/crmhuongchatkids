@@ -118,7 +118,10 @@ export async function topSanPham(
     from dong d
     -- So bằng CHUỖI: Postgres không hứa tính vế regex trước khi ép d.ma::int trong điều
     -- kiện JOIN — một mã lạ là cả truy vấn chết.
-    left join nhanh_products np on np.nhanh_id::text = d.ma
+    -- Một dòng mỗi mã (30/09/2026 — nhiều cửa hàng Nhanh: trùng mã ở 2 cửa hàng thì JOIN
+    -- thẳng sẽ nhân đôi doanh thu).
+    left join (select distinct on (nhanh_id) nhanh_id, name from nhanh_products order by nhanh_id, business_id) np
+      on np.nhanh_id::text = d.ma
     group by d.ma
     having sum(d.tien) > 0
     order by sum(d.tien) desc

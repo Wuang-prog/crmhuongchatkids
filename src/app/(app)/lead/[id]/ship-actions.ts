@@ -293,10 +293,15 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
   const settings = await db.query.nhanhSettings.findFirst({
     where: eq(nhanhSettings.projectId, lead.projectId),
   });
-  const NHANH_DEFAULT_SOURCE = "TLsale";
-  const NHANH_DEFAULT_SOURCE_ID = 31; // TLsale = 31 (v3 dùng ID; đã tra sẵn)
-  const NHANH_DEFAULT_SALE_ID = 3666391;
-  const NHANH_DEFAULT_DEPOT_ID = 216221;
+  // Các ID mặc định dưới đây là của CỬA HÀNG CHUNG (HCMAB). Job có cửa hàng Nhanh RIÊNG
+  // (30/09/2026 — HC COS) KHÔNG được dùng chúng: ID nguồn/NV/kho khác nhau giữa các cửa
+  // hàng — lấy từ cấu hình đã chọn khi kết nối, chưa chọn thì để trống (Nhanh tự để trống).
+  const cuaHangRieng = !!settings?.nhanhBusinessId && !settings.nhanhDungChung;
+  const NHANH_DEFAULT_SOURCE = cuaHangRieng ? "" : "TLsale";
+  const NHANH_DEFAULT_SOURCE_ID = cuaHangRieng ? (settings?.sourceDefaultId ?? null) : 31; // TLsale = 31
+  const NHANH_DEFAULT_SALE_ID = cuaHangRieng ? null : 3666391;
+  const NHANH_DEFAULT_DEPOT_ID = cuaHangRieng ? null : 216221;
+  const ID_CSKH_MAC_DINH = cuaHangRieng ? null : 9;
   /**
    * NGUỒN ĐƠN — BỐN TẦNG, ƯU TIÊN TỪ TRÊN XUỐNG:
    *
@@ -320,7 +325,7 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
    */
   const ghiDe = await docNguonNhanSu(lead.projectId, user.id);
   const nguonCskhPage = laCskhPage ? settings?.sourceCskh?.trim() || "CSKH" : null;
-  const idCskhPage = laCskhPage ? (settings?.sourceCskhId ?? 9) : null;
+  const idCskhPage = laCskhPage ? (settings?.sourceCskhId ?? ID_CSKH_MAC_DINH) : null;
   const nguonInbox = settings?.sourceInbox?.trim() || null;
   const nguonLuong = input.tuHopThu
     ? nguonInbox || settings?.sourceCskh?.trim() || "CSKH"
@@ -328,7 +333,7 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
   const idLuong = input.tuHopThu
     ? nguonInbox
       ? (settings?.sourceInboxId ?? null)
-      : (settings?.sourceCskhId ?? 9)
+      : (settings?.sourceCskhId ?? ID_CSKH_MAC_DINH)
     : null;
   let cfgSource =
     ghiDe?.trafficSource?.trim() ||
@@ -450,7 +455,12 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
       const rows = await tx
         .select({ id: nhanhProducts.nhanhId, w: nhanhProducts.weight })
         .from(nhanhProducts)
-        .where(inArray(nhanhProducts.nhanhId, wantIds));
+        .where(
+          and(
+            inArray(nhanhProducts.nhanhId, wantIds),
+            eq(nhanhProducts.businessId, cauHinhNhanh.dungChung ? "" : cauHinhNhanh.businessId),
+          ),
+        );
       for (const r of rows) if (r.w && r.w > 0) weightById.set(r.id, r.w);
     }
 

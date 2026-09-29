@@ -681,6 +681,10 @@ export const nhanhSettings = pgTable("nhanh_settings", {
   // không có đường nào tự gỡ. Cờ này là van an toàn — chủ bật CÓ CHỦ Ý cho một job
   // cụ thể khi chấp nhận dùng chung gian hàng, thay vì để job đứng im chờ token.
   nhanhDungChung: boolean("nhanh_dung_chung").notNull().default(false),
+  /** ID nguồn mặc định trên Nhanh của cửa hàng riêng (migration 0061). */
+  sourceDefaultId: integer("source_default_id"),
+  /** Hạn token Nhanh (1 năm, không refresh — nhắc kết nối lại). */
+  nhanhTokenHetHan: timestamp("nhanh_token_het_han", { withTimezone: true }),
   updatedBy: integer("updated_by").references(() => users.id),
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()
@@ -695,6 +699,9 @@ export const nhanhProducts = pgTable(
   {
     id: serial("id").primaryKey(),
     nhanhId: integer("nhanh_id").notNull(), // id SP trên Nhanh
+    /** Cửa hàng Nhanh của sản phẩm: "" = cửa hàng chung (biến môi trường), khác = businessId
+     *  cửa hàng riêng của job (migration 0061). */
+    businessId: text("business_id").notNull().default(""),
     code: text("code"),
     name: text("name").notNull(),
     weight: integer("weight"), // gram (shipping.weight) — cần tính phí ship v3
@@ -707,7 +714,7 @@ export const nhanhProducts = pgTable(
       .defaultNow(),
   },
   (t) => [
-    uniqueIndex("nhanh_products_nhanh_id_uniq").on(t.nhanhId),
+    uniqueIndex("nhanh_products_cua_hang_uniq").on(t.businessId, t.nhanhId),
     index("nhanh_products_code_idx").on(t.code),
   ],
 );
