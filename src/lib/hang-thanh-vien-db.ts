@@ -1,6 +1,7 @@
 import "server-only";
+import { sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
-import { hangThanhVienCauHinh } from "@/db/schema";
+import { hangThanhVienCauHinh, leads } from "@/db/schema";
 import { chuanHoaDsHang, HANG_TV_MAC_DINH, type HangTv } from "@/lib/hang-thanh-vien";
 
 // Danh sách hạng thành viên admin đã lưu (1 dòng id = 1). Cache 60s trên globalThis — trang
@@ -30,4 +31,13 @@ export async function luuDsHangTv(ds: HangTv[], userId: number): Promise<void> {
       set: { ds, capNhatBoi: userId, capNhatLuc: new Date() },
     });
   g.__hangTv = { luc: Date.now(), ds };
+}
+
+/**
+ * Biểu thức SQL cùng nghĩa `tongHieuLuc()` — lọc / đếm theo hạng có tính cả nâng hạng tay:
+ * greatest(tong_mua, ngưỡng của hạng ghi đè). So với ngưỡng như tong_mua thường.
+ */
+export function tongHieuLucSql(ds: HangTv[]): SQL {
+  const nhanh = ds.map((h) => sql`when ${h.khoa} then ${h.tu}::bigint`);
+  return sql`greatest(${leads.tongMua}, case ${leads.hangTvGhiDe} ${sql.join(nhanh, sql` `)} else 0 end)`;
 }

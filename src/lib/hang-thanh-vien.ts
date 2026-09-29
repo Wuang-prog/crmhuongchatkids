@@ -110,3 +110,30 @@ export function taoKhoa(s: string): string {
     .replace(/^-+|-+$/g, "")
     .slice(0, 20);
 }
+
+/**
+ * HẠNG HIỆU LỰC (30/09/2026 — admin nâng hạng tay): cao hơn giữa hạng theo tổng mua và hạng
+ * admin đặt (`leads.hang_tv_ghi_de`). Ghi đè là SÀN — khách mua thêm vượt lên thì lên tiếp.
+ * Mã ghi đè không còn trong danh sách (admin xoá hạng đó) → bỏ qua. `nangTay` = đang nhờ
+ * ghi đè mới được hạng này.
+ */
+export function hangHieuLuc(
+  tongMua: number | null | undefined,
+  ghiDe: string | null | undefined,
+  ds: HangTv[] = HANG_TV_MAC_DINH,
+): (HangTv & { nangTay: boolean }) | null {
+  const theoTien = hangThanhVien(tongMua, ds);
+  const tay = ghiDe ? timHangTv(ghiDe, ds) : null;
+  if (tay && (!theoTien || tay.tu > theoTien.tu)) return { ...tay, nangTay: true };
+  return theoTien ? { ...theoTien, nangTay: false } : null;
+}
+
+/** Tổng mua "quy đổi" để lọc/đếm bằng SQL: max(tổng mua, ngưỡng của hạng ghi đè). */
+export function tongHieuLuc(
+  tongMua: number | null | undefined,
+  ghiDe: string | null | undefined,
+  ds: HangTv[] = HANG_TV_MAC_DINH,
+): number {
+  const tay = ghiDe ? timHangTv(ghiDe, ds) : null;
+  return Math.max(Number(tongMua ?? 0), tay?.tu ?? 0);
+}

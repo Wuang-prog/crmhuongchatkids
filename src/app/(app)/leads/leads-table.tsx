@@ -44,6 +44,7 @@ import { HangThanhVienBadge } from "@/components/hang-thanh-vien-badge";
 export type LeadRow = {
   /** Tổng đã mua (cùng SĐT) — hạng thành viên (29/09/2026). */
   tongMua: number;
+  hangTvGhiDe: string | null;
   id: number;
   name: string;
   phone: string;
@@ -217,7 +218,7 @@ export function LeadsTable({
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="font-medium">{l.name}</span>
                   {l.returning && <ReturningBadge />}
-                  <HangThanhVienBadge tongMua={l.tongMua} />
+                  <HangThanhVienBadge tongMua={l.tongMua} ghiDe={l.hangTvGhiDe} />
                   <HangKhachBadge
                     hang={l.hang?.hang}
                     nguDong={l.hang?.nguDong}
@@ -327,7 +328,7 @@ export function LeadsTable({
                     {l.name}
                   </Link>{" "}
                   {l.returning && <ReturningBadge />}
-                  <HangThanhVienBadge tongMua={l.tongMua} />
+                  <HangThanhVienBadge tongMua={l.tongMua} ghiDe={l.hangTvGhiDe} />
                   <HangKhachBadge
                     hang={l.hang?.hang}
                     nguDong={l.hang?.nguDong}

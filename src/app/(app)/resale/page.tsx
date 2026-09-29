@@ -144,7 +144,7 @@ function ResaleRow({
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="font-medium">{name}</span>
         <StatusBadge status={lead.status} />
-        <HangThanhVienBadge tongMua={lead.tongMua} />
+        <HangThanhVienBadge tongMua={lead.tongMua} ghiDe={lead.hangTvGhiDe} />
         <HangKhachBadge
           hang={don?.hang.hang}
           nguDong={don?.hang.nguDong}

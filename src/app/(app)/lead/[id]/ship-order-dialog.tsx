@@ -28,7 +28,7 @@ import { suaDonHang } from "./sua-don-action";
 // kiểm lại lần nữa với Nhanh.
 import type { BatDauSuaDon } from "@/lib/bat-dau-sua-don";
 import { ChonSanPham } from "./chon-san-pham";
-import { hangThanhVien } from "@/lib/hang-thanh-vien";
+import { hangHieuLuc } from "@/lib/hang-thanh-vien";
 import { useDsHangTv } from "@/components/hang-tv-context";
 
 export type ProductPick = {
@@ -136,12 +136,15 @@ export function ShipOrderDialog({
   dongTaiMua = null,
   suaDon = null,
   tongMua = 0,
+  hangTvGhiDe = null,
   nguonPageId = null,
 }: {
   /** Đơn từ hộp thư: biến thể nguồn page nhân viên chọn (máy chủ kiểm lại). */
   nguonPageId?: number | null;
   /** Tổng đã mua của khách (cùng SĐT) — HẠNG THÀNH VIÊN tự điền chiết khấu (29/09/2026). */
   tongMua?: number;
+  /** Hạng admin nâng tay — % giảm tự điền theo hạng hiệu lực. */
+  hangTvGhiDe?: string | null;
   leadId: number;
   /** Đang SỬA đơn Nhanh đã lên (còn Mới) — điền sẵn và gửi /order/edit thay vì tạo. */
   suaDon?: {
@@ -323,7 +326,7 @@ export function ShipOrderDialog({
   // HẠNG THÀNH VIÊN: đơn MỚI của khách có hạng tự điền % giảm theo hạng (admin chỉnh ở
   // /settings/hang-thanh-vien) — nhân viên sửa/xoá được. Đang SỬA đơn thì giữ CK của đơn.
   const dsHangTv = useDsHangTv();
-  const hangTv = hangThanhVien(tongMua, dsHangTv);
+  const hangTv = hangHieuLuc(tongMua, hangTvGhiDe, dsHangTv);
   const [chietKhau, setChietKhau] = useState(
     bd?.ckPct ?? (hangTv && !suaDon ? String(hangTv.giam) : ""),
   ); // CK % cả đơn

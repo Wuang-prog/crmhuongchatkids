@@ -22,8 +22,8 @@ import { Button } from "@/components/ui/button";
 import { CreateLeadDialog } from "@/app/(app)/leads/create-lead-dialog";
 import { HangThanhVienBadge } from "@/components/hang-thanh-vien-badge";
 import { Download, Gem } from "lucide-react";
-import { hangThanhVien, khoangHangTv, timHangTv, type HangTv } from "@/lib/hang-thanh-vien";
-import { layDsHangTv } from "@/lib/hang-thanh-vien-db";
+import { hangHieuLuc, khoangHangTv, timHangTv, type HangTv } from "@/lib/hang-thanh-vien";
+import { layDsHangTv, tongHieuLucSql } from "@/lib/hang-thanh-vien-db";
 import { MAU_TV } from "@/lib/mau-hang-tv";
 import { cn } from "@/lib/utils";
 
@@ -99,7 +99,7 @@ export default async function KhachHangListPage({
       where,
       // Đang lọc hạng thành viên → mua nhiều nhất lên đầu.
       orderBy: tv
-        ? [desc(leads.tongMua), desc(leads.createdAt)]
+        ? [desc(tongHieuLucSql(dsHangTv)), desc(leads.createdAt)]
         : xemHet
           ? [thuTuHang, desc(leads.createdAt)]
           : [desc(leads.createdAt)],
@@ -119,20 +119,20 @@ export default async function KhachHangListPage({
     // Đếm theo hạng thành viên trong phạm vi (bỏ điều kiện hạng TV đang chọn). Chỉ đếm
     // khách từ hạng thấp nhất trở lên, gom theo ngưỡng — số hạng do admin đặt.
     db
-      .select({ tong: leads.tongMua, n: count() })
+      .select({ tong: leads.tongMua, ghiDe: leads.hangTvGhiDe, n: count() })
       .from(leads)
       .where(
         and(
           ...conds,
           ...(dieuKienHang ? [dieuKienHang] : []),
-          sql`${leads.tongMua} >= ${dsHangTv[dsHangTv.length - 1].tu}`,
+          sql`${tongHieuLucSql(dsHangTv)} >= ${dsHangTv[dsHangTv.length - 1].tu}`,
         ),
       )
-      .groupBy(leads.tongMua)
+      .groupBy(leads.tongMua, leads.hangTvGhiDe)
       .then((r) => {
         const dem: Record<string, number> = {};
         for (const x of r) {
-          const h = hangThanhVien(x.tong, dsHangTv);
+          const h = hangHieuLuc(x.tong, x.ghiDe, dsHangTv);
           if (h) dem[h.khoa] = (dem[h.khoa] ?? 0) + Number(x.n);
         }
         return dem;
@@ -270,12 +270,12 @@ export default async function KhachHangListPage({
                     className={cn(
                       "bg-card border-border hover:border-primary/40 hc-lift block h-full rounded-lg border p-3 transition-colors focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none",
                       // Nền thẻ theo hạng thành viên (30/09/2026).
-                      theHang(l.tongMua, dsHangTv),
+                      theHang(l.tongMua, l.hangTvGhiDe, dsHangTv),
                     )}
                   >
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <span className="font-medium">{l.name}</span>
-                      <HangThanhVienBadge tongMua={l.tongMua} />
+                      <HangThanhVienBadge tongMua={l.tongMua} ghiDe={l.hangTvGhiDe} />
                       <HangKhachBadge
                         hang={t?.hang.hang}
                         nguDong={t?.hang.nguDong}
@@ -318,13 +318,12 @@ export default async function KhachHangListPage({
 /** Điều kiện SQL "khách thuộc hạng thành viên X" — cùng ngưỡng với hangThanhVien(). */
 function dkHangTv(h: HangTv, ds: HangTv[]): SQL {
   const { tu, den } = khoangHangTv(h, ds);
-  return den == null
-    ? sql`${leads.tongMua} >= ${tu}`
-    : sql`${leads.tongMua} >= ${tu} and ${leads.tongMua} < ${den}`;
+  const t = tongHieuLucSql(ds);
+  return den == null ? sql`${t} >= ${tu}` : sql`${t} >= ${tu} and ${t} < ${den}`;
 }
 
-function theHang(tongMua: number, ds: HangTv[]): string | undefined {
-  const h = hangThanhVien(tongMua, ds);
+function theHang(tongMua: number, ghiDe: string | null, ds: HangTv[]): string | undefined {
+  const h = hangHieuLuc(tongMua, ghiDe, ds);
   return h ? MAU_TV[h.mau].the : undefined;
 }
 

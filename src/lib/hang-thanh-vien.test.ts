@@ -3,10 +3,12 @@ import {
   chuanHoaDsHang,
   conThieuLenHang,
   HANG_TV_MAC_DINH,
+  hangHieuLuc,
   hangThanhVien,
   khoangHangTv,
   taoKhoa,
   timHangTv,
+  tongHieuLuc,
 } from "@/lib/hang-thanh-vien";
 
 describe("hạng thành viên — ngưỡng mặc định chủ chốt 30/09/2026", () => {
@@ -68,5 +70,25 @@ describe("chuanHoaDsHang — admin tự chỉnh", () => {
     expect(r.ok && r.ds[0].mau).toBe("silver");
     expect(chuanHoaDsHang(HANG_TV_MAC_DINH)).toEqual({ ok: true, ds: HANG_TV_MAC_DINH });
     expect(taoKhoa("Platinum VIP!")).toBe("platinum-vip");
+  });
+});
+
+describe("hangHieuLuc — admin nâng hạng tay là SÀN", () => {
+  it("nâng khách chưa hạng / Silver lên Gold", () => {
+    expect(hangHieuLuc(0, "gold")).toMatchObject({ khoa: "gold", nangTay: true });
+    expect(hangHieuLuc(6e6, "gold")).toMatchObject({ khoa: "gold", nangTay: true });
+  });
+  it("tổng mua vượt hạng nâng → hạng theo tiền thắng", () => {
+    expect(hangHieuLuc(5e7, "gold")).toMatchObject({ khoa: "diamond", nangTay: false });
+  });
+  it("không ghi đè / mã đã bị xoá → theo tổng mua", () => {
+    expect(hangHieuLuc(6e6, null)).toMatchObject({ khoa: "silver", nangTay: false });
+    expect(hangHieuLuc(6e6, "khong-con")).toMatchObject({ khoa: "silver", nangTay: false });
+    expect(hangHieuLuc(0, null)).toBeNull();
+  });
+  it("tongHieuLuc khớp hangHieuLuc (dùng cho lọc SQL)", () => {
+    for (const [t, g] of [[0, "gold"], [6e6, "platinum"], [5e7, "gold"], [3e6, null]] as const) {
+      expect(hangThanhVien(tongHieuLuc(t, g))?.khoa ?? null).toBe(hangHieuLuc(t, g)?.khoa ?? null);
+    }
   });
 });

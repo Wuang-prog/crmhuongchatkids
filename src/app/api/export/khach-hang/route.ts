@@ -2,15 +2,15 @@
 // viên: chỉ khách mình gọi (assigned_to) hoặc chăm (resale_user_id) — kể cả Sale Page.
 // Tiền (tổng đã mua) chỉ hiện khi được xem tiền khách đó (xemTienLead); hạng luôn hiện.
 import { NextRequest } from "next/server";
-import { and, desc, eq, gte, ilike, lt, or, type SQL } from "drizzle-orm";
+import { and, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { leads, projects, users } from "@/db/schema";
 import { alias } from "drizzle-orm/pg-core";
 import { getMemberProjectIds, jsonError, requireApiUser } from "@/lib/api";
 import { formatCsvDateTime } from "@/lib/format";
 import { STATUS_META } from "@/lib/status-meta";
-import { hangThanhVien, khoangHangTv, timHangTv } from "@/lib/hang-thanh-vien";
-import { layDsHangTv } from "@/lib/hang-thanh-vien-db";
+import { hangHieuLuc, khoangHangTv, timHangTv } from "@/lib/hang-thanh-vien";
+import { layDsHangTv, tongHieuLucSql } from "@/lib/hang-thanh-vien-db";
 import { ghiChuChamHien, laNguoiCham, xemTienLead, xemToanBoDon } from "@/lib/pham-vi-don";
 import { hideWholesaleCond } from "@/lib/wholesale";
 import { phanHoiBang } from "@/lib/xuat-excel";
@@ -53,8 +53,9 @@ export async function GET(req: NextRequest) {
     const tv = timHangTv(sp.get("tv"), dsHangTv);
     if (tv) {
       const { tu, den } = khoangHangTv(tv, dsHangTv);
-      conds.push(gte(leads.tongMua, tu));
-      if (den != null) conds.push(lt(leads.tongMua, den));
+      const t = tongHieuLucSql(dsHangTv);
+      conds.push(sql`${t} >= ${tu}`);
+      if (den != null) conds.push(sql`${t} < ${den}`);
     }
 
     // CHỈ CÁC CỘT CẦN (29/09/2026): lấy nguyên dòng lead (có source_meta landing, ghi chú dài)
@@ -68,6 +69,7 @@ export async function GET(req: NextRequest) {
         phone: leads.phone,
         address: leads.address,
         tongMua: leads.tongMua,
+        hangTvGhiDe: leads.hangTvGhiDe,
         hangKhach: leads.hangKhach,
         status: leads.status,
         product: leads.product,
@@ -106,14 +108,14 @@ export async function GET(req: NextRequest) {
       "Ghi chú chăm",
     ];
     const lines = rows.map((l) => {
-      const htv = hangThanhVien(l.tongMua, dsHangTv);
+      const htv = hangHieuLuc(l.tongMua, l.hangTvGhiDe, dsHangTv);
       const xemTien = xemTienLead(user, l);
       return [
         l.id,
         l.name,
         l.phone,
         l.address,
-        htv?.ten ?? "",
+        htv ? `${htv.ten}${htv.nangTay ? " (admin nâng)" : ""}` : "",
         htv?.giam ?? null,
         xemTien ? l.tongMua : null,
         TEN_HANG[l.hangKhach ?? "tiem_nang"] ?? "",

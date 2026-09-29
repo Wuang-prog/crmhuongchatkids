@@ -446,6 +446,7 @@ export default async function MyLeadsPage({
   const toCareLead = (l: Lead): CareLead => ({
     id: l.id,
     tongMua: l.tongMua,
+    hangTvGhiDe: l.hangTvGhiDe,
     name: l.name,
     phone: l.phone,
     status: l.status,

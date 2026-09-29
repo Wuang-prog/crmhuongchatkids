@@ -186,6 +186,13 @@ export const leads = pgTable(
     /** Tổng tiền đơn Nhanh ĐÃ GIAO của mọi hồ sơ cùng SĐT trong job — hạng thành viên
      *  (lib/hang-thanh-vien.ts, migration 0058). Tính lại đêm + khi đơn đổi trạng thái. */
     tongMua: bigint("tong_mua", { mode: "number" }).notNull().default(0),
+    /** ADMIN NÂNG HẠNG THÀNH VIÊN TAY (30/09/2026, migration 0063) — mã hạng (HangTv.khoa).
+     *  Là SÀN: hạng hiệu lực = cao hơn giữa hạng này và hạng theo tổng mua (hangHieuLuc).
+     *  Ghi cho MỌI hồ sơ cùng SĐT trong job, như tong_mua. */
+    hangTvGhiDe: text("hang_tv_ghi_de"),
+    hangTvGhiDeLyDo: text("hang_tv_ghi_de_ly_do"),
+    hangTvGhiDeBoi: integer("hang_tv_ghi_de_boi"),
+    hangTvGhiDeLuc: timestamp("hang_tv_ghi_de_luc", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

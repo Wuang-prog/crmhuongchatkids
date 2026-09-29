@@ -398,6 +398,7 @@ export default async function LeadDetailPage({
         key={`${shipCod ?? 0}|${lead.qty ?? 0}|${lead.name}|${lead.phone}|${lead.address ?? ""}`}
         leadId={lead.id}
         tongMua={lead.tongMua}
+        hangTvGhiDe={lead.hangTvGhiDe}
         defaultName={lead.name}
         defaultMobile={lead.phone}
         defaultAddress={lead.address ?? ""}
@@ -603,7 +604,7 @@ export default async function LeadDetailPage({
               </h1>
               <StatusBadge status={lead.status} />
               {returning && <ReturningBadge />}
-              <HangThanhVienBadge tongMua={lead.tongMua} />
+              <HangThanhVienBadge tongMua={lead.tongMua} ghiDe={lead.hangTvGhiDe} />
               {/* Hạng khách ngay cạnh tên — chưa mua (tiềm năng) thì không hiện. */}
               {thongKe && (
                 <HangKhachBadge

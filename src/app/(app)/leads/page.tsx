@@ -140,6 +140,7 @@ export default async function LeadsPage({
     dupOf: dupMap.get(l.id) ?? null,
     hang: thongKe.get(l.id)?.hang ?? null,
     tongMua: l.tongMua,
+    hangTvGhiDe: l.hangTvGhiDe,
   }));
 
   // Đếm điều kiện đang bật để (a) hiện số trên nút "Xóa lọc", (b) tự bung khối nâng cao

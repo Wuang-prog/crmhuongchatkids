@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { leadActivities, leads, projects } from "@/db/schema";
 import { normalizePhone } from "@/lib/phone";
 import { isWholesalePhone } from "@/lib/wholesale";
-import { hangThanhVien } from "@/lib/hang-thanh-vien";
+import { hangHieuLuc } from "@/lib/hang-thanh-vien";
 import { layDsHangTv } from "@/lib/hang-thanh-vien-db";
 import { cheTen, duoiSdt, ghiChuDonWeb, type DonWeb } from "@/lib/web-ket-noi";
 
@@ -83,13 +83,14 @@ export async function nhanDonWeb(
 export async function thongTinSdt(projectId: number, sdt: string) {
   const duoi = duoiSdt(sdt);
   if (!duoi) return null;
-  const r = await db.execute<{ tong: string | null; so_don: string | null; ten: string | null; co: boolean }>(sql`
+  const r = await db.execute<{ tong: string | null; ghi_de: string | null; so_don: string | null; ten: string | null; co: boolean }>(sql`
     with k as (
-      select id, name, tong_mua, created_at from leads
+      select id, name, tong_mua, hang_tv_ghi_de, created_at from leads
       where project_id = ${projectId}
         and right(regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g'), 9) = ${duoi}
     )
     select (select max(tong_mua) from k) as tong,
+           (select max(hang_tv_ghi_de) from k) as ghi_de,
            (select count(*) from shipping_orders s
              where s.lead_id in (select id from k) and s.status = 'da_giao' and s.is_mock = false) as so_don,
            (select name from k order by created_at desc limit 1) as ten,
@@ -97,7 +98,7 @@ export async function thongTinSdt(projectId: number, sdt: string) {
   const x = r.rows[0];
   if (!x?.co) return { co: false as const };
   const tong = Number(x.tong ?? 0);
-  return { co: true as const, tong, soDon: Number(x.so_don ?? 0), ten: x.ten ?? "", hang: hangThanhVien(tong, await layDsHangTv()) };
+  return { co: true as const, tong, soDon: Number(x.so_don ?? 0), ten: x.ten ?? "", hang: hangHieuLuc(tong, x.ghi_de, await layDsHangTv()) };
 }
 
 /** Bản RÚT GỌN cho web công khai: không tiền, không địa chỉ, tên đã che. */

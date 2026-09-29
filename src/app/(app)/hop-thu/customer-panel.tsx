@@ -57,6 +57,7 @@ export type DonTrongChat = {
   nguonPage: { chonId: number; bienThe: { id: number; ten: string }[] } | null;
   /** Tổng đã mua (cùng SĐT) — hạng thành viên tự điền chiết khấu (29/09/2026). */
   tongMua: number;
+  hangTvGhiDe: string | null;
   laThu: boolean;
   daCoDon: number;
   carriers: { id: number; name: string }[];
@@ -259,6 +260,7 @@ export function CustomerPanel({
                 key={`chat-${don.leadId}-${don.cod ?? 0}`}
                 leadId={don.leadId}
                 tongMua={don.tongMua}
+                hangTvGhiDe={don.hangTvGhiDe}
                 nguonPageId={nguonPageId ?? don.nguonPage?.chonId ?? null}
                 defaultName={don.ten}
                 defaultMobile={don.sdt}

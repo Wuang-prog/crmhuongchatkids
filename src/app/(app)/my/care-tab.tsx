@@ -40,6 +40,7 @@ export type CareLead = {
   id: number;
   /** Tổng đã mua (cùng SĐT) — hạng thành viên (29/09/2026). */
   tongMua: number;
+  hangTvGhiDe: string | null;
   name: string;
   phone: string;
   status: LeadStatusValue;
@@ -102,7 +103,7 @@ function CareRow({
             {splitImportCode(lead.name).name}
           </span>
           <StatusBadge status={lead.status} />
-          <HangThanhVienBadge tongMua={lead.tongMua} />
+          <HangThanhVienBadge tongMua={lead.tongMua} ghiDe={lead.hangTvGhiDe} />
           <HangKhachBadge
             hang={don?.hang.hang}
             nguDong={don?.hang.nguDong}
