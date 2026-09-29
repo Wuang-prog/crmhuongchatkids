@@ -5,6 +5,7 @@ import { leadActivities, leads, projects } from "@/db/schema";
 import { normalizePhone } from "@/lib/phone";
 import { isWholesalePhone } from "@/lib/wholesale";
 import { hangThanhVien } from "@/lib/hang-thanh-vien";
+import { layDsHangTv } from "@/lib/hang-thanh-vien-db";
 import { cheTen, duoiSdt, ghiChuDonWeb, type DonWeb } from "@/lib/web-ket-noi";
 
 /** Job nhận đơn web (mặc định HCMAB — Hương Chất Kids). */
@@ -96,7 +97,7 @@ export async function thongTinSdt(projectId: number, sdt: string) {
   const x = r.rows[0];
   if (!x?.co) return { co: false as const };
   const tong = Number(x.tong ?? 0);
-  return { co: true as const, tong, soDon: Number(x.so_don ?? 0), ten: x.ten ?? "", hang: hangThanhVien(tong) };
+  return { co: true as const, tong, soDon: Number(x.so_don ?? 0), ten: x.ten ?? "", hang: hangThanhVien(tong, await layDsHangTv()) };
 }
 
 /** Bản RÚT GỌN cho web công khai: không tiền, không địa chỉ, tên đã che. */

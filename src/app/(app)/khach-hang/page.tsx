@@ -22,7 +22,10 @@ import { Button } from "@/components/ui/button";
 import { CreateLeadDialog } from "@/app/(app)/leads/create-lead-dialog";
 import { HangThanhVienBadge } from "@/components/hang-thanh-vien-badge";
 import { Download, Gem } from "lucide-react";
-import { HANG_TV, isKhoaHangTv, khoangHangTv, type KhoaHangTv } from "@/lib/hang-thanh-vien";
+import { hangThanhVien, khoangHangTv, timHangTv, type HangTv } from "@/lib/hang-thanh-vien";
+import { layDsHangTv } from "@/lib/hang-thanh-vien-db";
+import { MAU_TV } from "@/lib/mau-hang-tv";
+import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Thông tin khách hàng · HC CRM" };
 
@@ -48,7 +51,9 @@ export default async function KhachHangListPage({
   // HẠNG THÀNH VIÊN (Silver/Gold/Diamond theo tổng đã mua — 30/09/2026). Khác "hạng khách"
   // ở trên: nhãn này mọi người đều thấy trên thẻ khách (để áp giảm giá) nên ai cũng lọc
   // được — phạm vi khách vẫn theo quyền (conds).
-  const tv: KhoaHangTv | "" = isKhoaHangTv(sp.tv) ? sp.tv : "";
+  const dsHangTv = await layDsHangTv();
+  const tvHang = timHangTv(sp.tv, dsHangTv);
+  const tv = tvHang?.khoa ?? "";
   const page = Math.max(1, Number(sp.page) || 1);
 
   const { project } = await getSelectedProject(user);
@@ -78,7 +83,7 @@ export default async function KhachHangListPage({
       ? sql`coalesce(${leads.hangKhach}, 'tiem_nang') = 'tiem_nang'`
       : eq(leads.hangKhach, hang)
     : null;
-  const dieuKienTv: SQL | null = tv ? dkHangTv(tv) : null;
+  const dieuKienTv: SQL | null = tvHang ? dkHangTv(tvHang, dsHangTv) : null;
   const where = and(
     ...conds,
     ...(dieuKienHang ? [dieuKienHang] : []),
@@ -111,16 +116,27 @@ export default async function KhachHangListPage({
           .groupBy(leads.hangKhach)
       : Promise.resolve([] as { hang: string | null; n: number }[]),
     user.role === "admin" || user.role === "ql" ? getProjectStaff(project.id) : [],
-    // Đếm theo hạng thành viên trong phạm vi (bỏ điều kiện hạng TV đang chọn).
+    // Đếm theo hạng thành viên trong phạm vi (bỏ điều kiện hạng TV đang chọn). Chỉ đếm
+    // khách từ hạng thấp nhất trở lên, gom theo ngưỡng — số hạng do admin đặt.
     db
-      .select({
-        diamond: sql<number>`count(*) filter (where ${dkHangTv("diamond")})::int`,
-        gold: sql<number>`count(*) filter (where ${dkHangTv("gold")})::int`,
-        silver: sql<number>`count(*) filter (where ${dkHangTv("silver")})::int`,
-      })
+      .select({ tong: leads.tongMua, n: count() })
       .from(leads)
-      .where(and(...conds, ...(dieuKienHang ? [dieuKienHang] : [])))
-      .then((r) => r[0]),
+      .where(
+        and(
+          ...conds,
+          ...(dieuKienHang ? [dieuKienHang] : []),
+          sql`${leads.tongMua} >= ${dsHangTv[dsHangTv.length - 1].tu}`,
+        ),
+      )
+      .groupBy(leads.tongMua)
+      .then((r) => {
+        const dem: Record<string, number> = {};
+        for (const x of r) {
+          const h = hangThanhVien(x.tong, dsHangTv);
+          if (h) dem[h.khoa] = (dem[h.khoa] ?? 0) + Number(x.n);
+        }
+        return dem;
+      }),
   ]);
   const tk = await thongKeMuaTheoLead(rows.map((r) => r.id), user);
   const soTheoHang = new Map<string, number>();
@@ -145,7 +161,7 @@ export default async function KhachHangListPage({
         className="mb-3 lg:flex-none"
         icon={IdCard}
         title="Thông tin khách hàng"
-        description={`${project.name} · ${Number(total).toLocaleString("vi-VN")} khách${hang ? ` · ${HANG_META[hang as HangKhach].label}` : ""}${tv ? ` · ${HANG_TV.find((h) => h.khoa === tv)!.ten}` : ""}`}
+        description={`${project.name} · ${Number(total).toLocaleString("vi-VN")} khách${hang ? ` · ${HANG_META[hang as HangKhach].label}` : ""}${tvHang ? ` · ${tvHang.ten}` : ""}`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button asChild variant="outline" size="sm" className="h-9 pointer-coarse:min-h-11">
@@ -192,11 +208,11 @@ export default async function KhachHangListPage({
         >
           Tất cả
         </Link>
-        {HANG_TV.map((h) => (
+        {dsHangTv.map((h) => (
           <Link
             key={h.khoa}
             href={href({ tv: h.khoa, page: 1 })}
-            className={chipTvCls(h.khoa, tv === h.khoa)}
+            className={chipTvCls(h, tv === h.khoa)}
             aria-current={tv === h.khoa ? "page" : undefined}
             title={`${h.ten}: tổng đã mua từ ${(h.tu / 1e6).toLocaleString("vi-VN")}tr — giảm ${h.giam}%`}
           >
@@ -251,7 +267,11 @@ export default async function KhachHangListPage({
                 <li key={l.id}>
                   <Link
                     href={`/khach-hang/${l.id}`}
-                    className="bg-card border-border hover:border-primary/40 hc-lift block h-full rounded-lg border p-3 transition-colors focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
+                    className={cn(
+                      "bg-card border-border hover:border-primary/40 hc-lift block h-full rounded-lg border p-3 transition-colors focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none",
+                      // Nền thẻ theo hạng thành viên (30/09/2026).
+                      theHang(l.tongMua, dsHangTv),
+                    )}
                   >
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <span className="font-medium">{l.name}</span>
@@ -296,22 +316,21 @@ export default async function KhachHangListPage({
 }
 
 /** Điều kiện SQL "khách thuộc hạng thành viên X" — cùng ngưỡng với hangThanhVien(). */
-function dkHangTv(khoa: KhoaHangTv): SQL {
-  const { tu, den } = khoangHangTv(khoa);
+function dkHangTv(h: HangTv, ds: HangTv[]): SQL {
+  const { tu, den } = khoangHangTv(h, ds);
   return den == null
     ? sql`${leads.tongMua} >= ${tu}`
     : sql`${leads.tongMua} >= ${tu} and ${leads.tongMua} < ${den}`;
 }
 
-const MAU_TV: Record<KhoaHangTv, string> = {
-  silver: "border-slate-400 bg-slate-600 text-white",
-  gold: "border-amber-500 bg-amber-500 text-white",
-  diamond: "border-sky-500 bg-sky-600 text-white",
-};
+function theHang(tongMua: number, ds: HangTv[]): string | undefined {
+  const h = hangThanhVien(tongMua, ds);
+  return h ? MAU_TV[h.mau].the : undefined;
+}
 
-function chipTvCls(khoa: KhoaHangTv, dang: boolean) {
+function chipTvCls(h: HangTv, dang: boolean) {
   return dang
-    ? `inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold transition-colors pointer-coarse:min-h-11 ${MAU_TV[khoa]}`
+    ? `inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold shadow-sm transition-colors pointer-coarse:min-h-11 ${MAU_TV[h.mau].chip}`
     : chipCls(false);
 }
 

@@ -15,6 +15,8 @@ import { getSelectedProject } from "@/lib/scope";
 import { hideWholesaleCond } from "@/lib/wholesale";
 import { khongTuHopThuCond } from "@/lib/nguon-inbox";
 import type { NavBadges } from "@/components/app-nav";
+import { HangTvProvider } from "@/components/hang-tv-context";
+import { layDsHangTv } from "@/lib/hang-thanh-vien-db";
 
 export default async function AppLayout({
   children,
@@ -25,7 +27,10 @@ export default async function AppLayout({
   const { projects, project } = await getSelectedProject(user);
 
   // Đội TLsale (Telesale + resale không khai nguồn CSKH) không vào hộp thư page.
-  const anHopThu = !(await xemHopThu(user));
+  const [anHopThu, dsHangTv] = await Promise.all([
+    xemHopThu(user).then((x) => !x),
+    layDsHangTv(),
+  ]);
   const sidebarUser = { displayName: user.displayName, role: user.role, anHopThu };
   const sidebarProjects = projects.map((p) => ({ id: p.id, name: p.name }));
   const selectedProjectId = project?.id ?? null;
@@ -83,6 +88,7 @@ export default async function AppLayout({
   // Trang vừa màn = không thanh cuộn; trang dài (list/bảng) chỉ cuộn TRONG main, không
   // đẩy cả cửa sổ. Áp cho MỌI trang cùng lúc.
   return (
+    <HangTvProvider ds={dsHangTv}>
     <div className="hc-app-bg flex h-dvh overflow-hidden">
       <AppSidebar
         user={sidebarUser}
@@ -110,5 +116,6 @@ export default async function AppLayout({
       {/* Số đỏ trên biểu tượng app — chỉ người vào được hộp thư. */}
       {!anHopThu && <HuyHieuApp />}
     </div>
+    </HangTvProvider>
   );
 }

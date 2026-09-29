@@ -36,6 +36,7 @@ import {
   UsersRound,
   Webhook,
   type LucideIcon,
+  Gem,
   Globe,
   NotebookPen,
 } from "lucide-react";
@@ -128,6 +129,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/import", label: "Import CSV", Icon: FileUp },
         { href: "/settings/channels", label: "Kênh chat", Icon: Link2 },
         { href: "/settings/web", label: "Kết nối web", Icon: Globe },
+        { href: "/settings/hang-thanh-vien", label: "Hạng thành viên", Icon: Gem },
       ],
     },
   ],

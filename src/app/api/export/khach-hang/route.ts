@@ -9,7 +9,8 @@ import { alias } from "drizzle-orm/pg-core";
 import { getMemberProjectIds, jsonError, requireApiUser } from "@/lib/api";
 import { formatCsvDateTime } from "@/lib/format";
 import { STATUS_META } from "@/lib/status-meta";
-import { hangThanhVien, isKhoaHangTv, khoangHangTv } from "@/lib/hang-thanh-vien";
+import { hangThanhVien, khoangHangTv, timHangTv } from "@/lib/hang-thanh-vien";
+import { layDsHangTv } from "@/lib/hang-thanh-vien-db";
 import { ghiChuChamHien, laNguoiCham, xemTienLead, xemToanBoDon } from "@/lib/pham-vi-don";
 import { hideWholesaleCond } from "@/lib/wholesale";
 import { phanHoiBang } from "@/lib/xuat-excel";
@@ -48,9 +49,10 @@ export async function GET(req: NextRequest) {
     const q = (sp.get("q") ?? "").trim();
     if (q.length >= 2) conds.push(or(ilike(leads.phone, `%${q}%`), ilike(leads.name, `%${q}%`))!);
     // Lọc hạng thành viên — cùng bộ lọc trang Thông tin khách hàng (30/09/2026).
-    const tv = sp.get("tv");
-    if (isKhoaHangTv(tv)) {
-      const { tu, den } = khoangHangTv(tv);
+    const dsHangTv = await layDsHangTv();
+    const tv = timHangTv(sp.get("tv"), dsHangTv);
+    if (tv) {
+      const { tu, den } = khoangHangTv(tv, dsHangTv);
       conds.push(gte(leads.tongMua, tu));
       if (den != null) conds.push(lt(leads.tongMua, den));
     }
@@ -104,7 +106,7 @@ export async function GET(req: NextRequest) {
       "Ghi chú chăm",
     ];
     const lines = rows.map((l) => {
-      const htv = hangThanhVien(l.tongMua);
+      const htv = hangThanhVien(l.tongMua, dsHangTv);
       const xemTien = xemTienLead(user, l);
       return [
         l.id,
@@ -127,7 +129,7 @@ export async function GET(req: NextRequest) {
     });
     return phanHoiBang({
       req,
-      tenFile: `khach-hang-${project.slug}${isKhoaHangTv(tv) ? `-${tv}` : ""}-${new Date().toISOString().slice(0, 10)}`,
+      tenFile: `khach-hang-${project.slug}${tv ? `-${tv.khoa}` : ""}-${new Date().toISOString().slice(0, 10)}`,
       tenSheet: "Khach hang",
       header,
       rows: lines,

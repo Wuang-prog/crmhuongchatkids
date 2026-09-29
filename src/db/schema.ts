@@ -1490,3 +1490,14 @@ export const thongBaoDaGui = pgTable(
   },
   (t) => [index("thong_bao_da_gui_luc_idx").on(t.luc)],
 );
+
+/**
+ * HẠNG THÀNH VIÊN DO ADMIN CHỈNH (30/09/2026, migration 0062) — 1 dòng (id = 1). `ds` =
+ * mảng HangTv (lib/hang-thanh-vien.ts), đọc qua layDsHangTv(). Chưa có dòng = mặc định.
+ */
+export const hangThanhVienCauHinh = pgTable("hang_thanh_vien_cau_hinh", {
+  id: integer("id").primaryKey().default(1),
+  ds: jsonb("ds").notNull(),
+  capNhatBoi: integer("cap_nhat_boi").references(() => users.id),
+  capNhatLuc: timestamp("cap_nhat_luc", { withTimezone: true }).notNull().defaultNow(),
+});

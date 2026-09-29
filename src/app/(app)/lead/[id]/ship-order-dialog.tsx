@@ -29,6 +29,7 @@ import { suaDonHang } from "./sua-don-action";
 import type { BatDauSuaDon } from "@/lib/bat-dau-sua-don";
 import { ChonSanPham } from "./chon-san-pham";
 import { hangThanhVien } from "@/lib/hang-thanh-vien";
+import { useDsHangTv } from "@/components/hang-tv-context";
 
 export type ProductPick = {
   nhanhId: number;
@@ -319,9 +320,10 @@ export function ShipOrderDialog({
   );
   const [shipFee, setShipFee] = useState(bd?.shipFee ?? "");
   const [deposit, setDeposit] = useState(bd?.deposit ?? "");
-  // HẠNG THÀNH VIÊN (29/09/2026): đơn MỚI của khách Silver/Gold/Diamond tự điền % giảm
-  // (5/10/12%) — nhân viên sửa/xoá được. Đang SỬA đơn thì giữ CK của đơn.
-  const hangTv = hangThanhVien(tongMua);
+  // HẠNG THÀNH VIÊN: đơn MỚI của khách có hạng tự điền % giảm theo hạng (admin chỉnh ở
+  // /settings/hang-thanh-vien) — nhân viên sửa/xoá được. Đang SỬA đơn thì giữ CK của đơn.
+  const dsHangTv = useDsHangTv();
+  const hangTv = hangThanhVien(tongMua, dsHangTv);
   const [chietKhau, setChietKhau] = useState(
     bd?.ckPct ?? (hangTv && !suaDon ? String(hangTv.giam) : ""),
   ); // CK % cả đơn

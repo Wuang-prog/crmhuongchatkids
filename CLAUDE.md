@@ -275,7 +275,7 @@ Phase 2: cron nhắc quá hạn (CHƯA có kênh gửi — Zalo notify vẫn Pha
 
 ## HẠNG THÀNH VIÊN (29/09/2026, migration 0058, `lib/hang-thanh-vien.ts`)
 
-- Chủ chốt: **Silver 5–50tr giảm 5% · Gold 50–100tr giảm 10% · Diamond từ 100tr giảm 12%**; dưới 5tr không hạng. Ngưỡng/% chỉ sửa mảng `HANG_TV`.
+- **30/09/2026 — ADMIN TỰ CHỈNH** ở `/settings/hang-thanh-vien` (bảng `hang_thanh_vien_cau_hinh` 1 dòng jsonb, migration 0062; đọc `layDsHangTv()` cache 60s; client `useDsHangTv()` do layout `(app)` phát qua `HangTvProvider`). Mặc định chủ chốt: **Silver 5–20tr −5% · Gold 20–40tr −10% · Diamond 40–100tr −12% · Platinum từ 100tr −15%** (% Platinum em đặt tạm, chủ chưa nói). Mọi hàm trong `lib/hang-thanh-vien.ts` nhận `ds` — ĐỪNG gọi không truyền `ds` ở chỗ mới (sẽ dùng mặc định, lệch cấu hình). Màu nền theo hạng: `lib/mau-hang-tv.ts` (class viết nguyên chuỗi cho Tailwind).
 - Theo `leads.tong_mua` = tổng `cod_amount` đơn Nhanh ĐÃ GIAO của mọi hồ sơ CÙNG SĐT (9 số cuối) trong job — KHÔNG lọc theo người xem (quyền lợi của khách). Tính trong `capNhatHangKhach` → `capNhatTongMua` (cron tinh-hang-khach đêm + khi đơn đổi trạng thái).
 - Nhãn `HangThanhVienBadge` (chỉ hạng + %, KHÔNG hiện số tiền) ở trang khách, hồ sơ 360, Thông tin khách hàng, /leads, thẻ chăm sóc /my, /resale. Lên đơn MỚI tự điền CK % theo hạng (sửa được; đang sửa đơn thì giữ CK cũ).
 
