@@ -6,7 +6,7 @@ import { nhanhProducts } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getSelectedProject, requireRolePage } from "@/lib/scope";
 import { khoaCuaHang } from "@/lib/nhanh-cred";
-import { dongSpSql, slDongSql } from "@/lib/tien-hang-don";
+import { dongSpSql, slDongSql, tenDongSql } from "@/lib/tien-hang-don";
 import { formatDateTime, formatMoney, vnDateString } from "@/lib/format";
 import { PageHeader } from "@/components/page-header";
 import { NoProject } from "@/components/no-project";
@@ -110,7 +110,7 @@ async function BangDon({
   const khoang = sql`s.created_at >= ${`${tu}T00:00:00+07:00`}::timestamptz and s.created_at < (${`${den}T00:00:00+07:00`}::timestamptz + interval '1 day')`;
   // Khách sỉ sếp giữ riêng — kho không thấy (như mọi báo cáo người không phải admin).
   const pham = sql`s.project_id = ${projectId} and s.is_mock = false and l.wholesale = false and ${khoang}`;
-  const tim = q.length >= 2 ? sql`and (s.nhanh_order_id ilike ${`%${q}%`} or exists (select 1 from jsonb_array_elements(${dongSpSql("s")}) p where p->>'name' ilike ${`%${q}%`}))` : sql``;
+  const tim = q.length >= 2 ? sql`and (s.nhanh_order_id ilike ${`%${q}%`} or exists (select 1 from jsonb_array_elements(${dongSpSql("s")}) p where ${tenDongSql("p")} ilike ${`%${q}%`}))` : sql``;
   const [dem, rows] = await Promise.all([
     db.execute<{ status: string; n: number }>(sql`
       select s.status::text as status, count(*)::int as n
@@ -132,7 +132,7 @@ async function BangDon({
              coalesce(nullif(s.carrier, ''), nullif(s.raw_response->'data'->'carrier'->>'name', '')) as carrier,
              nullif(s.raw_response->'data'->'carrier'->>'carrierCode', '') as van_don,
              s.cod_amount as cod,
-             (select string_agg(coalesce(p->>'name', p->>'code', '?') || ' ×' || ${slDongSql("p")}::int, ' · ')
+             (select string_agg(coalesce(${tenDongSql("p")}, p->>'code', p->>'productCode', '?') || ' ×' || ${slDongSql("p")}::int, ' · ')
                 from jsonb_array_elements(${dongSpSql("s")}) p) as hang,
              (select sum(${slDongSql("p")}) from jsonb_array_elements(${dongSpSql("s")}) p) as sl
       from shipping_orders s join leads l on l.id = s.lead_id

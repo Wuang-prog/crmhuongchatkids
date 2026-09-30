@@ -2,7 +2,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import type { User } from "@/db/schema";
-import { dongSpSql, slDongSql, tienDongSql } from "@/lib/tien-hang-don";
+import { dongSpSql, slDongSql, tienDongSql, maDongSql, tenDongSql } from "@/lib/tien-hang-don";
 import { canSeeWholesale } from "@/lib/wholesale";
 import type { PhanTichSp } from "@/lib/phan-tich-san-pham";
 
@@ -79,8 +79,8 @@ async function phanTichSanPhamGoc(
              s.status::text as st,
              s.created_at as luc,
              nullif(regexp_replace(coalesce(l.phone, ''), '[^0-9]', '', 'g'), '') as sdt,
-             nullif(p->>'id', '') as ma,
-             p->>'name' as ten_don,
+             ${maDongSql("p")} as ma,
+             ${tenDongSql("p")} as ten_don,
              ${slDongSql("p")} as sl,
              ${tienDongSql("s", "p")} as tien
       from shipping_orders s

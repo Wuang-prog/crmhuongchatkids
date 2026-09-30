@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { mucTieuCaNhan, nhomBanHang, type User } from "@/db/schema";
 import { chuDon, chuanHoaTen, dungTraCuu, phanTram, type DongNhanSu } from "@/lib/nhan-su-ban-hang";
 import { docNhanSuBanHang, soLieuBanHang } from "@/lib/so-lieu-ban-hang";
-import { donTinhDoanhThuSql, dongSpSql, slDongSql, tienDongSql } from "@/lib/tien-hang-don";
+import { donTinhDoanhThuSql, dongSpSql, slDongSql, tienDongSql, tenDongSql } from "@/lib/tien-hang-don";
 import { mucTieuCuaKy, thangCuaKy, type Ky } from "@/lib/ky-loc";
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -74,7 +74,7 @@ export async function sanPhamCuaDon(
   dk: SQL,
 ): Promise<{ ten: string; soLuong: number; tien: number }[]> {
   const r = await db.execute<{ ten: string; sl: string; tien: string }>(sql`
-    select coalesce(nullif(btrim(p->>'name'), ''), '(không tên)') as ten,
+    select coalesce(${tenDongSql("p")}, '(không tên)') as ten,
            sum(${slDongSql("p")}) as sl,
            sum(${tienDongSql("s", "p")}) as tien
     from shipping_orders s

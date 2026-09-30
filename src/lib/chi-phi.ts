@@ -5,7 +5,7 @@ import { cauHinhTaiChinh, chiPhi, users, type User } from "@/db/schema";
 import { vnDateString } from "@/lib/format";
 import { layChiTieuMetaJob, type ChiTieuMeta } from "@/lib/chi-tieu-meta";
 import { laLoaiChiPhi, type LoaiChiPhi, type TongChiPhi } from "@/lib/tai-chinh";
-import { dongSpSql, donTinhDoanhThuSql, slDongSql, tienDongSql } from "@/lib/tien-hang-don";
+import { dongSpSql, donTinhDoanhThuSql, slDongSql, tienDongSql, maDongSql, tenDongSql } from "@/lib/tien-hang-don";
 
 // SỔ CHI PHÍ + GIÁ VỐN + TOP SẢN PHẨM (25/09/2026). Phần tính thuần ở lib/tai-chinh.ts.
 
@@ -102,8 +102,8 @@ export async function topSanPham(
     tien: string | null;
   }>(sql`
     with dong as (
-      select nullif(p->>'id', '') as ma,
-             p->>'name' as ten_don,
+      select ${maDongSql("p")} as ma,
+             ${tenDongSql("p")} as ten_don,
              ${slDongSql("p")} as sl,
              ${tienDongSql("s", "p")} as tien
       from shipping_orders s

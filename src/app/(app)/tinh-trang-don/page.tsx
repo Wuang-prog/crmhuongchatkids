@@ -7,7 +7,7 @@ import { getSelectedProject, requireRolePage } from "@/lib/scope";
 import { docKy } from "@/lib/ky-loc";
 import { dkDonCuaNguoi } from "@/lib/doanh-thu-team";
 import { docNhanSuBanHang } from "@/lib/so-lieu-ban-hang";
-import { dongSpSql, slDongSql } from "@/lib/tien-hang-don";
+import { dongSpSql, slDongSql, tenDongSql } from "@/lib/tien-hang-don";
 import { canSeeWholesale } from "@/lib/wholesale";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import { PageHeader } from "@/components/page-header";
@@ -86,7 +86,7 @@ export default async function TinhTrangDonPage({
              s.customer_name as ten, s.customer_mobile as sdt, s.cod_amount as cod,
              coalesce(nullif(s.carrier, ''), nullif(s.raw_response->'data'->'carrier'->>'name', '')) as carrier,
              nullif(s.raw_response->'data'->'carrier'->>'carrierCode', '') as van_don,
-             (select string_agg(coalesce(p->>'name', '?') || ' ×' || ${slDongSql("p")}::int, ' · ')
+             (select string_agg(coalesce(${tenDongSql("p")}, '?') || ' ×' || ${slDongSql("p")}::int, ' · ')
                 from jsonb_array_elements(${dongSpSql("s")}) p) as hang,
              s.confirmed_at as xac_nhan, s.shipped_at as gui_di
       from shipping_orders s join leads l on l.id = s.lead_id

@@ -30,12 +30,31 @@ export function dongSpSql(a: string): SQL {
     end)`);
 }
 
-/** Tiền một DÒNG SP (alias đơn = `a`, alias dòng = `p`). */
+/**
+ * Tiền một DÒNG SP (alias đơn = `a`, alias dòng = `p`).
+ *
+ * 01/10/2026 — ĐƠN NHANH ĐỊNH DẠNG CŨ (v2: mọi đơn 2025, 2.265 đơn 01–07/2026): dòng SP dùng
+ * khoá `productName` / `productId` / `productMoney` (= giá × SL − CK dòng), KHÔNG có
+ * `totalAmount`. Trước đây đọc mỗi `totalAmount` → dòng cũ = 0 → doanh thu đơn Nhanh
+ * 01–06/2026 hiện 0 ở mọi báo cáo, khách mua 11,15tr hiện "đã mua 4,8tr". Thứ tự:
+ * totalAmount (v3) → productMoney (v2) → giá × SL − CK (đơn CRM tạo).
+ */
 export function tienDongSql(a: string, p: string): SQL {
-  return sql.raw(`(case when ${a}.created_by is null
-      then ${so(`${p}->>'totalAmount'`)}
+  return sql.raw(`(case
+      when ${a}.created_by is null and ${p} ? 'totalAmount' then ${so(`${p}->>'totalAmount'`)}
+      when ${a}.created_by is null and ${p} ? 'productMoney' then ${so(`${p}->>'productMoney'`)}
       else ${so(`${p}->>'price'`)} * ${so(`${p}->>'quantity'`)} - ${so(`${p}->>'discount'`)}
     end)`);
+}
+
+/** Tên SP của một dòng (alias `p`) — v3 `name`, v2 `productName`. null = không tên. */
+export function tenDongSql(p: string): SQL {
+  return sql.raw(`coalesce(nullif(btrim(${p}->>'name'), ''), nullif(btrim(${p}->>'productName'), ''))`);
+}
+
+/** Mã SP Nhanh của một dòng (alias `p`) — v3 `id`, v2 `productId`. Chuỗi. */
+export function maDongSql(p: string): SQL {
+  return sql.raw(`coalesce(nullif(${p}->>'id', ''), nullif(${p}->>'productId', ''))`);
 }
 
 /** Số lượng một dòng SP. */
@@ -43,11 +62,16 @@ export function slDongSql(p: string): SQL {
   return sql.raw(so(`${p}->>'quantity'`));
 }
 
-/** Tiền hàng CẢ ĐƠN (alias `a`), lùi về cod_amount khi đơn không có dòng SP. */
+/**
+ * Tiền hàng CẢ ĐƠN (alias `a`), lùi về cod_amount khi đơn không có dòng SP. Đơn Nhanh v2 có
+ * CK CẢ ĐƠN riêng (`moneyDiscount`, ngoài CK từng dòng) → trừ thêm. v3 không có khoá này
+ * (payment.discount của v3 = tổng CK các dòng, đã nằm trong totalAmount — không trừ lại).
+ */
 export function tienHangDonSql(a: string): SQL {
   return sql`coalesce(
     (select case when count(*) > 0 then sum(${tienDongSql(a, "p")}) end
-       from jsonb_array_elements(${dongSpSql(a)}) p),
+       from jsonb_array_elements(${dongSpSql(a)}) p)
+      - ${sql.raw(`(case when ${a}.created_by is null and ${a}.raw_response ? 'moneyDiscount' then ${so(`${a}.raw_response->>'moneyDiscount'`)} else 0 end)`)},
     ${sql.raw(`${a}.cod_amount`)}, 0)`;
 }
 

@@ -155,7 +155,8 @@ async function diaChiGanNhat(
   return { tinh: "", xa: "", diaChi: (diaChiLead ?? "").trim() };
 }
 
-type DongSp = { name?: unknown; quantity?: unknown; price?: unknown; totalAmount?: unknown };
+// v3: name / totalAmount · v2 (đơn Nhanh cũ): productName / productMoney.
+type DongSp = { name?: unknown; productName?: unknown; quantity?: unknown; price?: unknown; totalAmount?: unknown; productMoney?: unknown };
 /** "Tên × SL, …" cho hàng bán và hàng tặng (dòng giá 0) của một đơn. */
 function sanPhamVaQua(raw: { raw_request: unknown; raw_response: unknown }): { sanPham: string; qua: string } {
   const lay = (g: unknown): DongSp[] => {
@@ -167,10 +168,11 @@ function sanPhamVaQua(raw: { raw_request: unknown; raw_response: unknown }): { s
   const ban: string[] = [];
   const qua: string[] = [];
   for (const p of dong) {
-    const ten = typeof p.name === "string" ? p.name.trim() : "";
+    const goc = typeof p.name === "string" && p.name.trim() ? p.name : p.productName;
+    const ten = typeof goc === "string" ? goc.trim() : "";
     if (!ten) continue;
     const sl = Math.max(1, Math.round(Number(p.quantity) || 1));
-    const tien = Number(p.totalAmount ?? p.price) || 0;
+    const tien = Number(p.totalAmount ?? p.productMoney ?? p.price) || 0;
     (tien > 0 ? ban : qua).push(`${ten} × ${sl}`);
   }
   return { sanPham: ban.join(", "), qua: qua.join(", ") };
