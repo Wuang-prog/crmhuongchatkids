@@ -47,7 +47,7 @@ export function LichSuMuaView({ ls, now }: { ls: LichSuMua; now: number }) {
   return (
     <div className="space-y-3">
       {/* TỔNG QUAN */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2">
         <O Icon={Wallet} nhan="Đã mua" giaTri={formatMoney(t.daMua)} phu={`${t.soDonGiao} đơn đã giao`} dam />
         <O Icon={Receipt} nhan="Trung bình / đơn" giaTri={t.tbDon != null ? formatMoney(t.tbDon) : "—"} />
         <O

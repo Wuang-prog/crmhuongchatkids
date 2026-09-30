@@ -345,7 +345,7 @@ function ChiTiet({ id, dong }: { id: number | null; dong: () => void }) {
     <Sheet open={id != null} onOpenChange={(o: boolean) => !o && dong()}>
       <SheetContent
         side={laDt ? "bottom" : "right"}
-        className={cn("gap-0 overflow-y-auto p-0", laDt ? "max-h-[92dvh] rounded-t-2xl" : "w-[38rem] sm:max-w-[38rem]")}
+        className={cn("gap-0 overflow-y-auto p-0", laDt ? "max-h-[92dvh] rounded-t-2xl" : "data-[side=right]:w-[38rem] data-[side=right]:sm:max-w-[38rem]")}
       >
         <SheetTitle className="border-border/60 border-b px-4 py-3 text-base">
           {v ? v.ten : "Đang mở…"}
