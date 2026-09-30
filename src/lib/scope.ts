@@ -252,6 +252,8 @@ export function canViewLead(
     assignedTo: number | null;
     resaleUserId: number | null;
     wholesale?: boolean;
+    /** Admin đã ẩn khách (01/10/2026) — chỉ admin mở được. */
+    anLuc?: Date | null;
     /**
      * Khách này ĐÃ NHẮN PAGE của job (có hội thoại nối vào lead) — quyền xem của vai trò
      * `cskh`. Không truyền = coi như không (CSKH page bị chặn), để 26 chỗ gọi cũ vẫn đúng:
@@ -269,6 +271,7 @@ export function canViewLead(
   // KHÁCH SỈ: sếp giữ riêng, telesale không được gọi → chặn kể cả khi lead đang được gán
   // cho chính họ (số cũ có thể đã gán trước khi đưa vào danh sách khách sỉ).
   if (lead.wholesale) return false;
+  if (lead.anLuc) return false;
 
   // 23/08/2026 — vai trò TRONG JOB CỦA LEAD, không phải vai trò toàn cục.
   // Trước đây `user.role === "ql"` cho phép QL của job A xem mọi lead ở job B nơi họ

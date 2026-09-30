@@ -9,7 +9,6 @@ import {
   requireRolePage,
 } from "@/lib/scope";
 import { findDuplicateSuspects, isValidVnPhone } from "@/lib/lead-quality";
-import { hideWholesaleCond } from "@/lib/wholesale";
 import { khongTuHopThuCond, tuHopThuCond } from "@/lib/nguon-inbox";
 import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
@@ -17,6 +16,7 @@ import { Pagination } from "@/components/pagination";
 import { QueueClient } from "./queue-client";
 import { NoProject } from "@/components/no-project";
 import { xemToanBoDon } from "@/lib/pham-vi-don";
+import { locKhachLamViec } from "@/lib/khach-an";
 
 export const metadata = { title: "Hàng chờ chưa chia · HC CRM" };
 
@@ -60,7 +60,7 @@ export default async function QueuePage({
   const whereChung = and(
     eq(leads.projectId, project.id),
     eq(leads.status, "cho_chia"),
-    hideWholesaleCond(user),
+    locKhachLamViec(user),
   );
   const where = and(whereChung, tabPage ? tuHopThuCond() : khongTuHopThuCond());
   const [demQc, demPage] = await Promise.all([
@@ -81,7 +81,7 @@ export default async function QueuePage({
     eq(leads.projectId, project.id),
     isNull(leads.assignedTo),
     inArray(leads.status, [...ORPHAN_STATUSES]),
-    hideWholesaleCond(user),
+    locKhachLamViec(user),
   );
 
   const [rows, [{ total }], telesales, orphanRows, [{ total: orphanTotal }]] =

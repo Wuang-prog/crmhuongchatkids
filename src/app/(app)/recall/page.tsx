@@ -8,10 +8,10 @@ import {
   getSelectedProject,
   requireRolePage,
 } from "@/lib/scope";
-import { hideWholesaleCond } from "@/lib/wholesale";
 import { PageHeader } from "@/components/page-header";
 import { RecallClient } from "./recall-client";
 import { NoProject } from "@/components/no-project";
+import { locKhachLamViec } from "@/lib/khach-an";
 
 export const metadata = { title: "Thu hồi & chia lại · HC CRM" };
 
@@ -31,7 +31,7 @@ export default async function RecallPage() {
       and(
         eq(leads.projectId, project.id),
         inArray(leads.status, ["moi", "dang_goi", "hen_lai"]),
-        hideWholesaleCond(user),
+        locKhachLamViec(user),
       ),
     )
     .groupBy(leads.assignedTo);

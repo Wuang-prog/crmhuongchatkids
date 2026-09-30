@@ -12,11 +12,11 @@ import { requireUser } from "@/lib/auth";
 import { xemHopThu } from "@/lib/pham-vi-don";
 import { getMemberProjectIds } from "@/lib/api";
 import { getSelectedProject } from "@/lib/scope";
-import { hideWholesaleCond } from "@/lib/wholesale";
 import { khongTuHopThuCond } from "@/lib/nguon-inbox";
 import type { NavBadges } from "@/components/app-nav";
 import { HangTvProvider } from "@/components/hang-tv-context";
 import { layDsHangTv } from "@/lib/hang-thanh-vien-db";
+import { locKhachLamViec } from "@/lib/khach-an";
 
 export default async function AppLayout({
   children,
@@ -57,7 +57,7 @@ export default async function AppLayout({
               and(
                 eq(leads.assignedTo, user.id),
                 inArray(leads.projectId, memberIds),
-                hideWholesaleCond(user),
+                locKhachLamViec(user),
                 needCallCond(),
               ),
             )
@@ -70,7 +70,7 @@ export default async function AppLayout({
               and(
                 eq(leads.projectId, project.id),
                 eq(leads.status, "cho_chia"),
-                hideWholesaleCond(user),
+                locKhachLamViec(user),
                 // Số từ page chat nằm tab riêng ở /queue — không đếm vào huy hiệu (15/09).
                 khongTuHopThuCond(),
               ),

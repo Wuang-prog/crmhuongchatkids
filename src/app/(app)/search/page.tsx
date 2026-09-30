@@ -6,7 +6,6 @@ import { leads } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getMemberProjectIds } from "@/lib/api";
 import { getProjectResaleStaff, getProjectStaff } from "@/lib/scope";
-import { hideWholesaleCond } from "@/lib/wholesale";
 import { AssignInline } from "./assign-inline";
 import { AssignResaleInline } from "./assign-resale-inline";
 import { formatDateTime, formatMoney } from "@/lib/format";
@@ -17,6 +16,7 @@ import { CallButton } from "@/components/call-button";
 import { EmptyState } from "@/components/empty-state";
 import { xemTienLead } from "@/lib/pham-vi-don";
 import { laDoiPage } from "@/lib/vai-tro";
+import { locKhachLamViec } from "@/lib/khach-an";
 
 export const metadata = { title: "Tìm kiếm · HC CRM" };
 
@@ -64,7 +64,7 @@ export default async function SearchPage({
             )!;
       // Tìm kiếm là cửa dễ lộ nhất: gõ đúng SĐT khách sỉ là ra. Chặn ở đây luôn.
       rows = await db.query.leads.findMany({
-        where: and(match, scope, hideWholesaleCond(user)),
+        where: and(match, scope, locKhachLamViec(user)),
         orderBy: desc(leads.createdAt),
         limit: 50,
         with: { project: { columns: { name: true } } },

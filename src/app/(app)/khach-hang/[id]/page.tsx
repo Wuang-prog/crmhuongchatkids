@@ -54,6 +54,8 @@ import { ScoreRing } from "./score-ring";
 import { Journey } from "./journey";
 import { HangThanhVienBadge } from "@/components/hang-thanh-vien-badge";
 import { NangHangButton } from "./nang-hang-button";
+import { KhachDangAn, SuaXoaKhach } from "./sua-xoa-khach";
+import { coDauVetTien } from "@/lib/khach-an-db";
 import { laDoiPage } from "@/lib/vai-tro";
 
 export const metadata = { title: "Thông tin khách hàng · HC CRM" };
@@ -108,6 +110,9 @@ export default async function KhachHang360Page({
     lead.resaleUserId === user.id ||
     khachNhanPage;
   const tbDon = tk.soDonGiao > 0 ? Math.round(tk.tongTien / tk.soDonGiao) : null;
+  // Công cụ admin: sửa / xóa (ẩn nếu đã có đơn) — 01/10/2026.
+  const laAdmin = user.role === "admin";
+  const coDon = laAdmin ? await coDauVetTien(lead.id) : false;
 
   return (
     <div className="mx-auto max-w-7xl space-y-3">
@@ -146,6 +151,16 @@ export default async function KhachHang360Page({
           </>
         }
       />
+      {laAdmin && lead.anLuc && (
+        <KhachDangAn leadId={lead.id} lyDo={lead.anLyDo} luc={formatDateTime(lead.anLuc)} />
+      )}
+      {laAdmin && (
+        <SuaXoaKhach
+          k={{ id: lead.id, name: lead.name, phone: lead.phone, address: lead.address, note: lead.note }}
+          coDon={coDon}
+          daAn={!!lead.anLuc}
+        />
+      )}
 
       {/* HÀNG 1 — hai cột KÉO BẰNG NHAU, không hở.
           Trái: hồ sơ + giá trị & tiềm năng + phân loại. Phải: 4 KPI 2×2 + tương tác | sản

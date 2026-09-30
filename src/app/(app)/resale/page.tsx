@@ -32,7 +32,6 @@ import {
   getSelectedProject,
   requireRolePage,
 } from "@/lib/scope";
-import { hideWholesaleCond } from "@/lib/wholesale";
 import {
   formatDate,
   formatDateTime,
@@ -79,6 +78,7 @@ import { ResaleReassignClient } from "./resale-reassign-client";
 import { ImportNhanhSuccessButton } from "./import-success-button";
 import { NoProject } from "@/components/no-project";
 import { HangThanhVienBadge } from "@/components/hang-thanh-vien-badge";
+import { locKhachLamViec } from "@/lib/khach-an";
 
 export const metadata = { title: "Chăm sóc sau bán · HC CRM" };
 
@@ -228,7 +228,7 @@ export default async function ResalePage({
     eq(leads.projectId, project.id),
     inArray(leads.status, ["chot", "len_don"]),
     // Khách sỉ không vào hàng chờ chăm sóc — sếp tự giữ mối.
-    ...(hideWholesaleCond(user) ? [hideWholesaleCond(user)!] : []),
+    ...(locKhachLamViec(user) ? [locKhachLamViec(user)!] : []),
   ];
   /**
    * ĐANG GIỮ = mọi khách đứng tên một CSKH, KHÔNG lọc trạng thái.
@@ -240,7 +240,7 @@ export default async function ResalePage({
    */
   const scopeGiu = [
     eq(leads.projectId, project.id),
-    ...(hideWholesaleCond(user) ? [hideWholesaleCond(user)!] : []),
+    ...(locKhachLamViec(user) ? [locKhachLamViec(user)!] : []),
   ];
 
   // Hàng chờ chia = đã đủ điều kiện resale, chưa gán ai.

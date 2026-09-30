@@ -6,12 +6,12 @@ import { leads } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getProjectStaff, getSelectedProject, requireRolePage } from "@/lib/scope";
 import { getLeadInteractions } from "@/lib/lead-interactions";
-import { hideWholesaleCond } from "@/lib/wholesale";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { DesktopOnly } from "@/components/desktop-only";
 import { BoardClient, type BoardLead } from "./board-client";
 import { NoProject } from "@/components/no-project";
+import { locKhachLamViec } from "@/lib/khach-an";
 
 export const metadata = { title: "Kanban · HC CRM" };
 
@@ -28,7 +28,7 @@ export default async function BoardPage() {
 
   const [rows, telesales] = await Promise.all([
     db.query.leads.findMany({
-      where: and(eq(leads.projectId, project.id), hideWholesaleCond(user)),
+      where: and(eq(leads.projectId, project.id), locKhachLamViec(user)),
       orderBy: desc(leads.createdAt),
       limit: BOARD_LIMIT,
       with: { assignee: { columns: { id: true, displayName: true } } },

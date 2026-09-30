@@ -4,9 +4,9 @@ import { db } from "@/db";
 import { leads } from "@/db/schema";
 import { jsonError, requireApiUser } from "@/lib/api";
 import { getSelectedProject } from "@/lib/scope";
-import { hideWholesaleCond } from "@/lib/wholesale";
 import { MAX_ASSIGN_BATCH, splitImportCode } from "@/lib/resale-queue";
 import { xemToanBoDon } from "@/lib/pham-vi-don";
+import { locKhachLamViec } from "@/lib/khach-an";
 
 /**
  * KHÁCH ĐANG CHĂM CỦA MỘT RESALE — cho panel "Đảo số chăm sóc" (mục 17) nạp THEO YÊU CẦU
@@ -37,7 +37,7 @@ export async function GET(req: NextRequest) {
     // Không lọc trạng thái — xem chú thích careScope trong /my. Số QL giao tay cho
     // CSKH (chưa chốt) cũng phải đảo được sang người khác, không thì kẹt vĩnh viễn.
     eq(leads.resaleUserId, userId),
-    ...(hideWholesaleCond(user) ? [hideWholesaleCond(user)!] : []),
+    ...(locKhachLamViec(user) ? [locKhachLamViec(user)!] : []),
   ];
 
   const rows = await db

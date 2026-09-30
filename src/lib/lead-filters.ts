@@ -14,9 +14,9 @@ import {
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { leads, type User } from "@/db/schema";
 import { importedOnlyCond, landingOnlyCond } from "@/lib/lead-source";
-import { hideWholesaleCond } from "@/lib/wholesale";
 import { isHangKhach } from "@/lib/hang-khach";
 import { LEAD_STATUSES, type LeadStatusValue } from "@/lib/status-meta";
+import { locKhachLamViec } from "@/lib/khach-an";
 
 export type LeadFilters = {
   /** Chuỗi "moi,chot" HOẶC mảng khi form gửi nhiều checkbox cùng name. */
@@ -238,7 +238,7 @@ export function buildLeadConditions(
   viewer: Pick<User, "role">,
 ): SQL[] {
   const conds: SQL[] = [eq(leads.projectId, projectId)];
-  const anWholesale = hideWholesaleCond(viewer);
+  const anWholesale = locKhachLamViec(viewer);
   if (anWholesale) conds.push(anWholesale);
 
   if (isQuickFilter(f.quick)) {

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { and, count, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, ilike, isNotNull, or, sql, type SQL } from "drizzle-orm";
 import { IdCard, Search, SearchX } from "lucide-react";
 import { db } from "@/db";
 import { leads } from "@/db/schema";
@@ -27,6 +27,7 @@ import { layDsHangTv, tongHieuLucSql } from "@/lib/hang-thanh-vien-db";
 import { MAU_TV } from "@/lib/mau-hang-tv";
 import { cn } from "@/lib/utils";
 import { laDoiPage } from "@/lib/vai-tro";
+import { locKhachLamViec } from "@/lib/khach-an";
 
 export const metadata = { title: "Thông tin khách hàng · HC CRM" };
 
@@ -40,7 +41,7 @@ const PAGE_SIZE = 30;
 export default async function KhachHangListPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; hang?: string; tv?: string; page?: string }>;
+  searchParams: Promise<{ q?: string; hang?: string; tv?: string; page?: string; an?: string }>;
 }) {
   const user = await requireUser();
   const sp = await searchParams;
@@ -61,7 +62,9 @@ export default async function KhachHangListPage({
   if (!project) return <NoProject coTheTao={user.role === "admin"} />;
 
   const conds: SQL[] = [eq(leads.projectId, project.id)];
-  const anSi = hideWholesaleCond(user);
+  // KHÁCH ĐÃ ẨN (01/10/2026): chỉ admin xem, ở mục "Đã ẩn" (?an=1) — để khôi phục.
+  const xemAn = user.role === "admin" && sp.an === "1";
+  const anSi = xemAn ? and(hideWholesaleCond(user) ?? sql`true`, isNotNull(leads.anLuc)) : locKhachLamViec(user);
   if (anSi) conds.push(anSi);
   if (user.role === "sale" || user.role === "resale") {
     conds.push(
@@ -151,6 +154,7 @@ export default async function KhachHangListPage({
     if (qq) p.set("q", qq);
     if (hh) p.set("hang", hh);
     if (tt) p.set("tv", tt);
+    if (xemAn) p.set("an", "1");
     if (over.page && over.page > 1) p.set("page", String(over.page));
     const s = p.toString();
     return `/khach-hang${s ? `?${s}` : ""}`;
@@ -197,6 +201,14 @@ export default async function KhachHangListPage({
         )}
       </form>
 
+      {/* KHÁCH ĐÃ ẨN (01/10/2026) — chỉ admin, để xem lại / khôi phục. */}
+      {user.role === "admin" && (
+        <div className="mb-2 flex flex-wrap gap-1.5 lg:flex-none">
+          <Link href={xemAn ? "/khach-hang" : "/khach-hang?an=1"} className={chipCls(xemAn)} aria-current={xemAn ? "page" : undefined}>
+            {xemAn ? "← Về khách đang hiện" : "Đã ẩn"}
+          </Link>
+        </div>
+      )}
       {/* HẠNG THÀNH VIÊN — mọi vai trò (30/09/2026). */}
       <div className="mb-2 flex flex-wrap items-center gap-1.5 lg:flex-none">
         <span className="text-muted-foreground mr-0.5 inline-flex items-center gap-1 text-xs font-medium">

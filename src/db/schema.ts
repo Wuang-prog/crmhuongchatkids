@@ -205,6 +205,12 @@ export const leads = pgTable(
     /** ADMIN NÂNG HẠNG THÀNH VIÊN TAY (30/09/2026, migration 0063) — mã hạng (HangTv.khoa).
      *  Là SÀN: hạng hiệu lực = cao hơn giữa hạng này và hạng theo tổng mua (hangHieuLuc).
      *  Ghi cho MỌI hồ sơ cùng SĐT trong job, như tong_mua. */
+    /** ADMIN ẨN KHÁCH (01/10/2026, migration 0066) — khách ĐÃ CÓ ĐƠN mà admin "xóa": biến
+     *  khỏi mọi danh sách làm việc (lib/khach-an.ts), đơn + doanh thu + báo cáo giữ nguyên.
+     *  null = đang hiện. Khách chưa có đơn thì xóa hẳn (leads/delete-actions.ts). */
+    anLuc: timestamp("an_luc", { withTimezone: true }),
+    anBoi: integer("an_boi"),
+    anLyDo: text("an_ly_do"),
     hangTvGhiDe: text("hang_tv_ghi_de"),
     hangTvGhiDeLyDo: text("hang_tv_ghi_de_ly_do"),
     hangTvGhiDeBoi: integer("hang_tv_ghi_de_boi"),

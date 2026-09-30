@@ -20,8 +20,8 @@ import {
   filtersToQueryString,
   type LeadFilters,
 } from "@/lib/lead-filters";
-import { hideWholesaleCond } from "@/lib/wholesale";
 import { dieuKienLocCham, type LocCham } from "@/lib/loc-cham-soc";
+import { locKhachLamViec } from "@/lib/khach-an";
 
 /**
  * MỤC 18 + 20 — HÀNG GỌI TUẦN TỰ.
@@ -163,7 +163,7 @@ export async function getCallQueueIds(
         inArray(leads.projectId, memberIds),
         // Khách sỉ không nằm trong hàng gọi — nếu lọt vào, "Tiếp" nhảy tới lead bị
         // canViewLead chặn → redirect về trang chủ, mất chỗ. Khớp bộ lọc ở /my.
-        hideWholesaleCond(user),
+        locKhachLamViec(user),
         ...(loc ? dieuKienLocCham(loc) : []),
       ),
       orderBy: desc(leads.closedAt),
@@ -185,7 +185,7 @@ export async function getCallQueueIds(
     where: and(
       eq(leads.assignedTo, user.id),
       inArray(leads.projectId, memberIds),
-      hideWholesaleCond(user),
+      locKhachLamViec(user),
     ),
     // Lead ưu tiên (sao) lên đầu — khớp thứ tự hiển thị ở /my (tab Tất cả).
     orderBy: [desc(leads.starred), desc(leads.updatedAt)],

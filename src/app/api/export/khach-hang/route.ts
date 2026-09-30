@@ -12,8 +12,8 @@ import { STATUS_META } from "@/lib/status-meta";
 import { hangHieuLuc, khoangHangTv, timHangTv } from "@/lib/hang-thanh-vien";
 import { layDsHangTv, tongHieuLucSql } from "@/lib/hang-thanh-vien-db";
 import { ghiChuChamHien, laNguoiCham, xemTienLead, xemToanBoDon } from "@/lib/pham-vi-don";
-import { hideWholesaleCond } from "@/lib/wholesale";
 import { phanHoiBang } from "@/lib/xuat-excel";
+import { locKhachLamViec } from "@/lib/khach-an";
 
 const TEN_HANG: Record<string, string> = {
   vip: "VIP",
@@ -38,7 +38,7 @@ export async function GET(req: NextRequest) {
     }
 
     const conds: SQL[] = [eq(leads.projectId, projectId)];
-    const anSi = hideWholesaleCond(user);
+    const anSi = locKhachLamViec(user);
     if (anSi) conds.push(anSi);
     // TẢI HÀNG LOẠT (chủ chốt 29/09/2026): chỉ admin/QL tải TOÀN BỘ khách. Mọi nhân viên
     // (kể cả Sale Page — trên màn hình vẫn xem khách đã nhắn page) chỉ tải khách MÌNH đang

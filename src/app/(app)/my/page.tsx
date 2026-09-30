@@ -34,7 +34,6 @@ import {
   getSelectedProject,
   requireRolePage,
 } from "@/lib/scope";
-import { hideWholesaleCond } from "@/lib/wholesale";
 import {
   formatDateTime,
   formatMoney,
@@ -77,6 +76,7 @@ import { tongGiaTriDonGocSql } from "@/lib/gia-tri-goc";
 import { ghiChuChamHien, laDoiTelesale, laKhachTuPageMeta, xemTienLead, xemToanBoDon } from "@/lib/pham-vi-don";
 import { thongKeMuaTheoLead } from "@/lib/ho-so-khach";
 import { CareTab, type CareLead, type TomTatDonCard } from "./care-tab";
+import { locKhachLamViec } from "@/lib/khach-an";
 
 export const metadata = { title: "Lead của tôi · HC CRM" };
 
@@ -273,7 +273,7 @@ export default async function MyLeadsPage({
     // không màn hình nào của người nhận hiện ra: giao xong coi như mất.
     // Thẻ trạng thái vẫn hiện trên từng dòng nên không lẫn khách đã mua với khách mới.
     inArray(leads.projectId, memberIds),
-    hideWholesaleCond(user),
+    locKhachLamViec(user),
   );
   /**
    * LỌC THEO THÁNG KHÁCH NHẬN HÀNG (`delivered_at`).
@@ -320,7 +320,7 @@ export default async function MyLeadsPage({
                 where: and(
                   eq(leads.assignedTo, user.id),
                   inArray(leads.projectId, memberIds),
-                  hideWholesaleCond(user),
+                  locKhachLamViec(user),
                 ),
                 // Lead ưu tiên (sao) lên đầu — khớp nav Trước/Tiếp (call-queue).
                 orderBy: [desc(leads.starred), desc(leads.updatedAt)],
@@ -341,7 +341,7 @@ export default async function MyLeadsPage({
                 where: and(
                   eq(leads.assignedTo, user.id),
                   inArray(leads.projectId, memberIds),
-                  hideWholesaleCond(user),
+                  locKhachLamViec(user),
                   needCallCond(new Date()),
                 ),
                 orderBy: [desc(leads.starred), desc(leads.updatedAt)],
@@ -356,7 +356,7 @@ export default async function MyLeadsPage({
                   and(
                     eq(leads.assignedTo, user.id),
                     inArray(leads.projectId, memberIds),
-                    hideWholesaleCond(user),
+                    locKhachLamViec(user),
                   ),
                 ),
           // Hôm nay cần chăm — đến hẹn (resaleNextAt <= cuối hôm nay). Ẩn khi đang tìm.
