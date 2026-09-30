@@ -116,17 +116,109 @@ export async function hangChoWeb(projectId: number, sdt: string) {
   };
 }
 
-/** Bản ĐẦY ĐỦ cho Apps Script (máy chủ ↔ máy chủ, sau OTP): tổng chi tiêu + 10 đơn gần nhất. */
+/**
+ * ĐỊA CHỈ GIAO GẦN NHẤT của khách (01/10/2026 — web nhờ trả `kh.tinh / xa / diaChi` để tự điền
+ * form Mua nhanh sau OTP). Lấy từ đơn Nhanh mới nhất có địa chỉ: `shippingAddress` ở
+ * raw_response (đơn nhập từ Nhanh) hoặc raw_request (đơn CRM tạo). Nhanh lưu mã xã CŨ (v1)
+ * → quy ra xã / tỉnh MỚI (34 tỉnh sau sáp nhập 2025) qua `nhanh_dia_gioi_moi`. Xã cũ bị tách
+ * vào nhiều xã mới → để trống `xa` (không đoán). Không có đơn nào có địa chỉ → dùng
+ * `leads.address` làm `diaChi`, `tinh`/`xa` trống (web đã hỗ trợ).
+ */
+async function diaChiGanNhat(
+  dsDon: { raw_request: unknown; raw_response: unknown }[],
+  diaChiLead: string | null,
+): Promise<{ tinh: string; xa: string; diaChi: string }> {
+  for (const d of dsDon) {
+    for (const goc of [d.raw_response, d.raw_request]) {
+      const a = (goc as { shippingAddress?: Record<string, unknown> } | null)?.shippingAddress;
+      const duong = typeof a?.address === "string" ? a.address.trim() : "";
+      if (!a || !duong) continue;
+      const ward = Number(a.wardId);
+      const city = Number(a.cityId);
+      let tinh = "";
+      let xa = "";
+      if (Number.isInteger(ward) && ward > 0) {
+        const r = await db.execute<{ xa_moi: string; tinh_moi: string }>(sql`
+          select xa_moi, tinh_moi from nhanh_dia_gioi_moi where ward_id = ${ward}`);
+        if (r.rows.length === 1) xa = r.rows[0].xa_moi;
+        if (r.rows.length) tinh = r.rows[0].tinh_moi;
+      }
+      if (!tinh && Number.isInteger(city) && city > 0) {
+        const r = await db.execute<{ tinh_moi: string }>(sql`
+          select d.tinh_moi from nhanh_dia_gioi_moi d join nhanh_locations w on w.ward_id = d.ward_id
+          where w.city_id = ${city} limit 1`);
+        tinh = r.rows[0]?.tinh_moi ?? "";
+      }
+      return { tinh, xa, diaChi: duong };
+    }
+  }
+  return { tinh: "", xa: "", diaChi: (diaChiLead ?? "").trim() };
+}
+
+type DongSp = { name?: unknown; quantity?: unknown; price?: unknown; totalAmount?: unknown };
+/** "Tên × SL, …" cho hàng bán và hàng tặng (dòng giá 0) của một đơn. */
+function sanPhamVaQua(raw: { raw_request: unknown; raw_response: unknown }): { sanPham: string; qua: string } {
+  const lay = (g: unknown): DongSp[] => {
+    const o = g as Record<string, unknown> | null;
+    for (const k of ["products", "productList"]) if (Array.isArray(o?.[k]) && (o![k] as unknown[]).length) return o![k] as DongSp[];
+    return [];
+  };
+  const dong = lay(raw.raw_response).length ? lay(raw.raw_response) : lay(raw.raw_request);
+  const ban: string[] = [];
+  const qua: string[] = [];
+  for (const p of dong) {
+    const ten = typeof p.name === "string" ? p.name.trim() : "";
+    if (!ten) continue;
+    const sl = Math.max(1, Math.round(Number(p.quantity) || 1));
+    const tien = Number(p.totalAmount ?? p.price) || 0;
+    (tien > 0 ? ban : qua).push(`${ten} × ${sl}`);
+  }
+  return { sanPham: ban.join(", "), qua: qua.join(", ") };
+}
+
+/** COD / Chuyển khoản / COD + chuyển khoản — theo tiền thu hộ và tiền chuyển / cọc trên đơn. */
+function thanhToanCua(d: { cod: string | null; raw_request: unknown; raw_response: unknown }): string {
+  const pr = (d.raw_response as { payment?: Record<string, { amount?: unknown }> } | null)?.payment;
+  const rq = (d.raw_request as { payment?: Record<string, unknown> } | null)?.payment;
+  const ck =
+    (Number(pr?.transfer?.amount) || 0) +
+    (Number(pr?.deposit?.amount) || 0) +
+    (Number(rq?.transferAmount) || 0) +
+    (Number(rq?.depositAmount) || 0);
+  const cod = Number(d.cod) || 0;
+  if (cod > 0 && ck > 0) return "COD + Chuyển khoản";
+  if (ck > 0) return "Chuyển khoản";
+  return "COD";
+}
+
+/** Bản ĐẦY ĐỦ cho Apps Script (máy chủ ↔ máy chủ, sau OTP): tổng chi tiêu + địa chỉ + 10 đơn gần nhất. */
 export async function hoSoChoWeb(projectId: number, sdt: string) {
   const t = await thongTinSdt(projectId, sdt);
   if (!t || !t.co) return { ok: true, co: false, kh: { sdt, tongChiTieu: 0, hang: "moi" }, donHang: [] };
   const duoi = duoiSdt(sdt);
-  const don = await db.execute<{ ma: string | null; luc: string; tien: string | null; status: string }>(sql`
-    select s.nhanh_order_id::text as ma, s.created_at as luc, s.cod_amount as tien, s.status::text as status
+  const [don, ld] = await Promise.all([
+    db.execute<{
+      ma: string | null;
+      luc: string;
+      tien: string | null;
+      status: string;
+      cod: string | null;
+      raw_request: unknown;
+      raw_response: unknown;
+    }>(sql`
+    select s.nhanh_order_id::text as ma, s.created_at as luc, s.cod_amount as tien, s.status::text as status,
+           s.cod_amount as cod, s.raw_request, s.raw_response
     from shipping_orders s join leads l on l.id = s.lead_id
     where l.project_id = ${projectId} and s.is_mock = false and s.nhanh_order_id is not null
       and right(regexp_replace(coalesce(l.phone, ''), '[^0-9]', '', 'g'), 9) = ${duoi}
-    order by s.created_at desc limit 10`);
+    order by s.created_at desc limit 10`),
+    db.execute<{ address: string | null }>(sql`
+      select address from leads
+      where project_id = ${projectId} and coalesce(address, '') <> ''
+        and right(regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g'), 9) = ${duoi}
+      order by created_at desc limit 1`),
+  ]);
+  const dc = await diaChiGanNhat(don.rows, ld.rows[0]?.address ?? null);
   const TT: Record<string, string> = {
     cho_xac_nhan: "Chờ xác nhận",
     da_xac_nhan: "Đã xác nhận",
@@ -145,12 +237,19 @@ export async function hoSoChoWeb(projectId: number, sdt: string) {
       soDon: t.soDon,
       hang: t.hang?.khoa ?? "moi",
       giam: t.hang?.giam ?? 0,
+      // 01/10/2026 — web tự điền form Mua nhanh sau OTP. CRM không thu email → luôn "".
+      tinh: dc.tinh,
+      xa: dc.xa,
+      diaChi: dc.diaChi,
+      email: "",
     },
     donHang: don.rows.map((x) => ({
       ma: x.ma,
       ngay: new Date(x.luc).toISOString(),
       tien: Number(x.tien ?? 0),
       trangThai: TT[x.status] ?? x.status,
+      ...sanPhamVaQua(x),
+      thanhToan: thanhToanCua(x),
     })),
   };
 }

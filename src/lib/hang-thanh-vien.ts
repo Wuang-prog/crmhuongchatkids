@@ -26,11 +26,12 @@ export type HangTv = {
   mau: MauHangTv;
 };
 
-/** Mặc định (chủ chốt 30/09/2026). Xếp TỪ CAO XUỐNG THẤP. */
+/** Mặc định (chủ chốt 30/09/2026; % giảm khớp bảng của web huongchatkids.vn 01/10/2026:
+ *  5 / 7 / 10 / 12). Xếp TỪ CAO XUỐNG THẤP. */
 export const HANG_TV_MAC_DINH: HangTv[] = [
-  { khoa: "platinum", ten: "Platinum", tu: 100_000_000, giam: 15, mau: "platinum" },
-  { khoa: "diamond", ten: "Diamond", tu: 40_000_000, giam: 12, mau: "diamond" },
-  { khoa: "gold", ten: "Gold", tu: 20_000_000, giam: 10, mau: "gold" },
+  { khoa: "platinum", ten: "Platinum", tu: 100_000_000, giam: 12, mau: "platinum" },
+  { khoa: "diamond", ten: "Diamond", tu: 40_000_000, giam: 10, mau: "diamond" },
+  { khoa: "gold", ten: "Gold", tu: 20_000_000, giam: 7, mau: "gold" },
   { khoa: "silver", ten: "Silver", tu: 5_000_000, giam: 5, mau: "silver" },
 ];
 
