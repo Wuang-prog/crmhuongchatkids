@@ -9,7 +9,8 @@ import { Input } from "@/components/ui/input";
 import { datMucTieuNguoi, doiTenTeam, ganTeam, taoTeam, xoaTeam } from "./actions";
 
 type Team = { id: number; ten: string };
-type NguoiQL = { id: number; ten: string; nhom: "sale" | "cskh"; teamId: number | null; mucTieu: number | null };
+/** Một TÀI KHOẢN người dùng của job (id = users.id). `daNoi` = đã có dòng nhân sự nối tài khoản. */
+type NguoiQL = { id: number; ten: string; vaiTro: string; teamId: number | null; mucTieu: number | null; daNoi: boolean };
 
 /**
  * CÔNG CỤ CỦA ADMIN (01/10/2026): tạo / đổi tên / xoá team, chia từng người vào team, đặt
@@ -98,8 +99,9 @@ export function QuanLyTeam({
             Chia người vào team · mục tiêu tháng {thang.slice(5)}/{thang.slice(0, 4)}
           </h3>
           <p className="text-muted-foreground text-xs">
-            Danh sách lấy từ bảng nhân sự ở trang Sale &amp; CSKH (người đang làm). Mục tiêu nhập theo triệu đồng; để trống = xoá.
-            Đổi tháng ở bộ lọc phía trên (chọn “Tháng”).
+            Danh sách = <b>tài khoản người dùng</b> của job. Xếp team / đặt mục tiêu là tự nối tài khoản với dòng nhân sự
+            ở trang Sale &amp; CSKH (trùng tên thì nối vào dòng có sẵn, chưa có thì tạo mới) — số liệu tính đúng cho
+            từng người. Mục tiêu nhập theo triệu đồng; để trống = xoá. Đổi tháng ở bộ lọc phía trên (chọn “Tháng”).
           </p>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -114,7 +116,8 @@ export function QuanLyTeam({
                 {nguoi.map((n) => (
                   <tr key={n.id} className="border-border/60 border-b last:border-0">
                     <td className="py-1.5 pr-2">
-                      {n.ten} <span className="text-muted-foreground text-[10px] uppercase">{n.nhom === "sale" ? "Sale" : "CSKH"}</span>
+                      {n.ten} <span className="text-muted-foreground text-[10px] uppercase">{n.vaiTro}</span>
+                      {!n.daNoi && <span className="ml-1 text-[10px] text-amber-600">· chưa nối số liệu</span>}
                     </td>
                     <td className="py-1.5 pr-2">
                       <select

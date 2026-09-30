@@ -371,6 +371,14 @@ export function ShipOrderDialog({
     price: string;
     ckPct: string;
     ckTien: string;
+    /** Đơn giá đang là GIÁ KHO tự điền (01/10/2026) — đổi mã SP thì được điền lại. Người
+     *  gõ tay / giá chốt từ lead / đơn đang sửa → false, không bao giờ bị ghi đè. */
+    giaKho?: boolean;
+  };
+  // Giá bán trong danh mục Nhanh của một mã SP ("" = danh mục không có giá).
+  const giaKhoCua = (id: string): string => {
+    const p = products.find((x) => String(x.nhanhId) === id);
+    return p?.price != null && p.price > 0 ? String(p.price) : "";
   };
   const [lines, setLines] = useState<Line[]>(
     // SỬA ĐƠN: dòng lấy từ request đã gửi Nhanh (mã, SL, nguyên giá, CK tiền cả dòng).
@@ -412,7 +420,11 @@ export function ShipOrderDialog({
                         ? Math.round(defaultCod / defaultQty)
                         : defaultCod,
                     )
-                  : "",
+                  : goiY?.nhanhId
+                    ? giaKhoCua(String(goiY.nhanhId))
+                    : "",
+              // Lead chưa có giá chốt mà đã chọn sẵn mã → giá lấy từ kho, đổi mã thì đổi theo.
+              giaKho: defaultCod == null && !!goiY?.nhanhId,
             },
           ],
   );
@@ -520,6 +532,23 @@ export function ShipOrderDialog({
   const setLine = (key: string, patch: Partial<Line>) =>
     setLines((prev) =>
       prev.map((l) => (l.key === key ? { ...l, ...patch } : l)),
+    );
+  /**
+   * CHỌN MÃ SP → TỰ ĐIỀN ĐƠN GIÁ theo giá bán trên Nhanh (01/10/2026 — chủ: "khi chọn sản
+   * phẩm thì đơn giá chưa tự hiện, vẫn phải nhập tay"). Chỉ điền khi ô giá đang TRỐNG hoặc
+   * đang là giá kho tự điền; giá sale gõ tay / giá chốt từ lead giữ nguyên (combo, giá
+   * thoả thuận). Sale vẫn sửa được sau khi điền.
+   */
+  const chonSanPham = (key: string, id: string) =>
+    setLines((prev) =>
+      prev.map((l) => {
+        if (l.key !== key) return l;
+        const gia = giaKhoCua(id);
+        const duocDien = l.price.trim() === "" || l.giaKho;
+        return duocDien && gia
+          ? { ...l, productId: id, price: gia, giaKho: true }
+          : { ...l, productId: id };
+      }),
     );
   const addLine = () =>
     setLines((prev) => [
@@ -947,12 +976,12 @@ export function ShipOrderDialog({
                     className="border-border min-w-0 space-y-1.5 rounded-md border p-2"
                   >
                     <div className="flex min-w-0 items-center gap-2">
-                      {/* CHỈ đổi mã, KHÔNG auto-điền giá: giá kho là giá BÁN LẺ, thường
-                          KHÁC giá chốt thật (combo/upsell). Sale tự nhập giá bán thật. */}
+                      {/* Chọn mã → tự điền đơn giá Nhanh nếu ô giá trống / đang là giá kho
+                          (chonSanPham). Giá gõ tay hoặc giá chốt từ lead không bị ghi đè. */}
                       <ChonSanPham
                         ds={products}
                         value={l.productId}
-                        onChange={(id) => setLine(l.key, { productId: id })}
+                        onChange={(id) => chonSanPham(l.key, id)}
                         goiY={iDong === 0 ? (goiY?.tuKhoa ?? "") : ""}
                       />
                       {lines.length > 1 && (
@@ -992,7 +1021,7 @@ export function ShipOrderDialog({
                           step={1000}
                           value={l.price}
                           onChange={(e) =>
-                            setLine(l.key, { price: e.target.value })
+                            setLine(l.key, { price: e.target.value, giaKho: false })
                           }
                         />
                       </div>

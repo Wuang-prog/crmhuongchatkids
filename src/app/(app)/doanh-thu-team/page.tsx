@@ -1,7 +1,9 @@
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { BadgeDollarSign, Boxes, Gauge, MessagesSquare, PackageCheck, Percent, Target, UsersRound } from "lucide-react";
 import { db } from "@/db";
-import { mucTieuCaNhan } from "@/db/schema";
+import { mucTieuCaNhan, projectMembers, users } from "@/db/schema";
+import { ROLE_LABEL } from "@/lib/format";
+import { VAI_TRO_VAN_PHONG } from "@/lib/vai-tro";
 import { requireUser } from "@/lib/auth";
 import { getSelectedProject, requireRolePage } from "@/lib/scope";
 import { docKy, homNayVn } from "@/lib/ky-loc";
@@ -68,6 +70,19 @@ export default async function DoanhThuTeamPage({
           .where(and(eq(mucTieuCaNhan.projectId, project.id), eq(mucTieuCaNhan.thang, thangQl)))
       : [];
   const mtMap = new Map(mtThang.map((x) => [x.nhanSuId, x.doanhThu]));
+  // DANH SÁCH CHIA TEAM = TÀI KHOẢN NGƯỜI DÙNG của job (01/10/2026 — chủ). Trừ văn phòng
+  // (kế toán/kho/marketing). Dòng nhân sự nối tài khoản (nếu có) cho team + mục tiêu hiện tại.
+  const taiKhoan =
+    user.role === "admin"
+      ? await db
+          .select({ id: users.id, ten: users.displayName, role: projectMembers.role })
+          .from(projectMembers)
+          .innerJoin(users, eq(users.id, projectMembers.userId))
+          .where(and(eq(projectMembers.projectId, project.id), eq(users.active, true)))
+          .orderBy(asc(users.displayName))
+      : [];
+  const vp = new Set<string>(VAI_TRO_VAN_PHONG);
+  const dongTheoUser = new Map(bc.nguoi.filter((n) => n.userId != null).map((n) => [n.userId!, n]));
   const tatCa = [...bc.teams, ...(bc.chuaVaoNhom ? [bc.chuaVaoNhom] : [])];
   const tongDaGan = bc.teams.reduce((t, x) => t + x.doanhThu, 0);
 
@@ -81,9 +96,19 @@ export default async function DoanhThuTeamPage({
           projectId={project.id}
           teams={bc.teams.map((t) => ({ id: t.id!, ten: t.ten }))}
           thang={thangQl}
-          nguoi={bc.nguoi
-            .filter((n) => n.dangLam)
-            .map((n) => ({ id: n.id, ten: n.ten, nhom: n.nhom, teamId: n.teamId, mucTieu: mtMap.get(n.id) ?? null }))}
+          nguoi={taiKhoan
+            .filter((u) => !vp.has(u.role))
+            .map((u) => {
+              const d = dongTheoUser.get(u.id);
+              return {
+                id: u.id,
+                ten: u.ten,
+                vaiTro: ROLE_LABEL[u.role] ?? u.role,
+                teamId: d?.teamId ?? null,
+                mucTieu: d ? (mtMap.get(d.id) ?? null) : null,
+                daNoi: !!d,
+              };
+            })}
         />
       )}
 
