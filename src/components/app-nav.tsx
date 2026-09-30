@@ -195,6 +195,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/viec-hom-nay", label: "Việc cần làm hôm nay", Icon: ListChecks },
         { href: "/nhat-ky", label: "Nhật ký làm việc", Icon: NotebookPen },
         // 28/09/2026: Telesale không vào hộp thư page (lib/pham-vi-don.ts `xemHopThu`).
+        // 01/10/2026: tra cứu mọi khách trong job (chỉ đọc — lib/scope.ts traCuuDuocKhach).
+        { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
       ],
     },
   ],

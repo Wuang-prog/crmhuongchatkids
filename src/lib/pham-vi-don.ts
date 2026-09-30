@@ -119,6 +119,9 @@ export async function tenNhanhDuocXem(user: NguoiXem): Promise<string[]> {
  */
 export async function xemHopThu(user: NguoiXem): Promise<boolean> {
   if (laVanPhong(user.role)) return false;
+  // 01/10/2026 — chủ: "các tài khoản vai trò resale đều truy cập được hộp thư". Trước chỉ
+  // resale khai nguồn riêng CSKH mới vào; nay mọi resale. Telesale (`sale`) vẫn không vào.
+  if (user.role === "resale") return true;
   return !(await laDoiTelesale(user));
 }
 
@@ -269,8 +272,14 @@ export async function chiSdtVoiKhach(
   user: NguoiXem,
   lead: { id: number; projectId: number; sourceMeta: unknown },
 ): Promise<boolean> {
-  if (!(await laDoiTelesale(user))) return false;
-  return laKhachTuPageMeta(lead.sourceMeta) || (await laKhachNhanPage(lead.id, lead.projectId));
+  // 01/10/2026 — BỎ luật 28/09. Chủ: "tất cả người dùng vai trò sale và resale đều tra cứu
+  // được thông tin chi tiết tất cả khách hàng" + resale vào hộp thư → không còn ai bị giới
+  // hạn "chỉ SĐT". Giữ hàm (3 chỗ gọi) để lỡ chủ đổi lại thì chỉ sửa một nơi.
+  void user;
+  void lead;
+  void laKhachTuPageMeta;
+  void laKhachNhanPage;
+  return false;
 }
 
 /**

@@ -4,7 +4,7 @@ import { IdCard, Search, SearchX } from "lucide-react";
 import { db } from "@/db";
 import { leads } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
-import { getProjectStaff, getSelectedProject } from "@/lib/scope";
+import { getProjectStaff, getSelectedProject, nguoiXemTraCuu } from "@/lib/scope";
 import { hideWholesaleCond } from "@/lib/wholesale";
 import { HANG_KHACH_LOC, HANG_META, isHangKhach, type HangKhach } from "@/lib/hang-khach";
 import { thongKeMuaTheoLead } from "@/lib/ho-so-khach";
@@ -66,11 +66,8 @@ export default async function KhachHangListPage({
   const xemAn = user.role === "admin" && sp.an === "1";
   const anSi = xemAn ? and(hideWholesaleCond(user) ?? sql`true`, isNotNull(leads.anLuc)) : locKhachLamViec(user);
   if (anSi) conds.push(anSi);
-  if (user.role === "sale" || user.role === "resale") {
-    conds.push(
-      or(eq(leads.assignedTo, user.id), eq(leads.resaleUserId, user.id))!,
-    );
-  }
+  // 01/10/2026 — sale/resale TRA CỨU được MỌI khách của job (chỉ đọc — hồ sơ tự ẩn nút làm
+  // việc với khách không phải của mình). Trước đây chỉ khách mình gọi / chăm.
   if (laDoiPage(user.role)) {
     // CSKH page (25/09/2026): khách ĐÃ NHẮN PAGE của job — cùng phạm vi quyền xem.
     conds.push(
@@ -142,7 +139,8 @@ export default async function KhachHangListPage({
         return dem;
       }),
   ]);
-  const tk = await thongKeMuaTheoLead(rows.map((r) => r.id), user);
+  // Tra cứu = thấy trọn lịch sử mua trên thẻ khách (lib/scope.ts nguoiXemTraCuu).
+  const tk = await thongKeMuaTheoLead(rows.map((r) => r.id), nguoiXemTraCuu(user));
   const soTheoHang = new Map<string, number>();
   for (const d of demHang) soTheoHang.set(d.hang ?? "tiem_nang", Number(d.n));
   const totalPages = Math.max(1, Math.ceil(Number(total) / PAGE_SIZE));

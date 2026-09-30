@@ -31,7 +31,7 @@ import { db } from "@/db";
 import { leads } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getMemberProjectIds } from "@/lib/api";
-import { canViewLead, laKhachNhanPage } from "@/lib/scope";
+import { canViewLead, laKhachNhanPage, nguoiXemTraCuu, traCuuDuocKhach } from "@/lib/scope";
 import { docHoSo360, type DeXuat } from "@/lib/ho-so-360";
 import { xemTienLead } from "@/lib/pham-vi-don";
 import { HANG_META } from "@/lib/hang-khach";
@@ -93,22 +93,27 @@ export default async function KhachHang360Page({
   const memberIds = user.role === "admin" ? [] : await getMemberProjectIds(user.id);
   const khachNhanPage =
     laDoiPage(user.role) && (await laKhachNhanPage(lead.id, lead.projectId));
-  if (!canViewLead(user, { ...lead, khachNhanPage }, memberIds)) redirect("/");
+  const cuaMinh = canViewLead(user, { ...lead, khachNhanPage }, memberIds);
+  // TRA CỨU (01/10/2026): sale/resale mở được mọi khách trong job, CHỈ ĐỌC.
+  const chiDoc = !cuaMinh && (await traCuuDuocKhach(user, lead));
+  if (!cuaMinh && !chiDoc) redirect("/");
+  // Sale/resale tra cứu thấy TRỌN hồ sơ (lịch sử mua, tiền, hội thoại, ghi chú) — chủ yêu cầu
+  // "thông tin chi tiết". Người khác giữ luật cũ (lib/pham-vi-don.ts).
+  const nguoiXem = nguoiXemTraCuu(user);
 
-  // Không phải admin: lịch sử mua / tổng tiền chỉ gồm đơn ghi nhận cho mình, tiền trên lead
-  // chỉ khi mình đang giữ khách (28/09/2026, lib/pham-vi-don.ts).
-  if (!xemTienLead(user, lead)) {
+  if (!xemTienLead(nguoiXem, lead)) {
     lead.value = null;
     lead.realValue = null;
   }
-  const hs = await docHoSo360(lead, user);
+  const hs = await docHoSo360(lead, nguoiXem);
   const tk = hs.thongKe;
   const isManager = user.role === "admin" || user.role === "ql";
   const coQuyenThe =
-    isManager ||
+    !chiDoc &&
+    (isManager ||
     lead.assignedTo === user.id ||
     lead.resaleUserId === user.id ||
-    khachNhanPage;
+    khachNhanPage);
   const tbDon = tk.soDonGiao > 0 ? Math.round(tk.tongTien / tk.soDonGiao) : null;
   // Công cụ admin: sửa / xóa (ẩn nếu đã có đơn) — 01/10/2026.
   const laAdmin = user.role === "admin";
@@ -145,9 +150,11 @@ export default async function KhachHang360Page({
                 <Search className="size-4" />
               </Button>
             </form>
-            <Button asChild size="sm" className="h-9">
-              <Link href={`/lead/${lead.id}`}>Mở trang lead</Link>
-            </Button>
+            {!chiDoc && (
+              <Button asChild size="sm" className="h-9">
+                <Link href={`/lead/${lead.id}`}>Mở trang lead</Link>
+              </Button>
+            )}
           </>
         }
       />
@@ -214,13 +221,15 @@ export default async function KhachHang360Page({
                   <Dong icon={PhoneCall} nhan="SĐT">
                     <span className="flex items-center gap-2">
                       <PhoneChip phone={lead.phone} variant="plain" className="font-semibold" />
-                      <CallButton
-                        leadId={lead.id}
-                        phone={lead.phone}
-                        size="icon"
-                        variant="outline"
-                        className="size-7 rounded-full pointer-coarse:size-10"
-                      />
+                      {!chiDoc && (
+                        <CallButton
+                          leadId={lead.id}
+                          phone={lead.phone}
+                          size="icon"
+                          variant="outline"
+                          className="size-7 rounded-full pointer-coarse:size-10"
+                        />
+                      )}
                     </span>
                   </Dong>
                   {lead.address && (
@@ -503,9 +512,11 @@ export default async function KhachHang360Page({
                 <ClipboardList className="size-4" aria-hidden />
                 Lịch sử mua hàng ({hs.donHang.length})
               </span>
-              <Link href={`/lead/${lead.id}`} className="text-primary text-xs font-normal hover:underline">
-                Chi tiết ở trang lead →
-              </Link>
+              {!chiDoc && (
+                <Link href={`/lead/${lead.id}`} className="text-primary text-xs font-normal hover:underline">
+                  Chi tiết ở trang lead →
+                </Link>
+              )}
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-0">
@@ -590,9 +601,11 @@ export default async function KhachHang360Page({
                 <MessageSquareText className="size-4" aria-hidden />
                 Ghi chú & tư vấn
               </span>
-              <Link href={`/lead/${lead.id}`} className="text-primary text-xs font-normal hover:underline">
-                Thêm ở trang lead →
-              </Link>
+              {!chiDoc && (
+                <Link href={`/lead/${lead.id}`} className="text-primary text-xs font-normal hover:underline">
+                  Thêm ở trang lead →
+                </Link>
+              )}
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-0">

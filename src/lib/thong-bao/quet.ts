@@ -61,7 +61,8 @@ async function danhDauMoi(khoa: string[]): Promise<Set<string>> {
 }
 
 /** Người vào được hộp thư page: admin, QL, CSKH page, resale khai nguồn riêng CSKH. */
-const SQL_DOI_PAGE = sql`(u.role in ('cskh', 'sale_page')
+// 01/10/2026: MỌI resale vào hộp thư → nhận thông báo tin page như đội page.
+const SQL_DOI_PAGE = sql`(u.role in ('cskh', 'sale_page', 'resale')
   or (u.role = 'resale' and exists (
         select 1 from nhanh_nguon_nhan_su n
         where n.user_id = u.id

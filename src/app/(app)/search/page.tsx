@@ -57,11 +57,9 @@ export default async function SearchPage({
                 inMembers,
                 sql`exists (select 1 from conversations c where c.lead_id = ${leads.id} and c.project_id = ${leads.projectId})`,
               )!
-            : // sale: lead mình gọi HOẶC mình chăm, trong project mình là member
-            and(
-              or(eq(leads.assignedTo, user.id), eq(leads.resaleUserId, user.id))!,
-              inMembers,
-            )!;
+            : // sale / resale (01/10/2026): TRA CỨU mọi khách trong job mình là thành viên —
+              // khách không phải của mình mở hồ sơ 360 chỉ đọc (link bên dưới).
+              inMembers;
       // Tìm kiếm là cửa dễ lộ nhất: gõ đúng SĐT khách sỉ là ra. Chặn ở đây luôn.
       rows = await db.query.leads.findMany({
         where: and(match, scope, locKhachLamViec(user)),
@@ -124,7 +122,14 @@ export default async function SearchPage({
               className="bg-card border-border hc-glow flex h-full flex-col rounded-lg border"
             >
               <Link
-                href={`/lead/${l.id}`}
+                href={
+                  // Khách không phải của mình → hồ sơ tra cứu (chỉ đọc), không vào trang làm việc.
+                  (user.role === "sale" || user.role === "resale") &&
+                  l.assignedTo !== user.id &&
+                  l.resaleUserId !== user.id
+                    ? `/khach-hang/${l.id}`
+                    : `/lead/${l.id}`
+                }
                 className="focus-visible:ring-ring/40 block flex-1 p-3 focus-visible:ring-2 focus-visible:outline-none"
               >
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">

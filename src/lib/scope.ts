@@ -298,6 +298,27 @@ export function canViewLead(
 }
 
 /**
+ * TRA CỨU KHÁCH (CHỈ ĐỌC) — 01/10/2026, chủ: "tất cả người dùng vai trò sale và resale đều
+ * tra cứu được thông tin chi tiết tất cả khách hàng trên hệ thống nhưng không được chỉnh sửa
+ * bất kì chức năng nào". Mở được hồ sơ 360 (/khach-hang/[id]) của MỌI khách trong job mình
+ * là thành viên — trừ khách sỉ (sếp giữ riêng) và khách admin đã ẩn. Trang tự ẩn mọi nút
+ * làm việc khi `canViewLead` = false (khách không phải của mình).
+ */
+export async function traCuuDuocKhach(
+  user: Pick<User, "id" | "role">,
+  lead: { projectId: number; wholesale?: boolean; anLuc?: Date | null },
+): Promise<boolean> {
+  if (user.role !== "sale" && user.role !== "resale") return false;
+  if (lead.wholesale || lead.anLuc) return false;
+  return (await getProjectRole(user, lead.projectId)) != null;
+}
+
+/** Người xem "đầy đủ" cho màn TRA CỨU: sale/resale thấy trọn hồ sơ như quản lý (chỉ đọc). */
+export function nguoiXemTraCuu<T extends Pick<User, "id" | "role">>(user: T): T {
+  return user.role === "sale" || user.role === "resale" ? { ...user, role: "ql" } : user;
+}
+
+/**
  * Khách (lead) này ĐÃ NHẮN PAGE của đúng job chưa — có hội thoại nối vào lead. Quyền xem
  * và lên đơn của tài khoản CSKH page (25/09/2026) dựa trên đây: ai trực page cũng phục vụ
  * được khách đã nhắn page, như Pancake; khách telesale/resale đang giữ mà chưa từng nhắn

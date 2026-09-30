@@ -328,3 +328,8 @@ Phase 2: cron nhắc quá hạn (CHƯA có kênh gửi — Zalo notify vẫn Pha
 ## LỊCH SỬ MUA TRONG VIỆC CHĂM HÔM NAY (01/10/2026)
 - Bảng chi tiết việc (`/viec-hom-nay`) có 2 tab: "Chăm hôm nay" | "Lịch sử mua" + nút "Tra cứu thông tin khách hàng chi tiết" → `/khach-hang/[leadId]`.
 - `lib/lich-su-mua.ts docLichSuMua(leadId)`: MỌI hồ sơ cùng 9 số cuối SĐT trong job (như `tong_mua`); tổng quan (đã mua = tiền hàng đơn đã giao, TB/đơn, lần cuối), SP hay mua, từng đơn (dòng SP, CK, ship, COD, NV bán, hãng + vận đơn, link theo dõi Nhanh `info.trackingUrl`), tái mua ghi tay. Quyền: action `layLichSuMua` dùng lại cổng `docChiTietViec` (người chăm / quản lý job).
+
+## RESALE VÀO HỘP THƯ · SALE/RESALE TRA CỨU MỌI KHÁCH (01/10/2026)
+- `xemHopThu`: MỌI `resale` vào hộp thư (trước chỉ resale khai nguồn CSKH); `sale` vẫn không. Thông báo tin page gửi cả resale (`thong-bao/quet.ts`).
+- Luật 28/09 "Telesale chỉ lấy SĐT với khách từ page" (`chiSdtVoiKhach`) ĐÃ BỎ — hàm luôn trả false.
+- Tra cứu: sale/resale mở `/khach-hang/[id]` của MỌI khách trong job mình là thành viên (trừ khách sỉ / khách đã ẩn) — `traCuuDuocKhach`. Khách không phải của mình → **chỉ đọc** (`chiDoc`: ẩn nút gọi, gắn thẻ, link trang lead). Hồ sơ đọc bằng `nguoiXemTraCuu(user)` (sale/resale xem như QL: trọn lịch sử mua, tiền, hội thoại). Danh sách `/khach-hang` + tìm kiếm của sale/resale = mọi khách trong job; kết quả tìm khách không phải của mình dẫn về `/khach-hang/[id]`. Trang làm việc `/lead/[id]` + Excel khách vẫn chỉ khách của mình. Test: `lib/tra-cuu-khach.test.ts`.
