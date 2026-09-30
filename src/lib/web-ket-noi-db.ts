@@ -6,7 +6,7 @@ import { normalizePhone } from "@/lib/phone";
 import { isWholesalePhone } from "@/lib/wholesale";
 import { hangHieuLuc } from "@/lib/hang-thanh-vien";
 import { layDsHangTv } from "@/lib/hang-thanh-vien-db";
-import { cheTen, duoiSdt, ghiChuDonWeb, type DonWeb } from "@/lib/web-ket-noi";
+import { cheTen, tenSach, duoiSdt, ghiChuDonWeb, type DonWeb } from "@/lib/web-ket-noi";
 
 /** Job nhận đơn web (mặc định HCMAB — Hương Chất Kids). */
 export async function duAnWeb() {
@@ -232,7 +232,8 @@ export async function hoSoChoWeb(projectId: number, sdt: string) {
     co: true,
     kh: {
       sdt,
-      ten: t.ten,
+      // Tên sạch (bỏ mã nội bộ) — web tự điền form sau OTP (01/10/2026).
+      ten: tenSach(t.ten),
       tongChiTieu: t.tong,
       soDon: t.soDon,
       hang: t.hang?.khoa ?? "moi",

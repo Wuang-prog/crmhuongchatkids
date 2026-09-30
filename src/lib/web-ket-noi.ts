@@ -112,6 +112,30 @@ export function cheTen(ten: string | null | undefined): string {
     .join(" ");
 }
 
+/**
+ * TÊN SẠCH để web TỰ ĐIỀN form sau OTP (01/10/2026): bỏ mã nội bộ + chữ nội bộ ở ĐẦU tên
+ * ("KT07.98/1 ads mới Nguyễn Lành" → "Nguyễn Lành"), giữ nguyên phần còn lại — KHÔNG lọc
+ * "anh"/"em"… giữa tên như cheTen (sẽ cắt "Vân Anh" thành "Vân"). Viết hoa chữ đầu mỗi từ.
+ * Không còn chữ nào → "".
+ */
+export function tenSach(ten: string | null | undefined): string {
+  const tu = (ten ?? "")
+    .replace(/\([^)]*\)|\[[^\]]*\]/g, " ")
+    .split(/[\s:,;|_]+/)
+    .filter(Boolean);
+  let i = 0;
+  while (
+    i < tu.length &&
+    (/\d/.test(tu[i]) || !/\p{L}/u.test(tu[i]) || TU_NOI_BO.has(tu[i].toLowerCase()) || /[./]/.test(tu[i]))
+  )
+    i++;
+  return tu
+    .slice(i)
+    .filter((t) => !/\d/.test(t))
+    .map((t) => t[0].toLocaleUpperCase("vi") + t.slice(1).toLocaleLowerCase("vi"))
+    .join(" ");
+}
+
 /** Chuẩn hoá SĐT về 9 số cuối để so khớp mọi cách viết (0912…, +84912…, 84912…). */
 export function duoiSdt(sdt: string): string {
   const d = sdt.replace(/\D/g, "");

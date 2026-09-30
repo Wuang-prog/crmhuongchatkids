@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cheTen, docDonWeb, duoiSdt, ghiChuDonWeb } from "@/lib/web-ket-noi";
+import { cheTen, tenSach, docDonWeb, duoiSdt, ghiChuDonWeb } from "@/lib/web-ket-noi";
 
 // Đúng khuôn web huongchatkids.vn gửi (js/app.js — submitOrder, loại "quick").
 const DON = {
@@ -49,5 +49,22 @@ describe("đơn web", () => {
     expect(cheTen("KT09.214/003 Tâm Nguyên")).toBe("T** N****");
     expect(cheTen("")).toBe("");
     expect(duoiSdt("+84 912-345-678")).toBe("912345678");
+  });
+});
+
+describe("tenSach — tên để web tự điền sau OTP (01/10/2026)", () => {
+  it("bỏ mã + chữ nội bộ ở đầu, giữ nguyên tên thật", () => {
+    expect(tenSach("KT07.98/1 ads mới Nguyễn Lành")).toBe("Nguyễn Lành");
+    expect(tenSach("Cs09.27.06.cskh Nguyễn thị ánh")).toBe("Nguyễn Thị Ánh");
+    expect(tenSach("CSM09.00039.001  Phan bích hà")).toBe("Phan Bích Hà");
+    expect(tenSach("CS07.066.03 CSKH (VIP 10%) Ms Linh")).toBe("Linh");
+  });
+  it("không cắt chữ giữa tên như 'Anh' / 'Em'", () => {
+    expect(tenSach("Nguyễn Vân Anh")).toBe("Nguyễn Vân Anh");
+    expect(tenSach("KT09.1 Phạm Anh")).toBe("Phạm Anh");
+  });
+  it("rỗng / toàn mã → chuỗi rỗng", () => {
+    expect(tenSach(null)).toBe("");
+    expect(tenSach("KT09.12/3")).toBe("");
   });
 });
