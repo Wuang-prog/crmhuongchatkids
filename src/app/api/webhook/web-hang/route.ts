@@ -4,6 +4,7 @@
 // theo IP. Hỗ trợ JSONP (?callback=) vì web tĩnh đang gọi Apps Script bằng JSONP.
 import { NextRequest, NextResponse } from "next/server";
 import { duAnWeb, hangChoWeb, quaGioiHan } from "@/lib/web-ket-noi-db";
+import { ghiNhipCron } from "@/lib/cron-heartbeat";
 
 const NGUON_DUOC_PHEP = /^https:\/\/([a-z0-9-]+\.)*huongchatkids\.(vn|com)$/i;
 
@@ -34,5 +35,7 @@ export async function GET(req: NextRequest) {
   if (!/^0\d{9,10}$/.test(sdt)) return tra(req, { ok: false, error: "Số điện thoại chưa đúng" }, 400);
   const duAn = await duAnWeb();
   if (!duAn) return tra(req, { ok: false, error: "chua_cau_hinh" }, 500);
-  return tra(req, await hangChoWeb(duAn.id, sdt));
+  const kq = await hangChoWeb(duAn.id, sdt);
+  await ghiNhipCron("web-hang", true, kq.co ? `hạng ${kq.hang.key}` : "khách mới");
+  return tra(req, kq);
 }

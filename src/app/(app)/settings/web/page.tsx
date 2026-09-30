@@ -3,6 +3,8 @@ import { requireUser } from "@/lib/auth";
 import { requireRolePage } from "@/lib/scope";
 import { PageHeader } from "@/components/page-header";
 import { duAnWeb } from "@/lib/web-ket-noi-db";
+import { docNhipCron } from "@/lib/cron-heartbeat";
+import { formatDateTime } from "@/lib/format";
 
 export const metadata = { title: "Kết nối web · HC CRM" };
 
@@ -33,7 +35,7 @@ function Ma({ children }: { children: string }) {
 export default async function KetNoiWebPage() {
   const user = await requireUser();
   requireRolePage(user, ["admin"]);
-  const duAn = await duAnWeb();
+  const [duAn, nhip] = await Promise.all([duAnWeb(), docNhipCron()]);
   const token = process.env.WEB_ORDER_TOKEN;
   const khoa = process.env.WEB_API_KEY;
   const gas = process.env.WEB_GAS_URL;
@@ -48,6 +50,36 @@ export default async function KetNoiWebPage() {
         title="Kết nối web huongchatkids.vn"
         description={`Đơn web vào CRM (job ${duAn?.name ?? "?"}) · web tra hạng thành viên theo SĐT`}
       />
+
+      {/* TÌNH TRẠNG KẾT NỐI (01/10/2026): lần gần nhất web / Apps Script gọi từng đường. */}
+      <Khoi tieuDe="Tình trạng kết nối — lần gọi gần nhất">
+        <ul className="divide-y rounded-lg border text-sm">
+          {(
+            [
+              ["web-don", "Đơn web gửi về CRM"],
+              ["web-hang", "Tra hạng công khai (khung Mua nhanh)"],
+              ["web-khach", "Hồ sơ khách sau OTP (Apps Script)"],
+              ["web-khach-sai-khoa", "Apps Script gọi với KHOÁ SAI"],
+            ] as const
+          ).map(([k, nhan]) => {
+            const n = nhip.get(k);
+            const loi = k === "web-khach-sai-khoa";
+            return (
+              <li key={k} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-3 py-2">
+                <span className="font-medium">{nhan}</span>
+                <span className={n ? (loi ? "text-destructive" : "text-status-chot") : "text-muted-foreground"}>
+                  {n?.ranAt ? formatDateTime(n.ranAt) : loi ? "chưa lần nào (tốt)" : "chưa có lần gọi nào"}
+                </span>
+                {n?.note && <span className="text-muted-foreground text-xs">{n.note}</span>}
+              </li>
+            );
+          })}
+        </ul>
+        <p className="text-muted-foreground text-xs">
+          Ghi từ 01/10/2026. Không lưu số điện thoại khách. Nếu dòng “khoá sai” có giờ gần đây: CRM_KEY trong Apps Script
+          không khớp khoá ở mục 3.
+        </p>
+      </Khoi>
 
       <Khoi tieuDe="1. Đơn web → CRM (vẫn giữ Google Sheet)">
         <p className="text-muted-foreground text-sm">

@@ -11,6 +11,7 @@ import { users } from "@/db/schema";
 import { docDonWeb } from "@/lib/web-ket-noi";
 import { duAnWeb, nhanDonWeb, quaGioiHan } from "@/lib/web-ket-noi-db";
 import { guiThongBao } from "@/lib/thong-bao/gui";
+import { ghiNhipCron } from "@/lib/cron-heartbeat";
 
 const TOI_DA_BYTE = 64 * 1024;
 
@@ -62,6 +63,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ token: str
   const duAn = await duAnWeb();
   if (!duAn) return NextResponse.json({ ok: false, error: "chua_cau_hinh_job" }, { status: 500 });
   const kq = await nhanDonWeb(d, duAn.id);
+  await ghiNhipCron("web-don", true, `${d.ma}${thu ? " (thử)" : ""} → khách #${kq.leadId}${kq.moi ? " mới" : ""}`);
 
   // Báo admin + QL của job: có đơn web mới cần chia / lên đơn.
   if (kq.moi && !thu) {
