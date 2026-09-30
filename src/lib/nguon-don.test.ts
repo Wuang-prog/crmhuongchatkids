@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 /**
  * NGUỒN ĐƠN GỬI SANG NHANH PHẢI CỐ ĐỊNH — không ai sửa được từng đơn.
@@ -127,5 +128,23 @@ describe("nguồn đơn Nhanh là cố định theo job", () => {
     expect(DIALOG).not.toContain('id="ship-source"');
     // Vẫn phải HIỆN nguồn ra cho người lên đơn biết đơn của mình vào đâu.
     expect(DIALOG).toContain("{defaultSource}");
+  });
+});
+
+describe("đội page: NV bán + nguồn không rơi về TLsale (01/10/2026)", () => {
+  const SA = readFileSync(join(__dirname, "..", "app/(app)/lead/[id]/ship-actions.ts"), "utf8");
+  const SD = readFileSync(join(__dirname, "..", "app/(app)/lead/[id]/sua-don-action.ts"), "utf8");
+  it("Sale page luôn đi luồng hộp thư (không rơi TLsale khi bấm ở trang khách)", () => {
+    expect(SA).toContain('const luongHopThu = input.tuHopThu || user.role === "sale_page";');
+    expect(SA).toContain("const nguonLuong = luongHopThu");
+  });
+  it("NV bán đội page = chính người lên đơn (tên Nhanh), ghi đè theo người vẫn thắng", () => {
+    expect(SA).toContain("if (laDoiPageChat && ghiDe?.nhanhSaleId == null) {");
+    expect(SA).toContain("maNvNhanhCuaNguoi(lead.projectId, user.id, cauHinhNhanh)");
+  });
+  it("sửa đơn giữ nguyên nguồn + NV đơn đang có", () => {
+    expect(SD).toMatch(/const cfgSource =\s+nguonCu \|\|/);
+    expect(SD).toMatch(/const cfgSourceId =\s+idNguonCu \?\?/);
+    expect(SD).toMatch(/const cfgSaleId =\s+nvCu \?\?/);
   });
 });

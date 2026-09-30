@@ -219,11 +219,22 @@ export async function suaDonHang(input: SuaDonInput): Promise<SuaDonResult> {
   const ghiDe = await docNguonNhanSu(lead.projectId, don.createdBy);
   // Cửa hàng Nhanh RIÊNG (30/09/2026): không dùng ID mặc định của HCMAB (xem ship-actions).
   const cuaHangRieng = !cauHinhNhanh.dungChung;
+  // SỬA ĐƠN GIỮ NGUYÊN nguồn + NV đơn đang có (01/10/2026). Trước đây tính lại từ đầu (ghi
+  // đè → TLsale) → sửa một đơn Sale page (nguồn "KM ads mới", NV của người đó) là đơn nhảy
+  // sang TLsale / Telesale. Lấy từ payload đã gửi Nhanh lúc tạo; thiếu mới rơi về luật cũ.
+  const guiLucTao = (don.rawRequest ?? {}) as {
+    channel?: { sourceName?: unknown };
+    info?: { trafficSourceId?: unknown; saleId?: unknown };
+  };
+  const nguonCu = typeof guiLucTao.channel?.sourceName === "string" ? guiLucTao.channel.sourceName.trim() : "";
+  const idNguonCu = Number(guiLucTao.info?.trafficSourceId) || null;
+  const nvCu = Number(guiLucTao.info?.saleId) || null;
   const cfgSource =
-    ghiDe?.trafficSource?.trim() || settings?.sourceDefault?.trim() || (cuaHangRieng ? "" : "TLsale");
+    nguonCu || ghiDe?.trafficSource?.trim() || settings?.sourceDefault?.trim() || (cuaHangRieng ? "" : "TLsale");
   const cfgSourceId =
-    ghiDe?.trafficSourceId ?? (cuaHangRieng ? (settings?.sourceDefaultId ?? null) : 31);
+    idNguonCu ?? ghiDe?.trafficSourceId ?? (cuaHangRieng ? (settings?.sourceDefaultId ?? null) : 31);
   const cfgSaleId =
+    nvCu ??
     ghiDe?.nhanhSaleId ??
     (settings?.nhanhStaffId ? Number(settings.nhanhStaffId) : cuaHangRieng ? null : 3666391);
 

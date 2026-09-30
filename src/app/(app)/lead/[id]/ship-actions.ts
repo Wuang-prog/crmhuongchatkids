@@ -24,6 +24,7 @@ import { clampDeposit, computeCod, isValidMoney, sumOrderLines } from "@/lib/mon
 import { ckPhanTramHopLe, ckTienHopLe, tinhCkTungDong } from "@/lib/chiet-khau";
 import { layDsNguonNhanh, nguonHopThuCuaKhach } from "@/lib/nguon-page-db";
 import { laDoiPage } from "@/lib/vai-tro";
+import { maNvNhanhCuaNguoi } from "@/lib/nhanh-nv-tu-dong";
 
 export type ShipInput = {
   leadId: number;
@@ -331,10 +332,14 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
   const nguonCskhPage = laCskhPage ? settings?.sourceCskh?.trim() || "CSKH" : null;
   const idCskhPage = laCskhPage ? (settings?.sourceCskhId ?? ID_CSKH_MAC_DINH) : null;
   const nguonInbox = settings?.sourceInbox?.trim() || null;
-  const nguonLuong = input.tuHopThu
+  // SALE PAGE luôn là luồng hộp thư (01/10/2026): kể cả bấm ở trang khách, không tra được
+  // nguồn theo page thì đi nguồn hộp thư / CSKH — KHÔNG BAO GIỜ rơi về TLsale (đơn Phương Ly
+  // 30/09 09:20 bấm ở trang khách, page không có tiền tố → rơi TLsale).
+  const luongHopThu = input.tuHopThu || user.role === "sale_page";
+  const nguonLuong = luongHopThu
     ? nguonInbox || settings?.sourceCskh?.trim() || "CSKH"
     : null;
-  const idLuong = input.tuHopThu
+  const idLuong = luongHopThu
     ? nguonInbox
       ? (settings?.sourceInboxId ?? null)
       : (settings?.sourceCskhId ?? ID_CSKH_MAC_DINH)
@@ -347,7 +352,7 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
     NHANH_DEFAULT_SOURCE;
   let cfgSourceId: number | null =
     ghiDe?.trafficSourceId ?? idCskhPage ?? idLuong ?? NHANH_DEFAULT_SOURCE_ID;
-  const cfgSaleId =
+  let cfgSaleId: number | null =
     ghiDe?.nhanhSaleId ??
     (settings?.nhanhStaffId ? Number(settings.nhanhStaffId) : NHANH_DEFAULT_SALE_ID);
   const customerNote = (input.customerNote ?? input.note)?.trim() || undefined;
@@ -366,6 +371,12 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
       "nhanh_chua_cau_hinh",
       "Job này chưa cắm tài khoản Nhanh.vn — báo quản trị job vào Cài đặt để thêm.",
     );
+  }
+  // NV BÁN = CHÍNH NGƯỜI LÊN ĐƠN cho đội page (01/10/2026): tên Nhanh trong bảng nhân sự khớp
+  // danh sách NV thật của cửa hàng (lib/nhanh-nv-tu-dong.ts). Ghi đè theo người vẫn thắng.
+  if (laDoiPageChat && ghiDe?.nhanhSaleId == null) {
+    const nv = await maNvNhanhCuaNguoi(lead.projectId, user.id, cauHinhNhanh).catch(() => null);
+    if (nv) cfgSaleId = nv;
   }
 
   // NGUỒN THEO PAGE (29/09/2026 — chủ chọn "tự chọn theo page"): đơn bấm TỪ HỘP THƯ đi
