@@ -385,7 +385,9 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
   // máy chủ chỉ nhận ID nằm trong 4 biến thể đó, không nhận tên nguồn từ trình duyệt.
   // 01/10/2026 — tách vai trò: SALE PAGE luôn đi nguồn theo page (cả khi bấm ở trang khách);
   // CSKH PAGE luôn đi nguồn CSKH (tầng 2 ở trên), không áp khối này.
-  if ((input.tuHopThu || user.role === "sale_page") && !laCskhPage) {
+  // 01/10/2026: NGUỒN RIÊNG THEO NGƯỜI (admin khai, vd Thủy Tiên → CSKH) THẮNG nguồn theo page —
+  // resale nay vào hộp thư, không có dòng này thì đơn của cô ấy từ hộp thư đi "KT ads…".
+  if ((input.tuHopThu || user.role === "sale_page") && !laCskhPage && !ghiDe?.trafficSource?.trim()) {
     const np = await nguonHopThuCuaKhach(lead.id, cauHinhNhanh);
     if (np) {
       const doi = input.nguonPageId

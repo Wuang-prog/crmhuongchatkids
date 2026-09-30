@@ -586,11 +586,11 @@ export default async function InboxPage({
       // 28/09/2026: mọi người trong hộp thư đều đi nguồn CSKH).
       // CSKH page luôn đi nguồn CSKH (01/10/2026) — không hiện chọn nguồn theo page.
       nguonPage:
-        nguonPage && user.role !== "cskh"
+        nguonPage && user.role !== "cskh" && !nguonRieng?.trafficSource?.trim()
           ? { chonId: nguonPage.chon.id, bienThe: nguonPage.bienThe }
           : null,
       nguonDon:
-        (user.role !== "cskh" ? nguonPage?.chon.ten : null) ||
+        (user.role !== "cskh" && !nguonRieng?.trafficSource?.trim() ? nguonPage?.chon.ten : null) ||
         nguonRieng?.trafficSource?.trim() ||
         (user.role === "cskh" ? nSet?.sourceCskh?.trim() || "CSKH" : null) ||
         nSet?.sourceInbox?.trim() ||
