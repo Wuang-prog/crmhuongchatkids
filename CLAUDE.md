@@ -324,3 +324,7 @@ Phase 2: cron nhắc quá hạn (CHƯA có kênh gửi — Zalo notify vẫn Pha
 ## ADMIN SỬA / XÓA KHÁCH (01/10/2026, migration 0066)
 - Hồ sơ `/khach-hang/[id]` (chỉ admin): **Sửa thông tin** (tên, SĐT, địa chỉ, ghi chú — nhật ký khách + `admin_audit` trước/sau; trùng SĐT chỉ cảnh báo) · **Xóa khách**: chưa có dấu vết tiền (`lib/khach-an-db.ts coDauVetTien`) → xóa hẳn (`deleteLeads`); đã có đơn/tái mua/chốt/gửi Meta → **ẨN** (`leads.an_luc/an_boi/an_ly_do`), khôi phục được (mục "Đã ẩn" `?an=1`).
 - Danh sách LÀM VIỆC dùng `locKhachLamViec(user)` (lib/khach-an.ts = khách sỉ + chưa ẩn). **Báo cáo/doanh thu giữ `hideWholesaleCond`** — khách ẩn vẫn là doanh thu thật. `canViewLead`: khách ẩn chỉ admin mở. Trang/truy vấn danh sách mới phải dùng `locKhachLamViec`.
+
+## LỊCH SỬ MUA TRONG VIỆC CHĂM HÔM NAY (01/10/2026)
+- Bảng chi tiết việc (`/viec-hom-nay`) có 2 tab: "Chăm hôm nay" | "Lịch sử mua" + nút "Tra cứu thông tin khách hàng chi tiết" → `/khach-hang/[leadId]`.
+- `lib/lich-su-mua.ts docLichSuMua(leadId)`: MỌI hồ sơ cùng 9 số cuối SĐT trong job (như `tong_mua`); tổng quan (đã mua = tiền hàng đơn đã giao, TB/đơn, lần cuối), SP hay mua, từng đơn (dòng SP, CK, ship, COD, NV bán, hãng + vận đơn, link theo dõi Nhanh `info.trackingUrl`), tái mua ghi tay. Quyền: action `layLichSuMua` dùng lại cổng `docChiTietViec` (người chăm / quản lý job).

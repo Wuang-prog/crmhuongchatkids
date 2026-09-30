@@ -8,8 +8,10 @@ import {
   Copy,
   ExternalLink,
   LoaderCircle,
+  IdCard,
   MessageCircle,
   Phone,
+  ShoppingBag,
   UserRoundPlus,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -19,7 +21,9 @@ import { useIsMobile } from "@/hooks/use-is-mobile";
 import { loiTiengViet } from "@/lib/loi-api";
 import { cn } from "@/lib/utils";
 import type { ChiTietViec, TrangThaiViec, ViecCham } from "@/lib/viec-hom-nay";
-import { layChiTietViec } from "./actions";
+import { layChiTietViec, layLichSuMua } from "./actions";
+import { LichSuMuaView } from "@/components/lich-su-mua-view";
+import type { LichSuMua } from "@/lib/lich-su-mua";
 import { MOC_CHAM } from "@/lib/viec-cham";
 
 const TEN_TT: Record<TrangThaiViec, string> = {
@@ -283,10 +287,25 @@ function ChiTiet({ id, dong }: { id: number | null; dong: () => void }) {
   const [dangLuu, batDau] = useTransition();
   // Đang tải = đã chọn một việc mà dữ liệu trong tay chưa phải của việc đó.
   const dangTai = id != null && ct?.viec.id !== id;
+  // LỊCH SỬ MUA (01/10/2026): tải song song với chi tiết việc, hiện ở tab riêng để form
+  // "Cập nhật công việc" vẫn gần tay trên điện thoại.
+  // Tab theo TỪNG việc — mở khách khác là về "Chăm hôm nay".
+  const [tabTheo, setTabTheo] = useState<{ id: number | null; tab: "cham" | "mua" }>({ id: null, tab: "cham" });
+  const tab = tabTheo.id === id ? tabTheo.tab : "cham";
+  const setTab = (t: "cham" | "mua") => setTabTheo({ id, tab: t });
+  const [ls, setLs] = useState<{ taskId: number; data: LichSuMua | null; luc: number } | null>(null);
+  const lsDangTai = id != null && ls?.taskId !== id;
 
   useEffect(() => {
     if (id == null) return;
     let huy = false;
+    layLichSuMua(id)
+      .then((d) => {
+        if (!huy) setLs({ taskId: id, data: d, luc: Date.now() });
+      })
+      .catch(() => {
+        if (!huy) setLs({ taskId: id, data: null, luc: Date.now() });
+      });
     layChiTietViec(id).then((r) => {
       if (huy) return;
       if (!r) {
@@ -326,7 +345,7 @@ function ChiTiet({ id, dong }: { id: number | null; dong: () => void }) {
     <Sheet open={id != null} onOpenChange={(o: boolean) => !o && dong()}>
       <SheetContent
         side={laDt ? "bottom" : "right"}
-        className={cn("gap-0 overflow-y-auto p-0", laDt ? "max-h-[92dvh] rounded-t-2xl" : "w-[30rem] sm:max-w-[30rem]")}
+        className={cn("gap-0 overflow-y-auto p-0", laDt ? "max-h-[92dvh] rounded-t-2xl" : "w-[38rem] sm:max-w-[38rem]")}
       >
         <SheetTitle className="border-border/60 border-b px-4 py-3 text-base">
           {v ? v.ten : "Đang mở…"}
@@ -365,10 +384,53 @@ function ChiTiet({ id, dong }: { id: number | null; dong: () => void }) {
               </Button>
               <Button asChild size="sm" variant="ghost">
                 <Link href={`/lead/${v.leadId}`}>
-                  <ExternalLink className="size-4" aria-hidden /> Hồ sơ khách
+                  <ExternalLink className="size-4" aria-hidden /> Trang lead
                 </Link>
               </Button>
             </div>
+            {/* TRA CỨU CHI TIẾT KHÁCH (01/10/2026) — hồ sơ 360 của chính khách này. */}
+            <Button asChild className="w-full pointer-coarse:h-11">
+              <Link href={`/khach-hang/${v.leadId}`}>
+                <IdCard className="size-4" aria-hidden /> Tra cứu thông tin khách hàng chi tiết
+              </Link>
+            </Button>
+
+            <div role="tablist" aria-label="Nội dung" className="bg-muted grid grid-cols-2 rounded-lg p-1">
+              {(
+                [
+                  ["cham", "Chăm hôm nay"],
+                  ["mua", `Lịch sử mua${ls?.taskId === id && ls.data ? ` (${ls.data.tong.soDon})` : ""}`],
+                ] as const
+              ).map(([k, nhan]) => (
+                <button
+                  key={k}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === k}
+                  onClick={() => setTab(k)}
+                  className={cn(
+                    "inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium pointer-coarse:min-h-11",
+                    tab === k ? "bg-card text-foreground shadow-sm" : "text-muted-foreground",
+                  )}
+                >
+                  {k === "mua" && <ShoppingBag className="size-4" aria-hidden />}
+                  {nhan}
+                </button>
+              ))}
+            </div>
+
+            {tab === "mua" ? (
+              lsDangTai ? (
+                <p className="text-muted-foreground flex items-center gap-2 text-sm">
+                  <LoaderCircle className="size-4 animate-spin" aria-hidden /> Đang tải lịch sử mua…
+                </p>
+              ) : ls?.data ? (
+                <LichSuMuaView ls={ls.data} now={ls.luc} />
+              ) : (
+                <p className="text-muted-foreground text-sm">Không tải được lịch sử mua.</p>
+              )
+            ) : (
+            <>
 
             <div>
               <p className="text-muted-foreground text-[11px] font-semibold uppercase">
@@ -459,6 +521,8 @@ function ChiTiet({ id, dong }: { id: number | null; dong: () => void }) {
                 </ul>
               )}
             </div>
+            </>
+            )}
           </div>
         )}
       </SheetContent>
