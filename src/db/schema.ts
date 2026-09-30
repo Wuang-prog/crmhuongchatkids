@@ -710,6 +710,9 @@ export const nhanhSettings = pgTable("nhanh_settings", {
   // không có đường nào tự gỡ. Cờ này là van an toàn — chủ bật CÓ CHỦ Ý cho một job
   // cụ thể khi chấp nhận dùng chung gian hàng, thay vì để job đứng im chờ token.
   nhanhDungChung: boolean("nhanh_dung_chung").notNull().default(false),
+  /** Khoá bí mật APP Nhanh riêng của job (mã hoá, migration 0067) — job có tài khoản Nhanh
+   *  riêng thì app riêng (nhanh_app_id). Trống = dùng app chung NHANH_APP_ID/NHANH_SECRET. */
+  nhanhAppSecretCipher: text("nhanh_app_secret_cipher"),
   /** ID nguồn mặc định trên Nhanh của cửa hàng riêng (migration 0061). */
   sourceDefaultId: integer("source_default_id"),
   /** Hạn token Nhanh (1 năm, không refresh — nhắc kết nối lại). */

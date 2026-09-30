@@ -79,12 +79,19 @@ export default async function ProjectsPage({
       const cu = nRows.find((n) => n.projectId === pid);
       const theoUser = new Map(ghiDes[i].map((g) => [g.userId, g]));
       const ch = cauHinhs[i];
+      // App Nhanh riêng của job (01/10/2026): chỉ cờ "đã khai", không gửi khoá xuống trình duyệt.
+      const app = {
+        appId: cu?.nhanhAppSecretCipher ? (cu.nhanhAppId ?? "") : "",
+        coSecret: !!cu?.nhanhAppSecretCipher,
+        coWebhook: !!cu?.webhookTokenCipher,
+      };
       const cuaHang: CuaHangNhanhView = !ch
-        ? { loai: "chua" }
+        ? { loai: "chua", app }
         : ch.dungChung
           ? { loai: "chung" }
           : {
               loai: "rieng",
+              app,
               businessId: ch.businessId,
               hetHan: cu?.nhanhTokenHetHan?.toISOString() ?? null,
               conNgay: soNgayCon(cu?.nhanhTokenHetHan ?? null),

@@ -19,10 +19,10 @@ export async function GET(req: NextRequest) {
     : null;
   if (!p) return NextResponse.redirect(`${GOC}/projects?nhanh_loi=${encodeURIComponent("Job không tồn tại.")}`);
 
-  const link = linkDangNhapNhanh(GOC);
+  const link = await linkDangNhapNhanh(GOC, projectId);
   if (!link) {
     return NextResponse.redirect(
-      `${GOC}/projects?nhanh_loi=${encodeURIComponent("Máy chủ chưa có NHANH_APP_ID / NHANH_SECRET.")}`,
+      `${GOC}/projects?nhanh_loi=${encodeURIComponent("Job chưa có app Nhanh dùng được — khai App ID + Secret key của app trước.")}`,
     );
   }
   const res = NextResponse.redirect(link);

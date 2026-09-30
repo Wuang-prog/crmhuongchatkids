@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { nhanhSettings } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
+import { encryptSecret } from "@/lib/crypto";
 import { datNguonNhanSu, xoaNguonNhanSu } from "@/lib/nhanh-nguon-nhan-su";
 import { layCauHinhNhanh } from "@/lib/nhanh-cred";
 import { danhMucCuaHang, type MucNhanh } from "@/lib/nhanh-ket-noi";
@@ -228,6 +229,43 @@ export async function ngatNhanhRieng(projectId: number): Promise<Result> {
       updatedAt: new Date(),
     })
     .where(eq(nhanhSettings.projectId, Number(projectId)));
+  revalidatePath("/projects");
+  return { ok: true };
+}
+
+/**
+ * APP NHANH RIÊNG CỦA JOB (01/10/2026 — HC COS: tài khoản Nhanh riêng → app riêng tạo ở
+ * open.nhanh.vn bằng tài khoản đó). Khoá bí mật + token webhook MÃ HOÁ; để trống ô nào =
+ * giữ giá trị cũ. Đổi sang App ID khác → token cũ vô hiệu, phải "Kết nối" lại.
+ */
+export async function luuAppNhanhRieng(input: {
+  projectId: number;
+  appId: string;
+  secretKey: string;
+  webhookToken: string;
+}): Promise<Result> {
+  const actor = await requireUser();
+  if (actor.role !== "admin") return { ok: false, error: "Chỉ admin." };
+  const projectId = Number(input.projectId);
+  const appId = input.appId.trim();
+  if (!/^\d{1,12}$/.test(appId)) return { ok: false, error: "App ID là dãy số (xem ở open.nhanh.vn → Danh sách app)." };
+  const secret = input.secretKey.trim();
+  const webhook = input.webhookToken.trim();
+  const cu = await db.query.nhanhSettings.findFirst({ where: eq(nhanhSettings.projectId, projectId) });
+  if (cu?.nhanhDungChung) return { ok: false, error: "Job này đang dùng chung cửa hàng HCMAB." };
+  if (!secret && !cu?.nhanhAppSecretCipher) return { ok: false, error: "Nhập Secret key của app." };
+  const doiApp = !!cu?.nhanhAppId && cu.nhanhAppId !== appId;
+  const giaTri = {
+    nhanhAppId: appId,
+    ...(secret ? { nhanhAppSecretCipher: encryptSecret(secret) } : {}),
+    ...(webhook ? { webhookTokenCipher: encryptSecret(webhook) } : {}),
+    // Đổi app → token cửa hàng thuộc app cũ, bỏ để bắt kết nối lại cho đúng app.
+    ...(doiApp ? { nhanhTokenCipher: null, nhanhBusinessId: null, nhanhTokenHetHan: null } : {}),
+    updatedBy: actor.id,
+    updatedAt: new Date(),
+  };
+  if (cu) await db.update(nhanhSettings).set(giaTri).where(eq(nhanhSettings.projectId, projectId));
+  else await db.insert(nhanhSettings).values({ projectId, ...giaTri, sourceDefault: "", nhanhStaffName: "" });
   revalidatePath("/projects");
   return { ok: true };
 }

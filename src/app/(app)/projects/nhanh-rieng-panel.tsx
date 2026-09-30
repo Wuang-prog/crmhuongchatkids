@@ -2,18 +2,23 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { LoaderCircle, Plug, RefreshCw } from "lucide-react";
+import { KeyRound, LoaderCircle, Plug, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { luuCuaHangRieng, ngatNhanhRieng, taiDanhMucNhanhRieng } from "./nhanh-actions";
+import { luuAppNhanhRieng, luuCuaHangRieng, ngatNhanhRieng, taiDanhMucNhanhRieng } from "./nhanh-actions";
+
+/** App Nhanh riêng của job (01/10/2026) — không bao giờ gửi khoá xuống trình duyệt, chỉ cờ "đã khai". */
+export type AppRiengView = { appId: string; coSecret: boolean; coWebhook: boolean };
 
 /** Trạng thái cửa hàng Nhanh của một job (30/09/2026). */
 export type CuaHangNhanhView =
   | { loai: "chung" }
-  | { loai: "chua" }
+  | { loai: "chua"; app: AppRiengView }
   | {
       loai: "rieng";
+      app: AppRiengView;
       businessId: string;
       hetHan: string | null;
       /** Số ngày còn lại của token — tính ở máy chủ. */
@@ -64,11 +69,12 @@ export function NhanhRiengPanel({ projectId, ch }: { projectId: number; ch: CuaH
 
   if (ch.loai === "chua") {
     return (
-      <div className="border-border/70 space-y-2 rounded-lg border p-2.5">
+      <div className="border-border/70 space-y-3 rounded-lg border p-2.5">
         <p className="text-sm font-medium">Cửa hàng Nhanh riêng</p>
+        <AppRiengForm projectId={projectId} app={ch.app} mo />
         <p className="text-muted-foreground text-xs">
-          Job chưa cắm Nhanh — chưa lên đơn được. Bấm kết nối, đăng nhập bằng tài khoản{" "}
-          <b>chủ cửa hàng Nhanh của job này</b> (KHÔNG dùng tài khoản HCMAB), chọn đủ quyền.
+          {ch.app.coSecret ? "Bước 2: " : ""}Bấm kết nối, đăng nhập bằng tài khoản{" "}
+          <b>Giám đốc của cửa hàng Nhanh của job này</b> (KHÔNG dùng tài khoản HCMAB), chọn đủ quyền.
         </p>
         {ketNoi}
       </div>
@@ -183,10 +189,99 @@ export function NhanhRiengPanel({ projectId, ch }: { projectId: number; ch: CuaH
           Gỡ kết nối
         </Button>
       </div>
+      <AppRiengForm projectId={projectId} app={ch.app} />
       <p className="text-muted-foreground text-xs">
         Đơn của job này lên đúng cửa hàng trên; danh mục sản phẩm + hãng vận chuyển lấy từ
         cửa hàng này (sản phẩm tự đồng bộ ngay sau khi kết nối và mỗi đêm).
       </p>
     </div>
+  );
+}
+
+const WEBHOOK_URL = "https://crm.huongchatkids.com/api/webhook/nhanh/order";
+const REDIRECT_URL = "https://crm.huongchatkids.com/api/nhanh/ket-noi/callback";
+
+/**
+ * KHAI APP NHANH RIÊNG (01/10/2026 — HC COS có tài khoản Nhanh riêng nên tạo app riêng ở
+ * open.nhanh.vn). Khoá bí mật + token webhook: ô để trống = giữ giá trị đã lưu; không bao giờ
+ * hiện lại khoá. Không khai = nối bằng app chung của công ty.
+ */
+function AppRiengForm({ projectId, app, mo }: { projectId: number; app: AppRiengView; mo?: boolean }) {
+  const router = useRouter();
+  const [appId, setAppId] = useState(app.appId);
+  const [secret, setSecret] = useState("");
+  const [webhook, setWebhook] = useState("");
+  const [dang, start] = useTransition();
+  const daKhai = !!app.appId && app.coSecret;
+  return (
+    <details className="bg-muted/30 rounded-md border" open={mo && !daKhai}>
+      <summary className="flex cursor-pointer items-center gap-1.5 px-2.5 py-2 text-xs font-medium">
+        <KeyRound className="size-3.5" aria-hidden />
+        App Nhanh riêng của job
+        <span className={daKhai ? "text-status-chot" : "text-muted-foreground"}>
+          · {daKhai ? `đã khai App ${app.appId}${app.coWebhook ? " + webhook" : ""}` : "chưa khai (đang dùng app chung)"}
+        </span>
+      </summary>
+      <div className="space-y-2 border-t p-2.5">
+        <p className="text-muted-foreground text-xs">
+          Cửa hàng có tài khoản Nhanh riêng: vào <b>open.nhanh.vn</b> bằng tài khoản đó → Danh sách app → <b>Thêm mới</b>, rồi
+          dán 2 địa chỉ dưới vào app. Xong chép <b>App ID</b>, <b>Secret key</b> và <b>mã xác thực webhook</b> của app vào đây.
+        </p>
+        <div className="space-y-1 text-xs">
+          <p>
+            Redirect URL: <code className="bg-background rounded border px-1 py-0.5 select-all">{REDIRECT_URL}</code>
+          </p>
+          <p>
+            Webhook URL: <code className="bg-background rounded border px-1 py-0.5 select-all">{WEBHOOK_URL}</code>
+          </p>
+        </div>
+        <div className="grid gap-2 sm:grid-cols-3">
+          <label className="space-y-1 text-xs font-medium">
+            App ID
+            <Input value={appId} onChange={(e) => setAppId(e.target.value)} inputMode="numeric" placeholder="vd 78123" className="h-9 pointer-coarse:h-11" />
+          </label>
+          <label className="space-y-1 text-xs font-medium">
+            Secret key
+            <Input
+              type="password"
+              autoComplete="off"
+              value={secret}
+              onChange={(e) => setSecret(e.target.value)}
+              placeholder={app.coSecret ? "đã lưu — để trống = giữ" : "dán Secret key"}
+              className="h-9 pointer-coarse:h-11"
+            />
+          </label>
+          <label className="space-y-1 text-xs font-medium">
+            Mã xác thực webhook
+            <Input
+              type="password"
+              autoComplete="off"
+              value={webhook}
+              onChange={(e) => setWebhook(e.target.value)}
+              placeholder={app.coWebhook ? "đã lưu — để trống = giữ" : "Webhooks verify token"}
+              className="h-9 pointer-coarse:h-11"
+            />
+          </label>
+        </div>
+        <Button
+          size="sm"
+          disabled={dang || !appId.trim()}
+          onClick={() =>
+            start(async () => {
+              const r = await luuAppNhanhRieng({ projectId, appId, secretKey: secret, webhookToken: webhook });
+              if (!r.ok) return void toast.error(r.error);
+              toast.success("Đã lưu app Nhanh riêng — giờ bấm Kết nối");
+              setSecret("");
+              setWebhook("");
+              router.refresh();
+            })
+          }
+          className="pointer-coarse:min-h-11"
+        >
+          {dang && <LoaderCircle className="animate-spin" />}
+          Lưu app
+        </Button>
+      </div>
+    </details>
   );
 }

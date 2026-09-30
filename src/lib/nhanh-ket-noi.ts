@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { nhanhSettings } from "@/db/schema";
-import { encryptSecret } from "@/lib/crypto";
+import { decryptSecret, encryptSecret } from "@/lib/crypto";
 import { postV3, type NhanhCred } from "@/lib/nhanh";
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -27,9 +27,29 @@ export function duongCallback(goc: string): string {
   return `${goc.replace(/\/$/, "")}/api/nhanh/ket-noi/callback`;
 }
 
-export function linkDangNhapNhanh(goc: string): string | null {
+/**
+ * APP NHANH DÙNG ĐỂ NỐI JOB NÀY (01/10/2026 — HC COS có tài khoản Nhanh + app riêng): job
+ * đã khai App ID + khoá bí mật riêng → dùng app đó; chưa khai → app chung (biến môi trường).
+ * null = không có app nào dùng được (hoặc khoá hỏng).
+ */
+export async function appCuaJob(projectId: number): Promise<{ appId: string; secret: string; rieng: boolean } | null> {
+  const row = await db.query.nhanhSettings.findFirst({ where: eq(nhanhSettings.projectId, projectId) });
+  if (row?.nhanhAppId && row.nhanhAppSecretCipher) {
+    try {
+      return { appId: row.nhanhAppId, secret: decryptSecret(row.nhanhAppSecretCipher), rieng: true };
+    } catch {
+      return null;
+    }
+  }
   const appId = process.env.NHANH_APP_ID;
-  if (!appId || !process.env.NHANH_SECRET) return null;
+  const secret = process.env.NHANH_SECRET;
+  return appId && secret ? { appId, secret, rieng: false } : null;
+}
+
+export async function linkDangNhapNhanh(goc: string, projectId: number): Promise<string | null> {
+  const app = await appCuaJob(projectId);
+  if (!app) return null;
+  const appId = app.appId;
   const u = new URL(OAUTH_URL);
   u.searchParams.set("appId", appId);
   u.searchParams.set("returnLink", duongCallback(goc));
@@ -44,9 +64,10 @@ export async function hoanTatKetNoi(
   accessCode: string,
   actorId: number,
 ): Promise<KetQua> {
-  const appId = process.env.NHANH_APP_ID;
-  const secretKey = process.env.NHANH_SECRET;
-  if (!appId || !secretKey) return { ok: false, loi: "Máy chủ chưa có NHANH_APP_ID / NHANH_SECRET." };
+  const app = await appCuaJob(projectId);
+  if (!app) return { ok: false, loi: "Job chưa có app Nhanh dùng được (khai App ID + Secret key, hoặc máy chủ thiếu NHANH_APP_ID / NHANH_SECRET)." };
+  const appId = app.appId;
+  const secretKey = app.secret;
 
   let j: {
     code?: number;

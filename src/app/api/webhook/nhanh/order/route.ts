@@ -16,9 +16,10 @@
 // Sau khi soi payload đơn thật đầu tiên sẽ xác định đúng field rồi mới bật auto.
 import { timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, isNotNull } from "drizzle-orm";
 import { db } from "@/db";
-import { shippingOrders } from "@/db/schema";
+import { nhanhSettings, shippingOrders } from "@/db/schema";
+import { decryptSecret } from "@/lib/crypto";
 import { jsonError } from "@/lib/api";
 import { mapNhanhStatus } from "@/lib/nhanh";
 import { apDungTrangThai } from "@/lib/nhanh-order-status";
@@ -119,6 +120,27 @@ async function docBody(req: NextRequest): Promise<unknown> {
   }
 }
 
+/** Token webhook RIÊNG của các job có app Nhanh riêng — giải mã, nhớ 60s. */
+const gw = globalThis as unknown as { __nhanhWh?: { luc: number; ds: string[] } };
+async function tokenWebhookRieng(): Promise<string[]> {
+  if (gw.__nhanhWh && Date.now() - gw.__nhanhWh.luc < 60_000) return gw.__nhanhWh.ds;
+  const rows = await db
+    .select({ c: nhanhSettings.webhookTokenCipher })
+    .from(nhanhSettings)
+    .where(isNotNull(nhanhSettings.webhookTokenCipher));
+  const ds: string[] = [];
+  for (const r of rows) {
+    try {
+      const t = decryptSecret(r.c!);
+      if (t) ds.push(t);
+    } catch {
+      /* khoá hỏng → bỏ qua, không làm chết webhook của job khác */
+    }
+  }
+  gw.__nhanhWh = { luc: Date.now(), ds };
+  return ds;
+}
+
 export async function POST(req: NextRequest) {
   try {
     // Nhanh bắn webhook ở NHIỀU dạng: JSON thuần, hoặc form-urlencoded với dữ liệu
@@ -132,14 +154,19 @@ export async function POST(req: NextRequest) {
     // Xác thực token — FAIL-CLOSED. Endpoint này công khai (proxy bỏ qua /api/webhook/*),
     // nên KHÔNG có token là từ chối luôn (503), tuyệt đối không chạy tiếp — chống giả
     // mạo trạng thái giao + deliveredAt + đối soát tiền. So sánh timing-safe.
+    // 01/10/2026 — job có APP Nhanh riêng (HC COS) → webhook của app đó mang token riêng
+    // (nhanh_settings.webhook_token_cipher). Hợp lệ = khớp token chung HOẶC một token riêng.
     const expected = process.env.NHANH_WEBHOOK_TOKEN;
-    if (!expected) {
+    const rieng = await tokenWebhookRieng();
+    if (!expected && rieng.length === 0) {
       console.error(
         "[nhanh webhook] NHANH_WEBHOOK_TOKEN chưa cấu hình — từ chối (fail-closed).",
       );
       return jsonError(503, "webhook_not_configured");
     }
-    const tokenValid = tokenMatches(extractToken(req, b), expected);
+    const given = extractToken(req, b);
+    const tokenValid =
+      (!!expected && tokenMatches(given, expected)) || rieng.some((t) => tokenMatches(given, t));
 
     // ── Request VERIFY khi Nhanh lưu/test webhook: event webhooksEnabled/Disabled ──
     // KHÔNG mang dữ liệu đơn → không ghi gì → trả 200 để Nhanh lưu được webhook. Vẫn
