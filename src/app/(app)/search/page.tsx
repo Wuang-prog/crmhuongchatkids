@@ -129,6 +129,12 @@ export default async function SearchPage({
               >
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="font-medium">{l.name}</span>
+                  {/* Chỉ admin thấy khách đã ẩn (để khôi phục) — 01/10/2026. */}
+                  {l.anLuc && (
+                    <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
+                      Đã ẩn
+                    </span>
+                  )}
                   <StatusBadge status={l.status} />
                   <span className="text-muted-foreground ml-auto text-xs">
                     {(l as unknown as { project: { name: string } }).project.name}
