@@ -505,6 +505,9 @@ export async function importNhanhSuccessOrders(
             realValue: firstCod > 0 ? firstCod : first.calcTotalMoney,
             status: "len_don",
             wholesale: soKhachSi.has(phone),
+            // 01/10/2026 — ngày tạo khách = ĐƠN ĐẦU trên Nhanh, không phải lúc chạy import: nạp
+            // lịch sử ngược (mới → cũ) làm khách 2023 thành "mới nhất" (HC COS 10.258 khách).
+            createdAt: firstAt,
             closedAt: firstAt,
             deliveredAt: lastDeliveredAt,
             note: buildNhanhImportNote(last, codOf(last)),

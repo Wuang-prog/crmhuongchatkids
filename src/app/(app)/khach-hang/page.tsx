@@ -41,7 +41,7 @@ const PAGE_SIZE = 30;
 export default async function KhachHangListPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; hang?: string; tv?: string; page?: string; an?: string }>;
+  searchParams: Promise<{ q?: string; hang?: string; tv?: string; page?: string; an?: string; xep?: string }>;
 }) {
   const user = await requireUser();
   const sp = await searchParams;
@@ -95,15 +95,28 @@ export default async function KhachHangListPage({
   const thuTuHang = sql`case ${leads.hangKhach}
     when 'vip' then 0 when 'than_thiet' then 1 when 'moi' then 2 when 'rui_ro' then 3 else 4 end`;
 
+  // SẮP XẾP (01/10/2026 — chủ: "sắp xếp từ mới nhất đến cũ"). Mặc định MỚI NHẤT (khách nhập
+  // từ Nhanh: ngày tạo = đơn đầu); đang lọc hạng thành viên thì mặc định mua nhiều nhất.
+  // "VIP trước" chỉ cho người xem được hạng khách (xemHet).
+  const xep: "moi" | "mua" | "tong" | "hang" =
+    sp.xep === "mua" || sp.xep === "tong" || sp.xep === "moi"
+      ? sp.xep
+      : sp.xep === "hang" && xemHet
+        ? "hang"
+        : tv
+          ? "tong"
+          : "moi";
   const [rows, [{ total }], demHang, staff, demTv] = await Promise.all([
     db.query.leads.findMany({
       where,
-      // Đang lọc hạng thành viên → mua nhiều nhất lên đầu.
-      orderBy: tv
-        ? [desc(tongHieuLucSql(dsHangTv)), desc(leads.createdAt)]
-        : xemHet
-          ? [thuTuHang, desc(leads.createdAt)]
-          : [desc(leads.createdAt)],
+      orderBy:
+        xep === "tong"
+          ? [desc(tongHieuLucSql(dsHangTv)), desc(leads.createdAt)]
+          : xep === "hang"
+            ? [thuTuHang, desc(leads.createdAt)]
+            : xep === "mua"
+              ? [sql`${leads.deliveredAt} desc nulls last`, desc(leads.createdAt)]
+              : [desc(leads.createdAt), desc(leads.id)],
       limit: PAGE_SIZE,
       offset: (page - 1) * PAGE_SIZE,
     }),
@@ -144,14 +157,16 @@ export default async function KhachHangListPage({
   const soTheoHang = new Map<string, number>();
   for (const d of demHang) soTheoHang.set(d.hang ?? "tiem_nang", Number(d.n));
   const totalPages = Math.max(1, Math.ceil(Number(total) / PAGE_SIZE));
-  const href = (over: { q?: string; hang?: string; tv?: string; page?: number }) => {
+  const href = (over: { q?: string; hang?: string; tv?: string; page?: number; xep?: string }) => {
     const p = new URLSearchParams();
     const qq = over.q ?? q;
     const hh = over.hang ?? hang;
     const tt = over.tv ?? tv;
+    const xx = over.xep ?? (sp.xep ? xep : "");
     if (qq) p.set("q", qq);
     if (hh) p.set("hang", hh);
     if (tt) p.set("tv", tt);
+    if (xx) p.set("xep", xx);
     if (xemAn) p.set("an", "1");
     if (over.page && over.page > 1) p.set("page", String(over.page));
     const s = p.toString();
@@ -207,6 +222,28 @@ export default async function KhachHangListPage({
           </Link>
         </div>
       )}
+      {/* SẮP XẾP (01/10/2026). */}
+      <div className="mb-2 flex flex-wrap items-center gap-1.5 lg:flex-none">
+        <span className="text-muted-foreground mr-0.5 text-xs font-medium">Sắp xếp</span>
+        {(
+          [
+            ["moi", "Mới nhất"],
+            ["mua", "Mua gần nhất"],
+            ["tong", "Mua nhiều nhất"],
+            ...(xemHet ? ([["hang", "VIP trước"]] as const) : []),
+          ] as const
+        ).map(([k, nhan]) => (
+          <Link
+            key={k}
+            href={href({ xep: k, page: 1 })}
+            className={chipCls(xep === k)}
+            aria-current={xep === k ? "page" : undefined}
+          >
+            {nhan}
+          </Link>
+        ))}
+      </div>
+
       {/* HẠNG THÀNH VIÊN — mọi vai trò (30/09/2026). */}
       <div className="mb-2 flex flex-wrap items-center gap-1.5 lg:flex-none">
         <span className="text-muted-foreground mr-0.5 inline-flex items-center gap-1 text-xs font-medium">
