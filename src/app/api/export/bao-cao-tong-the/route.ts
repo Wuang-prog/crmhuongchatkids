@@ -95,7 +95,7 @@ export async function GET(req: NextRequest) {
           dong("Chi phí vận hành", t.chiPhiVanHanh, tT.chiPhiVanHanh),
           dong("Tổng chi phí", t.tongChiPhi, tT.tongChiPhi),
           dong(`Giá vốn ước (${bc.giaVonPhanTram ?? "chưa khai"}% doanh thu)`, t.giaVon, tT.giaVon),
-          dong("Lợi nhuận tạm tính", t.loiNhuan, tT.loiNhuan),
+          dong(bc.giaVonPhanTram == null ? "Lợi nhuận tạm tính (CHƯA trừ giá vốn)" : "Lợi nhuận tạm tính", t.loiNhuan, tT.loiNhuan),
           ["Biên lợi nhuận (%)", t.bienLoiNhuan, tT.bienLoiNhuan, null, "%"],
           ["Chi phí PR / doanh thu (%)", t.tiLePr, tT.tiLePr, null, "%"],
           [],
@@ -166,7 +166,7 @@ export async function GET(req: NextRequest) {
           "Số khách",
           "Khách quay lại",
           "Đơn huỷ/hoàn",
-          "Tồn kho",
+          "Tồn kho Nhanh (âm = Nhanh đang âm kho)",
         ],
         kieuCot: ["so", "chu", "chu", "so", "so", "tien", "pt", "tien", "pt", "so", "so", "so", "so", "so"],
         rows: bc.sanPham.map((s, i) => [

@@ -49,9 +49,9 @@ const goc: DauVaoNhanXet = {
   tongDoanhThuSp: 120_000_000,
   banCham: [{ ten: "Hộp D", ton: 50, giaTriTon: 10_000_000 }],
   nhanVien: [
-    { ten: "Lan", doanhThu: 70_000_000, soDon: 60, tinNhan: 200, hieuSuat: 30, dat: 110 },
-    { ten: "Mai", doanhThu: 50_000_000, soDon: 40, tinNhan: 400, hieuSuat: 10, dat: 50 },
-    { ten: "Ít tin", doanhThu: 0, soDon: 1, tinNhan: 1, hieuSuat: 100, dat: null },
+    { ten: "Lan", nhom: "sale", doanhThu: 70_000_000, soDon: 60, tinNhan: 200, hieuSuat: 30, dat: 110 },
+    { ten: "Mai", nhom: "sale", doanhThu: 50_000_000, soDon: 40, tinNhan: 400, hieuSuat: 10, dat: 50 },
+    { ten: "Ít tin", nhom: "sale", doanhThu: 0, soDon: 1, tinNhan: 1, hieuSuat: 100, dat: null },
   ],
   ngayTotNhat: { nhan: "ngày 15/09/2026", doanhThu: 9_000_000 },
 };

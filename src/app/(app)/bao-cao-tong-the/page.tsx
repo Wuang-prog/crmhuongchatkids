@@ -109,9 +109,17 @@ export default async function BaoCaoTongThePage({
         <TheSo
           Icon={PiggyBank}
           nhan="Lợi nhuận tạm tính"
-          giaTri={formatMoneyCompact(t.loiNhuan)}
-          mau={t.loiNhuan < 0 ? "text-rose-600" : "text-emerald-600"}
-          phu={`Biên ${pct(t.bienLoiNhuan)} · chi phí ${formatMoneyCompact(t.tongChiPhi)}`}
+          giaTri={bc.giaVonPhanTram == null ? "—" : formatMoneyCompact(t.loiNhuan)}
+          mau={bc.giaVonPhanTram == null ? undefined : t.loiNhuan < 0 ? "text-rose-600" : "text-emerald-600"}
+          phu={
+            bc.giaVonPhanTram == null ? (
+              <Link href="/chi-phi" className="underline">
+                Khai % giá vốn để tính
+              </Link>
+            ) : (
+              `Biên ${pct(t.bienLoiNhuan)} · chi phí ${formatMoneyCompact(t.tongChiPhi)}`
+            )
+          }
         />
         <TheSo
           Icon={Percent}
@@ -164,7 +172,7 @@ export default async function BaoCaoTongThePage({
             ["Giá vốn ước", formatMoney(t.giaVon), formatMoney(tT.giaVon), ""],
             ["Chi phí PR / quảng cáo", formatMoney(t.chiPhiPr), formatMoney(tT.chiPhiPr), <SoSanh key="b" nay={t.chiPhiPr} truoc={tT.chiPhiPr} nguoc />],
             ["Chi phí vận hành", formatMoney(t.chiPhiVanHanh), formatMoney(tT.chiPhiVanHanh), <SoSanh key="c" nay={t.chiPhiVanHanh} truoc={tT.chiPhiVanHanh} nguoc />],
-            [<b key="d">Lợi nhuận tạm tính</b>, <b key="e">{formatMoney(t.loiNhuan)}</b>, formatMoney(tT.loiNhuan), <SoSanh key="f" nay={t.loiNhuan} truoc={tT.loiNhuan} />],
+            [<b key="d">Lợi nhuận tạm tính{bc.giaVonPhanTram == null ? " (chưa trừ giá vốn)" : ""}</b>, <b key="e">{formatMoney(t.loiNhuan)}</b>, formatMoney(tT.loiNhuan), <SoSanh key="f" nay={t.loiNhuan} truoc={tT.loiNhuan} />],
           ]}
         />
         <Bang
@@ -210,7 +218,7 @@ export default async function BaoCaoTongThePage({
       <Bang
         tieuDe="Sản phẩm bán chạy"
         ghiChu={`Top 15 theo doanh thu — đủ ${bc.sanPham.length} sản phẩm trong file Excel.`}
-        cot={["#", "Sản phẩm", "SL bán", "Doanh thu", "Tỷ trọng", "So kỳ trước", "Khách", "Quay lại", "Huỷ/hoàn", "Tồn"]}
+        cot={["#", "Sản phẩm", "SL bán", "Doanh thu", "Tỷ trọng", "So kỳ trước", "Khách", "Quay lại", "Huỷ/hoàn", "Tồn Nhanh"]}
         canPhai={[2, 3, 4, 5, 6, 7, 8, 9]}
         dong={bc.sanPham.slice(0, 15).map((s, i) => [
           i + 1,
@@ -222,7 +230,7 @@ export default async function BaoCaoTongThePage({
           s.soKhach,
           s.khachCu,
           s.soDonHuy,
-          s.ton ?? "—",
+          s.ton == null ? "—" : s.ton < 0 ? <span key="ton" className="text-rose-600" title="Nhanh đang âm kho — kiểm tra nhập kho">{s.ton}</span> : s.ton,
         ])}
         rong="Chưa có đơn thành công trong kỳ."
       />

@@ -54,7 +54,7 @@ export type DauVaoNhanXet = {
   sanPham: { ten: string; doanhThu: number; doanhThuKyTruoc: number }[];
   tongDoanhThuSp: number;
   banCham: { ten: string; ton: number; giaTriTon: number }[];
-  nhanVien: { ten: string; doanhThu: number; soDon: number; tinNhan: number; hieuSuat: number | null; dat: number | null }[];
+  nhanVien: { ten: string; nhom?: "sale" | "cskh"; doanhThu: number; soDon: number; tinNhan: number; hieuSuat: number | null; dat: number | null }[];
   ngayTotNhat: { nhan: string; doanhThu: number } | null;
 };
 
@@ -159,14 +159,20 @@ export function nhanXetBaoCao(v: DauVaoNhanXet): NhanXet[] {
   if (nv.length > 0) {
     const dau = [...nv].sort((a, b) => b.doanhThu - a.doanhThu)[0];
     ra.push({ muc: "tot", noiDung: `Doanh số cao nhất: ${dau.ten} — ${tien(dau.doanhThu)}, ${dau.soDon} đơn.` });
-    const hs = v.nhanVien
-      .filter((n) => n.tinNhan >= TIN_TOI_THIEU && n.hieuSuat != null)
-      .sort((a, b) => (b.hieuSuat ?? 0) - (a.hieuSuat ?? 0));
-    if (hs.length >= 2) {
-      ra.push({
-        muc: "thong_tin",
-        noiDung: `Chốt hiệu quả nhất (đơn / tin nhắn): ${hs[0].ten} ${ptr(hs[0].hieuSuat ?? 0)}; thấp nhất: ${hs[hs.length - 1].ten} ${ptr(hs[hs.length - 1].hieuSuat ?? 0)}.`,
-      });
+    // So hiệu suất TRONG CÙNG NHÓM: Sale = đơn / tin nhắn nhận, CSKH = đơn / khách được
+    // giao chăm — hai thước đo khác nhau, trộn vào một bảng xếp hạng là so táo với cam.
+    for (const [nhom, mau] of [
+      ["sale", "đơn / tin nhắn"],
+      ["cskh", "đơn / khách được giao"],
+    ] as const) {
+      const hs = v.nhanVien
+        .filter((n) => (n.nhom ?? "sale") === nhom && n.tinNhan >= TIN_TOI_THIEU && n.hieuSuat != null)
+        .sort((a, b) => (b.hieuSuat ?? 0) - (a.hieuSuat ?? 0));
+      if (hs.length >= 2)
+        ra.push({
+          muc: "thong_tin",
+          noiDung: `${nhom === "sale" ? "Sale" : "CSKH"} chốt hiệu quả nhất (${mau}): ${hs[0].ten} ${ptr(hs[0].hieuSuat ?? 0)}; thấp nhất: ${hs[hs.length - 1].ten} ${ptr(hs[hs.length - 1].hieuSuat ?? 0)}.`,
+        });
     }
     const cham = v.nhanVien.filter((n) => n.dat != null && n.dat < 70);
     if (cham.length > 0)
