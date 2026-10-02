@@ -367,9 +367,14 @@ export function CareTab({
         <section>
           <h2 className="text-accent-warm mb-2 flex items-center gap-1.5 text-sm font-semibold">
             <PhoneCall className="size-4" aria-hidden />
-            Lịch chăm sau giao hàng ({viecCham.length})
+            Lịch chăm sau giao hàng ({viecCham.length > 8 ? "8+" : viecCham.length})
           </h2>
-          <CareTaskList rows={viecCham} />
+          <CareTaskList rows={viecCham.slice(0, 8)} />
+          {viecCham.length > 8 && (
+            <Link href="/viec-hom-nay" className="text-primary mt-2 inline-block text-sm font-semibold hover:underline">
+              Xem đủ lịch chăm ở Việc cần làm hôm nay →
+            </Link>
+          )}
         </section>
       )}
 

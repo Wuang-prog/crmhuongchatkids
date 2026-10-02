@@ -43,6 +43,10 @@ export function CareTaskList({ rows }: { rows: ViecChamRow[] }) {
   // mở khoá giữa chừng trong khi request của nó còn đang bay → bấm lại thẻ A lần nữa là
   // ghi thêm một dòng nhật ký trùng. CSKH bấm liên tiếp nhiều thẻ là chuyện thường.
   const [dangLam, setDangLam] = useState<Set<number>>(new Set());
+  // ẨN NGAY thẻ vừa ghi xong (03/10/2026 — chủ: "load rất lâu"): trước đây thẻ nằm khoá
+  // tới khi router.refresh() tải lại cả trang (1-3s trên 4G). Refresh vẫn chạy ngầm để số
+  // đếm khác cập nhật; thẻ thì biến mất ngay nên không ai bấm lại lần hai.
+  const [daXong, setDaXong] = useState<Set<number>>(new Set());
 
   function danhDau(id: number, status: "xong" | "bo_qua") {
     setDangLam((s) => new Set(s).add(id));
@@ -58,6 +62,7 @@ export function CareTaskList({ rows }: { rows: ViecChamRow[] }) {
         // vẫn nằm nguyên trên màn → người chăm tưởng chưa ăn, bấm lần hai, ghi thêm một
         // dòng nhật ký trùng. Cứ để khoá cho tới khi refresh gỡ thẻ đi.
         toast.success(status === "xong" ? "Đã ghi nhận đã chăm" : "Đã bỏ qua mốc này");
+        setDaXong((s) => new Set(s).add(id));
         router.refresh();
       } else {
         // Chỉ mở khoá THẺ NÀY khi lỗi, các thẻ khác đang bay vẫn giữ nguyên khoá.
@@ -78,7 +83,7 @@ export function CareTaskList({ rows }: { rows: ViecChamRow[] }) {
 
   return (
     <div className="hc-stagger grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(320px,1fr))]">
-      {rows.map((v) => {
+      {rows.filter((v) => !daXong.has(v.id)).map((v) => {
         const { code, name } = splitImportCode(v.name);
         return (
           <div

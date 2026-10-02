@@ -192,6 +192,9 @@ function LeadCard({
   );
 }
 
+/** Số việc lịch chăm hiện ở /my — đủ danh sách ở /viec-hom-nay. */
+const SO_VIEC_CHAM_O_MY = 8;
+
 export default async function MyLeadsPage({
   searchParams,
 }: {
@@ -296,11 +299,14 @@ export default async function MyLeadsPage({
 
   // 28/09/2026 (chủ: "tối ưu tốc độ mượt mà"): tải 60 khách trước, bấm "Xem thêm" lên
   // tới 300 — trước đây dựng sẵn 200 thẻ, trang của CSKH nặng ~700KB mỗi lần mở.
-  const CARE_LIST_LIMIT = Math.min(300, Math.max(60, Math.floor((Number(sp.cn) || 60) / 60) * 60));
+  // 03/10/2026 (chủ: "khách được chia load rất lâu" — đo điện thoại tầm trung: 4.050 phần tử,
+  // ~4,9s lần đầu, các trang khác ~900 phần tử): còn 30 thẻ/lượt, bấm "Xem thêm" +30.
+  const BUOC_CHAM = 30;
+  const CARE_LIST_LIMIT = Math.min(300, Math.max(BUOC_CHAM, Math.floor((Number(sp.cn) || BUOC_CHAM) / BUOC_CHAM) * BUOC_CHAM));
   const xemThemCham = (tab: string | null) =>
     CARE_LIST_LIMIT >= 300
       ? null
-      : `/my?${[tab ? `tab=${tab}` : "", locQs, `cn=${CARE_LIST_LIMIT + 60}`].filter(Boolean).join("&")}`;
+      : `/my?${[tab ? `tab=${tab}` : "", locQs, `cn=${CARE_LIST_LIMIT + BUOC_CHAM}`].filter(Boolean).join("&")}`;
 
   const [
     myLeads,
@@ -542,7 +548,9 @@ export default async function MyLeadsPage({
     nguoiXem: user,
     projectIds: memberIds,
     chiCuaUserId: user.id,
-    limit: 30,
+    // 03/10/2026: chỉ 8 việc gần hạn nhất (+1 để biết còn nữa) — đủ việc ở trang
+    // /viec-hom-nay. 30 thẻ việc ở đây chiếm ~1/3 dung lượng trang.
+    limit: SO_VIEC_CHAM_O_MY + 1,
   });
 
   // resale: màn chỉ có danh sách khách chăm sóc (tái dùng CareTab của sale).
