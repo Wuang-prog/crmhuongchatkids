@@ -29,6 +29,7 @@ import {
 import { ckPhanTramHopLe, ckTienHopLe, tinhCkTungDong } from "@/lib/chiet-khau";
 import type { ShipInput } from "./ship-actions";
 import { xemToanBoDon } from "@/lib/pham-vi-don";
+import { traTruocChoNhanh } from "@/lib/tai-khoan-nhan-nhanh";
 
 /**
  * SỬA ĐƠN ĐÃ LÊN NHANH — chỉ khi đơn còn "Mới" (chị QL 15/09/2026).
@@ -209,6 +210,9 @@ export async function suaDonHang(input: SuaDonInput): Promise<SuaDonResult> {
   const goodsSauCK = goods - chietKhau;
   const deposit = clampDeposit(dRes.val!, goodsSauCK, shipFee);
   const cod = computeCod(goodsSauCK, shipFee, dRes.val!);
+  // Tiền trả trước + tài khoản nhận (02/10/2026) — cùng luật với lên đơn mới.
+  const traTruoc = await traTruocChoNhanh(cauHinhNhanh, deposit, input.hinhThucTraTruoc ?? "ck", input.taiKhoanNhanId);
+  if (!traTruoc.ok) return fail("tai_khoan_nhan", traTruoc.loi);
 
   const settings = await db.query.nhanhSettings.findFirst({
     where: eq(nhanhSettings.projectId, lead.projectId),
@@ -275,7 +279,7 @@ export async function suaDonHang(input: SuaDonInput): Promise<SuaDonResult> {
       trafficSourceId: cfgSourceId,
       codMoney: cod,
       shipFee,
-      moneyDeposit: deposit,
+      ...traTruoc.truong,
       carrierId: input.carrierId ?? null,
       carrierServiceId: input.carrierServiceId ?? null,
       customerNote: (input.customerNote ?? input.note)?.trim() || undefined,

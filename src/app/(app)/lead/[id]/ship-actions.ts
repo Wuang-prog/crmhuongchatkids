@@ -25,6 +25,7 @@ import { ckPhanTramHopLe, ckTienHopLe, tinhCkTungDong } from "@/lib/chiet-khau";
 import { layDsNguonNhanh, nguonHopThuCuaKhach } from "@/lib/nguon-page-db";
 import { laDoiPage } from "@/lib/vai-tro";
 import { maNvNhanhCuaNguoi } from "@/lib/nhanh-nv-tu-dong";
+import { traTruocChoNhanh } from "@/lib/tai-khoan-nhan-nhanh";
 
 export type ShipInput = {
   leadId: number;
@@ -42,6 +43,10 @@ export type ShipInput = {
   goodsAmount?: number | null;
   shipFee?: number | null;
   moneyDeposit?: number | null; // tiền cọc/CK (chuyển khoản) trước
+  /** 02/10/2026 — tiền trên là khách CHUYỂN KHOẢN ("ck", mặc định) hay ĐẶT CỌC ("coc"). */
+  hinhThucTraTruoc?: "ck" | "coc";
+  /** Tài khoản kế toán Nhanh nhận số tiền đó — BẮT BUỘC khi tiền > 0. */
+  taiKhoanNhanId?: number | null;
   chietKhauPhanTram?: number | null; // CK % áp cho CẢ ĐƠN (dòng nào không có CK riêng)
   /** CK bằng TIỀN cho cả đơn — cộng thêm lên trên CK %, rải xuống từng dòng. */
   chietKhauTien?: number | null;
@@ -372,6 +377,10 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
       "Job này chưa cắm tài khoản Nhanh.vn — báo quản trị job vào Cài đặt để thêm.",
     );
   }
+  // TIỀN TRẢ TRƯỚC + TÀI KHOẢN NHẬN (02/10/2026): Nhanh bắt buộc tài khoản kế toán khi có
+  // cọc/CK — thiếu là từ chối cả đơn. Kiểm ở đây để sale biết ngay phải chọn gì.
+  const traTruoc = await traTruocChoNhanh(cauHinhNhanh, deposit, input.hinhThucTraTruoc ?? "ck", input.taiKhoanNhanId);
+  if (!traTruoc.ok) return fail("tai_khoan_nhan", traTruoc.loi);
   // NV BÁN = CHÍNH NGƯỜI LÊN ĐƠN cho đội page (01/10/2026): tên Nhanh trong bảng nhân sự khớp
   // danh sách NV thật của cửa hàng (lib/nhanh-nv-tu-dong.ts). Ghi đè theo người vẫn thắng.
   if (laDoiPageChat && ghiDe?.nhanhSaleId == null) {
@@ -507,7 +516,7 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
       trafficSourceId: cfgSourceId, // v3 dùng ID (TLsale=31, CSKH=9) — theo ghi đè nếu có
       codMoney: cod,
       shipFee,
-      moneyDeposit: deposit,
+      ...traTruoc.truong,
       carrierId: input.carrierId ?? null,
       carrierServiceId: input.carrierServiceId ?? null,
       customerNote,

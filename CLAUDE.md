@@ -326,6 +326,10 @@ Phase 2: cron nhắc quá hạn (CHƯA có kênh gửi — Zalo notify vẫn Pha
 - Hàng bán chậm = SP active còn tồn trong `nhanh_products` của ĐÚNG cửa hàng job (`nhanh_settings.nhanh_business_id`, trống = cửa hàng chung), xếp SL bán kỳ tăng dần rồi giá trị tồn. Khách mới/quay lại theo SĐT (có đơn thành công trước kỳ = quay lại).
 - Dashboard: chọn `?ky=` ngày/tháng mà không có `?thang` → khối Mục tiêu tháng theo tháng của kỳ.
 
+## DANH MỤC SP NHANH + TÀI KHOẢN NHẬN TIỀN (02/10/2026)
+- Danh mục SP: cron `sync-nhanh-products` **15 phút/lần** (trước 4h sáng/ngày) + nút "Cập nhật mã mới" trong ô chọn SP (`lead/[id]/san-pham-actions.ts`) + webhook Nhanh event `product*`/`inventory*` (route webhook/nhanh/order) — tất cả qua `dongBoSanPhamNgay` (chống chạy chồng, bỏ qua nếu vừa chạy <1 phút, xong thì `xoaCacheSanPham`). Webhook vừa chạy thì hẹn 1 lượt bù (`dongBoSanPhamTuWebhook`).
+- Cọc/CK: Nhanh v3 BẮT BUỘC `payment.depositAccountId` / `transferAccountId` (thiếu → "Bạn chưa chọn tài khoản đặt cọc"). Danh sách = `/v3.0/accounting/account` filters `{types:[1,3],status:[1]}`, bỏ TK "Đối soát" (`lib/tai-khoan-nhan.ts` thuần, `lib/tai-khoan-nhan-nhanh.ts` gọi Nhanh, nhớ 10 phút). Hộp lên đơn: chọn "Chuyển khoản" (mặc định → transferAmount) / "Đặt cọc" (→ depositAmount) + tài khoản (`chon-tai-khoan-nhan.tsx`, nhớ TK lần trước ở localStorage). Máy chủ kiểm lại bằng `traTruocChoNhanh` (lên đơn + sửa đơn).
+
 ## ADMIN SỬA / XÓA KHÁCH (01/10/2026, migration 0066)
 - Hồ sơ `/khach-hang/[id]` (chỉ admin): **Sửa thông tin** (tên, SĐT, địa chỉ, ghi chú — nhật ký khách + `admin_audit` trước/sau; trùng SĐT chỉ cảnh báo) · **Xóa khách**: chưa có dấu vết tiền (`lib/khach-an-db.ts coDauVetTien`) → xóa hẳn (`deleteLeads`); đã có đơn/tái mua/chốt/gửi Meta → **ẨN** (`leads.an_luc/an_boi/an_ly_do`), khôi phục được (mục "Đã ẩn" `?an=1`).
 - Danh sách LÀM VIỆC dùng `locKhachLamViec(user)` (lib/khach-an.ts = khách sỉ + chưa ẩn). **Báo cáo/doanh thu giữ `hideWholesaleCond`** — khách ẩn vẫn là doanh thu thật. `canViewLead`: khách ẩn chỉ admin mở. Trang/truy vấn danh sách mới phải dùng `locKhachLamViec`.

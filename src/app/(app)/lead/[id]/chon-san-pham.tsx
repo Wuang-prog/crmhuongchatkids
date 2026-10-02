@@ -1,7 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, Search } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { Check, ChevronDown, RefreshCw, Search } from "lucide-react";
+import { toast } from "sonner";
+import { capNhatDanhMucSanPham } from "./san-pham-actions";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
@@ -57,6 +60,17 @@ export function ChonSanPham({
   const [go, setGo] = useState("");
   const [chiSo, setChiSo] = useState(0);
   const oGo = useRef<HTMLInputElement>(null);
+  const router = useRouter();
+  const [dangCapNhat, batDauCapNhat] = useTransition();
+  // MÃ MỚI TẠO TRÊN NHANH (02/10/2026): bấm là kéo danh mục về ngay rồi tải lại dữ liệu
+  // trang — không phải chờ cron 15 phút.
+  const capNhat = () =>
+    batDauCapNhat(async () => {
+      const kq = await capNhatDanhMucSanPham();
+      if (kq.ok) toast.success(kq.thongBao);
+      else toast.error(kq.thongBao);
+      router.refresh();
+    });
   const dangChon = ds.find((x) => String(x.nhanhId) === value);
   const kq = useMemo(() => locTheoTen(ds, go).slice(0, 80), [ds, go]);
 
@@ -170,6 +184,18 @@ export function ChonSanPham({
             })
           )}
         </ul>
+        <div className="border-border flex items-center justify-between gap-2 border-t px-3 py-1.5">
+          <span className="text-muted-foreground text-[11px]">Không thấy mã mới tạo trên Nhanh?</span>
+          <button
+            type="button"
+            onClick={capNhat}
+            disabled={dangCapNhat}
+            className="text-primary inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium hover:bg-primary/10 disabled:opacity-60 pointer-coarse:min-h-9"
+          >
+            <RefreshCw className={cn("size-3.5", dangCapNhat && "animate-spin")} aria-hidden />
+            {dangCapNhat ? "Đang cập nhật…" : "Cập nhật mã mới"}
+          </button>
+        </div>
       </PopoverContent>
     </Popover>
   );

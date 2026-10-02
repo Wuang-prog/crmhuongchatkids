@@ -1,3 +1,4 @@
+import { docThanhToan } from "@/lib/tai-khoan-nhan";
 /**
  * Dựng dữ liệu điền sẵn cho hộp thoại SỬA ĐƠN từ request v3 đã gửi Nhanh lúc tạo
  * (`shipping_orders.raw_request`, khuôn buildNhanhV3Payload). Thuần — không đụng DB.
@@ -16,6 +17,9 @@ export type BatDauSuaDon = {
   lines: { productId: string; qty: string; price: string; ckTien: string }[];
   shipFee: string;
   deposit: string;
+  /** 02/10/2026 — "ck" chuyển khoản / "coc" đặt cọc + tài khoản nhận (id Nhanh, "" = chưa có). */
+  hinhThucTraTruoc: "ck" | "coc";
+  taiKhoanNhanId: string;
   ckPct: string;
   carrierId: string;
   serviceId: string;
@@ -53,7 +57,9 @@ export function batDauSuaDonTuRequest(
         ckTien: coPct ? "" : s(p.discount),
       })),
     shipFee: s(carrier.customerShipFee ?? r.customerShipFee),
-    deposit: s(pay.depositAmount),
+    deposit: s(docThanhToan(pay).soTien),
+    hinhThucTraTruoc: docThanhToan(pay).hinhThuc,
+    taiKhoanNhanId: s(docThanhToan(pay).taiKhoanId),
     ckPct: coPct ? String(discountPercent) : "",
     carrierId: s(carrier.id),
     serviceId: s(carrier.serviceId),

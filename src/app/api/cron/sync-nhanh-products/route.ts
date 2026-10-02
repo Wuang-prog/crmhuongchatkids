@@ -10,7 +10,7 @@ import { timingSafeEqual } from "node:crypto";
 import { ghiNhipCron } from "@/lib/cron-heartbeat";
 import { NextRequest, NextResponse } from "next/server";
 import { jsonError } from "@/lib/api";
-import { dongBoSanPhamNhanh } from "@/lib/nhanh-product-sync";
+import { dongBoSanPhamNgay } from "@/lib/nhanh-product-sync";
 
 function secretMatches(given: string, expected: string): boolean {
   const g = Buffer.from(given);
@@ -25,7 +25,9 @@ export async function GET(req: NextRequest) {
     return jsonError(401, "unauthorized");
   }
 
-  const kq = await dongBoSanPhamNhanh();
+  // 02/10/2026: chạy 15 phút/lần (trước 1 lần/ngày lúc 4h — mã mới tạo buổi sáng phải
+  // chờ tới hôm sau). Dùng chung lượt với nút "Cập nhật mã mới" / webhook, không chạy chồng.
+  const kq = await dongBoSanPhamNgay(0);
   // Lỗi phía Nhanh KHÔNG trả 500: cron nào cũng gọi bằng `curl -f`, 500 chỉ khiến log
   // đầy chữ "exit 22" mà không nói được lỗi gì. Trả 200 kèm ok:false + lý do nguyên văn.
   await ghiNhipCron("sync-nhanh-products", true);

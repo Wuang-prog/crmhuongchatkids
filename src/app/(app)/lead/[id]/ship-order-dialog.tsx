@@ -28,6 +28,7 @@ import { suaDonHang } from "./sua-don-action";
 // kiểm lại lần nữa với Nhanh.
 import type { BatDauSuaDon } from "@/lib/bat-dau-sua-don";
 import { ChonSanPham } from "./chon-san-pham";
+import { ChonTaiKhoanNhan } from "./chon-tai-khoan-nhan";
 import { hangHieuLuc } from "@/lib/hang-thanh-vien";
 import { useDsHangTv } from "@/components/hang-tv-context";
 
@@ -323,6 +324,9 @@ export function ShipOrderDialog({
   );
   const [shipFee, setShipFee] = useState(bd?.shipFee ?? "");
   const [deposit, setDeposit] = useState(bd?.deposit ?? "");
+  // Tiền trả trước: chuyển khoản hay đặt cọc + TÀI KHOẢN NHẬN (02/10/2026 — Nhanh bắt buộc).
+  const [hinhThucTraTruoc, setHinhThucTraTruoc] = useState<"ck" | "coc">(bd?.hinhThucTraTruoc ?? "ck");
+  const [taiKhoanNhan, setTaiKhoanNhan] = useState(bd?.taiKhoanNhanId ?? "");
   // HẠNG THÀNH VIÊN: đơn MỚI của khách có hạng tự điền % giảm theo hạng (admin chỉnh ở
   // /settings/hang-thanh-vien) — nhân viên sửa/xoá được. Đang SỬA đơn thì giữ CK của đơn.
   const dsHangTv = useDsHangTv();
@@ -489,6 +493,8 @@ export function ShipOrderDialog({
   const thieuDiaGioi =
     dangTaiDiaGioi || (useAddr && (!cityId || !districtId || !wardId));
   const thieuDiaChi = !address.trim();
+  // Có cọc/CK mà chưa chọn tài khoản nhận → Nhanh từ chối cả đơn (02/10/2026).
+  const thieuTaiKhoan = (Number(deposit) || 0) > 0 && !taiKhoanNhan;
   /**
    * SỐ LƯỢNG PHẢI ≥ 1 Ở MỌI DÒNG — nếu không, COD xem trước và COD Nhanh thu LỆCH NHAU.
    * Ô số lượng để rỗng: `Number("") || 0` = 0 nên `lineTotal` (COD hiện trên màn) bỏ qua
@@ -583,6 +589,8 @@ export function ShipOrderDialog({
         goodsAmount: usePicker ? null : num(goods),
         shipFee: num(shipFee),
         moneyDeposit: num(deposit),
+        hinhThucTraTruoc,
+        taiKhoanNhanId: taiKhoanNhan ? Number(taiKhoanNhan) : null,
         chietKhauPhanTram: ckPhanTram || null,
         chietKhauTien: ckTienDon || null,
         carrierId: carrierHieuDung ? Number(carrierHieuDung) : null,
@@ -1257,12 +1265,6 @@ export function ShipOrderDialog({
                   value={deposit}
                   onChange={(e) => setDeposit(e.target.value)}
                 />
-                {(Number(deposit) || 0) > 0 && (
-                  <p className="text-accent-warm text-[11px]">
-                    Nhanh chưa cấu hình tài khoản đặt cọc — để 0 nếu bị từ chối.
-                    Muốn giảm COD thì dùng ô Chiết khấu.
-                  </p>
-                )}
               </div>
             )}
             <div className="space-y-1.5">
@@ -1318,6 +1320,15 @@ export function ShipOrderDialog({
               )}
             </div>
           </div>
+          {(Number(deposit) || 0) > 0 && (
+            <ChonTaiKhoanNhan
+              leadId={leadId}
+              hinhThuc={hinhThucTraTruoc}
+              onHinhThuc={setHinhThucTraTruoc}
+              taiKhoanId={taiKhoanNhan}
+              onTaiKhoan={setTaiKhoanNhan}
+            />
+          )}
           {/* Ô COD to đã chuyển xuống CHÂN CỐ ĐỊNH (02/10/2026) — ở đây chỉ còn cách tính. */}
           <p className="text-muted-foreground text-xs">
             COD = tổng tiền hàng ({formatMoney(goodsNum)}) + phí ship − đã cọc
@@ -1414,6 +1425,7 @@ export function ShipOrderDialog({
               thieuMaSP && "mã sản phẩm",
               !dangTaiDiaGioi && thieuDiaGioi && "Tỉnh/Quận/Phường",
               thieuDiaChi && "địa chỉ chi tiết",
+              thieuTaiKhoan && "tài khoản nhận tiền",
             ].filter(Boolean) as string[];
             return thieu.length > 0 ? (
               <p className="text-accent-warm text-xs leading-snug">
@@ -1430,7 +1442,8 @@ export function ShipOrderDialog({
               soLuongSai ||
               thieuMaSP ||
               thieuDiaGioi ||
-              thieuDiaChi
+              thieuDiaChi ||
+              thieuTaiKhoan
             }
             className="h-11 w-full"
           >

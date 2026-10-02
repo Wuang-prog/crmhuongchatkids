@@ -161,3 +161,8 @@ export async function hasNhanhCatalog(cuaHang = ""): Promise<boolean> {
     .where(and(eq(nhanhProducts.active, true), eq(nhanhProducts.businessId, cuaHang)));
   return (row?.n ?? 0) > 0;
 }
+
+/** Xoá bản nhớ danh mục SP — gọi ngay sau khi đồng bộ để mã mới hiện ra tức thì (02/10/2026). */
+export function xoaCacheSanPham(): void {
+  productCaches.clear();
+}

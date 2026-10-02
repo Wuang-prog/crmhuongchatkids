@@ -15,7 +15,7 @@
 // COD của Nhanh chưa xác nhận với payload thật → chỉ log breadcrumb + lưu rawResponse.
 // Sau khi soi payload đơn thật đầu tiên sẽ xác định đúng field rồi mới bật auto.
 import { timingSafeEqual } from "node:crypto";
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { desc, eq, isNotNull } from "drizzle-orm";
 import { db } from "@/db";
 import { nhanhSettings, shippingOrders } from "@/db/schema";
@@ -23,6 +23,7 @@ import { decryptSecret } from "@/lib/crypto";
 import { jsonError } from "@/lib/api";
 import { mapNhanhStatus } from "@/lib/nhanh";
 import { apDungTrangThai } from "@/lib/nhanh-order-status";
+import { dongBoSanPhamTuWebhook } from "@/lib/nhanh-product-sync";
 import { type ShippingStatusValue } from "@/lib/shipping-meta";
 
 /**
@@ -179,6 +180,14 @@ export async function POST(req: NextRequest) {
 
     // Mọi request CÓ DỮ LIỆU thật: bắt buộc token hợp lệ (không nới lỏng).
     if (!tokenValid) return jsonError(401, "invalid_token");
+
+    // SẢN PHẨM / TỒN KHO đổi bên Nhanh (02/10/2026 — chủ: mã SP mới phải tự lên CRM): không
+    // mang đơn nào → kéo lại danh mục SAU khi trả lời (Nhanh chờ tối đa vài giây), trả 200
+    // ngay. Cần bật nhóm sự kiện Sản phẩm/Tồn kho trong cấu hình webhook app Nhanh.
+    if (/^(product|inventory)/i.test(event)) {
+      after(() => dongBoSanPhamTuWebhook().catch((e) => console.error("[nhanh webhook] đồng bộ SP lỗi:", e)));
+      return NextResponse.json({ ok: true, dongBoSanPham: true });
+    }
 
     // orderId: v3 data.info.id · v2 data.orderId · fallback data.id / b.orderId
     const data = (b.data ?? b) as Record<string, unknown>;

@@ -36,6 +36,10 @@ export type NhanhOrderInput = {
   shipFee?: number | null;
   moneyDeposit?: number | null; // tiền cọc
   moneyTransfer?: number | null; // tiền CK/quẹt thẻ trước
+  // Tài khoản kế toán Nhanh NHẬN tiền (02/10/2026) — Nhanh bắt buộc khi có cọc/CK, thiếu là
+  // từ chối cả đơn ("Bạn chưa chọn tài khoản đặt cọc"). Danh sách: lib/tai-khoan-nhan-nhanh.ts.
+  depositAccountId?: number | null;
+  transferAccountId?: number | null;
   sendCarrierType?: 1 | 2; // 1 = dùng kết nối Nhanh; 2 = tài khoản VC riêng
   carrierId?: number | null; // 12 = Tự vận chuyển
   carrierServiceId?: number | null;
@@ -209,6 +213,12 @@ export function buildNhanhV3Payload(
     payment: {
       depositAmount: num(input.moneyDeposit),
       transferAmount: num(input.moneyTransfer),
+      ...(num(input.moneyDeposit) > 0 && num(input.depositAccountId) > 0
+        ? { depositAccountId: num(input.depositAccountId) }
+        : {}),
+      ...(num(input.moneyTransfer) > 0 && num(input.transferAccountId) > 0
+        ? { transferAccountId: num(input.transferAccountId) }
+        : {}),
     },
     products: input.productList.map((p) => ({
       // v3 cần productId THẬT (nhanh_products); null → 0, Nhanh sẽ từ chối (đúng: buộc

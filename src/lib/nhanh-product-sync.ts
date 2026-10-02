@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { nhanhProducts } from "@/db/schema";
 import { isNhanhV3Configured, postV3, type NhanhCred } from "@/lib/nhanh";
 import { dsCuaHangRieng } from "@/lib/nhanh-cred";
+import { xoaCacheSanPham } from "@/lib/nhanh-catalog";
 
 // ════════════════════════════════════════════════════════════════════════════
 // ĐỒNG BỘ DANH MỤC SẢN PHẨM TỪ NHANH  (/v3.0/product/list)
@@ -185,4 +186,46 @@ async function dongBoMotCuaHang(
   }
 
   return { ok: true, soTrang, soSanPham: thayId.length, soTatDi };
+}
+
+/**
+ * ĐỒNG BỘ NGAY, CÓ CHỐNG GỌI DỒN (02/10/2026 — chủ: "update SP mới trên Nhanh thì tự cập
+ * nhật lên CRM không? nhiều mã SP mới liên quan đến đơn chốt của sale"). Dùng cho: cron 15
+ * phút, nút "Cập nhật mã mới" trong ô chọn SP, webhook sản phẩm của Nhanh.
+ *   · đang chạy → dùng chung lượt đang chạy (10 sale bấm cùng lúc = 1 lượt gọi Nhanh);
+ *   · vừa xong chưa đủ `toiThieuMs` → bỏ qua (danh mục vừa mới, khỏi gọi lại);
+ *   · xong → xoá bản nhớ 5 phút của ô chọn SP để mã mới hiện ra ngay.
+ * Một lượt ≈ 6 giây, ~12 lần gọi Nhanh (đo 02/10/2026: 302 + 796 SP).
+ */
+type KetQuaNgay = Awaited<ReturnType<typeof dongBoSanPhamNhanh>> & { boQua?: false };
+const gDb = globalThis as { __spDongBo?: { luc: number; dangChay: Promise<KetQuaNgay> | null } };
+
+export async function dongBoSanPhamNgay(toiThieuMs = 60_000): Promise<KetQuaNgay | { boQua: true; luc: number }> {
+  const st = (gDb.__spDongBo ??= { luc: 0, dangChay: null });
+  if (st.dangChay) return st.dangChay;
+  if (Date.now() - st.luc < toiThieuMs) return { boQua: true, luc: st.luc };
+  st.dangChay = dongBoSanPhamNhanh()
+    .then((kq) => ({ ...kq, boQua: false as const }))
+    .finally(() => {
+      st.luc = Date.now();
+      st.dangChay = null;
+      xoaCacheSanPham();
+    });
+  return st.dangChay;
+}
+
+/**
+ * Cho WEBHOOK sản phẩm của Nhanh: đồng bộ ngay; nếu vừa đồng bộ dưới 1 phút thì HẸN một lượt
+ * bù ngay khi hết 1 phút — sửa 5 mã liền tay vẫn lên đủ cả 5, mà chỉ tốn 2 lượt gọi Nhanh.
+ */
+const gHen = globalThis as { __spHenBu?: ReturnType<typeof setTimeout> | null };
+export async function dongBoSanPhamTuWebhook(): Promise<void> {
+  const kq = await dongBoSanPhamNgay(60_000);
+  if ("boQua" in kq && kq.boQua && !gHen.__spHenBu) {
+    const cho = Math.max(1_000, kq.luc + 60_000 - Date.now());
+    gHen.__spHenBu = setTimeout(() => {
+      gHen.__spHenBu = null;
+      void dongBoSanPhamNgay(0).catch((e) => console.error("[sp webhook] đồng bộ bù lỗi:", e));
+    }, cho);
+  }
 }
