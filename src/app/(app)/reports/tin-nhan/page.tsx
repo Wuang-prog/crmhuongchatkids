@@ -2,11 +2,11 @@ import Link from "next/link";
 import { and, eq, gte, lte, sql } from "drizzle-orm";
 import { MessagesSquare, Megaphone } from "lucide-react";
 import { db } from "@/db";
-import { conversations, leads, projectAdConfigs } from "@/db/schema";
+import { conversations, projectAdConfigs } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { decryptSecret } from "@/lib/crypto";
 import { formatMoney, resolvePeriod, vnDateString } from "@/lib/format";
-import { giaTriDonGocSql } from "@/lib/gia-tri-goc";
+import { donTinhDoanhThuSql, tienHangDonSql } from "@/lib/tien-hang-don";
 import { fetchAdInsights, type AdInsight } from "@/lib/meta-ads";
 import { getSelectedProject, requireRolePage } from "@/lib/scope";
 import { PageHeader } from "@/components/page-header";
@@ -73,26 +73,38 @@ export default async function PheuTinNhanPage({
       })
       .from(conversations)
       .where(trongKy),
-    // Lead gắn với hội thoại trong kỳ → bao nhiêu đã chốt, bao nhiêu tiền (đơn gốc).
-    db
-      .select({
-        leadChot: sql<number>`count(distinct ${leads.id}) filter (where ${leads.status} in ('chot','len_don'))::int`,
-        doanhThu: sql<number>`coalesce(sum(case when ${leads.status} in ('chot','len_don') then ${giaTriDonGocSql()} else 0 end), 0)::bigint`,
-      })
-      .from(conversations)
-      .innerJoin(leads, eq(leads.id, conversations.leadId))
-      .where(trongKy),
+    // DOANH THU TRONG KỲ (02/10/2026 — chủ: "doanh thu id ads đang báo chưa chuẩn"). Trước
+    // đây = COD ĐƠN ĐẦU TIÊN của lead đã chốt, bất kể đơn đó ở ngày nào → khách cũ nhắn lại
+    // hôm nay mang cả đơn 25/09 / 19/08 vào doanh thu của ad hôm nay; đơn thật hôm nay của
+    // khách cũ thì không tính; khách 2 hội thoại bị cộng 2 lần. Nay = ĐƠN NHANH LÊN TRONG KỲ
+    // (tiền hàng sau CK, trừ huỷ/hoàn — cùng cách Dashboard) của khách có hội thoại trong kỳ;
+    // mỗi đơn tính MỘT lần (tổng) / một lần cho mỗi ad (bảng theo ad).
+    db.execute<{ khach: number; don: number; tien: string }>(sql`
+      with don as (
+        select distinct s.id, s.lead_id, ${tienHangDonSql("s")} as tien
+        from shipping_orders s
+        where ${donTinhDoanhThuSql("s", pid, from, to, user)}
+          and s.lead_id in (
+            select c.lead_id from conversations c
+            where c.project_id = ${pid} and c.tin_cuoi_at >= ${from} and c.tin_cuoi_at <= ${to}
+              and c.lead_id is not null)
+      )
+      select count(distinct lead_id)::int as khach, count(*)::int as don, coalesce(sum(tien), 0)::bigint as tien
+      from don`).then((r) => [
+      {
+        leadChot: Number(r.rows[0]?.khach ?? 0),
+        soDon: Number(r.rows[0]?.don ?? 0),
+        doanhThu: Number(r.rows[0]?.tien ?? 0),
+      },
+    ]),
     // Theo quảng cáo: một hội thoại có thể do nhiều ad dẫn tới — unnest rồi đếm.
     db
       .select({
         adId: sql<string>`ad`,
         hoiThoai: sql<number>`count(*)::int`,
         ganLead: sql<number>`count(*) filter (where ${conversations.leadId} is not null)::int`,
-        leadChot: sql<number>`count(*) filter (where ${leads.status} in ('chot','len_don'))::int`,
-        doanhThu: sql<number>`coalesce(sum(case when ${leads.status} in ('chot','len_don') then ${giaTriDonGocSql()} else 0 end), 0)::bigint`,
       })
       .from(conversations)
-      .leftJoin(leads, eq(leads.id, conversations.leadId))
       .innerJoin(sql`unnest(${conversations.quangCaoIds}) as ad`, sql`true`)
       .where(trongKy)
       .groupBy(sql`ad`)
@@ -103,6 +115,32 @@ export default async function PheuTinNhanPage({
       .from(sql`channel_accounts`)
       .where(sql`project_id = ${pid} and active and nha_cung_cap = 'pancake'`),
   ]);
+
+  // Doanh thu + số đơn TRONG KỲ theo từng ad (xem chú thích ở truy vấn tổng). Một đơn tính
+  // một lần cho mỗi ad dẫn tới khách đó.
+  const dsAd = theoAd.map((r) => r.adId);
+  const donTheoAd = new Map<string, { khach: number; don: number; tien: number }>();
+  if (dsAd.length > 0) {
+    const r = await db.execute<{ ad: string; khach: number; don: number; tien: string }>(sql`
+      with ad_khach as (
+        select distinct ad, c.lead_id
+        from conversations c cross join unnest(c.quang_cao_ids) as ad
+        where c.project_id = ${pid} and c.tin_cuoi_at >= ${from} and c.tin_cuoi_at <= ${to}
+          and c.lead_id is not null
+          and ad in (${sql.join(dsAd.map((a) => sql`${a}`), sql`, `)})
+      ),
+      don as (
+        select s.id, s.lead_id, ${tienHangDonSql("s")} as tien
+        from shipping_orders s
+        where ${donTinhDoanhThuSql("s", pid, from, to, user)}
+          and s.lead_id in (select lead_id from ad_khach)
+      )
+      select ak.ad, count(distinct d.lead_id)::int as khach, count(distinct d.id)::int as don,
+             coalesce(sum(d.tien), 0)::bigint as tien
+      from ad_khach ak join don d on d.lead_id = ak.lead_id
+      group by ak.ad`);
+    for (const x of r.rows) donTheoAd.set(x.ad, { khach: Number(x.khach), don: Number(x.don), tien: Number(x.tien) });
+  }
 
   const coPancake = Number(nhaCungCap[0]?.n ?? 0) > 0;
   const hoiThoai = Number(tong?.hoiThoai ?? 0);
@@ -183,11 +221,11 @@ export default async function PheuTinNhanPage({
           sub={`${pct(ganLead, hoiThoai)} hội thoại`}
         />
         <StatTile
-          label="Lead đã chốt"
+          label="Khách đặt đơn"
           value={String(leadChot)}
-          sub={`${pct(leadChot, ganLead)} lead gắn`}
+          sub={`${chot?.soDon ?? 0} đơn · ${pct(leadChot, ganLead)} lead gắn`}
         />
-        <StatTile tone="green" accent label="Doanh thu đơn gốc" value={formatMoney(doanhThu)} />
+        <StatTile tone="green" accent label="Doanh thu trong kỳ" value={formatMoney(doanhThu)} />
         <StatTile
           icon={Megaphone}
           label="Từ quảng cáo"
@@ -206,7 +244,7 @@ export default async function PheuTinNhanPage({
                 <TableHead className="text-right">Hội thoại</TableHead>
                 <TableHead className="text-right">Tiền / hội thoại</TableHead>
                 <TableHead className="text-right">Gắn lead</TableHead>
-                <TableHead className="text-right">Chốt</TableHead>
+                <TableHead className="text-right">Đơn</TableHead>
                 <TableHead className="text-right">Doanh thu</TableHead>
               </TableRow>
             </TableHeader>
@@ -230,9 +268,9 @@ export default async function PheuTinNhanPage({
                       {spend > 0 && r.hoiThoai > 0 ? formatMoney(Math.round(spend / r.hoiThoai)) : "—"}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">{r.ganLead}</TableCell>
-                    <TableCell className="text-right tabular-nums">{r.leadChot}</TableCell>
+                    <TableCell className="text-right tabular-nums">{donTheoAd.get(r.adId)?.don ?? 0}</TableCell>
                     <TableCell className="text-right font-medium tabular-nums">
-                      {formatMoney(Number(r.doanhThu))}
+                      {formatMoney(donTheoAd.get(r.adId)?.tien ?? 0)}
                     </TableCell>
                   </TableRow>
                 );
@@ -251,8 +289,10 @@ export default async function PheuTinNhanPage({
 
       <p className="text-muted-foreground text-xs">
         Kỳ: {vnDateString(from)} – {vnDateString(to)}, tính theo hội thoại có tin trong kỳ.
-        <b> Gắn lead</b> = hội thoại khớp SĐT với một lead trong job. <b>Doanh thu đơn gốc</b> =
-        COD đơn Nhanh đầu tiên của lead đã chốt (cùng cách tính với Bán hàng). Chi tiêu chỉ
+        <b> Gắn lead</b> = hội thoại khớp SĐT với một lead trong job. <b>Doanh thu trong kỳ</b> =
+        tiền hàng (sau chiết khấu, trừ huỷ/hoàn) các đơn Nhanh LÊN TRONG KỲ của khách có hội thoại
+        trong kỳ — cùng cách tính với Dashboard; mỗi đơn tính một lần. Khách cũ nhắn lại mà không
+        mua thì không cộng đơn cũ vào. Chi tiêu chỉ
         ghép theo đúng quảng cáo đã dẫn tới hội thoại, không lấy chi tiêu toàn job.
       </p>
     </div>
