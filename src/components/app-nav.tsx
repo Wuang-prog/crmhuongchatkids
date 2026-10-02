@@ -41,6 +41,7 @@ import {
   Gem,
   Globe,
   NotebookPen,
+  ClipboardList,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -110,6 +111,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
       title: "Báo cáo",
       items: [
         { href: "/reports/overview", label: "Tổng quan", Icon: LayoutGrid },
+        // 02/10/2026 — báo cáo cho chủ: doanh thu, chi phí, SP bán chạy/chậm, nhân viên + Excel.
+        { href: "/bao-cao-tong-the", label: "Báo cáo tổng thể", Icon: ClipboardList },
         { href: "/reports/monthly", label: "Doanh số", Icon: ChartColumn },
         // 25/09/2026 — chủ: "tag riêng Sale" + "tab marketing-chi phí".
         { href: "/sale", label: "Sale & CSKH", Icon: Contact },
@@ -164,6 +167,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
       title: "Báo cáo",
       items: [
         { href: "/reports/overview", label: "Tổng quan", Icon: LayoutGrid },
+        // 02/10/2026 — báo cáo cho chủ: doanh thu, chi phí, SP bán chạy/chậm, nhân viên + Excel.
+        { href: "/bao-cao-tong-the", label: "Báo cáo tổng thể", Icon: ClipboardList },
         { href: "/reports/monthly", label: "Doanh số", Icon: ChartColumn },
         { href: "/sale", label: "Sale & CSKH", Icon: Contact },
         // 01/10/2026 — team bán hàng (chia team, so sánh doanh số / SL sản phẩm).
@@ -244,6 +249,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
     {
       items: [
         { href: "/dashboard", label: "Dashboard", Icon: LayoutDashboard },
+        { href: "/bao-cao-tong-the", label: "Báo cáo tổng thể", Icon: ClipboardList },
         { href: "/reports/monthly", label: "Doanh số", Icon: ChartColumn },
         { href: "/sales", label: "Bán hàng", Icon: ShoppingCart },
         { href: "/reconcile", label: "COD · đơn hàng", Icon: HandCoins },

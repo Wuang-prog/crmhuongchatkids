@@ -1,0 +1,343 @@
+import Link from "next/link";
+import {
+  BadgeDollarSign,
+  CircleAlert,
+  CircleCheck,
+  ClipboardList,
+  Download,
+  Info,
+  PackageX,
+  Percent,
+  PiggyBank,
+  Receipt,
+  ShoppingBag,
+  TrendingDown,
+  TrendingUp,
+  UserPlus,
+  UsersRound,
+} from "lucide-react";
+import { requireUser } from "@/lib/auth";
+import { getSelectedProject, requireRolePage } from "@/lib/scope";
+import { docKy } from "@/lib/ky-loc";
+import { baoCaoTongThe } from "@/lib/bao-cao-tong-the";
+import { thayDoi, tiLe, type NhanXet } from "@/lib/bao-cao-nhan-xet";
+import { formatMoney, formatMoneyCompact } from "@/lib/format";
+import { PageHeader } from "@/components/page-header";
+import { NoProject } from "@/components/no-project";
+import { KyLocForm } from "@/components/ky-loc-form";
+import { MonthlyRevenueChart } from "@/components/charts-lazy";
+import { pct, TheSo, ThanhDat } from "@/components/sale-page-ui";
+import { cn } from "@/lib/utils";
+
+export const metadata = { title: "Báo cáo tổng thể · HC CRM" };
+
+/**
+ * BÁO CÁO TỔNG THỂ CHO CHỦ (02/10/2026 — chủ: "làm cho tôi 1 báo cáo tổng thể cho chủ
+ * doanh nghiệp có thể đọc được tất cả các chỉ số: doanh thu, chi phí, hiệu quả công việc,
+ * sản phẩm bán tốt / bán chậm, ai đang sale hiệu quả"). Lọc ngày / tháng / năm, so với kỳ
+ * liền trước, tải Excel đầy đủ. Số liệu: lib/bao-cao-tong-the.ts.
+ */
+export default async function BaoCaoTongThePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ ky?: string; v?: string }>;
+}) {
+  const user = await requireUser();
+  requireRolePage(user, ["admin", "ql", "ke_toan"]);
+  const { projects, project } = await getSelectedProject(user);
+  if (projects.length === 0 || !project) return <NoProject coTheTao={user.role === "admin"} />;
+  const sp = await searchParams;
+  const ky = docKy(sp.ky, sp.v);
+  const bc = await baoCaoTongThe(project.id, ky, user);
+  const t = bc.taiChinh;
+  const tT = bc.taiChinhTruoc;
+  const linkExcel = `/api/export/bao-cao-tong-the?project=${project.id}&ky=${ky.kieu}&v=${encodeURIComponent(ky.giaTri)}`;
+  const huy = tiLe(bc.soDonHuyHoan, bc.tongDonLen);
+  const tongKhach = bc.khach.moi + bc.khach.cu;
+  const spGiam = bc.sanPham
+    .filter((s) => s.doanhThuKyTruoc > 0 && (thayDoi(s.doanhThu, s.doanhThuKyTruoc) ?? 0) <= -20)
+    .sort((a, b) => b.doanhThuKyTruoc - b.doanhThu - (a.doanhThuKyTruoc - a.doanhThu))
+    .slice(0, 8);
+
+  return (
+    <div className="space-y-3">
+      <PageHeader
+        icon={ClipboardList}
+        title="Báo cáo tổng thể"
+        description={`${project.name} · ${ky.nhan} · so với ${bc.kyTruoc.nhan}`}
+        actions={
+          <a
+            href={linkExcel}
+            className="bg-primary text-primary-foreground hover:bg-primary/90 inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium pointer-coarse:h-11"
+          >
+            <Download className="size-4" aria-hidden /> Tải Excel chi tiết
+          </a>
+        }
+      />
+      <KyLocForm kieu={ky.kieu} giaTri={ky.giaTri} />
+
+      {/* NHẬN XÉT — đọc 30 giây là nắm tình hình. */}
+      <section className="hc-panel p-3">
+        <h2 className="font-heading mb-2 text-sm">Tóm tắt cho chủ</h2>
+        <ul className="space-y-1.5 text-sm">
+          {bc.nhanXet.map((n, i) => (
+            <DongNhanXet key={i} n={n} />
+          ))}
+          {t.canhBao.map((c) => (
+            <DongNhanXet key={c} n={{ muc: "chu_y", noiDung: c }} />
+          ))}
+        </ul>
+      </section>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <TheSo
+          Icon={BadgeDollarSign}
+          nhan="Doanh thu"
+          giaTri={formatMoneyCompact(bc.doanhThu.doanhThu)}
+          phu={<SoSanh nay={bc.doanhThu.doanhThu} truoc={bc.doanhThuTruoc.doanhThu} />}
+        />
+        <TheSo
+          Icon={ShoppingBag}
+          nhan="Đơn thành công"
+          giaTri={bc.doanhThu.soDon.toLocaleString("vi-VN")}
+          phu={
+            <>
+              TB {formatMoneyCompact(bc.doanhThu.giaTriTb)}/đơn · <SoSanh nay={bc.doanhThu.soDon} truoc={bc.doanhThuTruoc.soDon} />
+            </>
+          }
+        />
+        <TheSo
+          Icon={PiggyBank}
+          nhan="Lợi nhuận tạm tính"
+          giaTri={formatMoneyCompact(t.loiNhuan)}
+          mau={t.loiNhuan < 0 ? "text-rose-600" : "text-emerald-600"}
+          phu={`Biên ${pct(t.bienLoiNhuan)} · chi phí ${formatMoneyCompact(t.tongChiPhi)}`}
+        />
+        <TheSo
+          Icon={Percent}
+          nhan="Huỷ / hoàn"
+          giaTri={pct(huy)}
+          mau={huy != null && huy >= 15 ? "text-rose-600" : undefined}
+          phu={`${bc.soDonHuyHoan}/${bc.tongDonLen} đơn · ${formatMoneyCompact(bc.tienHuyHoan)}`}
+        />
+        <TheSo
+          Icon={UserPlus}
+          nhan="Khách mua"
+          giaTri={tongKhach.toLocaleString("vi-VN")}
+          phu={`${bc.khach.moi} mới · ${bc.khach.cu} quay lại (${pct(tiLe(bc.khach.cu, tongKhach))})`}
+        />
+        <TheSo
+          Icon={UsersRound}
+          nhan="Lead landing mới"
+          giaTri={bc.lead.landing.toLocaleString("vi-VN")}
+          phu={`Đã mua ${bc.lead.daMua} · chốt ${pct(bc.lead.tiLeChot)} · hộp thư +${bc.lead.hopThu}`}
+        />
+        <TheSo
+          Icon={Receipt}
+          nhan="Chi phí PR / quảng cáo"
+          giaTri={formatMoneyCompact(t.chiPhiPr)}
+          phu={`${pct(t.tiLePr)} doanh thu`}
+        />
+        <TheSo
+          Icon={PackageX}
+          nhan="Hàng tồn không bán được"
+          giaTri={String(bc.banCham.filter((b) => b.slKy === 0).length)}
+          phu={`giá trị tồn ${formatMoneyCompact(bc.banCham.filter((b) => b.slKy === 0).reduce((s, b) => s + b.giaTriTon, 0))}`}
+        />
+      </div>
+
+      <section className="hc-panel p-3">
+        <h2 className="font-heading mb-2 text-sm">Doanh thu theo {ky.kieu === "nam" ? "tháng" : "ngày"}</h2>
+        <MonthlyRevenueChart
+          data={bc.theoMoc.map((m) => ({ label: ky.kieu === "nam" ? `T${Number(m.khoa.slice(5))}` : m.nhan.slice(0, 5), revenue: m.doanhThu }))}
+        />
+      </section>
+
+      <div className="grid gap-3 lg:grid-cols-2">
+        <Bang
+          tieuDe="Tài chính"
+          ghiChu={`Giá vốn ước theo ${bc.giaVonPhanTram ?? "—"}% doanh thu (khai ở Marketing · chi phí).`}
+          cot={["Khoản", "Kỳ này", "Kỳ trước", "±"]}
+          canPhai={[1, 2, 3]}
+          dong={[
+            ["Doanh thu", formatMoney(t.doanhThu), formatMoney(tT.doanhThu), <SoSanh key="a" nay={t.doanhThu} truoc={tT.doanhThu} />],
+            ["Giá vốn ước", formatMoney(t.giaVon), formatMoney(tT.giaVon), ""],
+            ["Chi phí PR / quảng cáo", formatMoney(t.chiPhiPr), formatMoney(tT.chiPhiPr), <SoSanh key="b" nay={t.chiPhiPr} truoc={tT.chiPhiPr} nguoc />],
+            ["Chi phí vận hành", formatMoney(t.chiPhiVanHanh), formatMoney(tT.chiPhiVanHanh), <SoSanh key="c" nay={t.chiPhiVanHanh} truoc={tT.chiPhiVanHanh} nguoc />],
+            [<b key="d">Lợi nhuận tạm tính</b>, <b key="e">{formatMoney(t.loiNhuan)}</b>, formatMoney(tT.loiNhuan), <SoSanh key="f" nay={t.loiNhuan} truoc={tT.loiNhuan} />],
+          ]}
+        />
+        <Bang
+          tieuDe="Đơn lên theo trạng thái"
+          cot={["Trạng thái", "Số đơn", "Tỷ lệ", "Tiền hàng"]}
+          canPhai={[1, 2, 3]}
+          dong={bc.trangThai.map((x) => [x.nhan, x.soDon.toLocaleString("vi-VN"), pct(tiLe(x.soDon, bc.tongDonLen)), formatMoney(x.tien)])}
+          rong="Chưa có đơn trong kỳ."
+        />
+      </div>
+
+      <Bang
+        tieuDe="Hiệu quả nhân viên — ai đang bán tốt"
+        ghiChu="Hiệu suất = số đơn / tin nhắn nhận (Sale) hoặc khách được giao chăm (CSKH). Cuộc gọi = lượt gọi ghi trên CRM."
+        cot={["#", "Nhân viên", "Doanh thu", "Tỷ trọng", "Đơn", "TB/đơn", "Tin nhắn / khách", "Hiệu suất", "SL SP", "Cuộc gọi", "Mục tiêu"]}
+        canPhai={[2, 3, 4, 5, 6, 7, 8, 9]}
+        dong={bc.nhanVien.map((n, i) => [
+          i + 1,
+          <span key="t">
+            {n.ten}
+            <span className="text-muted-foreground ml-1 text-xs">{n.nhom === "sale" ? "Sale" : "CSKH"}{n.dangLam ? "" : " · nghỉ"}</span>
+          </span>,
+          formatMoney(n.doanhThu),
+          pct(n.tyTrong),
+          n.soDon,
+          formatMoneyCompact(n.giaTriTb),
+          n.tinNhan,
+          pct(n.hieuSuat),
+          n.soLuongSp,
+          n.cuocGoi,
+          n.dat == null ? (
+            "—"
+          ) : (
+            <div key="m" className="flex min-w-24 items-center gap-1.5">
+              <ThanhDat dat={n.dat} className="h-1.5" />
+              <span className="text-xs tabular-nums">{pct(n.dat)}</span>
+            </div>
+          ),
+        ])}
+        rong="Chưa có nhân sự bán hàng — thêm ở tab Sale & CSKH."
+      />
+
+      <Bang
+        tieuDe="Sản phẩm bán chạy"
+        ghiChu={`Top 15 theo doanh thu — đủ ${bc.sanPham.length} sản phẩm trong file Excel.`}
+        cot={["#", "Sản phẩm", "SL bán", "Doanh thu", "Tỷ trọng", "So kỳ trước", "Khách", "Quay lại", "Huỷ/hoàn", "Tồn"]}
+        canPhai={[2, 3, 4, 5, 6, 7, 8, 9]}
+        dong={bc.sanPham.slice(0, 15).map((s, i) => [
+          i + 1,
+          s.ten,
+          s.soLuong.toLocaleString("vi-VN"),
+          formatMoney(s.doanhThu),
+          pct(s.tyTrong),
+          <SoSanh key="s" nay={s.doanhThu} truoc={s.doanhThuKyTruoc} />,
+          s.soKhach,
+          s.khachCu,
+          s.soDonHuy,
+          s.ton ?? "—",
+        ])}
+        rong="Chưa có đơn thành công trong kỳ."
+      />
+
+      <div className="grid gap-3 lg:grid-cols-2">
+        <Bang
+          tieuDe="Sản phẩm đang giảm mạnh"
+          ghiChu={`Doanh thu giảm từ 20% so với ${bc.kyTruoc.nhan}.`}
+          cot={["Sản phẩm", "Kỳ này", "Kỳ trước", "±"]}
+          canPhai={[1, 2, 3]}
+          dong={spGiam.map((s) => [s.ten, formatMoneyCompact(s.doanhThu), formatMoneyCompact(s.doanhThuKyTruoc), <SoSanh key="g" nay={s.doanhThu} truoc={s.doanhThuKyTruoc} />])}
+          rong="Không có sản phẩm nào giảm mạnh."
+        />
+        <Bang
+          tieuDe="Hàng còn tồn bán chậm"
+          ghiChu="Đang bán, còn tồn, bán ít nhất trong kỳ — hàng nằm im nhiều tiền lên đầu."
+          cot={["Sản phẩm", "Tồn", "Giá trị tồn", "Bán kỳ này", "Kỳ trước"]}
+          canPhai={[1, 2, 3, 4]}
+          dong={bc.banCham.slice(0, 15).map((s) => [s.ten, s.ton.toLocaleString("vi-VN"), formatMoneyCompact(s.giaTriTon), s.slKy, s.slKyTruoc])}
+          rong="Chưa có dữ liệu tồn kho (danh mục Nhanh chưa đồng bộ cho job này)."
+        />
+      </div>
+
+      <p className="text-muted-foreground text-xs">
+        Doanh thu = tiền hàng đơn Nhanh lên trong kỳ, trừ huỷ / hoàn (cùng cách tính với Dashboard và Sale & CSKH). Chi phí lấy từ{" "}
+        <Link href="/chi-phi" className="underline">
+          Marketing · chi phí
+        </Link>
+        .
+      </p>
+    </div>
+  );
+}
+
+function DongNhanXet({ n }: { n: NhanXet }) {
+  const [Icon, mau] =
+    n.muc === "tot"
+      ? [CircleCheck, "text-emerald-600"]
+      : n.muc === "xau"
+        ? [TrendingDown, "text-rose-600"]
+        : n.muc === "chu_y"
+          ? [CircleAlert, "text-amber-600"]
+          : [Info, "text-sky-600"];
+  return (
+    <li className="flex gap-2">
+      <Icon className={cn("mt-0.5 size-4 shrink-0", mau)} aria-hidden />
+      <span>{n.noiDung}</span>
+    </li>
+  );
+}
+
+/** "+12,5%" xanh / "−8%" đỏ so với kỳ trước. `nguoc` = tăng là xấu (chi phí). */
+function SoSanh({ nay, truoc, nguoc = false }: { nay: number; truoc: number; nguoc?: boolean }) {
+  const td = thayDoi(nay, truoc);
+  if (td == null) return <span className="text-muted-foreground">—</span>;
+  const tot = nguoc ? td <= 0 : td >= 0;
+  const Icon = td >= 0 ? TrendingUp : TrendingDown;
+  return (
+    <span className={cn("inline-flex items-center gap-0.5 tabular-nums", tot ? "text-emerald-600" : "text-rose-600")}>
+      <Icon className="size-3.5" aria-hidden />
+      {td > 0 ? "+" : ""}
+      {pct(td)}
+    </span>
+  );
+}
+
+function Bang({
+  tieuDe,
+  ghiChu,
+  cot,
+  dong,
+  canPhai = [],
+  rong = "Không có dữ liệu.",
+}: {
+  tieuDe: string;
+  ghiChu?: string;
+  cot: string[];
+  dong: React.ReactNode[][];
+  canPhai?: number[];
+  rong?: string;
+}) {
+  return (
+    <section className="hc-panel overflow-hidden">
+      <div className="border-b px-3 py-2">
+        <h2 className="font-heading text-sm">{tieuDe}</h2>
+        {ghiChu && <p className="text-muted-foreground text-xs">{ghiChu}</p>}
+      </div>
+      {dong.length === 0 ? (
+        <p className="text-muted-foreground px-3 py-4 text-sm">{rong}</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="text-muted-foreground border-b text-left text-xs">
+              <tr>
+                {cot.map((c, i) => (
+                  <th key={c} className={cn("px-3 py-2 font-medium whitespace-nowrap", canPhai.includes(i) && "text-right")}>
+                    {c}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {dong.map((d, j) => (
+                <tr key={j} className="border-b last:border-0">
+                  {d.map((o, i) => (
+                    <td key={i} className={cn("px-3 py-1.5", canPhai.includes(i) ? "text-right whitespace-nowrap tabular-nums" : i === 1 ? "min-w-40" : "")}>
+                      {o}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}

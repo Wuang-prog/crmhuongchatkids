@@ -67,6 +67,7 @@ describe("trang tổng hợp đơn/doanh thu chỉ admin + QL (+ đúng vai trò
     "app/(app)/reports/resale/page.tsx",
     "app/(app)/reports/tin-nhan/page.tsx",
     "app/(app)/ai-tro-ly/page.tsx",
+    "app/(app)/bao-cao-tong-the/page.tsx",
   ];
   // 01/10/2026 — vai trò VĂN PHÒNG (kế toán/marketing) được thêm vào ĐÚNG những trang có
   // trong TRANG_VAN_PHONG (lib/vai-tro.ts). Đội bán (sale/resale/cskh/sale_page) KHÔNG BAO
@@ -87,6 +88,7 @@ describe("API xuất file / doanh thu toàn job chỉ admin + QL", () => {
     "app/api/export/nhan-su/route.ts",
     "app/api/export/resale/route.ts",
     "app/api/export/sales/route.ts",
+    "app/api/export/bao-cao-tong-the/route.ts",
     "app/api/ads/route.ts",
   ])("%s", (p) => {
     expect(doc(p)).toMatch(/requireApiUser\("admin", "ql"(, "(ke_toan|marketing)")?\)/);

@@ -321,6 +321,11 @@ Phase 2: cron nhắc quá hạn (CHƯA có kênh gửi — Zalo notify vẫn Pha
 - (01/10/2026) Công cụ chia team liệt kê **TÀI KHOẢN** người dùng của job (trừ văn phòng); xếp team / đặt mục tiêu gọi `nhanSuCuaUser` → dùng dòng nhân sự đã nối, hoặc nối dòng CHƯA nối trùng DUY NHẤT tên/tên Nhanh/thẻ, hoặc tạo dòng mới (resale → nhóm cskh). Action nhận **userId**, không phải id dòng nhân sự.
 - (01/10/2026) Lên đơn: chọn mã SP → tự điền đơn giá = `nhanh_products.price` khi ô giá trống hoặc đang là giá tự điền (`Line.giaKho`); giá gõ tay / giá chốt từ lead / đơn đang sửa không bị ghi đè. SP giá 0 trên Nhanh (gói lẻ, quà) để trống.
 
+## BÁO CÁO TỔNG THỂ CHO CHỦ (02/10/2026)
+- `/bao-cao-tong-the` (admin/ql/ke_toan) + Excel `/api/export/bao-cao-tong-the?project=&ky=&v=` (8 sheet: Tổng quan+nhận xét, Doanh thu theo ngày/tháng, Nhân viên, SP bán chạy, Hàng bán chậm, Chi phí, Trạng thái đơn, Đơn hàng) + dải "Báo cáo theo kỳ" trên Dashboard (mặc định hôm nay) — CÙNG một lib `lib/bao-cao-tong-the.ts` (`baoCaoTongThe` đầy đủ, `soLieuKyNhanh` bản nhẹ cho Dashboard). So với kỳ liền trước cùng kiểu (`kyTruocCua`). Câu nhận xét thuần: `lib/bao-cao-nhan-xet.ts` (có test).
+- Hàng bán chậm = SP active còn tồn trong `nhanh_products` của ĐÚNG cửa hàng job (`nhanh_settings.nhanh_business_id`, trống = cửa hàng chung), xếp SL bán kỳ tăng dần rồi giá trị tồn. Khách mới/quay lại theo SĐT (có đơn thành công trước kỳ = quay lại).
+- Dashboard: chọn `?ky=` ngày/tháng mà không có `?thang` → khối Mục tiêu tháng theo tháng của kỳ.
+
 ## ADMIN SỬA / XÓA KHÁCH (01/10/2026, migration 0066)
 - Hồ sơ `/khach-hang/[id]` (chỉ admin): **Sửa thông tin** (tên, SĐT, địa chỉ, ghi chú — nhật ký khách + `admin_audit` trước/sau; trùng SĐT chỉ cảnh báo) · **Xóa khách**: chưa có dấu vết tiền (`lib/khach-an-db.ts coDauVetTien`) → xóa hẳn (`deleteLeads`); đã có đơn/tái mua/chốt/gửi Meta → **ẨN** (`leads.an_luc/an_boi/an_ly_do`), khôi phục được (mục "Đã ẩn" `?an=1`).
 - Danh sách LÀM VIỆC dùng `locKhachLamViec(user)` (lib/khach-an.ts = khách sỉ + chưa ẩn). **Báo cáo/doanh thu giữ `hideWholesaleCond`** — khách ẩn vẫn là doanh thu thật. `canViewLead`: khách ẩn chỉ admin mở. Trang/truy vấn danh sách mới phải dùng `locKhachLamViec`.

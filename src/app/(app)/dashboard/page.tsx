@@ -56,6 +56,9 @@ import { danhSachThang, laThangHopLe } from "@/lib/muc-tieu";
 import { tongKetThang } from "@/lib/muc-tieu-thang";
 import { donLechNguon } from "@/lib/nhanh-nguon-nhan-su";
 import { getProjectRole } from "@/lib/scope";
+import { docKy, homNayVn } from "@/lib/ky-loc";
+import { KyLocForm } from "@/components/ky-loc-form";
+import { BaoCaoKy, BaoCaoKyCho } from "./bao-cao-ky";
 
 export const metadata = { title: "Dashboard · HC CRM" };
 
@@ -596,7 +599,7 @@ function AssistantPanel() {
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ thang?: string }>;
+  searchParams: Promise<{ thang?: string; ky?: string; v?: string }>;
 }) {
   const user = await requireUser();
   // Doanh thu / đơn TOÀN JOB — chỉ admin hệ thống (28/09/2026, lib/pham-vi-don.ts).
@@ -608,9 +611,19 @@ export default async function DashboardPage({
   }
   // Khối "Mục tiêu tháng" tra cứu được tháng cũ qua ?thang=YYYY-MM (18/09/2026). Các số
   // còn lại của dashboard vẫn là THÁNG HIỆN TẠI — khối đó tự ghi rõ tháng đang xem.
-  const { thang: thangRaw } = await searchParams;
+  const { thang: thangRaw, ky: kyRaw, v: vRaw } = await searchParams;
+  // BỘ LỌC KỲ (02/10/2026 — chủ: "dashboard thêm lọc báo cáo theo ngày"): khối "Báo cáo
+  // theo kỳ" ngay dưới lời chào. Mặc định HÔM NAY. Chọn ngày/tháng mà chưa chọn ?thang thì
+  // khối Mục tiêu tháng cũng nhảy theo tháng của kỳ đó.
+  const kyLoc = kyRaw ? docKy(kyRaw, vRaw) : docKy("ngay", homNayVn());
   const dsThang = danhSachThang(12);
-  const thangChon = laThangHopLe(thangRaw) && dsThang.includes(thangRaw) ? thangRaw : dsThang[0];
+  const thangTheoKy = kyRaw && kyLoc.kieu !== "nam" ? kyLoc.giaTri.slice(0, 7) : undefined;
+  const thangChon =
+    laThangHopLe(thangRaw) && dsThang.includes(thangRaw)
+      ? thangRaw
+      : thangTheoKy && dsThang.includes(thangTheoKy)
+        ? thangTheoKy
+        : dsThang[0];
 
   const dayStart = vnDayStart();
   const monthStart = vnMonthStart();
@@ -948,6 +961,13 @@ export default async function DashboardPage({
         myNeedCall={myNeedCall}
         queue={queueN}
       />
+
+      <section className="space-y-2" aria-label="Báo cáo theo kỳ">
+        <KyLocForm kieu={kyLoc.kieu} giaTri={kyLoc.giaTri} />
+        <Suspense key={`${kyLoc.kieu}-${kyLoc.giaTri}`} fallback={<BaoCaoKyCho />}>
+          <BaoCaoKy projectId={project.id} ky={kyLoc} user={user} />
+        </Suspense>
+      </section>
 
       {/* Sức khỏe hệ thống — chỉ admin. Thu gọn khi bình thường (chỉ 1 thanh mảnh),
           tự bung + đỏ khi có cron trễ hoặc backup cũ. Mobile đẩy xuống cuối. */}

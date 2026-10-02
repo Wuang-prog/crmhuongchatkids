@@ -125,3 +125,76 @@ export async function phanHoiBang(opts: {
     },
   });
 }
+
+export type SheetExcel = {
+  ten: string;
+  /** Dòng chữ đậm trên đầu sheet (tên báo cáo, kỳ, ngày xuất…) — nằm TRÊN dòng tiêu đề cột. */
+  tieuDe?: string[];
+  header: string[];
+  rows: O[][];
+  /** Định dạng riêng từng cột: "tien" 1.234.567 · "pt" 12,5% (ô là số 12.5) · bỏ trống = tự đoán theo tên cột. */
+  kieuCot?: ("tien" | "pt" | "so" | "chu" | undefined)[];
+};
+
+/**
+ * WORKBOOK NHIỀU SHEET (02/10/2026 — báo cáo tổng thể cho chủ: Tổng quan, Doanh thu theo
+ * ngày, Nhân viên, Sản phẩm…). Cùng phong cách với `taoExcel`: tiêu đề cột đậm nền xanh,
+ * cố định khi cuộn, có bộ lọc; cột tiền là SỐ định dạng 1.234.567.
+ */
+export async function taoExcelNhieuSheet(sheets: SheetExcel[]): Promise<Buffer> {
+  const khuc: Buffer[] = [];
+  const dich = new PassThrough();
+  dich.on("data", (c: Buffer) => khuc.push(c));
+  const xong = new Promise<void>((ok, loi) => {
+    dich.on("end", () => ok());
+    dich.on("error", loi);
+  });
+  const wb = new ExcelJS.stream.xlsx.WorkbookWriter({ stream: dich, useStyles: true, useSharedStrings: false });
+  wb.creator = "HC CRM";
+  const daDung = new Set<string>();
+  for (const sh of sheets) {
+    let ten = sh.ten.replace(/[\/?*[\]:]/g, " ").slice(0, 31) || "Sheet";
+    while (daDung.has(ten)) ten = `${ten.slice(0, 28)} ${daDung.size}`;
+    daDung.add(ten);
+    const soDongDau = sh.tieuDe?.length ?? 0;
+    const ws = wb.addWorksheet(ten, { views: [{ state: "frozen", ySplit: soDongDau + 1 }] });
+    const kieu = sh.header.map((h, i) => sh.kieuCot?.[i] ?? (LA_COT_TIEN.test(h) ? "tien" : undefined));
+    ws.columns = sh.header.map((h, i) => {
+      let dai = h.length;
+      for (const r of sh.rows.slice(0, 300)) {
+        const v = r[i];
+        const n = v == null ? 0 : typeof v === "number" ? v.toLocaleString("vi-VN").length + 1 : String(v).length;
+        if (n > dai) dai = n;
+      }
+      return {
+        key: `c${i}`,
+        width: Math.min(70, Math.max(8, dai + 2)),
+        style: kieu[i] === "tien" ? { numFmt: "#,##0" } : kieu[i] === "pt" ? { numFmt: '0.0"%"' } : kieu[i] === "so" ? { numFmt: "#,##0" } : {},
+      };
+    });
+    for (const [j, dong] of (sh.tieuDe ?? []).entries()) {
+      const r = ws.addRow([dong]);
+      r.font = j === 0 ? { bold: true, size: 14 } : { italic: true, color: { argb: "FF555555" } };
+      r.commit();
+    }
+    const dau = ws.addRow(sh.header);
+    dau.font = { bold: true };
+    dau.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDBEAFE" } };
+    dau.commit();
+    if (sh.rows.length > 0)
+      ws.autoFilter = { from: { row: soDongDau + 1, column: 1 }, to: { row: soDongDau + 1, column: sh.header.length } };
+    for (const r of sh.rows) {
+      ws.addRow(
+        sh.header.map((_, i) => {
+          const v = sach(r[i]);
+          if ((kieu[i] === "tien" || kieu[i] === "so") && typeof v === "string" && /^-?\d+(\.\d+)?$/.test(v)) return Number(v);
+          return v;
+        }),
+      ).commit();
+    }
+    ws.commit();
+  }
+  await wb.commit();
+  await xong;
+  return Buffer.concat(khuc);
+}

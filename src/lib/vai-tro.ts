@@ -42,6 +42,9 @@ export const TRANG_VAN_PHONG: Record<VaiTroVanPhong, string[]> = {
     "/chi-phi",
     "/api/export/don-hang",
     "/api/export/sales",
+    // 02/10/2026 — báo cáo tổng thể + file Excel.
+    "/bao-cao-tong-the",
+    "/api/export/bao-cao-tong-the",
   ],
   // Đơn + tồn kho, không doanh thu.
   kho: ["/kho"],
