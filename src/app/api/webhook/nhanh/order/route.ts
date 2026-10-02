@@ -25,6 +25,7 @@ import { mapNhanhStatus } from "@/lib/nhanh";
 import { apDungTrangThai, capNhatMotDonTuNhanh } from "@/lib/nhanh-order-status";
 import { keuNhapDonNhanhMoi } from "@/lib/don-nhanh-moi";
 import { dongBoSanPhamTuWebhook } from "@/lib/nhanh-product-sync";
+import { ghiNhipCron } from "@/lib/cron-heartbeat";
 import { type ShippingStatusValue } from "@/lib/shipping-meta";
 
 /**
@@ -206,6 +207,8 @@ export async function POST(req: NextRequest) {
     // Nhanh của người đã khai tên Nhanh: nhập ngay (lib/don-nhanh-moi.ts). Lỗi → cron đỡ.
     after(async () => {
       try {
+        // Nhịp webhook (giống webhook-pancake): biết Nhanh còn gọi hay đã ngừng — /dashboard.
+        await ghiNhipCron("webhook-nhanh", true, `${event || "?"} · đơn ${nhanhOrderId}`).catch(() => {});
         const kq = await capNhatMotDonTuNhanh(nhanhOrderId);
         if (kq === "khong_co") await keuNhapDonNhanhMoi();
       } catch (e) {

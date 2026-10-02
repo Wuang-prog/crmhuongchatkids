@@ -11,6 +11,7 @@ const CRONS: { name: string; label: string; maxPhut: number }[] = [
   { name: "keo-hoi-thoai", label: "Kéo hội thoại Facebook", maxPhut: 20 },
   { name: "sync-order-status", label: "Đồng bộ trạng thái đơn", maxPhut: 180 },
   { name: "import-nhanh-success", label: "Nhập đơn giao thành công (Nhanh)", maxPhut: 26 * 60 },
+  { name: "webhook-nhanh", label: "Webhook đơn Nhanh (tức thì)", maxPhut: 12 * 60 },
   { name: "nhap-don-nhanh-moi", label: "Nhập đơn lên thẳng trên Nhanh", maxPhut: 60 },
   { name: "sync-nhanh-products", label: "Đồng bộ sản phẩm Nhanh", maxPhut: 26 * 60 },
   { name: "sinh-viec-cham", label: "Sinh việc chăm sóc", maxPhut: 26 * 60 },
