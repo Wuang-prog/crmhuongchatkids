@@ -676,7 +676,7 @@ export function ShipOrderDialog({
           phải cuộn hết mới thấy. Không tự focus ô tên: bàn phím bật lên che nửa form. */}
       <DialogContent
         onOpenAutoFocus={(e: Event) => e.preventDefault()}
-        className="flex max-h-[92dvh] max-w-md flex-col gap-0 overflow-hidden p-0 max-sm:top-0 max-sm:left-0 max-sm:h-[100dvh] max-sm:max-h-none max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none max-sm:border-0"
+        className="flex max-h-[92dvh] max-w-md flex-col sm:max-w-lg gap-0 overflow-hidden p-0 max-sm:top-0 max-sm:left-0 max-sm:h-[100dvh] max-sm:max-h-none max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none max-sm:border-0"
       >
         <DialogHeader className="border-border/70 shrink-0 border-b px-4 pt-3.5 pb-3 pr-12">
           <DialogTitle className="font-heading flex items-center gap-2">
@@ -1318,14 +1318,9 @@ export function ShipOrderDialog({
               )}
             </div>
           </div>
-          <div className="bg-status-chot/10 border-status-chot/30 flex items-center justify-between rounded-md border px-3 py-2">
-            <span className="text-sm font-medium">COD khách trả khi nhận</span>
-            <span className="text-status-chot font-heading text-base font-semibold tabular-nums">
-              {formatMoney(codPreview)}
-            </span>
-          </div>
+          {/* Ô COD to đã chuyển xuống CHÂN CỐ ĐỊNH (02/10/2026) — ở đây chỉ còn cách tính. */}
           <p className="text-muted-foreground text-xs">
-            = tổng tiền hàng ({formatMoney(goodsNum)}) + phí ship − đã cọc
+            COD = tổng tiền hàng ({formatMoney(goodsNum)}) + phí ship − đã cọc
             {ckTien > 0 && ` − chiết khấu ${formatMoney(ckTien)}`}. Đây là số
             Nhanh thu hộ{usePicker ? " (tổng cộng từ các dòng sản phẩm)" : ""}.
           </p>
