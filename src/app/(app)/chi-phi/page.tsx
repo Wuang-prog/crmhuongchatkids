@@ -48,7 +48,13 @@ export default async function ChiPhiPage({ searchParams }: { searchParams: Promi
   const kq = tinhTaiChinh({ doanhThu: 0, giaVonPhanTram: giaVon, chiPhi: tong });
 
   const dongLoai = [
-    { khoa: "meta", nhan: "Quảng cáo Meta (tự lấy)", nhom: "pr", so: tong.adsMeta },
+    // Đã nhập tay "Quảng cáo Meta / Facebook" trong kỳ → số tự lấy chỉ để đối chiếu, KHÔNG cộng.
+    {
+      khoa: "meta",
+      nhan: (tong.theoLoai.ads_meta ?? 0) > 0 ? "Quảng cáo Meta (tự lấy — chỉ đối chiếu, không cộng)" : "Quảng cáo Meta (tự lấy)",
+      nhom: "pr",
+      so: tong.adsMeta,
+    },
     ...LOAI_CHI_PHI.map((l) => ({ khoa: l.loai, nhan: l.nhan, nhom: l.nhom, so: tong.theoLoai[l.loai] ?? 0 })),
   ];
 
@@ -69,7 +75,7 @@ export default async function ChiPhiPage({ searchParams }: { searchParams: Promi
           label="Tổng chi phí"
           count={kq.tongChiPhi}
           countFormat={kq.tongChiPhi >= 100_000_000 ? "moneyCompact" : "money"}
-          sub={meta.ok ? "gồm ads Meta tự lấy" : "CHƯA gồm ads Meta (không lấy được)"}
+          sub={(tong.theoLoai.ads_meta ?? 0) > 0 ? "gồm ads Meta nhập tay" : meta.ok ? "gồm ads Meta tự lấy" : "CHƯA gồm ads Meta (không lấy được)"}
         />
         <StatTile
           icon={Megaphone}
@@ -83,7 +89,7 @@ export default async function ChiPhiPage({ searchParams }: { searchParams: Promi
           label="Chi phí PR"
           count={kq.chiPhiPr}
           countFormat="money"
-          sub="ads Meta + ads khác + KOL"
+          sub="ads Meta, Shopee, TikTok, Web, khác + KOL"
         />
         <StatTile
           icon={Building2}

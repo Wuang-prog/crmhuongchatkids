@@ -61,7 +61,6 @@ const VAN_HANH_THEM: NavItem[] = [
   { href: "/recall", label: "Thu hồi", Icon: Undo2 },
   { href: "/board", label: "Kanban", Icon: SquareKanban },
   { href: "/sale-page", label: "Dashboard Sale page", Icon: Gauge },
-  { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
 ];
 const BAO_CAO_THEM: NavItem[] = [
   { href: "/reports/calls", label: "Cuộc gọi", Icon: PhoneCall },
@@ -95,6 +94,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/leads", label: "Khách hàng", Icon: TableProperties },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
         { href: "/sales", label: "Bán hàng", Icon: ShoppingCart },
+        // 02/10/2026 — tình trạng TOÀN BỘ đơn (trạng thái Nhanh gửi về), lọc theo nhân viên.
+        { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
         { href: "/resale", label: "Chăm sóc", Icon: HeartHandshake },
         // Hồ sơ 360 (chủ đưa mẫu 18/09/2026) — nhìn toàn cảnh một khách trước khi gọi.
         { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
@@ -159,6 +160,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/leads", label: "Khách hàng", Icon: TableProperties },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
         { href: "/sales", label: "Bán hàng", Icon: ShoppingCart },
+        // 02/10/2026 — tình trạng TOÀN BỘ đơn (trạng thái Nhanh gửi về), lọc theo nhân viên.
+        { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
         { href: "/resale", label: "Chăm sóc", Icon: HeartHandshake },
         { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
       ],
@@ -267,6 +270,9 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
       items: [
         { href: "/ads", label: "Quảng cáo", Icon: Megaphone },
         { href: "/chi-phi", label: "Marketing · chi phí", Icon: Receipt },
+        // 02/10/2026 — hộp thư đầy đủ như CSKH page (chủ chọn).
+        { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
+        { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
         { href: "/reports/overview", label: "Tổng quan", Icon: LayoutGrid },
         { href: "/reports/funnel", label: "Phễu", Icon: Filter },
         { href: "/reports/tin-nhan", label: "Phễu tin nhắn", Icon: MessagesSquare },

@@ -10,7 +10,7 @@ import { ChuaCoKeyAi } from "@/lib/ai/claude";
 import { goiYTraLoi } from "@/lib/ai/goi-y-tra-loi";
 
 export async function POST(req: NextRequest) {
-  const { user, error } = await requireApiUser("admin", "ql", "resale", "cskh", "sale_page");
+  const { user, error } = await requireApiUser("admin", "ql", "resale", "cskh", "sale_page", "marketing");
   if (error) return error;
   // Đội TLsale (Telesale + resale không khai nguồn CSKH) không vào hộp thư page (28/09/2026).
   if (!(await xemHopThu(user))) return jsonError(403, "khong_du_quyen");

@@ -56,7 +56,7 @@ import { HangThanhVienBadge } from "@/components/hang-thanh-vien-badge";
 import { NangHangButton } from "./nang-hang-button";
 import { KhachDangAn, SuaXoaKhach } from "./sua-xoa-khach";
 import { coDauVetTien } from "@/lib/khach-an-db";
-import { laDoiPage } from "@/lib/vai-tro";
+import { lamHopThu } from "@/lib/vai-tro";
 
 export const metadata = { title: "Thông tin khách hàng · HC CRM" };
 
@@ -92,7 +92,7 @@ export default async function KhachHang360Page({
   if (!lead) notFound();
   const memberIds = user.role === "admin" ? [] : await getMemberProjectIds(user.id);
   const khachNhanPage =
-    laDoiPage(user.role) && (await laKhachNhanPage(lead.id, lead.projectId));
+    lamHopThu(user.role) && (await laKhachNhanPage(lead.id, lead.projectId));
   const cuaMinh = canViewLead(user, { ...lead, khachNhanPage }, memberIds);
   // TRA CỨU (01/10/2026): sale/resale mở được mọi khách trong job, CHỈ ĐỌC.
   const chiDoc = !cuaMinh && (await traCuuDuocKhach(user, lead));

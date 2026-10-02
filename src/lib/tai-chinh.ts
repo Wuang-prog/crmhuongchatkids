@@ -8,11 +8,27 @@
  * không lưu giá nhập đáng tin: avgCost = đúng giá bán), và chưa trừ phí ship/COD của hãng.
  */
 
-export type LoaiChiPhi = "ads" | "kol" | "van_phong_pham" | "tien_nha" | "dien_nuoc" | "khac";
+export type LoaiChiPhi =
+  | "ads_meta"
+  | "ads_shopee"
+  | "ads_tiktok"
+  | "ads_web"
+  | "ads"
+  | "kol"
+  | "van_phong_pham"
+  | "tien_nha"
+  | "dien_nuoc"
+  | "khac";
 
 /** pr = chi phí kéo khách (tính vào "% chi phí PR"); van_hanh = chi phí nuôi bộ máy. */
 export const LOAI_CHI_PHI: { loai: LoaiChiPhi; nhan: string; nhom: "pr" | "van_hanh" }[] = [
-  { loai: "ads", nhan: "Quảng cáo khác (ngoài Meta)", nhom: "pr" },
+  // 02/10/2026 — quảng cáo theo KÊNH (chủ yêu cầu). Meta nhập tay THAY cho số Meta tự lấy
+  // (không cộng cả hai — xem tinhTaiChinh).
+  { loai: "ads_meta", nhan: "Quảng cáo Meta / Facebook", nhom: "pr" },
+  { loai: "ads_shopee", nhan: "Quảng cáo Shopee", nhom: "pr" },
+  { loai: "ads_tiktok", nhan: "Quảng cáo TikTok", nhom: "pr" },
+  { loai: "ads_web", nhan: "Quảng cáo Web", nhom: "pr" },
+  { loai: "ads", nhan: "Quảng cáo khác", nhom: "pr" },
   { loai: "kol", nhan: "KOL / KOC", nhom: "pr" },
   { loai: "van_phong_pham", nhan: "Văn phòng phẩm", nhom: "van_hanh" },
   { loai: "tien_nha", nhan: "Tiền nhà", nhom: "van_hanh" },
@@ -59,7 +75,10 @@ export function tinhTaiChinh(v: {
   giaVonPhanTram: number | null;
   chiPhi: TongChiPhi;
 }): KetQuaTaiChinh {
-  let pr = v.chiPhi.adsMeta ?? 0;
+  // META: nhập tay ở sổ (ads_meta) thì DÙNG SỐ NHẬP TAY, bỏ số tự lấy qua API — cùng một
+  // khoản tiền, cộng cả hai là chi phí gấp đôi (02/10/2026).
+  const metaTay = (v.chiPhi.theoLoai.ads_meta ?? 0) > 0;
+  let pr = metaTay ? 0 : (v.chiPhi.adsMeta ?? 0);
   let vanHanh = 0;
   for (const l of LOAI_CHI_PHI) {
     const so = v.chiPhi.theoLoai[l.loai] ?? 0;
@@ -74,7 +93,7 @@ export function tinhTaiChinh(v: {
   const canhBao: string[] = [];
   if (v.giaVonPhanTram == null)
     canhBao.push("Chưa khai % giá vốn — lợi nhuận đang CHƯA trừ tiền hàng, sẽ cao hơn thật.");
-  if (v.chiPhi.adsMeta == null)
+  if (v.chiPhi.adsMeta == null && !metaTay)
     canhBao.push("Không lấy được chi tiêu quảng cáo Meta — chi phí PR đang thiếu phần ads.");
 
   return {

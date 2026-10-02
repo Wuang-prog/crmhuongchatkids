@@ -56,3 +56,23 @@ describe("laLoaiChiPhi", () => {
     expect(laLoaiChiPhi(undefined)).toBe(false);
   });
 });
+
+describe("quảng cáo theo kênh (02/10/2026)", () => {
+  it("Meta nhập tay THAY số Meta tự lấy — không cộng hai lần, không cảnh báo thiếu Meta", () => {
+    const r = tinhTaiChinh({
+      doanhThu: 1000,
+      giaVonPhanTram: 0,
+      chiPhi: { adsMeta: 300, theoLoai: { ads_meta: 250, ads_shopee: 50, ads_tiktok: 40, ads_web: 10 } },
+    });
+    expect(r.chiPhiPr).toBe(350);
+    const loi = tinhTaiChinh({ doanhThu: 1000, giaVonPhanTram: 0, chiPhi: { adsMeta: null, theoLoai: { ads_meta: 100 } } });
+    expect(loi.canhBao.join(" ")).not.toMatch(/Meta/);
+  });
+  it("chưa nhập Meta tay → vẫn dùng số tự lấy + cộng các kênh khác", () => {
+    const r = tinhTaiChinh({ doanhThu: 1000, giaVonPhanTram: 0, chiPhi: { adsMeta: 300, theoLoai: { ads_shopee: 50 } } });
+    expect(r.chiPhiPr).toBe(350);
+  });
+  it("4 loại mới hợp lệ", () => {
+    for (const l of ["ads_meta", "ads_shopee", "ads_tiktok", "ads_web"]) expect(laLoaiChiPhi(l)).toBe(true);
+  });
+});

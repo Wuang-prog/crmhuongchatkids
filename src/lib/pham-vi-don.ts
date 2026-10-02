@@ -118,6 +118,8 @@ export async function tenNhanhDuocXem(user: NguoiXem): Promise<string[]> {
  * được SĐT để chia data chăm sóc thôi"). Hội thoại page là việc của đội Page.
  */
 export async function xemHopThu(user: NguoiXem): Promise<boolean> {
+  // 02/10/2026 — Marketing vào hộp thư đầy đủ như CSKH page (chủ chọn).
+  if (user.role === "marketing") return true;
   if (laVanPhong(user.role)) return false;
   // 01/10/2026 — chủ: "các tài khoản vai trò resale đều truy cập được hộp thư". Trước chỉ
   // resale khai nguồn riêng CSKH mới vào; nay mọi resale. Telesale (`sale`) vẫn không vào.

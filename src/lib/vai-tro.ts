@@ -28,6 +28,24 @@ export function laDoiPage(role: string | null | undefined): boolean {
   return role === "cskh" || role === "sale_page";
 }
 
+/**
+ * LÀM VIỆC TRONG HỘP THƯ như CSKH page: đội page + MARKETING (02/10/2026 — chủ chọn "đầy đủ
+ * như CSKH page": đọc/trả lời, gắn thẻ, lên đơn cho khách ĐÃ NHẮN PAGE). Marketing vẫn là
+ * vai trò văn phòng ở mọi chỗ khác (trang chủ /ads, danh sách trang TRANG_VAN_PHONG).
+ */
+export function lamHopThu(role: string | null | undefined): boolean {
+  return laDoiPage(role) || role === "marketing";
+}
+
+/**
+ * ĐỘI BÁN (02/10/2026 — chủ: "data khách hàng sale nhìn thấy hết và tra cứu được toàn bộ
+ * thông tin khách hàng giống như admin"): telesale, resale, Sale page, CSKH page — tra cứu
+ * MỌI khách của job, xem trọn hồ sơ (chỉ đọc với khách không phải của mình).
+ */
+export function laDoiBan(role: string | null | undefined): boolean {
+  return role === "sale" || role === "resale" || laDoiPage(role);
+}
+
 /** Trang/API MỌI vai trò văn phòng vào được (tài khoản, thông báo). */
 const CHUNG = ["/thong-bao", "/api/thong-bao", "/huong-dan", "/account"];
 
@@ -57,6 +75,14 @@ export const TRANG_VAN_PHONG: Record<VaiTroVanPhong, string[]> = {
     "/reports/funnel",
     "/reports/tin-nhan",
     "/reports/product",
+    // 02/10/2026 — HỘP THƯ đầy đủ như CSKH page (chủ chọn): trả lời, gắn thẻ, lên đơn.
+    "/hop-thu",
+    "/api/hop-thu",
+    "/api/fb/reply",
+    "/api/nhanh/locations",
+    "/api/nhanh/tai-khoan",
+    "/khach-hang",
+    "/lead",
   ],
 };
 

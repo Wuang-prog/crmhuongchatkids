@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { laDoiPage, laVanPhong, TRANG_CHU_VAN_PHONG } from "@/lib/vai-tro";
+import { laDoiBan, laDoiPage, lamHopThu, laVanPhong, TRANG_CHU_VAN_PHONG } from "@/lib/vai-tro";
 import {
   conversations,
   projectMembers,
@@ -106,7 +106,9 @@ export async function getProjectRole(
   // VĂN PHÒNG (kế toán/kho/marketing — 01/10/2026) chỉ XEM: không có vai trò làm việc
   // trong job → mọi server action kiểm vai trò job đều từ chối họ. Trang họ được xem
   // lấy job qua getSelectedProject (theo dòng thành viên), không qua hàm này.
-  if (laVanPhong(user.role)) return null;
+  // 02/10/2026 — TRỪ MARKETING: làm hộp thư như CSKH page nên cần vai trò job "marketing"
+  // (mọi action quản lý / telesale vẫn từ chối vì không có trong danh sách chấp nhận).
+  if (laVanPhong(user.role) && user.role !== "marketing") return null;
   const row = await db.query.projectMembers.findFirst({
     where: and(
       eq(projectMembers.userId, user.id),
@@ -114,7 +116,7 @@ export async function getProjectRole(
     ),
   });
   const vt = (row?.role as VaiTroJob | undefined) ?? null;
-  return vt && laVanPhong(vt) ? null : vt;
+  return vt && laVanPhong(vt) && vt !== "marketing" ? null : vt;
 }
 
 /** Vai trò này có nằm trong nhóm được phép không (admin hệ thống luôn qua). */
@@ -290,7 +292,8 @@ export function canViewLead(
   if (vaiTro === "resale") return lead.resaleUserId === user.id;
   // cskh (25/09/2026): khách ĐÃ NHẮN PAGE của job — ai trực page cũng phục vụ được, như
   // Pancake. Không thấy khách telesale/resale đang giữ mà chưa từng nhắn page.
-  if (laDoiPage(vaiTro)) return lead.khachNhanPage === true;
+  // Marketing làm hộp thư như CSKH page (02/10/2026) — cùng phạm vi khách đã nhắn page.
+  if (lamHopThu(vaiTro)) return lead.khachNhanPage === true;
   // Văn phòng (kế toán/kho/marketing) không mở hồ sơ khách.
   if (laVanPhong(vaiTro)) return false;
   // sale: thấy lead mình gọi (assigned_to) HOẶC lead mình chăm (resale_user_id legacy)
@@ -308,14 +311,15 @@ export async function traCuuDuocKhach(
   user: Pick<User, "id" | "role">,
   lead: { projectId: number; wholesale?: boolean; anLuc?: Date | null },
 ): Promise<boolean> {
-  if (user.role !== "sale" && user.role !== "resale") return false;
+  // 02/10/2026 — mở cho CẢ đội bán (thêm Sale page, CSKH page): "giống như admin".
+  if (!laDoiBan(user.role)) return false;
   if (lead.wholesale || lead.anLuc) return false;
   return (await getProjectRole(user, lead.projectId)) != null;
 }
 
 /** Người xem "đầy đủ" cho màn TRA CỨU: sale/resale thấy trọn hồ sơ như quản lý (chỉ đọc). */
 export function nguoiXemTraCuu<T extends Pick<User, "id" | "role">>(user: T): T {
-  return user.role === "sale" || user.role === "resale" ? { ...user, role: "ql" } : user;
+  return laDoiBan(user.role) ? { ...user, role: "ql" } : user;
 }
 
 /**

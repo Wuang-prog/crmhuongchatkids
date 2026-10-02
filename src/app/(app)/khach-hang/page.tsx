@@ -26,7 +26,7 @@ import { hangHieuLuc, khoangHangTv, timHangTv, type HangTv } from "@/lib/hang-th
 import { layDsHangTv, tongHieuLucSql } from "@/lib/hang-thanh-vien-db";
 import { MAU_TV } from "@/lib/mau-hang-tv";
 import { cn } from "@/lib/utils";
-import { laDoiPage } from "@/lib/vai-tro";
+import { laDoiBan } from "@/lib/vai-tro";
 import { locKhachLamViec } from "@/lib/khach-an";
 
 export const metadata = { title: "Thông tin khách hàng · HC CRM" };
@@ -49,7 +49,9 @@ export default async function KhachHangListPage({
   // HẠNG KHÁCH (cột cache) tính trên MỌI đơn của khách — người không phải admin lọc/sắp/đếm
   // theo nó là đọc gián tiếp lịch sử mua của người khác (28/09/2026). Chỉ admin dùng.
   const xemHet = xemToanBoDon(user);
-  const hang = xemHet && isHangKhach(sp.hang) ? sp.hang : "";
+  // 02/10/2026 — đội bán cũng lọc/sắp theo hạng khách ("giống như admin").
+  const xemHang = xemHet || laDoiBan(user.role);
+  const hang = xemHang && isHangKhach(sp.hang) ? sp.hang : "";
   // HẠNG THÀNH VIÊN (Silver/Gold/Diamond theo tổng đã mua — 30/09/2026). Khác "hạng khách"
   // ở trên: nhãn này mọi người đều thấy trên thẻ khách (để áp giảm giá) nên ai cũng lọc
   // được — phạm vi khách vẫn theo quyền (conds).
@@ -68,7 +70,9 @@ export default async function KhachHangListPage({
   if (anSi) conds.push(anSi);
   // 01/10/2026 — sale/resale TRA CỨU được MỌI khách của job (chỉ đọc — hồ sơ tự ẩn nút làm
   // việc với khách không phải của mình). Trước đây chỉ khách mình gọi / chăm.
-  if (laDoiPage(user.role)) {
+  // 02/10/2026 — đội bán (kể cả Sale page / CSKH page) thấy MỌI khách như admin; chỉ
+  // Marketing (làm hộp thư) giữ phạm vi khách đã nhắn page.
+  if (user.role === "marketing") {
     // CSKH page (25/09/2026): khách ĐÃ NHẮN PAGE của job — cùng phạm vi quyền xem.
     conds.push(
       sql`exists (select 1 from conversations c where c.lead_id = ${leads.id} and c.project_id = ${leads.projectId})`,
@@ -97,11 +101,11 @@ export default async function KhachHangListPage({
 
   // SẮP XẾP (01/10/2026 — chủ: "sắp xếp từ mới nhất đến cũ"). Mặc định MỚI NHẤT (khách nhập
   // từ Nhanh: ngày tạo = đơn đầu); đang lọc hạng thành viên thì mặc định mua nhiều nhất.
-  // "VIP trước" chỉ cho người xem được hạng khách (xemHet).
+  // "VIP trước" chỉ cho người xem được hạng khách (xemHang).
   const xep: "moi" | "mua" | "tong" | "hang" =
     sp.xep === "mua" || sp.xep === "tong" || sp.xep === "moi"
       ? sp.xep
-      : sp.xep === "hang" && xemHet
+      : sp.xep === "hang" && xemHang
         ? "hang"
         : tv
           ? "tong"
@@ -122,7 +126,7 @@ export default async function KhachHangListPage({
     }),
     db.select({ total: count() }).from(leads).where(where),
     // Đếm theo hạng trong phạm vi (bỏ điều kiện hạng đang chọn) — chip số ở đầu trang.
-    xemHet
+    xemHang
       ? db
           .select({ hang: leads.hangKhach, n: count() })
           .from(leads)
@@ -230,7 +234,7 @@ export default async function KhachHangListPage({
             ["moi", "Mới nhất"],
             ["mua", "Mua gần nhất"],
             ["tong", "Mua nhiều nhất"],
-            ...(xemHet ? ([["hang", "VIP trước"]] as const) : []),
+            ...(xemHang ? ([["hang", "VIP trước"]] as const) : []),
           ] as const
         ).map(([k, nhan]) => (
           <Link
@@ -272,8 +276,8 @@ export default async function KhachHangListPage({
         ))}
       </div>
 
-      {/* Chip hạng kèm số — bấm là lọc. Chỉ admin (xem xemHet). */}
-      {xemHet && (
+      {/* Chip hạng kèm số — bấm là lọc. Chỉ admin (xem xemHang). */}
+      {xemHang && (
       <div className="mb-3 flex flex-wrap gap-1.5 lg:flex-none">
         <Link
           href={href({ hang: "", page: 1 })}

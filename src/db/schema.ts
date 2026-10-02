@@ -1376,7 +1376,8 @@ export const chiPhi = pgTable(
     /** Ngày phát sinh (lịch VN) — cột `date` nên không dính múi giờ. */
     ngay: date("ngay").notNull(),
     loai: text("loai").notNull().$type<
-      "ads" | "kol" | "van_phong_pham" | "tien_nha" | "dien_nuoc" | "khac"
+      | "ads_meta" | "ads_shopee" | "ads_tiktok" | "ads_web"
+      | "ads" | "kol" | "van_phong_pham" | "tien_nha" | "dien_nuoc" | "khac"
     >(),
     soTien: bigint("so_tien", { mode: "number" }).notNull(),
     ghiChu: text("ghi_chu"),

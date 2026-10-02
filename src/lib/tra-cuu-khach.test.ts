@@ -5,10 +5,11 @@ import { nguoiXemTraCuu } from "@/lib/scope";
 
 // 01/10/2026 — sale/resale tra cứu MỌI khách (chỉ đọc).
 describe("tra cứu khách — sale/resale xem trọn hồ sơ, chỉ đọc", () => {
-  it("chỉ sale/resale được nâng quyền XEM khi tra cứu; vai trò khác giữ nguyên", () => {
-    expect(nguoiXemTraCuu({ id: 5, role: "sale" }).role).toBe("ql");
-    expect(nguoiXemTraCuu({ id: 5, role: "resale" }).role).toBe("ql");
-    for (const r of ["cskh", "sale_page", "ke_toan", "kho", "marketing", "ql", "admin"] as const) {
+  it("đội bán (sale, resale, Sale page, CSKH page) được nâng quyền XEM khi tra cứu; vai trò khác giữ nguyên", () => {
+    for (const r of ["sale", "resale", "sale_page", "cskh"] as const) {
+      expect(nguoiXemTraCuu({ id: 5, role: r }).role).toBe("ql");
+    }
+    for (const r of ["ke_toan", "kho", "marketing", "ql", "admin"] as const) {
       expect(nguoiXemTraCuu({ id: 5, role: r }).role).toBe(r);
     }
     expect(nguoiXemTraCuu({ id: 5, role: "sale" }).id).toBe(5);

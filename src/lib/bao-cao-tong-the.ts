@@ -256,7 +256,10 @@ export async function baoCaoTongThe(projectId: number, ky: Ky, user: Pick<User, 
   const taiChinh = tinhTaiChinh({ doanhThu: dt.doanhThu, giaVonPhanTram: giaVonPt, chiPhi: cp.tong });
   const taiChinhTruoc = tinhTaiChinh({ doanhThu: dtT.doanhThu, giaVonPhanTram: giaVonPt, chiPhi: cpT.tong });
   const chiPhiTheoLoai = [
-    ...(cp.tong.adsMeta != null ? [{ nhan: "Quảng cáo Meta (tự lấy)", nhom: "PR", soTien: cp.tong.adsMeta }] : []),
+    // Meta tự lấy chỉ tính khi KHÔNG nhập tay ads_meta (tinhTaiChinh) — bảng khớp tổng.
+    ...(cp.tong.adsMeta != null && !((cp.tong.theoLoai.ads_meta ?? 0) > 0)
+      ? [{ nhan: "Quảng cáo Meta (tự lấy)", nhom: "PR", soTien: cp.tong.adsMeta }]
+      : []),
     ...LOAI_CHI_PHI.map((l) => ({ nhan: l.nhan, nhom: l.nhom === "pr" ? "PR" : "Vận hành", soTien: cp.tong.theoLoai[l.loai] ?? 0 })),
   ];
 

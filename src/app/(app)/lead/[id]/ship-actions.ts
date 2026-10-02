@@ -23,7 +23,7 @@ import { firePurchaseForLead, fireResalePurchase } from "@/lib/purchase-capi";
 import { clampDeposit, computeCod, isValidMoney, sumOrderLines } from "@/lib/money";
 import { ckPhanTramHopLe, ckTienHopLe, tinhCkTungDong } from "@/lib/chiet-khau";
 import { layDsNguonNhanh, nguonHopThuCuaKhach } from "@/lib/nguon-page-db";
-import { laDoiPage } from "@/lib/vai-tro";
+import { lamHopThu } from "@/lib/vai-tro";
 import { maNvNhanhCuaNguoi } from "@/lib/nhanh-nv-tu-dong";
 import { traTruocChoNhanh } from "@/lib/tai-khoan-nhan-nhanh";
 
@@ -164,7 +164,7 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
         ? lead.resaleUserId === user.id
         : lead.assignedTo === user.id || lead.resaleUserId === user.id;
     if (!mine) return fail("sale_not_owner", "Chỉ lên đơn cho lead của bạn.");
-  } else if (laDoiPage(user.role)) {
+  } else if (lamHopThu(user.role)) {
     // ĐỘI PAGE — CSKH page + Sale page (25/09 · 01/10/2026): lên đơn cho MỌI khách đã nhắn page của job (chủ chọn —
     // ai trực page cũng phục vụ được, như Pancake). Không đụng khách telesale/resale
     // đang giữ mà chưa từng nhắn page.
@@ -184,7 +184,8 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
   // 25/09: 1.664/3.457 khách nhắn page 30 ngày đang "Chờ chia". Chốt ngay trong chat là
   // lên đơn luôn; lên đơn thành công thì lead tự sang "Đã lên đơn" (khối giao dịch dưới).
   // Đội page (CSKH page + Sale page) cùng quyền lên đơn; chỉ khác NGUỒN (xem dưới).
-  const laDoiPageChat = laDoiPage(user.role);
+  // Marketing (02/10/2026) lên đơn từ hộp thư như Sale page — nguồn theo page.
+  const laDoiPageChat = lamHopThu(user.role);
   // CHỈ CSKH page đi nguồn CSKH (01/10/2026 — tách Sale page): Sale page đi nguồn theo page.
   const laCskhPage = user.role === "cskh";
   if (!laDoiPageChat && lead.status !== "chot" && lead.status !== "len_don") {

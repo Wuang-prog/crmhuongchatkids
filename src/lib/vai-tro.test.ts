@@ -21,11 +21,11 @@ describe("vai trò văn phòng — mặc định cấm, chỉ trang trong danh s
     expect(duocVaoDuongDan("kho", "/dashboard")).toBe(false);
     expect(duocVaoDuongDan("kho", "/sales")).toBe(false);
   });
-  it("Marketing: quảng cáo & phễu; không mở khách, không doanh thu từng người", () => {
-    for (const p of ["/ads", "/api/ads", "/reports/funnel", "/reports/tin-nhan", "/reports/product", "/chi-phi"]) {
+  it("Marketing: quảng cáo & phễu + HỘP THƯ như CSKH page (02/10/2026); không doanh thu từng người", () => {
+    for (const p of ["/ads", "/api/ads", "/reports/funnel", "/reports/tin-nhan", "/reports/product", "/chi-phi", "/hop-thu", "/api/hop-thu/moi", "/api/fb/reply", "/khach-hang/1", "/lead/5"]) {
       expect(duocVaoDuongDan("marketing", p)).toBe(true);
     }
-    for (const p of ["/khach-hang/1", "/leads", "/sales", "/dashboard", "/reports/nhan-su", "/api/export/leads"]) {
+    for (const p of ["/leads", "/sales", "/dashboard", "/reports/nhan-su", "/api/export/leads", "/queue"]) {
       expect(duocVaoDuongDan("marketing", p)).toBe(false);
     }
   });

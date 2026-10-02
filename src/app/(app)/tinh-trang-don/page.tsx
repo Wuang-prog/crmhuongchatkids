@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { sql } from "drizzle-orm";
-import { PackageSearch, Search, Truck } from "lucide-react";
+import { Download, PackageSearch, Search, Truck } from "lucide-react";
 import { db } from "@/db";
 import { requireUser } from "@/lib/auth";
 import { getSelectedProject, requireRolePage } from "@/lib/scope";
@@ -9,7 +9,7 @@ import { dkDonCuaNguoi } from "@/lib/doanh-thu-team";
 import { docNhanSuBanHang } from "@/lib/so-lieu-ban-hang";
 import { dongSpSql, slDongSql, tenDongSql } from "@/lib/tien-hang-don";
 import { canSeeWholesale } from "@/lib/wholesale";
-import { formatDateTime, formatMoney } from "@/lib/format";
+import { formatDateTime, formatMoney, vnDateString } from "@/lib/format";
 import { PageHeader } from "@/components/page-header";
 import { NoProject } from "@/components/no-project";
 import { EmptyState } from "@/components/empty-state";
@@ -25,6 +25,9 @@ export const metadata = { title: "Tình trạng đơn · HC CRM" };
  * thế nào, lấy dữ liệu từ Nhanh đẩy về"). Trạng thái = `shipping_orders.status`, do webhook
  * Nhanh + cron đồng bộ 2h/lần cập nhật. Đơn "của mình" theo đúng luật tính doanh số
  * (dkDonCuaNguoi). Hiện MỌI trạng thái, kể cả huỷ / hoàn.
+ *
+ * 02/10/2026 — ADMIN / QL: TOÀN BỘ đơn của job (chủ: "thêm chức năng tình trạng đơn toàn bộ
+ * các đơn hàng") — có trên menu Vận hành, lọc theo nhân viên, hiện người lên đơn, tải Excel.
  */
 const TT: Record<string, { nhan: string; mau: string }> = {
   cho_xac_nhan: { nhan: "Chờ xác nhận", mau: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200" },
@@ -55,7 +58,7 @@ export default async function TinhTrangDonPage({
   // Sale page: đơn của mình (chưa nối bảng nhân sự → đơn tự lên từ CRM). Quản lý: mọi đơn
   // hoặc của người đang chọn.
   const cuaAi = quanLy && !dong ? sql`true` : dkDonCuaNguoi(dong ? [dong] : [], "s", quanLy ? undefined : user.id);
-  const anSi = canSeeWholesale(user) ? sql`` : sql`and l.wholesale = false`;
+  const anSi = canSeeWholesale(user) ? sql`` : sql`and coalesce(l.wholesale, false) = false`;
   const tim =
     q.length >= 2
       ? sql`and (s.nhanh_order_id ilike ${`%${q}%`} or s.customer_mobile ilike ${`%${q}%`} or s.customer_name ilike ${`%${q}%`})`
@@ -66,7 +69,7 @@ export default async function TinhTrangDonPage({
   const [dem, rows] = await Promise.all([
     db.execute<{ status: string; n: number }>(sql`
       select s.status::text as status, count(*)::int as n
-      from shipping_orders s join leads l on l.id = s.lead_id where ${pham} group by 1`),
+      from shipping_orders s left join leads l on l.id = s.lead_id where ${pham} group by 1`),
     db.execute<{
       id: number;
       lead_id: number;
@@ -81,6 +84,7 @@ export default async function TinhTrangDonPage({
       hang: string | null;
       xac_nhan: string | null;
       gui_di: string | null;
+      nv: string | null;
     }>(sql`
       select s.id, s.lead_id, s.nhanh_order_id as ma, s.created_at as luc, s.status::text as status,
              s.customer_name as ten, s.customer_mobile as sdt, s.cod_amount as cod,
@@ -88,8 +92,10 @@ export default async function TinhTrangDonPage({
              nullif(s.raw_response->'data'->'carrier'->>'carrierCode', '') as van_don,
              (select string_agg(coalesce(${tenDongSql("p")}, '?') || ' ×' || ${slDongSql("p")}::int, ' · ')
                 from jsonb_array_elements(${dongSpSql("s")}) p) as hang,
-             s.confirmed_at as xac_nhan, s.shipped_at as gui_di
-      from shipping_orders s join leads l on l.id = s.lead_id
+             s.confirmed_at as xac_nhan, s.shipped_at as gui_di,
+             coalesce(u.display_name, nullif(s.raw_response->'info'->>'saleName', '')) as nv
+      from shipping_orders s left join leads l on l.id = s.lead_id
+      left join users u on u.id = s.created_by
       where ${pham} ${tt ? sql`and s.status = ${tt}` : sql``}
       order by s.created_at desc
       limit 300`),
@@ -114,11 +120,35 @@ export default async function TinhTrangDonPage({
         <input type="hidden" name="ky" value={ky.kieu} />
         <input type="hidden" name="v" value={ky.giaTri} />
         {tt && <input type="hidden" name="tt" value={tt} />}
-        {dong && quanLy && <input type="hidden" name="ns" value={dong.id} />}
         <Input name="q" defaultValue={q} placeholder="Mã đơn / tên / SĐT khách…" className="h-9 min-w-0 flex-1 pointer-coarse:h-11" />
+        {quanLy && (
+          <select
+            name="ns"
+            defaultValue={dong ? String(dong.id) : ""}
+            aria-label="Lọc theo nhân viên"
+            className="border-input bg-card h-9 min-w-40 rounded-lg border px-2 text-sm pointer-coarse:h-11"
+          >
+            <option value="">Mọi nhân viên</option>
+            {ds
+              .filter((d) => d.dangLam)
+              .map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.ten} · {d.nhom === "sale" ? "Sale" : "CSKH"}
+                </option>
+              ))}
+          </select>
+        )}
         <Button type="submit" size="sm" variant="outline" className="pointer-coarse:h-11">
-          <Search className="size-4" /> Tìm
+          <Search className="size-4" /> {quanLy ? "Lọc" : "Tìm"}
         </Button>
+        {quanLy && (
+          <a
+            href={`/api/export/don-hang?project=${project.id}&period=custom&from=${vnDateString(ky.from)}&to=${vnDateString(ky.to)}`}
+            className="border-input bg-card hover:bg-muted inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium pointer-coarse:h-11"
+          >
+            <Download className="size-4" aria-hidden /> Excel
+          </a>
+        )}
       </form>
       <div className="flex flex-wrap gap-1.5">
         <Link href={href({ tt: "" })} className={chip(!tt)}>
@@ -146,6 +176,7 @@ export default async function TinhTrangDonPage({
               <Link href={`/khach-hang/${r.lead_id}`} className="block font-medium hover:underline">
                 {r.ten} · <span className="font-normal tabular-nums">{r.sdt}</span>
               </Link>
+              {quanLy && r.nv && <p className="text-muted-foreground text-xs">NV: {r.nv}</p>}
               <p className="text-muted-foreground line-clamp-2 text-xs">{r.hang ?? "—"}</p>
               <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
                 <span className="font-semibold tabular-nums">COD {formatMoney(Number(r.cod ?? 0))}</span>
