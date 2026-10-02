@@ -31,7 +31,7 @@ export function taiCayV2(): Promise<TinhV2[]> {
 
 export function CongTacDiaChi({ la2Cap, onDoi }: { la2Cap: boolean; onDoi: (v: boolean) => void }) {
   return (
-    <label className="flex w-fit cursor-pointer items-center gap-2 text-sm select-none pointer-coarse:min-h-11">
+    <label className="flex cursor-pointer flex-wrap items-center gap-x-2 gap-y-0.5 text-sm select-none pointer-coarse:min-h-11">
       <button
         type="button"
         role="switch"
@@ -43,8 +43,8 @@ export function CongTacDiaChi({ la2Cap, onDoi }: { la2Cap: boolean; onDoi: (v: b
           className={`inline-block size-5 rounded-full bg-white shadow transition-transform ${la2Cap ? "translate-x-5" : "translate-x-0.5"}`}
         />
       </button>
-      <span className="font-medium">{la2Cap ? "Địa chỉ 2 cấp" : "Địa chỉ 3 cấp"}</span>
-      <span className="text-muted-foreground text-xs">
+      <span className="font-medium whitespace-nowrap">{la2Cap ? "Địa chỉ 2 cấp" : "Địa chỉ 3 cấp"}</span>
+      <span className="text-muted-foreground basis-full text-xs sm:basis-auto">
         {la2Cap ? "Tỉnh/TP → Phường/Xã (sau sáp nhập)" : "Tỉnh/TP → Quận/Huyện → Phường/Xã"}
       </span>
     </label>

@@ -127,7 +127,7 @@ export default async function DashboardCskh({
           Icon={HeartHandshake}
           giaTri={data.daChamTrongKy.toLocaleString("vi-VN")}
           mau="text-sky-600 dark:text-sky-400"
-          phu="khách có gọi / ghi chú / chăm / lên đơn trong kỳ"
+          phu="khách có gọi / ghi chú / chăm / lên đơn / nhắn page trong kỳ"
         />
         <TheSo
           nhan="Chưa chăm"

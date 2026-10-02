@@ -337,7 +337,7 @@ Phase 2: cron nhắc quá hạn (CHƯA có kênh gửi — Zalo notify vẫn Pha
 - Loại chi phí thêm `ads_meta|ads_shopee|ads_tiktok|ads_web` (migration 0069 mở CHECK). Có `ads_meta` nhập tay trong kỳ → `tinhTaiChinh` BỎ số Meta tự lấy (không cộng đôi).
 
 ## DASHBOARD CSKH + ĐỊA CHỈ 2 CẤP (02/10/2026)
-- `/dashboard-cskh` (resale, cskh; admin/QL "xem như" từng resale `?u=`): doanh thu/số đơn/SP bán tốt (lib/doanh-thu-team), data nhận / đã chăm / chưa chăm + việc hôm nay (`lib/so-lieu-cskh.ts`: data = `resale_user_id`; nhận = `resale_assigned_at` trong kỳ; đã chăm = nhật ký goi/note/cham_soc/tai_mua/len_don hoặc care_task done_by; chưa chăm = đang giữ chưa chăm lần nào từ khi giao). Menu resale/cskh: Dashboard + Tình trạng đơn.
+- `/dashboard-cskh` (resale, cskh; admin/QL "xem như" từng resale `?u=`): doanh thu/số đơn/SP bán tốt (lib/doanh-thu-team), data nhận / đã chăm / chưa chăm + việc hôm nay (`lib/so-lieu-cskh.ts`: data = `resale_user_id`; nhận = `resale_assigned_at` trong kỳ; đã chăm = nhật ký goi/note/cham_soc/tai_mua/len_don, care_task done_by, hoặc tin page gửi khách (tu_khach=false) sau khi giao; chưa chăm = đang giữ chưa chăm lần nào từ khi giao). Menu resale/cskh: Dashboard + Tình trạng đơn.
 - Địa chỉ 2 cấp: bảng `nhanh_dia_gioi_v2` (migration 0070, 34 tỉnh / ~3.300 xã, bộ mã Nhanh `locationVersion:"v2"`), sync `lib/dia-gioi-v2.ts` (cron SP gọi khi cũ >7 ngày; bảng trống thì đồng bộ ngay). Hộp lên đơn: công tắc `CongTacDiaChi` (gạt phải = 2 cấp) + `ChonDiaChi2Cap`; tự nhận `lib/do-dia-gioi-v2.ts`. Server: `ShipInput.locationVersion`, v2 kiểm `xaV2HopLe`, payload v2 KHÔNG gửi districtId. Mã Hà Nội v2 = 254 (customerTag vẫn đúng). Mặc định vẫn 3 cấp (Nhanh khuyên).
 
 ## ADMIN SỬA / XÓA KHÁCH (01/10/2026, migration 0066)

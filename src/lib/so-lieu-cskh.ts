@@ -12,7 +12,9 @@ import { MOC_CHAM } from "@/lib/viec-cham";
 // phẩm bán tốt nhất"). "Data" của CSKH = khách được GIAO CHĂM (`leads.resale_user_id`).
 //   · Nhận trong kỳ  = khách đang giao cho người đó có `resale_assigned_at` trong kỳ.
 //   · Đã chăm (kỳ)   = khách người đó có ghi nhận chăm trong kỳ: gọi / ghi chú / chăm sóc /
-//                      tái mua / lên đơn (nhật ký), hoặc đánh dấu xong một việc chăm.
+//                      tái mua / lên đơn (nhật ký), đánh dấu xong một việc chăm, hoặc PAGE
+//                      đã nhắn cho khách (tin gửi đi trong hộp thư — CSKH trả lời trên
+//                      Pancake nên CRM không biết ai gõ; tính cho người đang giữ khách).
 //   · Chưa chăm      = khách ĐANG GIỮ mà người đó CHƯA chăm lần nào kể từ khi được giao.
 // Doanh thu / đơn / sản phẩm: cùng nguồn tab Sale & CSKH (lib/doanh-thu-team.ts).
 // ════════════════════════════════════════════════════════════════════════════
@@ -44,7 +46,10 @@ export async function soLieuCskh(
     exists (select 1 from lead_activities a where a.lead_id = l.id and a.user_id = ${userId}
               and a.type in ${LOAI_CHAM} and a.created_at >= coalesce(l.resale_assigned_at, '-infinity'::timestamptz))
     or exists (select 1 from care_tasks t where t.lead_id = l.id and t.done_by = ${userId}
-              and t.done_at >= coalesce(l.resale_assigned_at, '-infinity'::timestamptz)))`;
+              and t.done_at >= coalesce(l.resale_assigned_at, '-infinity'::timestamptz))
+    or exists (select 1 from conversations c join conversation_messages m on m.conversation_id = c.id
+              where c.lead_id = l.id and m.tu_khach = false
+                and m.gui_luc >= coalesce(l.resale_assigned_at, '-infinity'::timestamptz)))`;
   const dau = dauNgayVn();
   const cuoi = new Date(dau.getTime() + 86_400_000);
   const moc = sql.join(MOC_CHAM.map((m) => sql`${m}`), sql`, `);
@@ -64,6 +69,11 @@ export async function soLieuCskh(
         select t.lead_id from care_tasks t join leads l on l.id = t.lead_id
         where t.project_id = ${projectId} and t.done_by = ${userId}
           and t.done_at >= ${ky.from} and t.done_at <= ${ky.to} ${anSi}
+        union
+        select l.id from leads l join conversations c on c.lead_id = l.id
+        join conversation_messages m on m.conversation_id = c.id
+        where l.project_id = ${projectId} and l.resale_user_id = ${userId} and m.tu_khach = false
+          and m.gui_luc >= ${ky.from} and m.gui_luc <= ${ky.to} ${anSi}
       ) x`),
     db.execute<{ id: number; name: string; phone: string; giao: string | null }>(sql`
       select l.id, l.name, l.phone, l.resale_assigned_at as giao
