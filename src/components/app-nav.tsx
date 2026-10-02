@@ -42,6 +42,7 @@ import {
   Globe,
   NotebookPen,
   ClipboardList,
+  UserSquare2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -118,6 +119,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/reports/monthly", label: "Doanh số", Icon: ChartColumn },
         // 25/09/2026 — chủ: "tag riêng Sale" + "tab marketing-chi phí".
         { href: "/sale", label: "Sale & CSKH", Icon: Contact },
+        // 02/10/2026 — hồ sơ từng nhân viên: doanh thu theo kỳ, hoạt động từng ngày, hiệu quả chăm.
+        { href: "/ho-so-sale", label: "Hồ sơ Sale", Icon: UserSquare2 },
         // 01/10/2026 — team bán hàng (chia team, so sánh doanh số / SL sản phẩm).
         { href: "/doanh-thu-team", label: "Doanh thu team", Icon: UsersRound },
         { href: "/chi-phi", label: "Marketing · chi phí", Icon: Receipt },
@@ -175,6 +178,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/bao-cao-tong-the", label: "Báo cáo tổng thể", Icon: ClipboardList },
         { href: "/reports/monthly", label: "Doanh số", Icon: ChartColumn },
         { href: "/sale", label: "Sale & CSKH", Icon: Contact },
+        // 02/10/2026 — hồ sơ từng nhân viên: doanh thu theo kỳ, hoạt động từng ngày, hiệu quả chăm.
+        { href: "/ho-so-sale", label: "Hồ sơ Sale", Icon: UserSquare2 },
         // 01/10/2026 — team bán hàng (chia team, so sánh doanh số / SL sản phẩm).
         { href: "/doanh-thu-team", label: "Doanh thu team", Icon: UsersRound },
         { href: "/chi-phi", label: "Marketing · chi phí", Icon: Receipt },

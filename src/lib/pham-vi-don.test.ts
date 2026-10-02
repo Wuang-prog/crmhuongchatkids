@@ -68,6 +68,8 @@ describe("trang tổng hợp đơn/doanh thu chỉ admin + QL (+ đúng vai trò
     "app/(app)/reports/tin-nhan/page.tsx",
     "app/(app)/ai-tro-ly/page.tsx",
     "app/(app)/bao-cao-tong-the/page.tsx",
+    "app/(app)/ho-so-sale/page.tsx",
+    "app/(app)/ho-so-sale/[id]/page.tsx",
   ];
   // 01/10/2026 — vai trò VĂN PHÒNG (kế toán/marketing) được thêm vào ĐÚNG những trang có
   // trong TRANG_VAN_PHONG (lib/vai-tro.ts). Đội bán (sale/resale/cskh/sale_page) KHÔNG BAO
