@@ -1235,7 +1235,7 @@ export function ShipOrderDialog({
             <span aria-hidden>{moTuyChon ? "▾" : "▸"}</span>
             {moTuyChon
               ? "Ẩn tuỳ chọn thêm"
-              : "Thêm tuỳ chọn: phí ship · chiết khấu · cọc · ghi chú nội bộ"}
+              : "Thêm tuỳ chọn: phí ship · chiết khấu · ghi chú nội bộ"}
           </button>
           <div className="grid grid-cols-2 gap-2">
             {!usePicker && (
@@ -1319,27 +1319,28 @@ export function ShipOrderDialog({
               </p>
             </div>
           )}
-          <div
-            className={
-              moTuyChon || deposit
-                ? "grid grid-cols-2 gap-2"
-                : "grid grid-cols-1 gap-2"
-            }
-          >
-            {(moTuyChon || deposit) && (
-              <div className="space-y-1.5">
-                <Label htmlFor="ship-deposit">Đã cọc/CK (₫)</Label>
-                <Input
-                  id="ship-deposit"
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
-                  step={1000}
-                  value={deposit}
-                  onChange={(e) => setDeposit(e.target.value)}
-                />
-              </div>
-            )}
+          {/* 02/10/2026 — Ô CỌC/CK LUÔN HIỆN (chủ: "chỗ chuyển khoản cọc cần chọn TK ngân
+              hàng thì sale mới lưu được đơn"). Trước đây nằm trong "Thêm tuỳ chọn" nên sale
+              không thấy, khách đã chuyển khoản mà đơn vẫn thu COD đủ. */}
+          <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="ship-deposit">Đã cọc / chuyển khoản (₫)</Label>
+              <Input
+                id="ship-deposit"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                step={1000}
+                value={deposit}
+                placeholder="0"
+                onChange={(e) => setDeposit(e.target.value)}
+              />
+              {!((Number(deposit) || 0) > 0) && (
+                <p className="text-muted-foreground text-[11px] leading-snug">
+                  Khách đã CK/cọc thì nhập số tiền — bắt buộc chọn tài khoản nhận.
+                </p>
+              )}
+            </div>
             <div className="space-y-1.5">
               <Label htmlFor="ship-carrier">
                 Hãng vận chuyển
