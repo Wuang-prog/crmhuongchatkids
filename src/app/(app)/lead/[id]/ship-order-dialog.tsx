@@ -670,8 +670,15 @@ export function ShipOrderDialog({
           </Button>
         )}
       </DialogTrigger>
-      <DialogContent className="max-h-[88vh] max-w-md overflow-x-hidden overflow-y-auto">
-        <DialogHeader>
+      {/* GIAO DIỆN ĐIỆN THOẠI (02/10/2026 — chủ: "lên đơn chưa tương thích bản mobile"):
+          điện thoại = TOÀN MÀN HÌNH; khung 3 phần: đầu (tiêu đề) · thân cuộn · CHÂN CỐ ĐỊNH
+          (COD + còn thiếu gì + nút gửi) — trước đây nút gửi và COD nằm cuối form dài ~2 màn,
+          phải cuộn hết mới thấy. Không tự focus ô tên: bàn phím bật lên che nửa form. */}
+      <DialogContent
+        onOpenAutoFocus={(e: Event) => e.preventDefault()}
+        className="flex max-h-[92dvh] max-w-md flex-col gap-0 overflow-hidden p-0 max-sm:top-0 max-sm:left-0 max-sm:h-[100dvh] max-sm:max-h-none max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none max-sm:border-0"
+      >
+        <DialogHeader className="border-border/70 shrink-0 border-b px-4 pt-3.5 pb-3 pr-12">
           <DialogTitle className="font-heading flex items-center gap-2">
             <Truck className="size-4" aria-hidden />
             {suaDon
@@ -690,7 +697,7 @@ export function ShipOrderDialog({
             )}
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-3">
+        <div className="min-h-0 flex-1 space-y-3 overflow-x-hidden overflow-y-auto overscroll-contain px-4 py-3">
           {/* NGUỒN ĐƠN — CHỈ ĐỌC (12/09/2026).
               Trước đây là ô gõ tự do kèm dòng "sửa lại nếu cần", nên người chăm sóc
               sửa thành "Resale" cho khớp việc mình làm. Đo được 12/76 đơn đã gửi sang
@@ -700,6 +707,7 @@ export function ShipOrderDialog({
             Nguồn đơn: <b className="text-foreground">{defaultSource}</b> (cố
             định)
           </p>
+          <TieuDeMuc so={1} ten="Người nhận" />
           <div className="space-y-1.5">
             <Label htmlFor="ship-name">Tên người nhận</Label>
             <Input
@@ -942,17 +950,14 @@ export function ShipOrderDialog({
           )}
           {usePicker ? (
             <div className="space-y-2">
-              <Label>
-                Sản phẩm (khách mua nhiều mã thì bấm “Thêm sản phẩm”)
-              </Label>
+              <TieuDeMuc so={2} ten="Sản phẩm" />
               {/* 29/09/2026 — TÌM THEO TÊN ngay trong ô chọn của từng dòng (ChonSanPham);
                   bỏ ô tìm chung phía trên (chủ: "sửa thành tìm kiếm theo tên sản phẩm"). */}
               {/* HÀNG TẶNG: phải là MỘT DÒNG có mã thật, đơn giá 0 — chốt với chị QL
                   11/08/2026. Ghi quà vào ô "Ghi chú nội bộ" thì Nhanh KHÔNG trừ tồn kho
                   và kế toán không kiểm soát được số hàng đã cho đi. */}
               <p className="text-muted-foreground text-xs">
-                Hàng tặng: bấm <b>Thêm sản phẩm</b>, chọn mã như bình thường và
-                để <b>đơn giá = 0</b> — có vậy Nhanh mới trừ đúng tồn kho.
+                Quà tặng: thêm 1 dòng, chọn mã, <b>đơn giá 0</b> (để Nhanh trừ kho).
               </p>
               {/* Nói thẳng là mã do máy đoán, để sale soát lại chứ không bấm gửi mù.
                   Tên trên Nhanh khác tên landing nên máy đoán chủ yếu bằng GIÁ. */}
@@ -1026,6 +1031,16 @@ export function ShipOrderDialog({
                         />
                       </div>
                     </div>
+                    {/* Số tiền có dấu chấm (02/10/2026): ô số không có dấu phân cách — "2480000"
+                        dễ gõ thiếu/thừa một số 0 trên điện thoại. */}
+                    {Number(l.price) > 0 && (
+                      <p className="text-muted-foreground text-xs tabular-nums">
+                        {Number(l.qty) || 0} × {formatMoney(Number(l.price))} ={" "}
+                        <b className="text-foreground">
+                          {formatMoney((Number(l.qty) || 0) * Number(l.price))}
+                        </b>
+                      </p>
+                    )}
                     {/* CHIẾT KHẤU RIÊNG CỦA DÒNG (chị QL 03/09/2026). Để trống thì dòng
                         ăn theo CK % của cả đơn ở dưới. Nhập TIỀN thì tiền thắng %.
                         Chỉ hiện khi mở "Thêm tuỳ chọn" — đơn thường không cần. */}
@@ -1090,27 +1105,29 @@ export function ShipOrderDialog({
                   </div>
                 );
               })}
-              <div className="flex items-center justify-between">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={addLine}
-                >
-                  <Plus className="size-4" /> Thêm sản phẩm
-                </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={addLine}
+                className="w-full border-dashed pointer-coarse:h-11"
+              >
+                <Plus className="size-4" /> Thêm sản phẩm / quà tặng
+              </Button>
+              {/* Tổng KL: hãng vận chuyển tính cước theo cân nặng — sale đối chiếu được ngay
+                  tại đây. 02/10/2026: tách thành một hàng riêng (trước nằm chung hàng với
+                  nút "Thêm sản phẩm", trên điện thoại chữ đè nhau). */}
+              <div className="bg-muted/50 flex items-baseline justify-between gap-2 rounded-md px-3 py-2">
                 <span className="text-sm">
-                  {/* Tổng KL: hãng vận chuyển tính cước theo cân nặng — sale đối chiếu
-                      được ngay tại đây thay vì phát hiện sai sau khi đơn đã đi. */}
+                  Tổng tiền hàng
                   {lineWeight > 0 && (
-                    <span className="text-muted-foreground mr-3 text-xs tabular-nums">
-                      KL {(lineWeight / 1000).toFixed(2)} kg
+                    <span className="text-muted-foreground ml-2 text-xs tabular-nums">
+                      · KL {(lineWeight / 1000).toFixed(2)} kg
                     </span>
                   )}
-                  Tổng tiền hàng{" "}
-                  <span className="font-heading font-semibold tabular-nums">
-                    {formatMoney(lineTotal)}
-                  </span>
+                </span>
+                <span className="font-heading font-semibold tabular-nums">
+                  {formatMoney(lineTotal)}
                 </span>
               </div>
               {/* Cảnh báo tổng LỆCH giá chốt — bắt lỗi nhập giá lẻ/thiếu dòng (COD sai). */}
@@ -1126,6 +1143,7 @@ export function ShipOrderDialog({
               Sản phẩm: <span className="text-foreground">{productLabel}</span>
             </div>
           )}
+          <TieuDeMuc so={3} ten="Vận chuyển & thanh toán" />
           {/* NÚT MỞ PHẦN ÍT DÙNG — tự mở nếu đã có giá trị (đơn lên lại có cọc/CK). */}
           <button
             type="button"
@@ -1384,6 +1402,30 @@ export function ShipOrderDialog({
               )}
             </ul>
           )}
+        </div>
+        {/* CHÂN CỐ ĐỊNH (02/10/2026): luôn thấy COD + còn thiếu gì + nút gửi, không phải cuộn. */}
+        <div className="border-border/70 bg-popover shrink-0 space-y-2 border-t px-4 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-muted-foreground text-xs">COD khách trả khi nhận</span>
+            <span className="text-status-chot font-heading text-lg font-bold tabular-nums">
+              {formatMoney(codPreview)}
+            </span>
+          </div>
+          {(() => {
+            const thieu = [
+              !mobile.trim() && "SĐT",
+              goodsNum <= 0 && "đơn giá",
+              soLuongSai && "số lượng",
+              thieuMaSP && "mã sản phẩm",
+              !dangTaiDiaGioi && thieuDiaGioi && "Tỉnh/Quận/Phường",
+              thieuDiaChi && "địa chỉ chi tiết",
+            ].filter(Boolean) as string[];
+            return thieu.length > 0 ? (
+              <p className="text-accent-warm text-xs leading-snug">
+                Còn thiếu: <b>{thieu.join(" · ")}</b>
+              </p>
+            ) : null;
+          })()}
           <Button
             onClick={submit}
             disabled={
@@ -1407,5 +1449,17 @@ export function ShipOrderDialog({
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Tiêu đề mục đánh số trong form lên đơn (02/10/2026) — chia form dài thành 3 phần dễ dò. */
+function TieuDeMuc({ so, ten }: { so: number; ten: string }) {
+  return (
+    <h3 className="text-foreground flex items-center gap-2 pt-1 text-sm font-semibold">
+      <span className="bg-primary text-primary-foreground inline-flex size-5 items-center justify-center rounded-full text-[11px] font-bold">
+        {so}
+      </span>
+      {ten}
+    </h3>
   );
 }
