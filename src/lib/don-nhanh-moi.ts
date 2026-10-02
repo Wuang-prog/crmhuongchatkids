@@ -9,6 +9,7 @@ import { docNhanSuBanHang } from "@/lib/so-lieu-ban-hang";
 import { dungTraCuu } from "@/lib/nhan-su-ban-hang";
 import { chonDonCanNhap } from "@/lib/don-nhanh-moi-loc";
 import { wholesalePhoneSet } from "@/lib/wholesale";
+import { cacJobDungNhanh } from "@/lib/nhanh-cred";
 
 // ════════════════════════════════════════════════════════════════════════════
 // NHẬP ĐƠN LÊN THẲNG TRÊN NHANH NGAY KHI TẠO (02/10/2026 — xem lib/don-nhanh-moi-loc.ts).
@@ -25,6 +26,12 @@ import { wholesalePhoneSet } from "@/lib/wholesale";
 const SO_NGAY_QUET = 3;
 /** Trần trang/lượt (100 đơn/trang) — Nhanh chặn tốc độ gắt. */
 const TRAN_TRANG = 10;
+
+function appOrderIdCua(raw: unknown): string | undefined {
+  const ch = (raw as { channel?: { appOrderId?: unknown } } | null)?.channel;
+  if (!ch || typeof ch !== "object") return undefined;
+  return ch.appOrderId == null ? "" : String(ch.appOrderId);
+}
 
 export type KetQuaDonNhanhMoi = { quet: number; nhap: number; khachMoi: number; boQua?: string };
 
@@ -59,6 +66,7 @@ export async function nhapDonNhanhMoi(projectId: number, cred: NhanhCred): Promi
       customerMobile: o.customerMobile,
       createdDateTime: o.createdDateTime,
       trangThai: mapNhanhStatus(o.statusCode || o.statusName),
+      appOrderId: appOrderIdCua(o.raw),
     })),
     tenDaNoi,
     daCo,
@@ -194,4 +202,30 @@ export async function nhapDonNhanhMoi(projectId: number, cred: NhanhCred): Promi
   });
 
   return { quet: tatCa.length, nhap, khachMoi };
+}
+
+/**
+ * GỌI TỪ WEBHOOK (02/10/2026): Nhanh báo có đơn mà CRM chưa có → quét nhập ngay. Webhook bắn
+ * dồn (một đơn vài sự kiện) → gộp: đang chạy thì chỉ hẹn THÊM MỘT lượt sau cùng, không chồng.
+ */
+const g = globalThis as unknown as { __nhapDonMoi?: { dang: Promise<void> | null; lai: boolean } };
+export function keuNhapDonNhanhMoi(): Promise<void> {
+  const st = (g.__nhapDonMoi ??= { dang: null, lai: false });
+  if (st.dang) {
+    st.lai = true;
+    return st.dang;
+  }
+  st.dang = (async () => {
+    do {
+      st.lai = false;
+      for (const j of await cacJobDungNhanh()) {
+        await nhapDonNhanhMoi(j.projectId, j.cauHinh).catch((e) =>
+          console.error(`[nhap don nhanh moi] job ${j.projectId} lỗi:`, e),
+        );
+      }
+    } while (st.lai);
+  })().finally(() => {
+    st.dang = null;
+  });
+  return st.dang;
 }

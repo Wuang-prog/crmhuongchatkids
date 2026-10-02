@@ -172,6 +172,96 @@ async function* meTheoJob<T extends { projectId: number }>(
   }
 }
 
+type DonDangGiu = {
+  id: number;
+  leadId: number;
+  nhanhOrderId: string | null;
+  status: ShippingStatusValue;
+  shippedAt: Date | null;
+  rawRequest: unknown;
+  rawResponse: unknown;
+  codAmount: number | null;
+};
+
+/**
+ * ÁP BẢN NHANH VỪA HỎI cho MỘT đơn — dùng chung cron 30 phút và webhook tức thì (02/10/2026).
+ *  · Đơn bị SỬA trên Nhanh (dòng SP / giá / COD khác bản CRM giữ) → ghi bản Nhanh + COD +
+ *    nhật ký lead (doanh thu đọc dòng SP Nhanh, lib/tien-hang-don.ts).
+ *  · CRM chưa giữ dòng SP nào (bản cũ là body webhook / phản hồi lúc tạo) → ghi bản Nhanh
+ *    LẶNG LẼ, không nhật ký (không có gì để so, ghi "0₫ → X" là báo động giả).
+ *  · Trạng thái đổi → apDungTrangThai (như cũ).
+ */
+export async function apDungBanNhanh(
+  don: DonDangGiu,
+  o: DonNhanh,
+  nguon: "webhook" | "dong-bo",
+): Promise<{ ghiChu: string | null; trangThaiMoi: ShippingStatusValue | null }> {
+  const ss = soSanhDon(don, o);
+  const ghiChu = ss.thieuCu && !ss.doiCod ? null : ghiChuSua(String(don.nhanhOrderId), ss, ss.doiSp ? tenSpTuDong(o) : null);
+  const canGhi = Boolean(ghiChu) || (ss.thieuCu && ss.coSpMoi);
+  if (canGhi) {
+    await db.transaction(async (tx) => {
+      await tx
+        .update(shippingOrders)
+        .set({
+          rawResponse: o as object,
+          ...(ss.doiCod && ss.codMoi != null ? { codAmount: Math.round(ss.codMoi) } : {}),
+          updatedAt: new Date(),
+        })
+        .where(eq(shippingOrders.id, don.id));
+      if (ghiChu) await tx.insert(leadActivities).values({ leadId: don.leadId, userId: null, type: "note", content: ghiChu });
+    });
+  }
+  const raw = o.info?.status ?? o.status;
+  if (raw == null || String(raw).trim() === "") return { ghiChu, trangThaiMoi: null };
+  const moi = mapNhanhStatus(raw);
+  if (moi === don.status) return { ghiChu, trangThaiMoi: null };
+  await apDungTrangThai({
+    orderId: don.id,
+    leadId: don.leadId,
+    nhanhOrderId: String(don.nhanhOrderId),
+    trangThaiCu: don.status,
+    trangThaiMoi: moi,
+    daCoNgayGiao: Boolean(don.shippedAt),
+    raw: o,
+    nguon,
+  });
+  return { ghiChu, trangThaiMoi: moi };
+}
+
+/**
+ * CẬP NHẬT TỨC THÌ MỘT ĐƠN khi Nhanh bắn webhook (02/10/2026 — chủ: "sửa trên Nhanh thì CRM
+ * cập nhật ngay"). Body webhook có dòng SP nhưng KHÔNG có COD/thành tiền dòng → hỏi lại
+ * Nhanh đúng đơn đó (order/list theo id, 1 lượt gọi) để có bản đầy đủ cùng khuôn với cron.
+ * "khong_co" = CRM chưa có đơn này (chỗ gọi tự quyết có nhập đơn mới không).
+ */
+export async function capNhatMotDonTuNhanh(
+  nhanhOrderId: string,
+): Promise<"khong_co" | "khong_hoi_duoc" | { ghiChu: string | null; trangThaiMoi: ShippingStatusValue | null }> {
+  const [don] = await db
+    .select({
+      id: shippingOrders.id,
+      projectId: shippingOrders.projectId,
+      leadId: shippingOrders.leadId,
+      nhanhOrderId: shippingOrders.nhanhOrderId,
+      status: shippingOrders.status,
+      shippedAt: shippingOrders.shippedAt,
+      rawRequest: shippingOrders.rawRequest,
+      rawResponse: shippingOrders.rawResponse,
+      codAmount: shippingOrders.codAmount,
+    })
+    .from(shippingOrders)
+    .where(and(eq(shippingOrders.nhanhOrderId, nhanhOrderId), eq(shippingOrders.isMock, false)))
+    .orderBy(desc(shippingOrders.createdAt))
+    .limit(1);
+  if (!don) return "khong_co";
+  const cred = await layCauHinhNhanh(don.projectId);
+  if (!cred) return "khong_hoi_duoc";
+  const o = (await hoiTrangThai([nhanhOrderId], cred)).get(nhanhOrderId);
+  if (!o) return "khong_hoi_duoc";
+  return apDungBanNhanh(don, o, "webhook");
+}
+
 export async function dongBoTrangThaiDon(): Promise<KetQuaDongBoTrangThai> {
   const RONG: KetQuaDongBoTrangThai = {
     ok: true, soDonHoi: 0, soDoiTrangThai: 0, soGiuNguyen: 0,
@@ -232,49 +322,11 @@ export async function dongBoTrangThaiDon(): Promise<KetQuaDongBoTrangThai> {
         khongCon.push(String(don.nhanhOrderId));
         continue;
       }
-      const raw = o.info?.status ?? o.status;
-      if (raw == null || String(raw).trim() === "") {
-        giuNguyen += 1;
-        continue;
-      }
-      const moi = mapNhanhStatus(raw);
-      // ĐƠN BỊ SỬA TRÊN NHANH (02/10/2026): dòng SP / giá / COD khác bản CRM đang giữ → ghi
-      // bản Nhanh (doanh thu đọc dòng SP Nhanh, lib/tien-hang-don.ts) + COD + nhật ký lead.
-      const ss = soSanhDon(don, o);
-      const ghiChu = ghiChuSua(String(don.nhanhOrderId), ss, ss.doiSp ? tenSpTuDong(o) : null);
-      if (ghiChu) {
-        await db.transaction(async (tx) => {
-          await tx
-            .update(shippingOrders)
-            .set({
-              rawResponse: o as object,
-              ...(ss.doiCod && ss.codMoi != null ? { codAmount: Math.round(ss.codMoi) } : {}),
-              updatedAt: new Date(),
-            })
-            .where(eq(shippingOrders.id, don.id));
-          await tx.insert(leadActivities).values({ leadId: don.leadId, userId: null, type: "note", content: ghiChu });
-        });
-        suaCuThe.push(ghiChu);
-      }
-      if (moi === don.status) {
-        if (!ghiChu) giuNguyen += 1;
-        continue;
-      }
-      await apDungTrangThai({
-        orderId: don.id,
-        leadId: don.leadId,
-        nhanhOrderId: String(don.nhanhOrderId),
-        trangThaiCu: don.status,
-        trangThaiMoi: moi,
-        daCoNgayGiao: Boolean(don.shippedAt),
-        raw: o,
-        nguon: "dong-bo",
-      });
-      doiCuThe.push({
-        nhanhOrderId: String(don.nhanhOrderId),
-        tu: don.status,
-        sang: moi,
-      });
+      const kq = await apDungBanNhanh(don, o, "dong-bo");
+      if (kq.ghiChu) suaCuThe.push(kq.ghiChu);
+      if (kq.trangThaiMoi) {
+        doiCuThe.push({ nhanhOrderId: String(don.nhanhOrderId), tu: don.status, sang: kq.trangThaiMoi });
+      } else if (!kq.ghiChu) giuNguyen += 1;
     }
   }
 

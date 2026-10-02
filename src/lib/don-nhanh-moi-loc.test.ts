@@ -33,6 +33,13 @@ describe("chonDonCanNhap", () => {
     expect(chonDonCanNhap([don({ createdDateTime: "2026-10-02 14:55:00" })], ten, new Set(), now)).toEqual([]);
     expect(chonDonCanNhap([don({ createdDateTime: "2026-10-02 14:49:00" })], ten, new Set(), now)).toHaveLength(1);
   });
+  it("đơn gõ tay trên Nhanh (appOrderId rỗng/0) → nhận NGAY; đơn do app/CRM tạo → bỏ", () => {
+    const vuaTao = "2026-10-02 14:59:00";
+    expect(chonDonCanNhap([don({ createdDateTime: vuaTao, appOrderId: "" })], ten, new Set(), now)).toHaveLength(1);
+    expect(chonDonCanNhap([don({ createdDateTime: vuaTao, appOrderId: "0" })], ten, new Set(), now)).toHaveLength(1);
+    expect(chonDonCanNhap([don({ appOrderId: "5409-r2" })], ten, new Set(), now)).toEqual([]);
+  });
+
   it("đơn đã giao vẫn nhận (giao trong ngày, chưa tới lượt import 2h sáng)", () => {
     expect(chonDonCanNhap([don({ trangThai: "da_giao" })], ten, new Set(), now)).toHaveLength(1);
   });

@@ -44,6 +44,11 @@ describe("đơn bị sửa trên Nhanh", () => {
     expect(s.doiCod).toBe(false);
   });
 
+  it("CRM chưa giữ dòng SP (body webhook) → không báo sửa, chỉ đánh dấu thiếu để ghi lặng", () => {
+    const s = soSanhDon({ rawResponse: { event: "orderUpdate", data: {} }, codAmount: 4960000 }, resGiong);
+    expect(s).toMatchObject({ thieuCu: true, coSpMoi: true, doiSp: false, doiCod: false });
+  });
+
   it("dòng hiệu lực: ưu tiên bản Nhanh, lùi về bản CRM gửi; CK dòng trừ đúng", () => {
     expect(tienHang(dongHieuLuc({ rawRequest: { products: [{ id: 1, price: 100000, quantity: 3, discount: 50000 }] } }))).toBe(250000);
     expect(tienHang(dongHieuLuc({ rawRequest: req, rawResponse: resGiong }))).toBe(4960000);

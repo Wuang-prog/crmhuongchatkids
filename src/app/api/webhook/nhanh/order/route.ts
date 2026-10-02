@@ -22,7 +22,8 @@ import { nhanhSettings, shippingOrders } from "@/db/schema";
 import { decryptSecret } from "@/lib/crypto";
 import { jsonError } from "@/lib/api";
 import { mapNhanhStatus } from "@/lib/nhanh";
-import { apDungTrangThai } from "@/lib/nhanh-order-status";
+import { apDungTrangThai, capNhatMotDonTuNhanh } from "@/lib/nhanh-order-status";
+import { keuNhapDonNhanhMoi } from "@/lib/don-nhanh-moi";
 import { dongBoSanPhamTuWebhook } from "@/lib/nhanh-product-sync";
 import { type ShippingStatusValue } from "@/lib/shipping-meta";
 
@@ -199,6 +200,19 @@ export async function POST(req: NextRequest) {
         : null;
     if (!nhanhOrderId) return jsonError(400, "order_id_required");
 
+    // CẬP NHẬT TỨC THÌ (02/10/2026 — chủ: "sửa trên Nhanh thì CRM cập nhật ngay"). Sau khi trả
+    // lời Nhanh: hỏi lại Nhanh đúng đơn này (body webhook thiếu COD / thành tiền dòng) rồi áp
+    // như cron — giá, thêm/bớt SP, quà, COD, trạng thái. CRM chưa có đơn → đơn gõ tay trên
+    // Nhanh của người đã khai tên Nhanh: nhập ngay (lib/don-nhanh-moi.ts). Lỗi → cron đỡ.
+    after(async () => {
+      try {
+        const kq = await capNhatMotDonTuNhanh(nhanhOrderId);
+        if (kq === "khong_co") await keuNhapDonNhanhMoi();
+      } catch (e) {
+        console.error(`[nhanh webhook] cập nhật tức thì đơn ${nhanhOrderId} lỗi:`, e);
+      }
+    });
+
     const order = await db.query.shippingOrders.findFirst({
       where: eq(shippingOrders.nhanhOrderId, nhanhOrderId),
       orderBy: desc(shippingOrders.createdAt),
@@ -226,16 +240,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const now = new Date();
     const effectiveStatus: ShippingStatusValue = nextStatus ?? order.status;
 
-    // Không đổi trạng thái (retry/ping trùng, hoặc chỉ event thanh toán) → 200, chỉ
-    // lưu raw để đối chiếu payload. KHÔNG đụng cod_paid.
+    // Không đổi trạng thái (sửa đơn / retry / chỉ event thanh toán) → 200. KHÔNG ghi body
+    // webhook vào raw_response nữa (02/10/2026): body khác khuôn order/list, ghi vào làm mất
+    // dòng SP Nhanh mà doanh thu đang đọc. Bản đầy đủ do after() ở trên ghi.
     if (!statusChanged) {
-      await db
-        .update(shippingOrders)
-        .set({ rawResponse: body as object, updatedAt: now })
-        .where(eq(shippingOrders.id, order.id));
       return NextResponse.json({ ok: true, status: order.status, unchanged: true });
     }
 

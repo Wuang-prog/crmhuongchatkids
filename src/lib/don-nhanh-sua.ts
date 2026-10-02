@@ -56,6 +56,10 @@ export function codNhanh(raw: unknown): number | null {
 }
 
 export type SoSanhSua = {
+  /** CRM chưa giữ dòng SP nào (body webhook / phản hồi lúc tạo / đơn nhập không SP) → không so được. */
+  thieuCu: boolean;
+  /** Bản Nhanh vừa hỏi có dòng SP. */
+  coSpMoi: boolean;
   doiSp: boolean;
   tienCu: number;
   tienMoi: number;
@@ -73,8 +77,11 @@ export function soSanhDon(
   const dMoi = dongSp(moi);
   const codMoi = codNhanh(moi);
   const codCu = cu.codAmount ?? 0;
+  const thieuCu = dCu.length === 0;
   return {
-    doiSp: dMoi != null && vanTay(dCu) !== vanTay(dMoi),
+    thieuCu,
+    coSpMoi: dMoi != null,
+    doiSp: dMoi != null && !thieuCu && vanTay(dCu) !== vanTay(dMoi),
     tienCu: tienHang(dCu),
     tienMoi: dMoi ? tienHang(dMoi) : tienHang(dCu),
     doiCod: codMoi != null && Math.round(codMoi) !== Math.round(codCu),
