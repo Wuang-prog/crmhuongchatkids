@@ -101,7 +101,10 @@ async function phanTichSanPhamGoc(
       order by sum(tien) desc limit ${soDong}
     )
     select t.ma,
-           coalesce((select np.name from nhanh_products np where np.nhanh_id::text = t.ma limit 1),
+           -- Tên theo ĐÚNG cửa hàng của job (03/10/2026): trước "limit 1" không lọc cửa hàng →
+           -- Canxi Hàn (HCMAB 186) hiện thành "Chăn xanh" (HC COS 186). Xem chi-phi.ts.
+           coalesce((select np.name from nhanh_products np
+                      where np.nhanh_id::text = t.ma and np.business_id = (select coalesce((select nullif(ns.nhanh_business_id, '') from nhanh_settings ns where ns.project_id = ${projectId}), ''))),
                     (select max(k.ten_don) from ky k where k.ma is not distinct from t.ma)) as ten,
            (select sum(k.sl) filter (where k.tien > 0) from ky k where k.ma is not distinct from t.ma) as sl,
            (select sum(k.sl) filter (where k.tien <= 0) from ky k where k.ma is not distinct from t.ma) as sl_tang,

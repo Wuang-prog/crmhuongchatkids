@@ -118,10 +118,12 @@ export async function topSanPham(
     from dong d
     -- So bằng CHUỖI: Postgres không hứa tính vế regex trước khi ép d.ma::int trong điều
     -- kiện JOIN — một mã lạ là cả truy vấn chết.
-    -- Một dòng mỗi mã (30/09/2026 — nhiều cửa hàng Nhanh: trùng mã ở 2 cửa hàng thì JOIN
-    -- thẳng sẽ nhân đôi doanh thu).
-    left join (select distinct on (nhanh_id) nhanh_id, name from nhanh_products order by nhanh_id, business_id) np
-      on np.nhanh_id::text = d.ma
+    -- TÊN THEO ĐÚNG CỬA HÀNG CỦA JOB (03/10/2026 — chủ hỏi "mã chăn xanh"): mã số Nhanh chỉ
+    -- duy nhất TRONG MỘT cửa hàng — HCMAB 186 = Canxi Hàn, HC COS 186 = Chăn xanh (288 mã
+    -- trùng). Trước lấy "dòng đầu theo business_id" → job HC COS hiện tên HCMAB. Lọc theo
+    -- cửa hàng thì mỗi mã đúng một dòng, không nhân đôi doanh thu.
+    left join nhanh_products np
+      on np.nhanh_id::text = d.ma and np.business_id = (select coalesce((select nullif(ns.nhanh_business_id, '') from nhanh_settings ns where ns.project_id = ${projectId}), ''))
     group by d.ma
     having sum(d.tien) > 0
     order by sum(d.tien) desc
