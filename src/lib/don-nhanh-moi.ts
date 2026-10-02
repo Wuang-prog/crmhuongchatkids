@@ -1,0 +1,197 @@
+import "server-only";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { db } from "@/db";
+import { leadActivities, leads, shippingOrders } from "@/db/schema";
+import { listNhanhOrders, mapNhanhStatus, type NhanhCred, type NhanhOrderRow } from "@/lib/nhanh";
+import { addDaysStr, normPhone, parseVn, vnDateStr } from "@/lib/nhanh-sync-utils";
+import { buildNhanhImportNote, extractNhanhProductNames, pickLeadForPhone } from "@/lib/nhanh-import-success";
+import { docNhanSuBanHang } from "@/lib/so-lieu-ban-hang";
+import { dungTraCuu } from "@/lib/nhan-su-ban-hang";
+import { chonDonCanNhap } from "@/lib/don-nhanh-moi-loc";
+import { wholesalePhoneSet } from "@/lib/wholesale";
+
+// ════════════════════════════════════════════════════════════════════════════
+// NHẬP ĐƠN LÊN THẲNG TRÊN NHANH NGAY KHI TẠO (02/10/2026 — xem lib/don-nhanh-moi-loc.ts).
+//
+// Chỉ THÊM dòng `shipping_orders` cho đơn chưa có; sau đó mọi việc đi đường cũ:
+//   · trạng thái: cron sync-order-status (hỏi mọi đơn chưa kết thúc, kể cả created_by null);
+//   · giao xong: import-nhanh-success 2h sáng thấy đơn đã có → cập nhật + tóm tắt lịch sử
+//     mua lên lead, đặt delivered_at (vào hàng chờ chăm sóc như trước).
+// Dòng ghi đúng dạng import-success (created_by null, raw = dòng v3) để tiền hàng
+// (tien-hang-don.ts) và "đơn của tôi" (pham-vi-don.ts, theo tên NV Nhanh) tính y như cũ.
+// ════════════════════════════════════════════════════════════════════════════
+
+/** Quét đơn tạo trong N ngày gần nhất (hôm nay tính là 1). */
+const SO_NGAY_QUET = 3;
+/** Trần trang/lượt (100 đơn/trang) — Nhanh chặn tốc độ gắt. */
+const TRAN_TRANG = 10;
+
+export type KetQuaDonNhanhMoi = { quet: number; nhap: number; khachMoi: number; boQua?: string };
+
+export async function nhapDonNhanhMoi(projectId: number, cred: NhanhCred): Promise<KetQuaDonNhanhMoi> {
+  const tra = dungTraCuu(await docNhanSuBanHang(projectId));
+  if (tra.theoNhanh.size === 0) return { quet: 0, nhap: 0, khachMoi: 0, boQua: "chua_noi_ten_nhanh" };
+  const tenDaNoi = new Set(tra.theoNhanh.keys());
+
+  const den = vnDateStr(new Date());
+  const tu = addDaysStr(den, -(SO_NGAY_QUET - 1));
+  const tatCa: NhanhOrderRow[] = [];
+  for (let trang = 1, tong = 1; trang <= tong && trang <= TRAN_TRANG; trang++) {
+    const r = await listNhanhOrders(tu, den, trang, 100, undefined, cred);
+    tong = r.totalPages;
+    tatCa.push(...r.orders);
+  }
+  if (tatCa.length === 0) return { quet: 0, nhap: 0, khachMoi: 0 };
+
+  const theoId = new Map(tatCa.map((o) => [o.id, o]));
+  const daCo = new Set(
+    (
+      await db
+        .select({ id: shippingOrders.nhanhOrderId })
+        .from(shippingOrders)
+        .where(inArray(shippingOrders.nhanhOrderId, [...theoId.keys()].filter(Boolean)))
+    ).map((r) => r.id!),
+  );
+  const can = chonDonCanNhap(
+    tatCa.map((o) => ({
+      id: o.id,
+      saleName: o.saleName,
+      customerMobile: o.customerMobile,
+      createdDateTime: o.createdDateTime,
+      trangThai: mapNhanhStatus(o.statusCode || o.statusName),
+    })),
+    tenDaNoi,
+    daCo,
+  ).map((d) => theoId.get(d.id)!);
+  if (can.length === 0) return { quet: tatCa.length, nhap: 0, khachMoi: 0 };
+
+  const soKhachSi = await wholesalePhoneSet(can.map((o) => o.customerMobile));
+  let nhap = 0;
+  let khachMoi = 0;
+
+  // Cùng khoá với import-success: hai đường không cùng lúc ghi một đơn.
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(732001)`);
+    const daCoTrongKhoa = new Set(
+      (
+        await tx
+          .select({ id: shippingOrders.nhanhOrderId })
+          .from(shippingOrders)
+          .where(inArray(shippingOrders.nhanhOrderId, can.map((o) => o.id)))
+      ).map((r) => r.id!),
+    );
+    // Khớp 9 số cuối: SĐT lead cũ có thể lưu dạng 84…/có dấu cách; so lại bằng normPhone bên dưới.
+    const duoi = [...new Set(can.map((o) => normPhone(o.customerMobile).slice(-9)))];
+    const leadCu = await tx
+      .select({ id: leads.id, phone: leads.phone, status: leads.status, createdAt: leads.createdAt })
+      .from(leads)
+      .where(
+        and(
+          eq(leads.projectId, projectId),
+          sql`right(regexp_replace(${leads.phone}, '\\D', '', 'g'), 9) in (${sql.join(duoi.map((d) => sql`${d}`), sql`, `)})`,
+        ),
+      );
+
+    for (const o of can) {
+      if (daCoTrongKhoa.has(o.id)) continue;
+      const phone = normPhone(o.customerMobile);
+      const trangThai = mapNhanhStatus(o.statusCode || o.statusName);
+      const taoLuc = parseVn(o.createdDateTime) ?? new Date();
+      const pay = ((o.raw as { payment?: Record<string, unknown> })?.payment ?? {}) as Record<string, unknown>;
+      const cod = Number(pay.codAmount ?? NaN);
+      const tienCod = Number.isFinite(cod) ? cod : Math.max(0, o.calcTotalMoney - o.moneyDeposit - o.moneyTransfer);
+      const ghiChu = buildNhanhImportNote(o, tienCod);
+      const daGiao = trangThai === "da_giao";
+      const giaoLuc = daGiao ? (parseVn(o.deliveryDate, true) ?? taoLuc) : null;
+
+      const hit = pickLeadForPhone(
+        leadCu.filter((l) => normPhone(l.phone) === phone).map((l) => ({ leadId: l.id, status: l.status, createdAt: l.createdAt })),
+        taoLuc,
+      );
+      let leadId = hit?.leadId ?? null;
+      if (leadId == null) {
+        const [moi] = await tx
+          .insert(leads)
+          .values({
+            projectId,
+            name: (o.customerName || "Khách Nhanh").trim(),
+            phone,
+            address: o.customerAddress,
+            product: extractNhanhProductNames(o.raw),
+            qty: 1,
+            value: o.calcTotalMoney > 0 ? o.calcTotalMoney : tienCod,
+            realValue: tienCod > 0 ? tienCod : o.calcTotalMoney,
+            status: "len_don",
+            wholesale: soKhachSi.has(phone),
+            createdAt: taoLuc,
+            closedAt: taoLuc,
+            deliveredAt: giaoLuc,
+            note: ghiChu,
+            sourceMeta: {
+              imported: true,
+              nhanh_import: true,
+              nhanh_tao_don: true,
+              nhanh_order_id: o.id,
+              nhanh_order_ids: [o.id],
+              nhanh_sale: o.saleName || null,
+              nhanh_source: o.trafficSourceName || null,
+              nhanh_created: o.createdDateTime || null,
+            },
+          })
+          .returning({ id: leads.id });
+        leadId = moi.id;
+        khachMoi++;
+        leadCu.push({ id: moi.id, phone, status: "len_don", createdAt: taoLuc });
+        await tx.insert(leadActivities).values({
+          leadId,
+          userId: null,
+          type: "tao",
+          content: `Tạo từ đơn lên trên Nhanh (${o.saleName}, ${phone})`,
+        });
+      } else if (hit && hit.status !== "chot" && hit.status !== "len_don") {
+        // Giống luồng bấm "Lên đơn" trong CRM: khách đã có đơn thì lead lên `len_don`.
+        await tx
+          .update(leads)
+          .set({ status: "len_don", closedAt: sql`coalesce(${leads.closedAt}, ${taoLuc})`, updatedAt: new Date() })
+          .where(eq(leads.id, leadId));
+        await tx.insert(leadActivities).values({
+          leadId,
+          userId: null,
+          type: "doi_trang_thai",
+          content: `Có đơn lên trên Nhanh (${o.saleName}) — nâng "${hit.status}" → "len_don".`,
+        });
+        hit.status = "len_don";
+      }
+
+      await tx.insert(shippingOrders).values({
+        leadId,
+        projectId,
+        nhanhOrderId: o.id,
+        carrier: o.carrierName,
+        status: trangThai,
+        codAmount: tienCod,
+        customerName: o.customerName || "—",
+        customerMobile: phone,
+        customerAddress: o.customerAddress,
+        note: ghiChu,
+        isMock: false,
+        rawResponse: { ...(o.raw as object), _v3: null },
+        createdBy: null,
+        createdAt: taoLuc,
+        shippedAt: giaoLuc,
+        updatedAt: new Date(),
+      });
+      await tx.insert(leadActivities).values({ leadId, userId: null, type: "len_don", content: ghiChu });
+      if (giaoLuc) {
+        await tx
+          .update(leads)
+          .set({ deliveredAt: sql`coalesce(${leads.deliveredAt}, ${giaoLuc})`, updatedAt: new Date() })
+          .where(eq(leads.id, leadId));
+      }
+      daCoTrongKhoa.add(o.id);
+      nhap++;
+    }
+  });
+
+  return { quet: tatCa.length, nhap, khachMoi };
+}
