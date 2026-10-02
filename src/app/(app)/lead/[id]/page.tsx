@@ -456,6 +456,7 @@ export default async function LeadDetailPage({
                   const batDau = batDauSuaDonTuRequest(
                     o.rawRequest,
                     o.discountPercent,
+                    o.rawResponse,
                   );
                   if (!batDau || batDau.lines.length === 0) return null;
                   return (

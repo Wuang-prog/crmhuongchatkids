@@ -57,6 +57,22 @@ describe("batDauSuaDonTuRequest", () => {
     expect(r2.lines[0].ckTien).toBe("49500");
   });
 
+  it("đơn đã bị sửa trên Nhanh → điền dòng SP theo bản Nhanh (giá mới, SP thêm, CK dòng)", () => {
+    const res = {
+      products: [
+        { id: 25, quantity: 2, price: 450000, totalAmount: 850000 },
+        { id: 31, quantity: 1, price: 120000, totalAmount: 120000 },
+      ],
+    };
+    const r = batDauSuaDonTuRequest(REQ, null, res)!;
+    expect(r.lines).toEqual([
+      { productId: "25", qty: "2", price: "450000", ckTien: "50000" },
+      { productId: "31", qty: "1", price: "120000", ckTien: "" },
+    ]);
+    // Bản Nhanh không có dòng SP (phản hồi lúc tạo) → vẫn theo request.
+    expect(batDauSuaDonTuRequest(REQ, null, { orderId: 1 })!.lines[0].price).toBe("495000");
+  });
+
   it("request rỗng/không phải object → null", () => {
     expect(batDauSuaDonTuRequest(null, null)).toBeNull();
     expect(batDauSuaDonTuRequest("x", null)).toBeNull();

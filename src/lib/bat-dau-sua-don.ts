@@ -31,6 +31,9 @@ export type BatDauSuaDon = {
 export function batDauSuaDonTuRequest(
   raw: unknown,
   discountPercent: number | null | undefined,
+  /** 02/10/2026 — bản Nhanh đang ghi (`raw_response`). Có dòng SP → điền theo Nhanh: kho/sale
+   *  đã sửa giá, thêm SP trên Nhanh thì mở sửa trong CRM không được kéo đơn về bản cũ. */
+  rawResponse?: unknown,
 ): BatDauSuaDon | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;
@@ -43,6 +46,30 @@ export function batDauSuaDonTuRequest(
     : [];
   const s = (v: unknown) => (v == null || v === 0 || v === "" ? "" : String(v));
   const coPct = Boolean(discountPercent && discountPercent > 0);
+  const spNhanh =
+    rawResponse && typeof rawResponse === "object" && Array.isArray((rawResponse as Record<string, unknown>).products)
+      ? ((rawResponse as Record<string, unknown>).products as Record<string, unknown>[])
+      : [];
+  const n = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+  const lines =
+    spNhanh.length > 0
+      ? spNhanh
+          .filter((p) => n(p.id ?? p.productId) > 0)
+          .map((p) => {
+            const sl = n(p.quantity) || 1;
+            const gia = n(p.price);
+            // CK cả dòng = nguyên giá × SL − thành tiền Nhanh tính (đã gồm CK).
+            const ck = "totalAmount" in p ? Math.max(0, Math.round(gia * sl - n(p.totalAmount))) : n(p.discount);
+            return { productId: String(p.id ?? p.productId), qty: String(sl), price: String(gia), ckTien: coPct ? "" : s(ck) };
+          })
+      : sp
+          .filter((p) => Number(p.id ?? 0) > 0)
+          .map((p) => ({
+            productId: String(p.id),
+            qty: String(p.quantity ?? 1),
+            price: String(p.price ?? 0),
+            ckTien: coPct ? "" : s(p.discount),
+          }));
   return {
     name: String(addr.name ?? ""),
     mobile: String(addr.mobile ?? ""),
@@ -51,14 +78,7 @@ export function batDauSuaDonTuRequest(
     districtId: s(addr.districtId),
     wardId: s(addr.wardId),
     locationVersion: addr.locationVersion === "v2" ? "v2" : "v1",
-    lines: sp
-      .filter((p) => Number(p.id ?? 0) > 0)
-      .map((p) => ({
-        productId: String(p.id),
-        qty: String(p.quantity ?? 1),
-        price: String(p.price ?? 0),
-        ckTien: coPct ? "" : s(p.discount),
-      })),
+    lines,
     shipFee: s(carrier.customerShipFee ?? r.customerShipFee),
     deposit: s(docThanhToan(pay).soTien),
     hinhThucTraTruoc: docThanhToan(pay).hinhThuc,

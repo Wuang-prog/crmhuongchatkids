@@ -8,6 +8,7 @@ import { SHIPPING_META, type ShippingStatusValue } from "@/lib/shipping-meta";
 import { capNhatHangMotLead } from "@/lib/ho-so-khach";
 import { nguonNhanhGhi } from "@/lib/nguon-don-lech";
 import { layCauHinhNhanh } from "@/lib/nhanh-cred";
+import { ghiChuSua, soSanhDon, tenSpTuDong } from "@/lib/don-nhanh-sua";
 
 // ════════════════════════════════════════════════════════════════════════════
 // KÉO TRẠNG THÁI ĐƠN TỪ NHANH VỀ (không chờ webhook)
@@ -54,6 +55,9 @@ export type KetQuaDongBoTrangThai = {
   soKhongConTrenNhanh: number;
   khongConTrenNhanh: string[];
   doiCuThe: { nhanhOrderId: string; tu: string; sang: string }[];
+  /** 02/10/2026 — đơn bị SỬA trên Nhanh (dòng SP / giá / COD) và CRM đã cập nhật theo. */
+  soSuaTrenNhanh?: number;
+  suaCuThe?: string[];
   /** Đọc lại được nguồn Nhanh cho bao nhiêu đơn / trong đó ghi mới bao nhiêu. */
   nguonDaDoc?: number;
   nguonDaGhi?: number;
@@ -185,6 +189,9 @@ export async function dongBoTrangThaiDon(): Promise<KetQuaDongBoTrangThai> {
       nhanhOrderId: shippingOrders.nhanhOrderId,
       status: shippingOrders.status,
       shippedAt: shippingOrders.shippedAt,
+      rawRequest: shippingOrders.rawRequest,
+      rawResponse: shippingOrders.rawResponse,
+      codAmount: shippingOrders.codAmount,
     })
     .from(shippingOrders)
     .where(
@@ -202,6 +209,7 @@ export async function dongBoTrangThaiDon(): Promise<KetQuaDongBoTrangThai> {
 
   const doiCuThe: KetQuaDongBoTrangThai["doiCuThe"] = [];
   const khongCon: string[] = [];
+  const suaCuThe: string[] = [];
   let giuNguyen = 0;
 
   for await (const { me, cred } of meTheoJob(canHoi)) {
@@ -230,8 +238,26 @@ export async function dongBoTrangThaiDon(): Promise<KetQuaDongBoTrangThai> {
         continue;
       }
       const moi = mapNhanhStatus(raw);
+      // ĐƠN BỊ SỬA TRÊN NHANH (02/10/2026): dòng SP / giá / COD khác bản CRM đang giữ → ghi
+      // bản Nhanh (doanh thu đọc dòng SP Nhanh, lib/tien-hang-don.ts) + COD + nhật ký lead.
+      const ss = soSanhDon(don, o);
+      const ghiChu = ghiChuSua(String(don.nhanhOrderId), ss, ss.doiSp ? tenSpTuDong(o) : null);
+      if (ghiChu) {
+        await db.transaction(async (tx) => {
+          await tx
+            .update(shippingOrders)
+            .set({
+              rawResponse: o as object,
+              ...(ss.doiCod && ss.codMoi != null ? { codAmount: Math.round(ss.codMoi) } : {}),
+              updatedAt: new Date(),
+            })
+            .where(eq(shippingOrders.id, don.id));
+          await tx.insert(leadActivities).values({ leadId: don.leadId, userId: null, type: "note", content: ghiChu });
+        });
+        suaCuThe.push(ghiChu);
+      }
       if (moi === don.status) {
-        giuNguyen += 1;
+        if (!ghiChu) giuNguyen += 1;
         continue;
       }
       await apDungTrangThai({
@@ -262,6 +288,8 @@ export async function dongBoTrangThaiDon(): Promise<KetQuaDongBoTrangThai> {
     soKhongConTrenNhanh: khongCon.length,
     khongConTrenNhanh: khongCon.slice(0, 50),
     doiCuThe: doiCuThe.slice(0, 50),
+    soSuaTrenNhanh: suaCuThe.length,
+    suaCuThe: suaCuThe.slice(0, 30),
     nguonDaDoc: nguon.daDoc,
     nguonDaGhi: nguon.daGhi,
   };

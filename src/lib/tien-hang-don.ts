@@ -22,11 +22,20 @@ import type { User } from "@/db/schema";
 const so = (expr: string) =>
   `(case when (${expr}) ~ '^-?[0-9]+(\\.[0-9]+)?$' then (${expr})::numeric else 0 end)`;
 
-/** Mảng dòng SP của đơn (alias bảng shipping_orders = `a`). */
+/**
+ * Mảng dòng SP của đơn (alias bảng shipping_orders = `a`).
+ *
+ * 02/10/2026 — ƯU TIÊN BẢN NHANH cho MỌI đơn (kể cả đơn CRM tạo): kho/sale sửa giá, thêm SP
+ * trên Nhanh thì `raw_response` (cron đồng bộ ghi lại, lib/don-nhanh-sua.ts) là số thật;
+ * `raw_request` chỉ là bản CRM gửi lúc tạo. Đơn CRM chưa từng đọc lại từ Nhanh (response
+ * không có dòng SP) → lùi về bản đã gửi. Khớp `dongHieuLuc` bên TS.
+ */
 export function dongSpSql(a: string): SQL {
-  return sql.raw(`(case when ${a}.created_by is null
-      then (case when jsonb_typeof(${a}.raw_response->'products') = 'array' then ${a}.raw_response->'products' else '[]'::jsonb end)
-      else (case when jsonb_typeof(${a}.raw_request->'products') = 'array' then ${a}.raw_request->'products' else '[]'::jsonb end)
+  return sql.raw(`(case
+      when jsonb_typeof(${a}.raw_response->'products') = 'array' and jsonb_array_length(${a}.raw_response->'products') > 0
+        then ${a}.raw_response->'products'
+      when jsonb_typeof(${a}.raw_request->'products') = 'array' then ${a}.raw_request->'products'
+      else '[]'::jsonb
     end)`);
 }
 
@@ -39,10 +48,11 @@ export function dongSpSql(a: string): SQL {
  * 01–06/2026 hiện 0 ở mọi báo cáo, khách mua 11,15tr hiện "đã mua 4,8tr". Thứ tự:
  * totalAmount (v3) → productMoney (v2) → giá × SL − CK (đơn CRM tạo).
  */
-export function tienDongSql(a: string, p: string): SQL {
+// Payload CRM gửi đi không bao giờ có totalAmount/productMoney → không cần xét created_by.
+export function tienDongSql(_a: string, p: string): SQL {
   return sql.raw(`(case
-      when ${a}.created_by is null and ${p} ? 'totalAmount' then ${so(`${p}->>'totalAmount'`)}
-      when ${a}.created_by is null and ${p} ? 'productMoney' then ${so(`${p}->>'productMoney'`)}
+      when ${p} ? 'totalAmount' then ${so(`${p}->>'totalAmount'`)}
+      when ${p} ? 'productMoney' then ${so(`${p}->>'productMoney'`)}
       else ${so(`${p}->>'price'`)} * ${so(`${p}->>'quantity'`)} - ${so(`${p}->>'discount'`)}
     end)`);
 }
