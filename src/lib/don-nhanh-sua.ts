@@ -89,7 +89,12 @@ const tien = (n: number) => `${Math.round(n).toLocaleString("vi-VN")}₫`;
 export function ghiChuSua(nhanhOrderId: string, s: SoSanhSua, tenSp: string | null): string | null {
   if (!s.doiSp && !s.doiCod) return null;
   const phan: string[] = [];
-  if (s.doiSp) phan.push(`tiền hàng ${tien(s.tienCu)} → ${tien(s.tienMoi)}`);
+  if (s.doiSp)
+    phan.push(
+      Math.round(s.tienCu) === Math.round(s.tienMoi)
+        ? `đổi SP / SL / quà tặng (tiền hàng giữ ${tien(s.tienMoi)})`
+        : `tiền hàng ${tien(s.tienCu)} → ${tien(s.tienMoi)}`,
+    );
   if (s.doiCod && s.codMoi != null) phan.push(`COD ${tien(s.codCu)} → ${tien(s.codMoi)}`);
   return `Đơn ${nhanhOrderId} được sửa trên Nhanh: ${phan.join(" · ")}${tenSp ? ` · SP: ${tenSp}` : ""}`;
 }

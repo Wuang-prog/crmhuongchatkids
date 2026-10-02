@@ -32,6 +32,12 @@ describe("đơn bị sửa trên Nhanh", () => {
     expect(ghiChuSua("857", s, "Siro")).toContain("tiền hàng 4.960.000₫ → 4.950.000₫");
   });
 
+  it("thêm quà tặng giá 0 → báo đổi SP, tiền giữ nguyên", () => {
+    const moi = { products: [...resGiong.products, { id: 9, name: "Quà", price: 0, quantity: 5, totalAmount: 0 }], payment: { codAmount: 4960000 } };
+    const s = soSanhDon({ rawRequest: req, rawResponse: resGiong, codAmount: 4960000 }, moi);
+    expect(ghiChuSua("1", s, null)).toContain("đổi SP / SL / quà tặng (tiền hàng giữ 4.960.000₫)");
+  });
+
   it("bản Nhanh không có dòng SP / không có COD → không kết luận", () => {
     const s = soSanhDon({ rawRequest: req, codAmount: 4960000 }, { info: { status: 54 } });
     expect(s.doiSp).toBe(false);
