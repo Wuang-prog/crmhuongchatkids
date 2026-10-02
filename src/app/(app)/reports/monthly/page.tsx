@@ -26,7 +26,7 @@ import {
   Percent,
   Wallet,
 } from "lucide-react";
-import { MonthlyLeadsChart, MonthlyOrdersChart, MonthlyRevenueChart } from "@/components/charts";
+import { MonthlyLeadsChart, MonthlyOrdersChart, MonthlyRevenueChart } from "@/components/charts-lazy";
 import { PageHeader } from "@/components/page-header";
 import { SectionLabel } from "@/components/section-label";
 import { EmptyState } from "@/components/empty-state";

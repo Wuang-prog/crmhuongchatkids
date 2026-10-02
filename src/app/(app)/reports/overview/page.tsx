@@ -18,7 +18,7 @@ import {
   LayoutDashboard,
   Wallet,
 } from "lucide-react";
-import { Daily30Chart } from "@/components/charts";
+import { Daily30Chart } from "@/components/charts-lazy";
 import { PageHeader } from "@/components/page-header";
 import { SectionLabel } from "@/components/section-label";
 import { ProjectDot } from "@/components/project-badge";

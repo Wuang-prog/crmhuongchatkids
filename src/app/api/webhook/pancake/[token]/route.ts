@@ -45,7 +45,12 @@ export async function GET(
   ctx: { params: Promise<{ token: string }> },
 ) {
   const { token } = await ctx.params;
-  if (!tokenDung(token)) return new NextResponse("not found", { status: 404 });
+  if (!tokenDung(token)) {
+    // 02/10/2026: webhook ngừng từ 29/09 mà không biết Pancake còn gọi không — ghi lại lần gọi
+    // SAI địa chỉ/khoá (Pancake giữ link cũ) thay vì 404 im lặng. Không ghi khoá.
+    await ghiNhipCron("webhook-pancake-sai-token", false, `gọi với khoá sai (dài ${token.length})`);
+    return new NextResponse("not found", { status: 404 });
+  }
   return NextResponse.json({ ok: true, dich_vu: "hc-crm", kenh: "pancake" });
 }
 

@@ -40,7 +40,7 @@ import { hideWholesaleCond } from "@/lib/wholesale";
 import { needCallCond } from "@/lib/call-queue";
 import { andAll, FORGOTTEN_HOURS, QUICK_FILTERS } from "@/lib/lead-filters";
 import { cn } from "@/lib/utils";
-import { MonthlyRevenueChart } from "@/components/charts";
+import { MonthlyRevenueChart } from "@/components/charts-lazy";
 import { StatTile } from "@/components/stat-tile";
 import { CountUp } from "@/components/count-up";
 import { AutoRefresh } from "@/components/auto-refresh";
@@ -266,7 +266,7 @@ function DashboardHero({
           </div>
           <div className="hc-orbit flex size-20 items-center justify-center">
             <img
-              src="/brand/hc-crm-ai-telesale.webp"
+              src="/brand/hc-crm-ai-telesale-160.webp"
               alt=""
               className="size-16 rounded-[1.25rem] object-cover object-[58%_18%] shadow-[0_18px_38px_-24px_rgba(8,123,255,.75)]"
             />
@@ -569,7 +569,7 @@ function AssistantPanel() {
     <Card className="relative min-h-[8.75rem] overflow-hidden bg-[linear-gradient(135deg,#dff1ff,#f8fbff)]">
       <CardContent className="grid h-full grid-cols-[6rem_1fr] items-center gap-3 p-3">
         <img
-          src="/brand/hc-crm-ai-telesale.webp"
+          src="/brand/hc-crm-ai-telesale-160.webp"
           alt=""
           className="size-20 rounded-[1.25rem] object-cover object-[58%_18%] shadow-[0_24px_48px_-30px_rgba(8,123,255,.75)]"
         />

@@ -126,7 +126,7 @@ export function SidebarContent({
           <div className="flex items-center gap-3">
             <div className="hc-orbit flex size-14 shrink-0 items-center justify-center rounded-2xl bg-white/10">
               <img
-                src="/brand/hc-crm-ai-telesale.webp"
+                src="/brand/hc-crm-ai-telesale-160.webp"
                 alt=""
                 className="size-12 rounded-2xl object-cover object-[58%_18%]"
               />

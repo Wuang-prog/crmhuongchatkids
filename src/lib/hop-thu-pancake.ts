@@ -149,14 +149,44 @@ async function luuHoiThoaiPancake(
       eq(conversations.channelAccountId, tk.id),
       eq(conversations.externalId, c.id),
     ),
-    columns: { id: true, nhan: true },
+    columns: {
+      id: true,
+      nhan: true,
+      leadId: true,
+      quangCaoIds: true,
+      khachExternalId: true,
+      khachTen: true,
+      tinCuoi: true,
+      tinCuoiAt: true,
+      soTinChuaDoc: true,
+      soTinNenTang: true,
+      tinCuoiTuKhach: true,
+    },
   });
   if (daCo) {
+    const theMoi = gopThe(daCo.nhan);
+    // 02/10/2026 — CHỈ GHI KHI CÓ ĐỔI. Mỗi lượt kéo đọc lại hội thoại cả ngày (gối 24h cho
+    // chắc) → trước đây ~100 dòng bị ghi lại y nguyên mỗi 2 phút (~72.000 lần/ngày): bảng
+    // phình, autovacuum không kịp, đếm hộp thư chậm (đo 01/10: 109 ms, 172k heap fetch).
+    const ngay = (d: Date | null | undefined) => (d ? new Date(d).getTime() : null);
+    const khongDoi =
+      !theMoi &&
+      (capNhat.leadId == null || capNhat.leadId === daCo.leadId) &&
+      (capNhat.quangCaoIds == null ||
+        JSON.stringify(capNhat.quangCaoIds) === JSON.stringify(daCo.quangCaoIds ?? [])) &&
+      capNhat.khachExternalId === daCo.khachExternalId &&
+      capNhat.khachTen === daCo.khachTen &&
+      capNhat.tinCuoi === daCo.tinCuoi &&
+      ngay(capNhat.tinCuoiAt) === ngay(daCo.tinCuoiAt) &&
+      capNhat.soTinChuaDoc === daCo.soTinChuaDoc &&
+      capNhat.soTinNenTang === daCo.soTinNenTang &&
+      (capNhat.tinCuoiTuKhach === undefined || capNhat.tinCuoiTuKhach === daCo.tinCuoiTuKhach);
+    if (khongDoi) return;
     await db
       .update(conversations)
       .set({
         ...capNhat,
-        ...(gopThe(daCo.nhan) ? { nhan: gopThe(daCo.nhan) } : {}),
+        ...(theMoi ? { nhan: theMoi } : {}),
       })
       .where(eq(conversations.id, daCo.id));
     kq.hoiThoaiCapNhat++;
