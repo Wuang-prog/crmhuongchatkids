@@ -80,6 +80,7 @@ export const TRANG_VAN_PHONG: Record<VaiTroVanPhong, string[]> = {
     "/api/hop-thu",
     "/api/fb/reply",
     "/api/nhanh/locations",
+    "/api/nhanh/dia-gioi-v2",
     "/api/nhanh/tai-khoan",
     "/khach-hang",
     "/lead",

@@ -778,6 +778,20 @@ export const nhanhDiaGioiMoi = pgTable(
   (t) => [primaryKey({ columns: [t.wardId, t.xaMoi] })],
 );
 
+// ĐỊA CHỈ 2 CẤP (02/10/2026, migration 0070) — bộ mã Nhanh locationVersion "v2": Tỉnh/TP →
+// Phường/Xã (sau sáp nhập 2025). Khác bộ 3 cấp cũ `nhanh_locations`. Sync: lib/dia-gioi-v2.ts.
+export const nhanhDiaGioiV2 = pgTable(
+  "nhanh_dia_gioi_v2",
+  {
+    wardId: integer("ward_id").primaryKey(),
+    ward: text("ward").notNull(),
+    cityId: integer("city_id").notNull(),
+    city: text("city").notNull(),
+    syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("nhanh_dia_gioi_v2_city_idx").on(t.cityId)],
+);
+
 // ─── ADS AGENT — ĐÃ GỠ (dọn rác 05/08/2026) ─────────────────────────────────────
 // `agent_config` (1 dòng) + `agent_decisions` (15 dòng, bản ghi cuối 23/07/2026) là dấu
 // vết của bản thử agent tối ưu ad chạy trong CRM. Bản thử đã dừng: KHÔNG code nào trong

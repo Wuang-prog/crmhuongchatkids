@@ -44,7 +44,8 @@ export default async function TinhTrangDonPage({
   searchParams: Promise<{ ky?: string; v?: string; tt?: string; q?: string; ns?: string }>;
 }) {
   const user = await requireUser();
-  requireRolePage(user, ["admin", "ql", "sale_page"]);
+  // 02/10/2026 — + CSKH (resale, CSKH page): đơn của chính mình.
+  requireRolePage(user, ["admin", "ql", "sale_page", "resale", "cskh"]);
   const { project } = await getSelectedProject(user);
   if (!project) return <NoProject coTheTao={user.role === "admin"} />;
   const sp = await searchParams;

@@ -19,6 +19,8 @@ export type BatDauSuaDon = {
   deposit: string;
   /** 02/10/2026 — "ck" chuyển khoản / "coc" đặt cọc + tài khoản nhận (id Nhanh, "" = chưa có). */
   hinhThucTraTruoc: "ck" | "coc";
+  /** Đơn gửi bằng địa chỉ 2 cấp (v2) hay 3 cấp (v1). */
+  locationVersion: "v1" | "v2";
   taiKhoanNhanId: string;
   ckPct: string;
   carrierId: string;
@@ -48,6 +50,7 @@ export function batDauSuaDonTuRequest(
     cityId: s(addr.cityId),
     districtId: s(addr.districtId),
     wardId: s(addr.wardId),
+    locationVersion: addr.locationVersion === "v2" ? "v2" : "v1",
     lines: sp
       .filter((p) => Number(p.id ?? 0) > 0)
       .map((p) => ({

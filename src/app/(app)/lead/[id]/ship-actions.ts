@@ -26,6 +26,7 @@ import { layDsNguonNhanh, nguonHopThuCuaKhach } from "@/lib/nguon-page-db";
 import { lamHopThu } from "@/lib/vai-tro";
 import { maNvNhanhCuaNguoi } from "@/lib/nhanh-nv-tu-dong";
 import { traTruocChoNhanh } from "@/lib/tai-khoan-nhan-nhanh";
+import { xaV2HopLe } from "@/lib/dia-gioi-v2";
 
 export type ShipInput = {
   leadId: number;
@@ -39,6 +40,8 @@ export type ShipInput = {
   cityId?: number | null;
   districtId?: number | null;
   wardId?: number | null;
+  /** 02/10/2026 — "v2" = địa chỉ 2 cấp (Tỉnh/TP → Phường/Xã, bộ mã mới); mặc định "v1" 3 cấp. */
+  locationVersion?: "v1" | "v2";
   // Tiền hàng (giá trị SP) — mặc định = real_value khi chốt; COD tính từ đây.
   goodsAmount?: number | null;
   shipFee?: number | null;
@@ -199,7 +202,14 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
   // ĐỦ ĐỊA GIỚI 3 CẤP — hãng vận chuyển bắt buộc; thiếu Phường/Xã thì đơn về Nhanh
   // nhưng không đẩy sang J&T được, kho phải sửa tay từng đơn (audit 03/08/2026).
   // Chặn ở SERVER vì client chỉ là lớp ngoài (server action gọi thẳng được).
-  if (!input.cityId || !input.districtId || !input.wardId) {
+  // ĐỊA CHỈ 2 CẤP (02/10/2026): Tỉnh/TP + Phường/Xã theo bộ mã Nhanh "v2" — không có
+  // Quận/Huyện. Kiểm phường thuộc đúng tỉnh ngay ở máy chủ.
+  const laV2 = input.locationVersion === "v2";
+  if (laV2) {
+    if (!input.cityId || !input.wardId || !(await xaV2HopLe(input.cityId, input.wardId))) {
+      return fail("missing_location", "Chọn đủ Tỉnh/TP · Phường/Xã (địa chỉ 2 cấp).");
+    }
+  } else if (!input.cityId || !input.districtId || !input.wardId) {
     return fail(
       "missing_location",
       "Chọn đủ Tỉnh/TP · Quận/Huyện · Phường/Xã trước khi lên đơn.",
@@ -505,7 +515,8 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
       customerDistrictName: input.districtName?.trim() || null,
       customerWardName: input.wardName?.trim() || null,
       customerCityId: input.cityId ?? null,
-      customerDistrictId: input.districtId ?? null,
+      customerDistrictId: laV2 ? null : (input.districtId ?? null),
+      locationVersion: laV2 ? "v2" : "v1",
       customerWardId: input.wardId ?? null,
       nhanhSaleId: cfgSaleId,
       // Kho của job này; chưa cấu hình thì dùng kho mặc định cũ.

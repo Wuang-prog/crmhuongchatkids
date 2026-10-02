@@ -61,6 +61,7 @@ const VAN_HANH_THEM: NavItem[] = [
   { href: "/recall", label: "Thu hồi", Icon: Undo2 },
   { href: "/board", label: "Kanban", Icon: SquareKanban },
   { href: "/sale-page", label: "Dashboard Sale page", Icon: Gauge },
+  { href: "/dashboard-cskh", label: "Dashboard CSKH", Icon: Gauge },
 ];
 const BAO_CAO_THEM: NavItem[] = [
   { href: "/reports/calls", label: "Cuộc gọi", Icon: PhoneCall },
@@ -222,7 +223,9 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
   cskh: [
     {
       items: [
+        { href: "/dashboard-cskh", label: "Dashboard", Icon: Gauge },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
+        { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
         { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
         {
           href: "/doanh-so-cua-toi",
@@ -283,7 +286,10 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
   resale: [
     {
       items: [
+        // 02/10/2026 — Dashboard CSKH (doanh thu, data nhận / đã chăm / chưa chăm, SP bán tốt).
+        { href: "/dashboard-cskh", label: "Dashboard", Icon: Gauge },
         { href: "/viec-hom-nay", label: "Việc cần làm hôm nay", Icon: ListChecks },
+        { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
         { href: "/nhat-ky", label: "Nhật ký làm việc", Icon: NotebookPen },
         { href: "/my", label: "Chăm sóc", Icon: HeartHandshake },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },

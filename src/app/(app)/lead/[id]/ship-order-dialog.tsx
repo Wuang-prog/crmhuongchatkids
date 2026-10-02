@@ -29,6 +29,8 @@ import { suaDonHang } from "./sua-don-action";
 import type { BatDauSuaDon } from "@/lib/bat-dau-sua-don";
 import { ChonSanPham } from "./chon-san-pham";
 import { ChonTaiKhoanNhan } from "./chon-tai-khoan-nhan";
+import { ChonDiaChi2Cap, CongTacDiaChi, taiCayV2 } from "./dia-chi-2-cap";
+import { doDiaGioiV2, type TinhV2 } from "@/lib/do-dia-gioi-v2";
 import { hangHieuLuc } from "@/lib/hang-thanh-vien";
 import { useDsHangTv } from "@/components/hang-tv-context";
 
@@ -235,6 +237,37 @@ export function ShipOrderDialog({
   const [wardId, setWardId] = useState(
     bd?.wardId || (doLanDau.wardId ? String(doLanDau.wardId) : ""),
   );
+  // ĐỊA CHỈ 2 CẤP (02/10/2026 — như Nhanh): công tắc gạt phải = 2 cấp (Tỉnh/TP → Phường/Xã,
+  // bộ mã "v2"); gạt về = 3 cấp như cũ. Sửa đơn: theo bộ mã đơn đã gửi.
+  const [la2Cap, setLa2Cap] = useState(bd?.locationVersion === "v2");
+  const [cay2, setCay2] = useState<TinhV2[]>([]);
+  const [city2Id, setCity2Id] = useState(bd?.locationVersion === "v2" ? bd.cityId : "");
+  const [ward2Id, setWard2Id] = useState(bd?.locationVersion === "v2" ? bd.wardId : "");
+  const dangTaiCay2 = open && la2Cap && cay2.length === 0;
+  useEffect(() => {
+    if (!open || !la2Cap || cay2.length > 0) return;
+    let huy = false;
+    taiCayV2()
+      .then((cay) => {
+        if (huy || cay.length === 0) return;
+        setCay2(cay);
+        if (bd?.locationVersion === "v2") return; // sửa đơn: giữ mã đã gửi
+        const r = doDiaGioiV2(address, cay);
+        if (r.cityId) {
+          setCity2Id(String(r.cityId));
+          setWard2Id(r.wardId ? String(r.wardId) : "");
+        }
+      })
+      .catch(() => {
+        if (!huy) toast.error("Không tải được danh mục địa chỉ 2 cấp — thử lại hoặc gạt về 3 cấp.");
+      });
+    return () => {
+      huy = true;
+    };
+  }, [open, la2Cap, cay2.length, address, bd?.locationVersion]);
+  const tinh2 = cay2.find((t) => String(t.cityId) === city2Id) ?? null;
+  const xa2 = tinh2?.wards.find((w) => String(w.wardId) === ward2Id) ?? null;
+
   // Đã tự dò được gì chưa — để ghi rõ dưới ô địa chỉ cho telesale soát lại.
   const [tenDaDo, setTenDaDo] = useState<string[]>(
     [doLanDau.tenPhuong, doLanDau.tenQuan, doLanDau.tenTinh].filter(
@@ -275,6 +308,13 @@ export function ShipOrderDialog({
   /** Gõ/sửa địa chỉ → dò lại và nhảy 3 ô. Dò không ra thì GIỮ NGUYÊN lựa chọn đang có. */
   function doiDiaChi(v: string) {
     setAddress(v);
+    if (la2Cap && cay2.length > 0) {
+      const r2 = doDiaGioiV2(v, cay2);
+      if (r2.cityId) {
+        setCity2Id(String(r2.cityId));
+        setWard2Id(r2.wardId ? String(r2.wardId) : "");
+      }
+    }
     if (!useAddr) return;
     const r = doDiaGioi(v, locs);
     if (r.cityId) {
@@ -490,8 +530,9 @@ export function ShipOrderDialog({
   // → nút mở khoá, mà lúc đó form đang ở nhánh Ô CHỮ nên gửi đi KHÔNG CÓ cityId/districtId/
   // wardId → Nhanh từ chối đơn (v3 bắt buộc 3 ID). Chỉ hở đúng vài trăm mili giây lúc mở
   // hộp thoại, nhưng telesale bấm nhanh là trúng ngay.
-  const thieuDiaGioi =
-    dangTaiDiaGioi || (useAddr && (!cityId || !districtId || !wardId));
+  const thieuDiaGioi = la2Cap
+    ? dangTaiCay2 || !city2Id || !ward2Id
+    : dangTaiDiaGioi || (useAddr && (!cityId || !districtId || !wardId));
   const thieuDiaChi = !address.trim();
   // Có cọc/CK mà chưa chọn tài khoản nhận → Nhanh từ chối cả đơn (02/10/2026).
   const thieuTaiKhoan = (Number(deposit) || 0) > 0 && !taiKhoanNhan;
@@ -580,12 +621,26 @@ export function ShipOrderDialog({
         customerName: name,
         customerMobile: mobile,
         customerAddress: address,
-        cityName: city,
-        districtName: district,
-        wardName: ward,
-        cityId: cityId ? Number(cityId) : null,
-        districtId: districtId ? Number(districtId) : null,
-        wardId: wardId ? Number(wardId) : null,
+        ...(la2Cap
+          ? {
+              // ĐỊA CHỈ 2 CẤP: bộ mã "v2", không có Quận/Huyện.
+              locationVersion: "v2" as const,
+              cityName: tinh2?.city ?? "",
+              districtName: "",
+              wardName: xa2?.ward ?? "",
+              cityId: city2Id ? Number(city2Id) : null,
+              districtId: null,
+              wardId: ward2Id ? Number(ward2Id) : null,
+            }
+          : {
+              locationVersion: "v1" as const,
+              cityName: city,
+              districtName: district,
+              wardName: ward,
+              cityId: cityId ? Number(cityId) : null,
+              districtId: districtId ? Number(districtId) : null,
+              wardId: wardId ? Number(wardId) : null,
+            }),
         goodsAmount: usePicker ? null : num(goods),
         shipFee: num(shipFee),
         moneyDeposit: num(deposit),
@@ -748,7 +803,12 @@ export function ShipOrderDialog({
                 sale tự chọn lại Phường/Xã ở ô dưới thì nó vẫn trưng tên phường CŨ và vẫn
                 giục "sai thì chọn lại" — hai chỗ nói hai đằng, không còn cách nào biết
                 đơn sẽ đi về đâu. Sai địa giới = giao sai/trả về = tiền thật. */}
-            {useAddr && diaGioiDangChon.length > 0 && (
+            {la2Cap && tinh2 && (
+              <p className="text-muted-foreground text-xs">
+                Đang chọn: <span className="text-foreground">{[xa2?.ward, tinh2.city].filter(Boolean).join(" · ")}</span>
+              </p>
+            )}
+            {!la2Cap && useAddr && diaGioiDangChon.length > 0 && (
               <p className="text-muted-foreground text-xs">
                 Đang chọn:{" "}
                 <span className="text-foreground">
@@ -759,7 +819,8 @@ export function ShipOrderDialog({
               </p>
             )}
           </div>
-          {goiYMoi && (
+          <CongTacDiaChi la2Cap={la2Cap} onDoi={setLa2Cap} />
+          {!la2Cap && goiYMoi && (
             <div className="border-primary/25 bg-primary/5 space-y-1.5 rounded-lg border p-2 text-xs">
               <p>
                 Địa chỉ mới <b>“{goiYMoi.tenMoi}”</b> gộp từ các xã cũ dưới đây.
@@ -787,7 +848,7 @@ export function ShipOrderDialog({
               </div>
             </div>
           )}
-          {useAddr && (
+          {!la2Cap && useAddr && (
             <div className="space-y-1">
               <Label htmlFor="tim-xa" className="text-xs">
                 Tìm xã/phường — gõ tên MỚI (sau sáp nhập) hoặc tên cũ
@@ -840,7 +901,19 @@ export function ShipOrderDialog({
               )}
             </div>
           )}
-          {useAddr ? (
+          {la2Cap ? (
+            <ChonDiaChi2Cap
+              cay={cay2}
+              dangTaiCay={dangTaiCay2}
+              cityId={city2Id}
+              wardId={ward2Id}
+              onCity={(v) => {
+                setCity2Id(v);
+                setWard2Id("");
+              }}
+              onWard={setWard2Id}
+            />
+          ) : useAddr ? (
             // Điện thoại: 3 ô xếp DỌC. Ép 3 cột trên màn 390px thì mỗi ô còn ~87px chữ,
             // "Thành phố Hồ Chí Minh" / "Phường Nguyễn Thái Bình" bị truncate cắt mất
             // phần nhận dạng — sale không đọc được mình đang chọn đúng hay sai.
@@ -1393,7 +1466,7 @@ export function ShipOrderDialog({
               )}
               {!dangTaiDiaGioi && thieuDiaGioi && (
                 <li>
-                  • Chọn đủ Tỉnh/TP · Quận/Huyện · Phường/Xã (hãng vận chuyển
+                  • Chọn đủ {la2Cap ? "Tỉnh/TP · Phường/Xã" : "Tỉnh/TP · Quận/Huyện · Phường/Xã"} (hãng vận chuyển
                   bắt buộc).
                 </li>
               )}
@@ -1423,7 +1496,7 @@ export function ShipOrderDialog({
               goodsNum <= 0 && "đơn giá",
               soLuongSai && "số lượng",
               thieuMaSP && "mã sản phẩm",
-              !dangTaiDiaGioi && thieuDiaGioi && "Tỉnh/Quận/Phường",
+              !dangTaiDiaGioi && thieuDiaGioi && (la2Cap ? "Tỉnh/Phường (2 cấp)" : "Tỉnh/Quận/Phường"),
               thieuDiaChi && "địa chỉ chi tiết",
               thieuTaiKhoan && "tài khoản nhận tiền",
             ].filter(Boolean) as string[];

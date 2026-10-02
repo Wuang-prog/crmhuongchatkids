@@ -30,6 +30,7 @@ import { ckPhanTramHopLe, ckTienHopLe, tinhCkTungDong } from "@/lib/chiet-khau";
 import type { ShipInput } from "./ship-actions";
 import { xemToanBoDon } from "@/lib/pham-vi-don";
 import { traTruocChoNhanh } from "@/lib/tai-khoan-nhan-nhanh";
+import { xaV2HopLe } from "@/lib/dia-gioi-v2";
 
 /**
  * SỬA ĐƠN ĐÃ LÊN NHANH — chỉ khi đơn còn "Mới" (chị QL 15/09/2026).
@@ -134,7 +135,14 @@ export async function suaDonHang(input: SuaDonInput): Promise<SuaDonResult> {
   const name = input.customerName.trim() || lead.name;
   const mobile = input.customerMobile.trim() || lead.phone;
   if (!mobile) return fail("no_mobile", "Thiếu số điện thoại giao hàng.");
-  if (!input.cityId || !input.districtId || !input.wardId) {
+  // ĐỊA CHỈ 2 CẤP (02/10/2026): Tỉnh/TP + Phường/Xã theo bộ mã Nhanh "v2" — không có
+  // Quận/Huyện. Kiểm phường thuộc đúng tỉnh ngay ở máy chủ.
+  const laV2 = input.locationVersion === "v2";
+  if (laV2) {
+    if (!input.cityId || !input.wardId || !(await xaV2HopLe(input.cityId, input.wardId))) {
+      return fail("missing_location", "Chọn đủ Tỉnh/TP · Phường/Xã (địa chỉ 2 cấp).");
+    }
+  } else if (!input.cityId || !input.districtId || !input.wardId) {
     return fail(
       "missing_location",
       "Chọn đủ Tỉnh/TP · Quận/Huyện · Phường/Xã.",
@@ -271,7 +279,8 @@ export async function suaDonHang(input: SuaDonInput): Promise<SuaDonResult> {
       customerDistrictName: input.districtName?.trim() || null,
       customerWardName: input.wardName?.trim() || null,
       customerCityId: input.cityId,
-      customerDistrictId: input.districtId,
+      customerDistrictId: laV2 ? null : input.districtId,
+      locationVersion: laV2 ? "v2" : "v1",
       customerWardId: input.wardId,
       nhanhSaleId: cfgSaleId,
       depotId: cauHinhNhanh.depotId ?? (cuaHangRieng ? null : 216221),

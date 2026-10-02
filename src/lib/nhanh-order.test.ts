@@ -206,3 +206,19 @@ describe("carrier — hãng ngoài KHÔNG gửi khối carrier", () => {
 });
 
 
+
+describe("địa chỉ 2 cấp (02/10/2026)", () => {
+  it("v2: gửi locationVersion v2, KHÔNG gửi districtId", () => {
+    const p = buildNhanhV3Payload({ ...base, locationVersion: "v2", customerCityId: 254, customerDistrictId: null, customerWardId: 1057 }) as {
+      shippingAddress: Record<string, unknown>;
+    };
+    expect(p.shippingAddress.locationVersion).toBe("v2");
+    expect(p.shippingAddress).not.toHaveProperty("districtId");
+    expect(p.shippingAddress.wardId).toBe(1057);
+  });
+  it("mặc định vẫn 3 cấp v1 có districtId", () => {
+    const p = buildNhanhV3Payload(base) as { shippingAddress: Record<string, unknown> };
+    expect(p.shippingAddress.locationVersion).toBe("v1");
+    expect(p.shippingAddress).toHaveProperty("districtId");
+  });
+});

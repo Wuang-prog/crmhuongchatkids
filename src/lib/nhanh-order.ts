@@ -39,6 +39,8 @@ export type NhanhOrderInput = {
   // Tài khoản kế toán Nhanh NHẬN tiền (02/10/2026) — Nhanh bắt buộc khi có cọc/CK, thiếu là
   // từ chối cả đơn ("Bạn chưa chọn tài khoản đặt cọc"). Danh sách: lib/tai-khoan-nhan-nhanh.ts.
   depositAccountId?: number | null;
+  /** Bộ mã địa giới: "v1" 3 cấp (mặc định) · "v2" 2 cấp Tỉnh/TP → Phường/Xã (02/10/2026). */
+  locationVersion?: "v1" | "v2";
   transferAccountId?: number | null;
   sendCarrierType?: 1 | 2; // 1 = dùng kết nối Nhanh; 2 = tài khoản VC riêng
   carrierId?: number | null; // 12 = Tự vận chuyển
@@ -163,10 +165,11 @@ export function buildNhanhV3Payload(
       // v3 định vị theo ID (bắt buộc). Thiếu ID → gửi 0, Nhanh báo lỗi rõ (đúng ý:
       // KHÔNG cho lên đơn khi chưa chọn Tỉnh/Quận/Phường, tránh giao nhầm địa chỉ).
       cityId: num(input.customerCityId),
-      districtId: num(input.customerDistrictId),
+      // Địa chỉ 2 cấp (v2) KHÔNG có Quận/Huyện — không gửi districtId.
+      ...(input.locationVersion === "v2" ? {} : { districtId: num(input.customerDistrictId) }),
       wardId: num(input.customerWardId),
-      // Bộ mã địa giới: "v1" = bộ 3 cấp cũ (Tỉnh/Huyện/Xã) đang dùng.
-      locationVersion: "v1",
+      // Bộ mã địa giới: "v1" = 3 cấp cũ (Tỉnh/Huyện/Xã, Nhanh khuyên dùng) · "v2" = 2 cấp mới.
+      locationVersion: input.locationVersion === "v2" ? "v2" : "v1",
     },
     // ════ HÃNG VẬN CHUYỂN ════
     //
