@@ -11,7 +11,7 @@
 export const DONG_MOI_DIEM = 1000;
 export const tienCuaDiem = (diem: number) => diem * DONG_MOI_DIEM;
 
-export type ChiTieu = "doanh_thu" | "so_don" | "khach_lam" | "tay";
+export type ChiTieu = "doanh_thu" | "so_don" | "khach_lam" | "san_pham" | "tay";
 export type KyNhiemVu = "ngay" | "tuan" | "thang" | "khoang";
 export type ApDung = "tat_ca" | "sale" | "cham" | "chon";
 
@@ -19,6 +19,7 @@ export const NHAN_CHI_TIEU: Record<ChiTieu, string> = {
   doanh_thu: "Doanh thu",
   so_don: "Số đơn",
   khach_lam: "Số khách làm việc",
+  san_pham: "Sản phẩm (số lượng)",
   tay: "Admin xác nhận",
 };
 export const NHAN_KY: Record<KyNhiemVu, string> = {
@@ -116,14 +117,30 @@ export function apDungCho(
   return NHOM_SALE.includes(u.role) || NHOM_CHAM.includes(u.role);
 }
 
-export type SoLieuNguoi = { doanhThu: number; soDon: number; khachLam: number };
+export type SoLieuNguoi = {
+  doanhThu: number;
+  soDon: number;
+  khachLam: number;
+  /** Số lượng BÁN (không tính dòng quà giá 0) theo mã SP Nhanh — chỉ các mã được hỏi. */
+  slSp?: Record<string, number>;
+};
+
+type ChiTieuNv = { chiTieu: ChiTieu; mucTieu: number | null; sanPhamId?: number | null; sanPhamTen?: string | null };
 
 export type TienDo = { giaTri: number; mucTieu: number; phanTram: number; dat: boolean };
 
 /** Tiến độ nhiệm vụ tự đo. null = nhiệm vụ 'tay' (không đo). */
-export function tienDo(nv: { chiTieu: ChiTieu; mucTieu: number | null }, so: SoLieuNguoi): TienDo | null {
+export function tienDo(nv: ChiTieuNv, so: SoLieuNguoi): TienDo | null {
   if (nv.chiTieu === "tay" || !nv.mucTieu || nv.mucTieu <= 0) return null;
-  const giaTri = nv.chiTieu === "doanh_thu" ? so.doanhThu : nv.chiTieu === "so_don" ? so.soDon : so.khachLam;
+  if (nv.chiTieu === "san_pham" && !nv.sanPhamId) return null;
+  const giaTri =
+    nv.chiTieu === "doanh_thu"
+      ? so.doanhThu
+      : nv.chiTieu === "so_don"
+        ? so.soDon
+        : nv.chiTieu === "san_pham"
+          ? (so.slSp?.[String(nv.sanPhamId)] ?? 0)
+          : so.khachLam;
   return {
     giaTri,
     mucTieu: nv.mucTieu,
@@ -133,9 +150,10 @@ export function tienDo(nv: { chiTieu: ChiTieu; mucTieu: number | null }, so: SoL
 }
 
 /** Câu chỉ tiêu đọc được: "Doanh thu ≥ 5.000.000₫ mỗi ngày". */
-export function moTaChiTieu(nv: { chiTieu: ChiTieu; mucTieu: number | null }): string {
+export function moTaChiTieu(nv: ChiTieuNv): string {
   if (nv.chiTieu === "tay" || !nv.mucTieu) return "Admin xác nhận khi hoàn thành";
   const so = nv.mucTieu.toLocaleString("vi-VN");
+  if (nv.chiTieu === "san_pham") return `Bán từ ${so} ${nv.sanPhamTen ?? "sản phẩm"}`;
   if (nv.chiTieu === "doanh_thu") return `Doanh thu ≥ ${so}₫`;
   if (nv.chiTieu === "so_don") return `Từ ${so} đơn`;
   return `Làm việc với từ ${so} khách`;

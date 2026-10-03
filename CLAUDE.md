@@ -362,6 +362,7 @@ Phase 2: cron nhắc quá hạn (CHƯA có kênh gửi — Zalo notify vẫn Pha
 - **Chỉ admin ghi** (thưởng, xoá, đặt/dừng/xoá nhiệm vụ, trao); QL xem phân tích. Đạt chỉ tiêu KHÔNG tự cộng — admin bấm "Trao", máy chủ đo lại chỉ tiêu (`traoNhiemVu`). Người nhận được thông báo đẩy (`guiThongBao`, loai null).
 - Phân tích ngày (`?ngay=`): doanh thu / đơn / khách tiếp cận / hiệu quả từng tài khoản — số cùng nguồn tab Sale & CSKH (`soLieuBanHang`, gán theo bảng nhân sự) + khách làm việc (`tongHoatDong`): `lib/thuong-db.ts` `soLieuTheoTaiKhoan`. Hiệu quả = đơn ÷ max(mess nhận/data giao, khách làm việc CRM), cần ≥ 3. Luật thuần + test: `lib/thuong.ts`.
 - Nhân viên: điểm tháng / tổng, nhiệm vụ áp dụng cho mình kèm tiến độ kỳ hiện tại, lịch sử nhận thưởng.
+- **Chỉ tiêu Sản phẩm** (migration 0072, `san_pham_id` + `san_pham_ten`): chọn mã trong danh mục cửa hàng CỦA JOB (`khoaCuaHang` — mã số trùng giữa cửa hàng) bằng `ChonSanPham` của màn lên đơn; đếm SL bán theo mã trong kỳ (`soLieuTheoTaiKhoan(..., sanPhamIds)`: đơn tính doanh thu, gán người theo `chuDon`, BỎ dòng tiền ≤ 0 = quà tặng).
 
 ## ADMIN SỬA / XÓA KHÁCH (01/10/2026, migration 0066)
 - Hồ sơ `/khach-hang/[id]` (chỉ admin): **Sửa thông tin** (tên, SĐT, địa chỉ, ghi chú — nhật ký khách + `admin_audit` trước/sau; trùng SĐT chỉ cảnh báo) · **Xóa khách**: chưa có dấu vết tiền (`lib/khach-an-db.ts coDauVetTien`) → xóa hẳn (`deleteLeads`); đã có đơn/tái mua/chốt/gửi Meta → **ẨN** (`leads.an_luc/an_boi/an_ly_do`), khôi phục được (mục "Đã ẩn" `?an=1`).

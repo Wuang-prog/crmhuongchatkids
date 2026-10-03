@@ -34,6 +34,12 @@ import {
 } from "@/lib/thuong-db";
 import { FormNhiemVu, FormThuong, NutNhiemVu, NutTrao, NutXoaThuong, type NguoiChon } from "./thuong-client";
 import { cn } from "@/lib/utils";
+import { khoaCuaHang } from "@/lib/nhanh-cred";
+import { getNhanhProductPicks } from "@/lib/nhanh-catalog";
+
+/** Mã SP các nhiệm vụ chỉ tiêu 'san_pham' — để đếm số lượng bán trong kỳ. */
+const maSpCua = (ds: NhiemVu[]) =>
+  ds.filter((n) => n.chiTieu === "san_pham" && n.sanPhamId).map((n) => n.sanPhamId!);
 
 export const metadata = { title: "Thưởng · HC CRM" };
 
@@ -82,19 +88,23 @@ export default async function ThuongPage({ searchParams }: { searchParams: Promi
   // Tiến độ nhiệm vụ ở kỳ CHỨA ngày đang xem — mỗi kỳ khác nhau đo một lần.
   const dangChay = nhiemVu.filter((n) => n.dangChay);
   const kyCua = new Map<number, KyCuThe | null>(dangChay.map((n) => [n.id, kyChuaNgay(n, ngay)]));
-  const soTheoKy = new Map<string, Map<number, SoLieuDayDu>>([[`${ngay}|${ngay}`, soNgay]]);
+  const spIds = maSpCua(dangChay);
+  const soTheoKy = new Map<string, Map<number, SoLieuDayDu>>(spIds.length ? [] : [[`${ngay}|${ngay}`, soNgay]]);
   await Promise.all(
     [...new Set([...kyCua.values()].filter((k): k is KyCuThe => k != null).map((k) => `${k.tu}|${k.den}`))]
       .filter((k) => !soTheoKy.has(k))
       .map(async (k) => {
         const [tu, den] = k.split("|");
         const m = mocKy({ tu, den });
-        soTheoKy.set(k, await soLieuTheoTaiKhoan(project.id, m.from, m.to, user));
+        soTheoKy.set(k, await soLieuTheoTaiKhoan(project.id, m.from, m.to, user, spIds));
       }),
   );
   const daTrao = await daTraoNhiemVu(project.id, dangChay.map((n) => n.id));
   const tenChon = await tenNguoi([...new Set(nhiemVu.flatMap((n) => n.userIds))]);
   const nguoiChon: NguoiChon[] = nguoi.map((u) => ({ id: u.id, ten: u.ten, vaiTro: NHAN_VAI_TRO[u.role] ?? u.role }));
+  // Danh mục SP của ĐÚNG cửa hàng job — cho ô chọn sản phẩm khi đặt nhiệm vụ (chỉ admin cần).
+  const cuaHang = laAdmin ? await khoaCuaHang(project.id) : null;
+  const sanPham = cuaHang == null ? [] : (await getNhanhProductPicks(cuaHang)).map((p) => ({ nhanhId: p.nhanhId, code: p.code, name: p.name }));
   const chonSan = Number(sp.thuong) || undefined;
   const linkNgay = (d: string) => `/thuong?ngay=${d}`;
   const homQua = new Date(new Date(`${homNay}T12:00:00Z`).getTime() - 86_400_000).toISOString().slice(0, 10);
@@ -180,7 +190,7 @@ export default async function ThuongPage({ searchParams }: { searchParams: Promi
           {laAdmin && (
             <section className="hc-panel p-3">
               <h2 className="font-heading mb-2 flex items-center gap-1.5 text-sm"><Target className="size-4" aria-hidden /> Đặt nhiệm vụ</h2>
-              <FormNhiemVu projectId={project.id} nguoi={nguoiChon} homNay={homNay} />
+              <FormNhiemVu projectId={project.id} nguoi={nguoiChon} homNay={homNay} sanPham={sanPham} />
             </section>
           )}
         </div>
@@ -305,11 +315,12 @@ async function ThuongCuaToi({
     .map((n) => ({ n, k: kyChuaNgay(n, homNay) }))
     .filter((x): x is { n: NhiemVu; k: KyCuThe } => x.k != null);
   const soTheoKy = new Map<string, SoLieuDayDu>();
+  const spIds = maSpCua(cuaToi.map((x) => x.n));
   await Promise.all(
     [...new Set(cuaToi.filter((x) => x.n.chiTieu !== "tay").map((x) => `${x.k.tu}|${x.k.den}`))].map(async (key) => {
       const [tu, den] = key.split("|");
       const m = mocKy({ tu, den });
-      const so = (await soLieuTheoTaiKhoan(projectId, m.from, m.to, user)).get(user.id);
+      const so = (await soLieuTheoTaiKhoan(projectId, m.from, m.to, user, spIds)).get(user.id);
       if (so) soTheoKy.set(key, so);
     }),
   );

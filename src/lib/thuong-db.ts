@@ -3,6 +3,8 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { diemThuong, nhiemVuThuong, users, type User } from "@/db/schema";
 import { docNhanSuBanHang, soLieuBanHang } from "@/lib/so-lieu-ban-hang";
+import { chuDon, dungTraCuu } from "@/lib/nhan-su-ban-hang";
+import { donTinhDoanhThuSql, dongSpSql, maDongSql, slDongSql, tienDongSql } from "@/lib/tien-hang-don";
 import { dsNhanVienBan, tongHoatDong, type NhanVienBan } from "@/lib/ho-so-sale";
 import type { ApDung, ChiTieu, KyNhiemVu, SoLieuNguoi } from "@/lib/thuong";
 
@@ -20,11 +22,29 @@ export async function soLieuTheoTaiKhoan(
   from: Date,
   to: Date,
   user: Pick<User, "role">,
+  /** Mã SP (nhanh_id) cần đếm số lượng bán — nhiệm vụ chỉ tiêu 'san_pham'. */
+  sanPhamIds: number[] = [],
 ): Promise<Map<number, SoLieuDayDu>> {
-  const [ds, so, hd] = await Promise.all([
+  const ids = [...new Set(sanPhamIds.filter((x) => Number.isInteger(x) && x > 0))].map(String);
+  type DongSp = { created_by: number | null; ten_nhanh: string | null; ma: string; sl: string };
+  const [ds, so, hd, sp] = await Promise.all([
     docNhanSuBanHang(projectId),
     soLieuBanHang(projectId, from, to, user),
     tongHoatDong(projectId, from, to),
+    // Số lượng theo mã, gom theo (người bấm CRM, tên NV Nhanh) — cùng luật gán đơn tab Sale.
+    // Dòng quà giá 0 không tính: nhiệm vụ "bán N hộp" là bán, không phải tặng.
+    ids.length === 0
+      ? Promise.resolve({ rows: [] as DongSp[] })
+      : db.execute<DongSp>(sql`
+          select s.created_by,
+                 case when s.created_by is null then s.raw_response->'info'->>'saleName' end as ten_nhanh,
+                 ${maDongSql("p")} as ma, sum(${slDongSql("p")}) as sl
+          from shipping_orders s
+          cross join lateral jsonb_array_elements(${dongSpSql("s")}) p
+          where ${donTinhDoanhThuSql("s", projectId, from, to, user)}
+            and ${maDongSql("p")} in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})
+            and ${tienDongSql("s", "p")} > 0
+          group by 1, 2, 3`),
   ]);
   const theoDong = new Map<number, { doanhThu: number; soDon: number; nhan: number }>();
   for (const r of so.sale) theoDong.set(r.id, { doanhThu: r.doanhThu, soDon: r.soDon, nhan: r.messNhan });
@@ -34,6 +54,18 @@ export async function soLieuTheoTaiKhoan(
     if (d.userId == null) continue;
     const x = theoDong.get(d.id);
     ra.set(d.userId, { doanhThu: x?.doanhThu ?? 0, soDon: x?.soDon ?? 0, nhan: x?.nhan ?? 0, khachLam: 0 });
+  }
+  if (sp.rows.length > 0) {
+    const tra = dungTraCuu(ds);
+    const userCuaDong = new Map(ds.filter((d) => d.userId != null).map((d) => [d.id, d.userId!]));
+    for (const x of sp.rows) {
+      const chu = chuDon(tra, { createdBy: x.created_by, tenNhanh: x.ten_nhanh });
+      const uid = chu != null ? userCuaDong.get(chu) : undefined;
+      if (uid == null) continue;
+      const cu = ra.get(uid) ?? { doanhThu: 0, soDon: 0, nhan: 0, khachLam: 0 };
+      cu.slSp = { ...(cu.slSp ?? {}), [x.ma]: (cu.slSp?.[x.ma] ?? 0) + Number(x.sl ?? 0) };
+      ra.set(uid, cu);
+    }
   }
   for (const [uid, h] of hd) {
     const cu = ra.get(uid) ?? { doanhThu: 0, soDon: 0, nhan: 0, khachLam: 0 };
@@ -94,6 +126,8 @@ export type NhiemVu = {
   diem: number;
   chiTieu: ChiTieu;
   mucTieu: number | null;
+  sanPhamId: number | null;
+  sanPhamTen: string | null;
   ky: KyNhiemVu;
   tuNgay: string | null;
   denNgay: string | null;
@@ -109,7 +143,8 @@ export async function dsNhiemVu(projectId: number, chiDangChay: boolean): Promis
     .where(chiDangChay ? and(eq(nhiemVuThuong.projectId, projectId), eq(nhiemVuThuong.dangChay, true)) : eq(nhiemVuThuong.projectId, projectId))
     .orderBy(desc(nhiemVuThuong.dangChay), desc(nhiemVuThuong.createdAt));
   return rows.map((n) => ({
-    id: n.id, ten: n.ten, moTa: n.moTa, diem: n.diem, chiTieu: n.chiTieu, mucTieu: n.mucTieu, ky: n.ky,
+    id: n.id, ten: n.ten, moTa: n.moTa, diem: n.diem, chiTieu: n.chiTieu, mucTieu: n.mucTieu,
+    sanPhamId: n.sanPhamId, sanPhamTen: n.sanPhamTen, ky: n.ky,
     tuNgay: n.tuNgay, denNgay: n.denNgay, apDung: n.apDung, userIds: n.userIds ?? [], dangChay: n.dangChay,
   }));
 }

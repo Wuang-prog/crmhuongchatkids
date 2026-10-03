@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { diemThuong, nhiemVuThuong, projectMembers, type User } from "@/db/schema";
+import { diemThuong, nhanhProducts, nhiemVuThuong, projectMembers, type User } from "@/db/schema";
+import { khoaCuaHang } from "@/lib/nhanh-cred";
 import { requireUser } from "@/lib/auth";
 import { apDungCho, docDiem, kyChuaNgay, mocKy, tienCuaDiem, tienDo, type ApDung, type ChiTieu, type KyNhiemVu } from "@/lib/thuong";
 import { dsNguoiNhan, soLieuTheoTaiKhoan } from "@/lib/thuong-db";
@@ -77,7 +78,7 @@ export async function xoaThuong(input: { projectId: number; id: number }): Promi
   return { ok: true };
 }
 
-const CHI_TIEU: ChiTieu[] = ["doanh_thu", "so_don", "khach_lam", "tay"];
+const CHI_TIEU: ChiTieu[] = ["doanh_thu", "so_don", "khach_lam", "san_pham", "tay"];
 const KY: KyNhiemVu[] = ["ngay", "tuan", "thang", "khoang"];
 const AP_DUNG: ApDung[] = ["tat_ca", "sale", "cham", "chon"];
 
@@ -88,6 +89,7 @@ export async function taoNhiemVu(input: {
   diem: string;
   chiTieu: string;
   mucTieu?: string;
+  sanPhamId?: number | string;
   ky: string;
   tuNgay?: string;
   denNgay?: string;
@@ -112,6 +114,23 @@ export async function taoNhiemVu(input: {
     mucTieu = docDiem(input.mucTieu ?? "");
     if (mucTieu == null) return { ok: false, error: "Nhập mức chỉ tiêu (số nguyên dương)." };
   }
+  // Chỉ tiêu sản phẩm: mã phải có trong danh mục cửa hàng của ĐÚNG job (mã số trùng giữa
+  // các cửa hàng — HCMAB 186 = Canxi Hàn, HC COS 186 = Chăn xanh).
+  let sanPhamId: number | null = null;
+  let sanPhamTen: string | null = null;
+  if (chiTieu === "san_pham") {
+    const id = Number(input.sanPhamId);
+    const ch = await khoaCuaHang(projectId);
+    if (!Number.isInteger(id) || id <= 0 || ch == null) return { ok: false, error: "Chọn sản phẩm." };
+    const [p] = await db
+      .select({ name: nhanhProducts.name })
+      .from(nhanhProducts)
+      .where(and(eq(nhanhProducts.businessId, ch), eq(nhanhProducts.nhanhId, id)))
+      .limit(1);
+    if (!p) return { ok: false, error: "Sản phẩm không có trong danh mục của job." };
+    sanPhamId = id;
+    sanPhamTen = p.name;
+  }
   let tuNgay: string | null = null;
   let denNgay: string | null = null;
   if (ky === "khoang") {
@@ -124,7 +143,7 @@ export async function taoNhiemVu(input: {
   if (apDung === "chon" && userIds.length === 0) return { ok: false, error: "Chọn ít nhất một người." };
 
   await db.insert(nhiemVuThuong).values({
-    projectId, ten, moTa: (input.moTa ?? "").trim().slice(0, 300) || null, diem, chiTieu, mucTieu, ky, tuNgay, denNgay,
+    projectId, ten, moTa: (input.moTa ?? "").trim().slice(0, 300) || null, diem, chiTieu, mucTieu, sanPhamId, sanPhamTen, ky, tuNgay, denNgay,
     apDung, userIds, createdBy: ad.id,
   });
   revalidatePath("/thuong");
@@ -162,7 +181,9 @@ export async function traoNhiemVu(input: { projectId: number; nhiemVuId: number;
     return { ok: false, error: "Nhiệm vụ không áp dụng cho người này." };
   if (nv.chiTieu !== "tay") {
     const { from, to } = mocKy(ky);
-    const so = (await soLieuTheoTaiKhoan(projectId, from, to, ad)).get(userId) ?? { doanhThu: 0, soDon: 0, khachLam: 0, nhan: 0 };
+    const so =
+      (await soLieuTheoTaiKhoan(projectId, from, to, ad, nv.sanPhamId ? [nv.sanPhamId] : [])).get(userId) ??
+      { doanhThu: 0, soDon: 0, khachLam: 0, nhan: 0 };
     if (!tienDo(nv, so)?.dat) return { ok: false, error: "Người này chưa đạt chỉ tiêu trong kỳ." };
   }
   const lyDo = `Hoàn thành nhiệm vụ: ${nv.ten} (${ky.nhan})`;

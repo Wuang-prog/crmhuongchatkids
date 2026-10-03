@@ -1414,8 +1414,11 @@ export const nhiemVuThuong = pgTable(
     ten: text("ten").notNull(),
     moTa: text("mo_ta"),
     diem: integer("diem").notNull(),
-    chiTieu: text("chi_tieu").notNull().$type<"doanh_thu" | "so_don" | "khach_lam" | "tay">(),
+    chiTieu: text("chi_tieu").notNull().$type<"doanh_thu" | "so_don" | "khach_lam" | "san_pham" | "tay">(),
     mucTieu: bigint("muc_tieu", { mode: "number" }),
+    /** Chỉ tiêu 'san_pham' (migration 0072): nhanh_id trong danh mục cửa hàng của job + tên lúc đặt. */
+    sanPhamId: integer("san_pham_id"),
+    sanPhamTen: text("san_pham_ten"),
     ky: text("ky").notNull().$type<"ngay" | "tuan" | "thang" | "khoang">(),
     tuNgay: date("tu_ngay"),
     denNgay: date("den_ngay"),

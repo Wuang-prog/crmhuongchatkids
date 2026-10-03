@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { formatMoney } from "@/lib/format";
 import { docDiem, tienCuaDiem, NHAN_AP_DUNG, NHAN_CHI_TIEU, NHAN_KY, type ApDung, type ChiTieu, type KyNhiemVu } from "@/lib/thuong";
 import { doiNhiemVu, taoNhiemVu, tangThuong, traoNhiemVu, xoaThuong } from "./actions";
+import { ChonSanPham, type SanPhamChon } from "../lead/[id]/chon-san-pham";
 
 const oNhap =
   "border-input bg-card h-9 w-full rounded-lg border px-2 text-sm outline-none focus:border-ring focus:ring-3 focus:ring-ring/30 pointer-coarse:h-11";
@@ -91,13 +92,25 @@ export function FormThuong({ projectId, nguoi, chonSan }: { projectId: number; n
   );
 }
 
-export function FormNhiemVu({ projectId, nguoi, homNay }: { projectId: number; nguoi: NguoiChon[]; homNay: string }) {
+export function FormNhiemVu({
+  projectId,
+  nguoi,
+  homNay,
+  sanPham,
+}: {
+  projectId: number;
+  nguoi: NguoiChon[];
+  homNay: string;
+  /** Danh mục SP của cửa hàng job — chỉ tiêu "Sản phẩm (số lượng)". */
+  sanPham: SanPhamChon[];
+}) {
   const router = useRouter();
   const [ten, setTen] = useState("");
   const [moTa, setMoTa] = useState("");
   const [diem, setDiem] = useState("");
   const [chiTieu, setChiTieu] = useState<ChiTieu>("doanh_thu");
   const [mucTieu, setMucTieu] = useState("");
+  const [sanPhamId, setSanPhamId] = useState("");
   const [ky, setKy] = useState<KyNhiemVu>("ngay");
   const [tuNgay, setTuNgay] = useState(homNay);
   const [denNgay, setDenNgay] = useState(homNay);
@@ -108,7 +121,11 @@ export function FormNhiemVu({ projectId, nguoi, homNay }: { projectId: number; n
   function luu(e: React.FormEvent) {
     e.preventDefault();
     startTransition(async () => {
-      const r = await taoNhiemVu({ projectId, ten, moTa, diem, chiTieu, mucTieu, ky, tuNgay, denNgay, apDung, userIds: [...chon] });
+      if (chiTieu === "san_pham" && !sanPhamId) {
+        toast.error("Chọn sản phẩm.");
+        return;
+      }
+      const r = await taoNhiemVu({ projectId, ten, moTa, diem, chiTieu, mucTieu, sanPhamId, ky, tuNgay, denNgay, apDung, userIds: [...chon] });
       if (r.ok) {
         toast.success("Đã đặt nhiệm vụ");
         setTen("");
@@ -120,7 +137,14 @@ export function FormNhiemVu({ projectId, nguoi, homNay }: { projectId: number; n
     });
   }
 
-  const nhanMuc = chiTieu === "doanh_thu" ? "Doanh thu tối thiểu (₫)" : chiTieu === "so_don" ? "Số đơn tối thiểu" : "Số khách tối thiểu";
+  const nhanMuc =
+    chiTieu === "doanh_thu"
+      ? "Doanh thu tối thiểu (₫)"
+      : chiTieu === "so_don"
+        ? "Số đơn tối thiểu"
+        : chiTieu === "san_pham"
+          ? "Số lượng bán tối thiểu"
+          : "Số khách tối thiểu";
   const mucDoc = chiTieu === "doanh_thu" && mucTieu.trim() ? docDiem(mucTieu) : null;
 
   return (
@@ -148,6 +172,17 @@ export function FormNhiemVu({ projectId, nguoi, homNay }: { projectId: number; n
           <p className="text-muted-foreground self-end pb-2 text-[11px]">Admin tự bấm trao khi nhân viên hoàn thành.</p>
         )}
       </div>
+      {chiTieu === "san_pham" && (
+        <div className="space-y-1 text-xs">
+          <span className="text-muted-foreground font-semibold">Sản phẩm</span>
+          {sanPham.length > 0 ? (
+            <ChonSanPham ds={sanPham} value={sanPhamId} onChange={setSanPhamId} />
+          ) : (
+            <p className="text-destructive">Job chưa có danh mục sản phẩm Nhanh.</p>
+          )}
+          <span className="text-muted-foreground block text-[11px]">Đếm số lượng bán trong kỳ (đơn không huỷ/hoàn), không tính dòng quà tặng giá 0.</span>
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-2">
         <label className="space-y-1 text-xs">
           <span className="text-muted-foreground font-semibold">Kỳ</span>

@@ -50,6 +50,11 @@ describe("áp dụng + tiến độ", () => {
     });
     expect(tienDo({ chiTieu: "so_don", mucTieu: 4 }, { doanhThu: 0, soDon: 1, khachLam: 0 })?.phanTram).toBe(25);
     expect(tienDo({ chiTieu: "tay", mucTieu: null }, { doanhThu: 0, soDon: 0, khachLam: 0 })).toBeNull();
+    // Sản phẩm: đếm đúng mã đã chọn.
+    const nvSp = { chiTieu: "san_pham" as const, mucTieu: 10, sanPhamId: 186, sanPhamTen: "Canxi Hàn" };
+    expect(tienDo(nvSp, { doanhThu: 0, soDon: 0, khachLam: 0, slSp: { "186": 12, "25": 3 } })).toMatchObject({ giaTri: 12, dat: true });
+    expect(tienDo(nvSp, { doanhThu: 0, soDon: 0, khachLam: 0 })).toMatchObject({ giaTri: 0, dat: false });
+    expect(tienDo({ ...nvSp, sanPhamId: null }, { doanhThu: 0, soDon: 0, khachLam: 0 })).toBeNull();
   });
   it("hiệu quả cần đủ mẫu", () => {
     expect(hieuQua(1, 2)).toBeNull();
