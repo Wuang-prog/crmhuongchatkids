@@ -147,7 +147,7 @@ export default async function ThuongPage({ searchParams }: { searchParams: Promi
                       <Link href={`/ho-so-sale/${x.u.id}?ky=ngay&v=${ngay}`} className="font-medium hover:underline">{x.u.ten}</Link>
                       <span className="text-muted-foreground ml-1.5 text-xs">{NHAN_VAI_TRO[x.u.role] ?? x.u.role}</span>
                     </td>
-                    <td className="px-3 py-2 text-right font-semibold tabular-nums">{x.s.doanhThu > 0 ? formatMoney(x.s.doanhThu) : "—"}</td>
+                    <td className="px-3 py-2 text-right font-semibold whitespace-nowrap tabular-nums">{x.s.doanhThu > 0 ? formatMoney(x.s.doanhThu) : "—"}</td>
                     <td className="px-3 py-2 text-right tabular-nums">{x.s.soDon}</td>
                     <td className="px-3 py-2 text-right tabular-nums">{x.tiepCan}</td>
                     <td className="px-3 py-2 text-right tabular-nums">{x.hq != null ? `${x.hq}%` : "—"}</td>
