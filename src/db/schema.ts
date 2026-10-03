@@ -1403,6 +1403,56 @@ export const chiPhi = pgTable(
   (t) => [index("chi_phi_job_ngay_idx").on(t.projectId, t.ngay)],
 );
 
+/** Nhiệm vụ thưởng (migration 0071, 04/10/2026) — lib/thuong.ts. */
+export const nhiemVuThuong = pgTable(
+  "nhiem_vu_thuong",
+  {
+    id: serial("id").primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id),
+    ten: text("ten").notNull(),
+    moTa: text("mo_ta"),
+    diem: integer("diem").notNull(),
+    chiTieu: text("chi_tieu").notNull().$type<"doanh_thu" | "so_don" | "khach_lam" | "tay">(),
+    mucTieu: bigint("muc_tieu", { mode: "number" }),
+    ky: text("ky").notNull().$type<"ngay" | "tuan" | "thang" | "khoang">(),
+    tuNgay: date("tu_ngay"),
+    denNgay: date("den_ngay"),
+    apDung: text("ap_dung").notNull().default("tat_ca").$type<"tat_ca" | "sale" | "cham" | "chon">(),
+    userIds: integer("user_ids").array().notNull().default(sql`'{}'`),
+    dangChay: boolean("dang_chay").notNull().default(true),
+    createdBy: integer("created_by")
+      .notNull()
+      .references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("nhiem_vu_thuong_job_idx").on(t.projectId, t.dangChay)],
+);
+
+/** Điểm thưởng đã trao (1 điểm = 1.000₫) — migration 0071. */
+export const diemThuong = pgTable(
+  "diem_thuong",
+  {
+    id: serial("id").primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id),
+    diem: integer("diem").notNull(),
+    lyDo: text("ly_do").notNull(),
+    nhiemVuId: integer("nhiem_vu_id").references(() => nhiemVuThuong.id, { onDelete: "set null" }),
+    kyKey: text("ky_key"),
+    createdBy: integer("created_by")
+      .notNull()
+      .references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("diem_thuong_nguoi_idx").on(t.projectId, t.userId, t.createdAt.desc())],
+);
+
 /** % giá vốn trên doanh thu, theo job — cho "lợi nhuận tạm tính" (migration 0047). */
 export const cauHinhTaiChinh = pgTable("cau_hinh_tai_chinh", {
   projectId: integer("project_id")

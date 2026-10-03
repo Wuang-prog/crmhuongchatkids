@@ -43,6 +43,7 @@ import {
   NotebookPen,
   ClipboardList,
   UserSquare2,
+  Gift,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -99,6 +100,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         // 02/10/2026 — tình trạng TOÀN BỘ đơn (trạng thái Nhanh gửi về), lọc theo nhân viên.
         { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
         { href: "/resale", label: "Chăm sóc", Icon: HeartHandshake },
+        // 04/10/2026 — Thưởng: điểm (100 điểm = 100.000₫), nhiệm vụ; admin thưởng + phân tích.
+        { href: "/thuong", label: "Thưởng", Icon: Gift },
         // Hồ sơ 360 (chủ đưa mẫu 18/09/2026) — nhìn toàn cảnh một khách trước khi gọi.
         { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
       ],
@@ -167,6 +170,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         // 02/10/2026 — tình trạng TOÀN BỘ đơn (trạng thái Nhanh gửi về), lọc theo nhân viên.
         { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
         { href: "/resale", label: "Chăm sóc", Icon: HeartHandshake },
+        // 04/10/2026 — Thưởng: điểm (100 điểm = 100.000₫), nhiệm vụ; admin thưởng + phân tích.
+        { href: "/thuong", label: "Thưởng", Icon: Gift },
         { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
       ],
     },
@@ -211,6 +216,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         // 28/09/2026: Telesale không vào hộp thư page (lib/pham-vi-don.ts `xemHopThu`).
         // 01/10/2026: tra cứu mọi khách trong job (chỉ đọc — lib/scope.ts traCuuDuocKhach).
         { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
+        { href: "/thuong", label: "Thưởng", Icon: Gift },
       ],
     },
   ],
@@ -237,6 +243,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
           label: "Doanh số của tôi",
           Icon: BadgeDollarSign,
         },
+        { href: "/thuong", label: "Thưởng", Icon: Gift },
       ],
     },
   ],
@@ -251,6 +258,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
         { href: "/doanh-thu-team", label: "Doanh thu team", Icon: UsersRound },
         { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
+        { href: "/thuong", label: "Thưởng", Icon: Gift },
       ],
     },
   ],
@@ -265,12 +273,16 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/sales", label: "Bán hàng", Icon: ShoppingCart },
         { href: "/reconcile", label: "COD · đơn hàng", Icon: HandCoins },
         { href: "/chi-phi", label: "Marketing · chi phí", Icon: Receipt },
+        { href: "/thuong", label: "Thưởng", Icon: Gift },
       ],
     },
   ],
   kho: [
     {
-      items: [{ href: "/kho", label: "Kho · đơn hàng", Icon: Package }],
+      items: [
+        { href: "/kho", label: "Kho · đơn hàng", Icon: Package },
+        { href: "/thuong", label: "Thưởng", Icon: Gift },
+      ],
     },
   ],
   marketing: [
@@ -285,6 +297,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/reports/funnel", label: "Phễu", Icon: Filter },
         { href: "/reports/tin-nhan", label: "Phễu tin nhắn", Icon: MessagesSquare },
         { href: "/reports/product", label: "Sản phẩm", Icon: Package },
+        { href: "/thuong", label: "Thưởng", Icon: Gift },
       ],
     },
   ],
@@ -304,6 +317,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
           label: "Doanh số của tôi",
           Icon: BadgeDollarSign,
         },
+        { href: "/thuong", label: "Thưởng", Icon: Gift },
       ],
     },
   ],

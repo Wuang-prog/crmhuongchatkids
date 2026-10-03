@@ -356,6 +356,13 @@ Phase 2: cron nhắc quá hạn (CHƯA có kênh gửi — Zalo notify vẫn Pha
 - Nhập đơn gõ tay trên Nhanh: `channel.appOrderId` rỗng/"0" = gõ tay (đo 20 ngày: 333/333) → nhập ngay; có mã = CRM/app web tạo (145/146) → bỏ qua (CRM tự ghi). Chỉ khi không đọc được appOrderId mới chờ 10 phút.
 - Danh mục SP (giá bán, mã mới) đồng bộ 15 phút/lần; ô **Đơn giá** khi lên đơn sửa tay được, server dùng đúng giá sale nhập.
 
+## TAB THƯỞNG (04/10/2026, migration 0071)
+- `/thuong` (menu Vận hành của admin/QL; mọi vai trò khác có mục "Thưởng"; văn phòng qua `CHUNG` ở lib/vai-tro.ts). **1 điểm = 1.000₫** (100 điểm = 100k).
+- Bảng `diem_thuong` (người nhận, điểm, lý do, nhiem_vu_id + ky_key, người thưởng; UNIQUE (nhiem_vu_id, user_id, ky_key) chống trao đôi) và `nhiem_vu_thuong` (điểm, chỉ tiêu doanh_thu/so_don/khach_lam/tay + mức, kỳ ngay/tuan(ISO)/thang/khoang, áp dụng tat_ca/sale/cham/chon).
+- **Chỉ admin ghi** (thưởng, xoá, đặt/dừng/xoá nhiệm vụ, trao); QL xem phân tích. Đạt chỉ tiêu KHÔNG tự cộng — admin bấm "Trao", máy chủ đo lại chỉ tiêu (`traoNhiemVu`). Người nhận được thông báo đẩy (`guiThongBao`, loai null).
+- Phân tích ngày (`?ngay=`): doanh thu / đơn / khách tiếp cận / hiệu quả từng tài khoản — số cùng nguồn tab Sale & CSKH (`soLieuBanHang`, gán theo bảng nhân sự) + khách làm việc (`tongHoatDong`): `lib/thuong-db.ts` `soLieuTheoTaiKhoan`. Hiệu quả = đơn ÷ max(mess nhận/data giao, khách làm việc CRM), cần ≥ 3. Luật thuần + test: `lib/thuong.ts`.
+- Nhân viên: điểm tháng / tổng, nhiệm vụ áp dụng cho mình kèm tiến độ kỳ hiện tại, lịch sử nhận thưởng.
+
 ## ADMIN SỬA / XÓA KHÁCH (01/10/2026, migration 0066)
 - Hồ sơ `/khach-hang/[id]` (chỉ admin): **Sửa thông tin** (tên, SĐT, địa chỉ, ghi chú — nhật ký khách + `admin_audit` trước/sau; trùng SĐT chỉ cảnh báo) · **Xóa khách**: chưa có dấu vết tiền (`lib/khach-an-db.ts coDauVetTien`) → xóa hẳn (`deleteLeads`); đã có đơn/tái mua/chốt/gửi Meta → **ẨN** (`leads.an_luc/an_boi/an_ly_do`), khôi phục được (mục "Đã ẩn" `?an=1`).
 - Danh sách LÀM VIỆC dùng `locKhachLamViec(user)` (lib/khach-an.ts = khách sỉ + chưa ẩn). **Báo cáo/doanh thu giữ `hideWholesaleCond`** — khách ẩn vẫn là doanh thu thật. `canViewLead`: khách ẩn chỉ admin mở. Trang/truy vấn danh sách mới phải dùng `locKhachLamViec`.
