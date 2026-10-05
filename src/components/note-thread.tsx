@@ -26,7 +26,8 @@ type Note = {
   createdAt: string;
 };
 
-function NoteList({ leadId }: { leadId: number }) {
+// Dùng lại ở ô ghi chú nhanh (components/ghi-chu-nhanh.tsx — D0, 05/10/2026).
+export function NoteList({ leadId }: { leadId: number }) {
   const [notes, setNotes] = useState<Note[] | null>(null);
   const [error, setError] = useState(false);
 

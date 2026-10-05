@@ -12,6 +12,8 @@ import { PageHeader } from "@/components/page-header";
 import { NoProject } from "@/components/no-project";
 import { ViecHomNayClient } from "./viec-client";
 import { MOC_CHAM } from "@/lib/viec-cham";
+import { docD0 } from "@/lib/viec-d0";
+import { KhoiD0 } from "./d0-client";
 
 export const metadata = { title: "Việc cần làm hôm nay · HC CRM" };
 
@@ -34,9 +36,11 @@ export default async function ViecHomNayPage({
 
   const sp = await searchParams;
   const moc = (MOC_CHAM as readonly number[]).includes(Number(sp.moc)) ? Number(sp.moc) : null;
-  const [vh, staff] = await Promise.all([
+  const [vh, staff, d0] = await Promise.all([
     docViecHomNay({ user, vaiTro, projectId: project.id, mocQuaHan: moc ?? undefined }),
     getProjectResaleStaff(project.id),
+    // D0 — data page đẩy về hôm nay, đã có lịch sử mua (05/10/2026, clone từ Phạm Mộc Trang).
+    docD0({ user, vaiTro, projectId: project.id }),
   ]);
 
   return (
@@ -45,7 +49,7 @@ export default async function ViecHomNayPage({
         className="mb-3"
         icon={ListChecks}
         title="Việc cần làm hôm nay"
-        description={`${project.name} · chăm sóc sau giao hàng D3 · D7 · D15 · D30 · D45 · D60${vh.laQuanLy ? " · cả đội" : " · khách bạn phụ trách"}`}
+        description={`${project.name} · data page đẩy về hôm nay D0 · chăm sóc sau giao hàng D3 · D7 · D15 · D30 · D45 · D60${vh.laQuanLy ? " · cả đội" : " · khách bạn phụ trách"}`}
         actions={
           vh.laQuanLy ? (
             <Link href="/kich-ban-cham" className="text-primary text-xs font-semibold hover:underline">
@@ -54,6 +58,9 @@ export default async function ViecHomNayPage({
           ) : null
         }
       />
+      <div className="mb-5">
+        <KhoiD0 d0={d0} laQuanLy={vh.laQuanLy} />
+      </div>
       <ViecHomNayClient
         denHan={vh.denHan}
         quaHan={vh.quaHan}

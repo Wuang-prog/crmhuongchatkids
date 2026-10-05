@@ -364,6 +364,10 @@ Phase 2: cron nhắc quá hạn (CHƯA có kênh gửi — Zalo notify vẫn Pha
 - Nhân viên: điểm tháng / tổng, nhiệm vụ áp dụng cho mình kèm tiến độ kỳ hiện tại, lịch sử nhận thưởng.
 - **Chỉ tiêu Sản phẩm** (migration 0072, `san_pham_id` + `san_pham_ten`): chọn mã trong danh mục cửa hàng CỦA JOB (`khoaCuaHang` — mã số trùng giữa cửa hàng) bằng `ChonSanPham` của màn lên đơn; đếm SL bán theo mã trong kỳ (`soLieuTheoTaiKhoan(..., sanPhamIds)`: đơn tính doanh thu, gán người theo `chuDon`, BỎ dòng tiền ≤ 0 = quà tặng).
 
+## D0 Ở VIỆC CẦN LÀM HÔM NAY (05/10/2026 — clone từ CRM Phạm Mộc Trang)
+- Khối đầu `/viec-hom-nay`: khách **page đẩy về CRM từ 00:00 hôm nay** (`source_meta.tu_hop_thu`, theo `created_at`, KHÔNG theo ngày chia) **đã có lịch sử mua** (đơn chưa huỷ/hoàn của lead hoặc lead cùng SĐT trong job). Nhân viên thấy khách trong tay mình (chia gọi / giao chăm); admin/QL thấy cả job kể cả chưa chia. "Đã chăm" = người phụ trách gọi/ghi chú/chăm/đổi trạng thái/lên đơn/tái mua sau lúc về, hoặc đã nhắn khách trong hộp thư.
+- `lib/viec-d0.ts` (tên page đọc `page_ten` — HC, rồi `page_name` — Trang Mộc), `viec-hom-nay/d0-client.tsx`, nút `components/nut-zalo.tsx` (chỉ mở zalo.me — HC chưa có Hộp thư Zalo), `components/ghi-chu-nhanh.tsx` (ghi chú tự do + lịch sử, dùng `NoteList` export từ note-thread.tsx).
+
 ## ADMIN SỬA / XÓA KHÁCH (01/10/2026, migration 0066)
 - Hồ sơ `/khach-hang/[id]` (chỉ admin): **Sửa thông tin** (tên, SĐT, địa chỉ, ghi chú — nhật ký khách + `admin_audit` trước/sau; trùng SĐT chỉ cảnh báo) · **Xóa khách**: chưa có dấu vết tiền (`lib/khach-an-db.ts coDauVetTien`) → xóa hẳn (`deleteLeads`); đã có đơn/tái mua/chốt/gửi Meta → **ẨN** (`leads.an_luc/an_boi/an_ly_do`), khôi phục được (mục "Đã ẩn" `?an=1`).
 - Danh sách LÀM VIỆC dùng `locKhachLamViec(user)` (lib/khach-an.ts = khách sỉ + chưa ẩn). **Báo cáo/doanh thu giữ `hideWholesaleCond`** — khách ẩn vẫn là doanh thu thật. `canViewLead`: khách ẩn chỉ admin mở. Trang/truy vấn danh sách mới phải dùng `locKhachLamViec`.
