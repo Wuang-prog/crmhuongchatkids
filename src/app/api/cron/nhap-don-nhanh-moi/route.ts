@@ -22,10 +22,14 @@ export async function GET(req: NextRequest) {
     return jsonError(401, "unauthorized");
   }
 
-  // Quét bù (05/10/2026): ?soNgay=120 — chạy tay một lần khi job mới bật nhập đơn.
-  const soNgay = Math.min(180, Math.max(1, Number(req.nextUrl.searchParams.get("soNgay")) || 3));
+  // Quét bù (05/10/2026): ?soNgay=30&job=hcc — chạy tay một lần khi job mới bật nhập đơn.
+  // BẮT BUỘC kèm ?job= và tối đa 30 ngày: lần chạy 180 ngày không chỉ job đã kéo cả đơn kẹt
+  // "đang giao" từ tháng 4 của HCMAB về (đội doanh thu tháng cũ) — đã phải gỡ tay.
+  const jobBu = req.nextUrl.searchParams.get("job");
+  const soNgay = jobBu ? Math.min(30, Math.max(1, Number(req.nextUrl.searchParams.get("soNgay")) || 3)) : 3;
   const ketQua: Array<{ projectId: number; quet?: number; nhap?: number; khachMoi?: number; boQua?: string; loi?: string }> = [];
   for (const j of await cacJobDungNhanh()) {
+    if (jobBu && j.slug !== jobBu) continue;
     try {
       ketQua.push({ projectId: j.projectId, ...(await nhapDonNhanhMoi(j.projectId, j.cauHinh, soNgay)) });
     } catch (e) {
