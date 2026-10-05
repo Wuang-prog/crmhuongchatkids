@@ -26,6 +26,8 @@ import { cacJobDungNhanh } from "@/lib/nhanh-cred";
 const SO_NGAY_QUET = 3;
 /** Trần trang/lượt (100 đơn/trang) — Nhanh chặn tốc độ gắt. */
 const TRAN_TRANG = 10;
+/** Quét bù nhiều ngày: chia khung 10 ngày (mỗi khung tối đa TRAN_TRANG trang). */
+const KHUNG_NGAY = 10;
 
 function appOrderIdCua(raw: unknown): string | undefined {
   const ch = (raw as { channel?: { appOrderId?: unknown } } | null)?.channel;
@@ -35,18 +37,31 @@ function appOrderIdCua(raw: unknown): string | undefined {
 
 export type KetQuaDonNhanhMoi = { quet: number; nhap: number; khachMoi: number; boQua?: string };
 
-export async function nhapDonNhanhMoi(projectId: number, cred: NhanhCred): Promise<KetQuaDonNhanhMoi> {
-  const tra = dungTraCuu(await docNhanSuBanHang(projectId));
-  if (tra.theoNhanh.size === 0) return { quet: 0, nhap: 0, khachMoi: 0, boQua: "chua_noi_ten_nhanh" };
-  const tenDaNoi = new Set(tra.theoNhanh.keys());
+export async function nhapDonNhanhMoi(
+  projectId: number,
+  cred: NhanhCred & { dungChung?: boolean },
+  /** Số ngày quét (mặc định SO_NGAY_QUET). Quét bù: `?soNgay=` ở route cron. */
+  soNgay = SO_NGAY_QUET,
+): Promise<KetQuaDonNhanhMoi> {
+  // Cửa hàng Nhanh RIÊNG của job (HC COS, 05/10/2026): mọi đơn của cửa hàng là của job →
+  // nhập hết, không đợi khai tên NV (xem don-nhanh-moi-loc.ts). Cửa hàng chung giữ luật cũ.
+  let tenDaNoi: Set<string> | null = null;
+  if (cred.dungChung !== false) {
+    const tra = dungTraCuu(await docNhanSuBanHang(projectId));
+    if (tra.theoNhanh.size === 0) return { quet: 0, nhap: 0, khachMoi: 0, boQua: "chua_noi_ten_nhanh" };
+    tenDaNoi = new Set(tra.theoNhanh.keys());
+  }
 
-  const den = vnDateStr(new Date());
-  const tu = addDaysStr(den, -(SO_NGAY_QUET - 1));
+  const homNay = vnDateStr(new Date());
   const tatCa: NhanhOrderRow[] = [];
-  for (let trang = 1, tong = 1; trang <= tong && trang <= TRAN_TRANG; trang++) {
-    const r = await listNhanhOrders(tu, den, trang, 100, undefined, cred);
-    tong = r.totalPages;
-    tatCa.push(...r.orders);
+  for (let lui = 0; lui < Math.max(1, soNgay); lui += KHUNG_NGAY) {
+    const den = addDaysStr(homNay, -lui);
+    const tu = addDaysStr(homNay, -Math.min(soNgay, lui + KHUNG_NGAY) + 1);
+    for (let trang = 1, tong = 1; trang <= tong && trang <= TRAN_TRANG; trang++) {
+      const r = await listNhanhOrders(tu, den, trang, 100, undefined, cred);
+      tong = r.totalPages;
+      tatCa.push(...r.orders);
+    }
   }
   if (tatCa.length === 0) return { quet: 0, nhap: 0, khachMoi: 0 };
 
@@ -156,8 +171,10 @@ export async function nhapDonNhanhMoi(projectId: number, cred: NhanhCred): Promi
           type: "tao",
           content: `Tạo từ đơn lên trên Nhanh (${o.saleName}, ${phone})`,
         });
-      } else if (hit && hit.status !== "chot" && hit.status !== "len_don") {
+      } else if (hit && hit.status !== "chot" && hit.status !== "len_don" && taoLuc >= hit.createdAt) {
         // Giống luồng bấm "Lên đơn" trong CRM: khách đã có đơn thì lead lên `len_don`.
+        // Đơn CŨ HƠN lead (khách mua trước, nay nhắn page lại — quét bù) chỉ gắn làm lịch sử
+        // mua, KHÔNG kéo lead mới ra khỏi hàng chờ (05/10/2026).
         await tx
           .update(leads)
           .set({ status: "len_don", closedAt: sql`coalesce(${leads.closedAt}, ${taoLuc})`, updatedAt: new Date() })

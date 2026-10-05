@@ -7,6 +7,7 @@ import {
   Inbox,
   LoaderCircle,
   MessageCircle,
+  ShoppingBag,
   UserRoundCheck,
   UserRoundPlus,
 } from "lucide-react";
@@ -22,7 +23,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { formatMoney } from "@/lib/format";
+import { formatDate, formatMoney } from "@/lib/format";
 import { LeadQualityBadges } from "@/components/lead-quality-badges";
 import { LeadAge } from "@/components/lead-age";
 import { CallButton } from "@/components/call-button";
@@ -34,6 +35,7 @@ import {
   type LeadStatusValue,
 } from "@/lib/status-meta";
 import type { DupSuspect } from "@/lib/lead-quality";
+import type { TomTatMua } from "@/lib/lich-su-mua";
 
 type QueueLead = {
   id: number;
@@ -56,7 +58,27 @@ type QueueLead = {
   status?: LeadStatusValue;
   /** Hội thoại page mới nhất của khách (nếu khách đã nhắn page) — cho nút nhắn tin. */
   hoiThoaiId?: number | null;
+  /** Tóm tắt lịch sử mua theo SĐT (chỉ người được xem đơn) — null = chưa từng có đơn. */
+  mua?: TomTatMua | null;
 };
+
+/** Dòng lịch sử mua trên thẻ hàng chờ (05/10/2026). */
+function DongLichSuMua({ mua }: { mua: TomTatMua }) {
+  const phan: string[] = [];
+  if (mua.soDonGiao > 0) phan.push(`Đã mua ${mua.soDonGiao} đơn · ${formatMoney(mua.daMua)}`);
+  if (mua.dangXuLy > 0) phan.push(`${mua.dangXuLy} đơn đang xử lý`);
+  if (mua.huyHoan > 0) phan.push(`${mua.huyHoan} huỷ/hoàn`);
+  if (mua.donCuoi) phan.push(`gần nhất ${formatDate(mua.donCuoi)}`);
+  return (
+    <p
+      className="mt-1 flex items-start gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400"
+      title="Lịch sử mua theo SĐT (mọi hồ sơ cùng số trong job) — bấm tên khách để xem chi tiết"
+    >
+      <ShoppingBag className="mt-px size-3.5 shrink-0" aria-hidden />
+      <span>{phan.join(" · ")}</span>
+    </p>
+  );
+}
 
 /**
  * NHẮN TIN CHO KHÁCH từ hàng chờ (25/09/2026 — chủ: "thêm lựa chọn nhắn tin cho khách").
@@ -309,6 +331,7 @@ export function QueueClient({
                     ))}
                   </div>
                 )}
+                {l.mua && <DongLichSuMua mua={l.mua} />}
                 {/* ĐỒNG HỒ SLA — lead về bao lâu rồi. Ở hàng chờ đây là con số đắt
                     nhất: lead nằm đây càng lâu, tỉ lệ chốt càng rơi. */}
                 <LeadAge

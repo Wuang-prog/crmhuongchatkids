@@ -8,6 +8,11 @@
  *
  * Chỉ nhập đơn có TÊN NV Nhanh đã khai ở bảng nhân sự (`nhan_su_ban_hang.ten_nhanh`): đó là
  * đơn có chủ, cần cho doanh số từng người. Đơn tên lạ / tên chung "Telesale" giữ luật cũ.
+ *
+ * 05/10/2026 — CỬA HÀNG NHANH RIÊNG (HC COS): cả cửa hàng là của job → nhập MỌI đơn, không
+ * cần tên đã khai (`tenDaNoi = null`). Trước đó HC COS chưa khai tên nào → cron bỏ qua cả
+ * job, CRM chỉ có đơn đã GIAO THÀNH CÔNG; khách page có đơn đang giao / mới lên thì hàng chờ
+ * không hiện lịch sử mua (05/10: 37/71 số page có đơn trên Nhanh, CRM không có đơn nào).
  */
 import { chuanHoaTen } from "@/lib/nhan-su-ban-hang";
 import { normPhone, parseVn } from "@/lib/nhanh-sync-utils";
@@ -36,14 +41,15 @@ export const CHO_PHUT = 10;
 
 export function chonDonCanNhap(
   ds: DonNhanhMoi[],
-  tenDaNoi: Set<string>,
+  /** null = cửa hàng riêng của job: nhận mọi tên NV. */
+  tenDaNoi: Set<string> | null,
   daCo: Set<string>,
   now: Date = new Date(),
 ): DonNhanhMoi[] {
   const moc = now.getTime() - CHO_PHUT * 60_000;
   return ds.filter((o) => {
     if (!o.id || daCo.has(o.id)) return false;
-    if (!tenDaNoi.has(chuanHoaTen(o.saleName))) return false;
+    if (tenDaNoi && !tenDaNoi.has(chuanHoaTen(o.saleName))) return false;
     // Đơn hủy / hoàn không phải doanh số — không cần mang về.
     if (o.trangThai === "huy" || o.trangThai === "tra_hang") return false;
     if (doAppTao(o.appOrderId)) return false;

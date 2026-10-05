@@ -179,3 +179,58 @@ export async function docLichSuMua(leadId: number): Promise<LichSuMua | null> {
     })),
   };
 }
+
+/** Tóm tắt lịch sử mua của một khách — dòng ngắn trên thẻ hàng chờ. */
+export type TomTatMua = {
+  soDon: number;
+  soDonGiao: number;
+  dangXuLy: number;
+  huyHoan: number;
+  /** Tiền hàng các đơn ĐÃ GIAO. */
+  daMua: number;
+  /** Đơn gần nhất chưa huỷ/hoàn. */
+  donCuoi: string | null;
+};
+
+/**
+ * TÓM TẮT LỊCH SỬ MUA THEO SĐT cho cả trang (05/10/2026 — chủ: "hàng chờ, số lấy từ page
+ * chat chưa hiện lịch sử mua hàng"). Cùng phạm vi docLichSuMua: mọi hồ sơ cùng 9 số cuối
+ * trong job. Một truy vấn cho cả trang. Khoá Map = 9 số cuối SĐT.
+ */
+export async function tomTatMuaTheoSdt(projectId: number, phones: string[]): Promise<Map<string, TomTatMua>> {
+  const duoi = [...new Set(phones.map((p) => (p ?? "").replace(/\D/g, "").slice(-9)).filter((d) => d.length === 9))];
+  const ra = new Map<string, TomTatMua>();
+  if (duoi.length === 0) return ra;
+  const r = await db.execute<{
+    duoi: string;
+    so_don: number;
+    giao: number;
+    dang: number;
+    huy_hoan: number;
+    da_mua: string | null;
+    don_cuoi: string | null;
+  }>(sql`
+    select right(regexp_replace(coalesce(l.phone, ''), '[^0-9]', '', 'g'), 9) as duoi,
+           count(*)::int as so_don,
+           count(*) filter (where s.status = 'da_giao')::int as giao,
+           count(*) filter (where s.status in ('cho_xac_nhan', 'da_xac_nhan', 'dang_giao'))::int as dang,
+           count(*) filter (where s.status in ('huy', 'tra_hang'))::int as huy_hoan,
+           sum(${tienHangDonSql("s")}) filter (where s.status = 'da_giao') as da_mua,
+           max(s.created_at) filter (where s.status not in ('huy', 'tra_hang')) as don_cuoi
+    from shipping_orders s
+    join leads l on l.id = s.lead_id
+    where l.project_id = ${projectId} and s.is_mock = false and s.nhanh_order_id is not null
+      and right(regexp_replace(coalesce(l.phone, ''), '[^0-9]', '', 'g'), 9) in (${sql.join(duoi.map((d) => sql`${d}`), sql`, `)})
+    group by 1`);
+  for (const x of r.rows) {
+    ra.set(x.duoi, {
+      soDon: Number(x.so_don),
+      soDonGiao: Number(x.giao),
+      dangXuLy: Number(x.dang),
+      huyHoan: Number(x.huy_hoan),
+      daMua: so(x.da_mua),
+      donCuoi: x.don_cuoi ? new Date(x.don_cuoi).toISOString() : null,
+    });
+  }
+  return ra;
+}

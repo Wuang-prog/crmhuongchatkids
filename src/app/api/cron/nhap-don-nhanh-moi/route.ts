@@ -22,10 +22,12 @@ export async function GET(req: NextRequest) {
     return jsonError(401, "unauthorized");
   }
 
+  // Quét bù (05/10/2026): ?soNgay=120 — chạy tay một lần khi job mới bật nhập đơn.
+  const soNgay = Math.min(180, Math.max(1, Number(req.nextUrl.searchParams.get("soNgay")) || 3));
   const ketQua: Array<{ projectId: number; quet?: number; nhap?: number; khachMoi?: number; boQua?: string; loi?: string }> = [];
   for (const j of await cacJobDungNhanh()) {
     try {
-      ketQua.push({ projectId: j.projectId, ...(await nhapDonNhanhMoi(j.projectId, j.cauHinh)) });
+      ketQua.push({ projectId: j.projectId, ...(await nhapDonNhanhMoi(j.projectId, j.cauHinh, soNgay)) });
     } catch (e) {
       // Một job lỗi không chặn job khác; trả 200 kèm lỗi (curl -f chỉ ghi "exit 22").
       console.error(`[cron nhap-don-nhanh-moi] job ${j.projectId} lỗi:`, e);

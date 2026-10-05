@@ -43,4 +43,9 @@ describe("chonDonCanNhap", () => {
   it("đơn đã giao vẫn nhận (giao trong ngày, chưa tới lượt import 2h sáng)", () => {
     expect(chonDonCanNhap([don({ trangThai: "da_giao" })], ten, new Set(), now)).toHaveLength(1);
   });
+
+  it("cửa hàng riêng (tenDaNoi null): nhận mọi tên NV, vẫn bỏ huỷ/hoàn", () => {
+    expect(chonDonCanNhap([don({ saleName: "Ai đó lạ" })], null, new Set(), now)).toHaveLength(1);
+    expect(chonDonCanNhap([don({ saleName: "Ai đó lạ", trangThai: "tra_hang" })], null, new Set(), now)).toEqual([]);
+  });
 });

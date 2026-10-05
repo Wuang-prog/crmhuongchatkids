@@ -17,6 +17,7 @@ import { QueueClient } from "./queue-client";
 import { NoProject } from "@/components/no-project";
 import { xemToanBoDon } from "@/lib/pham-vi-don";
 import { locKhachLamViec } from "@/lib/khach-an";
+import { tomTatMuaTheoSdt } from "@/lib/lich-su-mua";
 
 export const metadata = { title: "Hàng chờ chưa chia · HC CRM" };
 
@@ -125,6 +126,13 @@ export default async function QueuePage({
     for (const h of ht) if (h.leadId != null) hoiThoaiTheoLead.set(h.leadId, h.id);
   }
 
+  // LỊCH SỬ MUA trên thẻ (05/10/2026 — chủ: "số lấy từ page chat chưa hiện lịch sử mua").
+  // Người chia data không được xem lịch sử mua (lib/pham-vi-don.ts) → chỉ khi xemHet.
+  const muaTheoSdt = xemHet
+    ? await tomTatMuaTheoSdt(project.id, [...rows, ...orphanRows].map((l) => l.phone))
+    : new Map();
+  const muaCua = (phone: string) => muaTheoSdt.get(phone.replace(/\D/g, "").slice(-9)) ?? null;
+
   const dupMap = findDuplicateSuspects(
     rows.map((l) => ({
       id: l.id,
@@ -192,6 +200,7 @@ export default async function QueuePage({
             invalidPhone: !isValidVnPhone(l.phone),
             dupOf: dupMap.get(l.id) ?? null,
             hoiThoaiId: hoiThoaiTheoLead.get(l.id) ?? null,
+            mua: muaCua(l.phone),
           }))}
           telesales={telesales}
           currentUser={{ id: user.id, displayName: user.displayName }}
@@ -244,6 +253,7 @@ export default async function QueuePage({
                 invalidPhone: !isValidVnPhone(l.phone),
                 dupOf: orphanDupMap.get(l.id) ?? null,
                 hoiThoaiId: hoiThoaiTheoLead.get(l.id) ?? null,
+                mua: muaCua(l.phone),
               }))}
               telesales={telesales}
               currentUser={{ id: user.id, displayName: user.displayName }}
