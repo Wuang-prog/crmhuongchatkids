@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BadgeDollarSign, ClipboardList, Download, Percent, ShoppingBag, UsersRound } from "lucide-react";
+import { BadgeDollarSign, ClipboardList, Download, Layers, Percent, ShoppingBag, Store, UsersRound } from "lucide-react";
 import type { User } from "@/db/schema";
 import type { Ky } from "@/lib/ky-loc";
 import { soLieuKyNhanh } from "@/lib/bao-cao-tong-the";
@@ -23,7 +23,7 @@ export async function BaoCaoKy({ projectId, ky, user }: { projectId: number; ky:
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <TheSo
           Icon={BadgeDollarSign}
-          nhan={`Doanh thu ${ky.nhan}`}
+          nhan={s.san ? `Doanh thu đội bán · ${ky.nhan}` : `Doanh thu ${ky.nhan}`}
           giaTri={formatMoneyCompact(s.doanhThu.doanhThu)}
           phu={<SoKyTruoc nay={s.doanhThu.doanhThu} truoc={s.doanhThuTruoc.doanhThu} nhan={s.kyTruoc.nhan} />}
         />
@@ -47,6 +47,45 @@ export async function BaoCaoKy({ projectId, ky, user }: { projectId: number; ky:
           phu={`đã mua ${s.lead.daMua} · chốt ${pct(s.lead.tiLeChot)}`}
         />
       </div>
+      {/* DOANH THU THEO NGUỒN (05/10/2026): Shopee đứng riêng + tổng hai nguồn. Thẻ trên
+          vẫn là doanh thu đội bán (đơn CRM/Nhanh) — Shopee không gắn khách/nhân viên. */}
+      {s.san && (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Link href={`/doanh-thu-shopee?${q}`} className="block">
+            <TheSo
+              Icon={Store}
+              nhan={`Doanh thu Shopee · ${ky.nhan}`}
+              giaTri={formatMoneyCompact(s.san.nay.doanhThu)}
+              mau="text-orange-600 dark:text-orange-400"
+              phu={<SoKyTruoc nay={s.san.nay.doanhThu} truoc={s.san.truoc.doanhThu} nhan={s.kyTruoc.nhan} />}
+            />
+          </Link>
+          <TheSo
+            Icon={ShoppingBag}
+            nhan="Đơn Shopee"
+            giaTri={s.san.nay.soDon.toLocaleString("vi-VN")}
+            phu={`thực nhận ${formatMoneyCompact(s.san.nay.thucNhan)} · huỷ/hoàn ${s.san.nay.huyHoan}`}
+          />
+          <TheSo
+            Icon={Layers}
+            nhan="Tổng doanh thu (2 nguồn)"
+            giaTri={formatMoneyCompact(s.doanhThu.doanhThu + s.san.nay.doanhThu)}
+            phu={
+              <SoKyTruoc
+                nay={s.doanhThu.doanhThu + s.san.nay.doanhThu}
+                truoc={s.doanhThuTruoc.doanhThu + s.san.truoc.doanhThu}
+                nhan={s.kyTruoc.nhan}
+              />
+            }
+          />
+          <TheSo
+            Icon={Percent}
+            nhan="Tỷ trọng nguồn"
+            giaTri={pct(tiLe(s.san.nay.doanhThu, s.doanhThu.doanhThu + s.san.nay.doanhThu))}
+            phu={`Shopee · đội bán ${pct(tiLe(s.doanhThu.doanhThu, s.doanhThu.doanhThu + s.san.nay.doanhThu))}`}
+          />
+        </div>
+      )}
       <div className="flex flex-wrap gap-2">
         <Link
           href={`/bao-cao-tong-the?${q}`}

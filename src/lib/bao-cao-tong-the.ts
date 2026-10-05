@@ -349,13 +349,26 @@ export async function baoCaoTongThe(projectId: number, ky: Ky, user: Pick<User, 
  */
 export async function soLieuKyNhanh(projectId: number, ky: Ky, user: Pick<User, "role">) {
   const kyTruoc = kyTruocCua(ky);
-  const [dt, dtT, trangThai, lead] = await Promise.all([
+  const [dt, dtT, trangThai, lead, coSan] = await Promise.all([
     doanhThuDonNhanh(projectId, ky.from, ky.to, user),
     doanhThuDonNhanh(projectId, kyTruoc.from, kyTruoc.to, user),
     donTheoTrangThai(projectId, ky, user),
     phieuLead(projectId, ky, user),
+    coDonSan(projectId),
   ]);
+  // Shopee (05/10/2026 — chủ: "Tôi muốn thêm vào Dashboard"): nguồn riêng, null = job không bán sàn.
+  const san = coSan
+    ? await Promise.all([tongDoanhThuSan(projectId, ky.from, ky.to), tongDoanhThuSan(projectId, kyTruoc.from, kyTruoc.to)])
+    : null;
   const tongDonLen = trangThai.reduce((t, x) => t + x.soDon, 0);
   const soDonHuyHoan = trangThai.filter((t) => t.status === "huy" || t.status === "tra_hang").reduce((t, x) => t + x.soDon, 0);
-  return { kyTruoc, doanhThu: tb(dt), doanhThuTruoc: tb(dtT), tongDonLen, soDonHuyHoan, lead };
+  return {
+    kyTruoc,
+    doanhThu: tb(dt),
+    doanhThuTruoc: tb(dtT),
+    tongDonLen,
+    soDonHuyHoan,
+    lead,
+    san: san ? { nay: san[0], truoc: san[1] } : null,
+  };
 }
