@@ -5,6 +5,7 @@ import { careTasks, leadActivities, leads } from "@/db/schema";
 import { getMemberProjectIds, jsonError, requireApiUser } from "@/lib/api";
 import { blockedWholesale } from "@/lib/wholesale";
 import { MocCham, NHAN_MOC } from "@/lib/viec-cham";
+import { laChamChung } from "@/lib/cham-chung";
 
 /**
  * Cập nhật một việc chăm.
@@ -20,7 +21,7 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const { user, error } = await requireApiUser("admin", "ql", "sale", "resale");
+    const { user, error } = await requireApiUser("admin", "ql", "sale", "resale", "cskh");
     if (error) return error;
 
     const { id } = await params;
@@ -49,9 +50,12 @@ export async function PATCH(
     // 28/09/2026 — PHÂN CÔNG: nhân viên chỉ cập nhật việc của khách mình phụ trách
     // (resale_user_id). Khách chưa có ai phụ trách nằm ở "Chờ phân công" — QL/admin chia
     // trước; nhân viên không tự nhận qua đổi ID.
+    // 05/10/2026 — JOB CHĂM CHUNG (HC COS, lib/cham-chung.ts): khách chưa ai phụ trách thì
+    // cả đội cập nhật được việc (ai làm ghi người đó).
     if (
-      (user.role === "sale" || user.role === "resale") &&
-      lead.resaleUserId !== user.id
+      (user.role === "sale" || user.role === "resale" || user.role === "cskh") &&
+      lead.resaleUserId !== user.id &&
+      !(lead.resaleUserId == null && (await laChamChung(lead.projectId)))
     ) {
       return jsonError(403, "not_your_lead");
     }

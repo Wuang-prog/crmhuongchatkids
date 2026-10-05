@@ -368,6 +368,11 @@ Phase 2: cron nhắc quá hạn (CHƯA có kênh gửi — Zalo notify vẫn Pha
 - Khối đầu `/viec-hom-nay`: khách **page đẩy về CRM từ 00:00 hôm nay** (`source_meta.tu_hop_thu`, theo `created_at`, KHÔNG theo ngày chia) **đã có lịch sử mua** (đơn chưa huỷ/hoàn của lead hoặc lead cùng SĐT trong job). Nhân viên thấy khách trong tay mình (chia gọi / giao chăm); admin/QL thấy cả job kể cả chưa chia. "Đã chăm" = người phụ trách gọi/ghi chú/chăm/đổi trạng thái/lên đơn/tái mua sau lúc về, hoặc đã nhắn khách trong hộp thư.
 - `lib/viec-d0.ts` (tên page đọc `page_ten` — HC, rồi `page_name` — Trang Mộc), `viec-hom-nay/d0-client.tsx`, nút `components/nut-zalo.tsx` (chỉ mở zalo.me — HC chưa có Hộp thư Zalo), `components/ghi-chu-nhanh.tsx` (ghi chú tự do + lịch sử, dùng `NoteList` export từ note-thread.tsx).
 
+## CHĂM CHUNG THEO JOB (05/10/2026, migration 0073 — bật cho HC COS)
+- Chủ: "chia data chờ phân công về các D trong việc cần làm hôm nay ở HC COS". HC COS 10.310 khách, 0 khách có `resale_user_id` → 1.051 việc D3…D60 dồn hết vào "Chờ phân công" (chỉ QL thấy).
+- Cờ `projects.cham_chung` (`lib/cham-chung.ts` `laChamChung`): việc của khách CHƯA AI PHỤ TRÁCH xếp thẳng vào các D (đến hạn + quá hạn) cho cả đội job, không còn "Chờ phân công"; nhân viên (sale/resale/cskh) mở chi tiết, xem SP đã mua, cập nhật việc đó (`docViecHomNay`, `docChiTietViec`, PATCH `/api/care-tasks/[id]`); D0 cũng hiện khách chưa ai giữ. Khách đã có người phụ trách vẫn chỉ người đó thấy. CSKH (`cskh`) vào được `/viec-hom-nay` + có mục menu.
+- Job khác (HCMAB) cờ tắt → luật cũ. Bật/tắt: `update projects set cham_chung = … where slug = …`.
+
 ## ADMIN SỬA / XÓA KHÁCH (01/10/2026, migration 0066)
 - Hồ sơ `/khach-hang/[id]` (chỉ admin): **Sửa thông tin** (tên, SĐT, địa chỉ, ghi chú — nhật ký khách + `admin_audit` trước/sau; trùng SĐT chỉ cảnh báo) · **Xóa khách**: chưa có dấu vết tiền (`lib/khach-an-db.ts coDauVetTien`) → xóa hẳn (`deleteLeads`); đã có đơn/tái mua/chốt/gửi Meta → **ẨN** (`leads.an_luc/an_boi/an_ly_do`), khôi phục được (mục "Đã ẩn" `?an=1`).
 - Danh sách LÀM VIỆC dùng `locKhachLamViec(user)` (lib/khach-an.ts = khách sỉ + chưa ẩn). **Báo cáo/doanh thu giữ `hideWholesaleCond`** — khách ẩn vẫn là doanh thu thật. `canViewLead`: khách ẩn chỉ admin mở. Trang/truy vấn danh sách mới phải dùng `locKhachLamViec`.

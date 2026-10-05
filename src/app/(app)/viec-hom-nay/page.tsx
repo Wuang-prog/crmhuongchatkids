@@ -28,7 +28,8 @@ export default async function ViecHomNayPage({
   searchParams: Promise<{ moc?: string }>;
 }) {
   const user = await requireUser();
-  requireRolePage(user, ["admin", "ql", "sale", "resale"]);
+  // + CSKH (05/10/2026): job chăm chung (HC COS) giao việc D cho CSKH — lib/cham-chung.ts.
+  requireRolePage(user, ["admin", "ql", "sale", "resale", "cskh"]);
   const { project } = await getSelectedProject(user);
   if (!project) return <NoProject coTheTao={user.role === "admin"} />;
   const vaiTro = await getProjectRole(user, project.id);

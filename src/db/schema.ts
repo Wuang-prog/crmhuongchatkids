@@ -71,6 +71,8 @@ export const projects = pgTable("projects", {
   name: text("name").notNull(),
   slug: text("slug").notNull().unique(),
   webhookSecret: text("webhook_secret").notNull(),
+  /** Chăm chung (migration 0073): việc chăm của khách chưa ai phụ trách xếp vào các D cho cả đội — lib/cham-chung.ts. */
+  chamChung: boolean("cham_chung").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),

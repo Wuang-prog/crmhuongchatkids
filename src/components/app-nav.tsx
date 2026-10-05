@@ -235,6 +235,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
     {
       items: [
         { href: "/dashboard-cskh", label: "Dashboard", Icon: Gauge },
+        // 05/10/2026 — job chăm chung (HC COS): CSKH làm việc D3…D60 + D0.
+        { href: "/viec-hom-nay", label: "Việc cần làm hôm nay", Icon: ListChecks },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
         { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
         { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },

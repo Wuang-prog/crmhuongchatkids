@@ -14,6 +14,7 @@ import { MOC_CHAM } from "@/lib/viec-cham";
 import { chonKichBan, noiDungMoc, type KichBan, type NoiDungMoc } from "@/lib/kich-ban-cham";
 import { cheLichSuMua } from "@/lib/pham-vi-don";
 import type { VaiTroHieuDung } from "@/lib/scope";
+import { laChamChung } from "@/lib/cham-chung";
 
 // ════════════════════════════════════════════════════════════════════════════
 // TAB "VIỆC CẦN LÀM HÔM NAY" (28/09/2026 — chủ đặc tả)
@@ -118,10 +119,21 @@ export async function docViecHomNay(opts: {
   const cuoi = new Date(dau.getTime() + 86_400_000);
   const laQuanLy = opts.vaiTro === "admin" || opts.vaiTro === "project_admin" || opts.vaiTro === "ql";
   const laAdmin = opts.user.role === "admin";
-  // Người xem thấy sản phẩm khi là admin hoặc chính người phụ trách khách.
-  const xemSanPham = (r: DongDb) => laAdmin || Number(r.resale_user_id) === opts.user.id;
+  // CHĂM CHUNG (05/10/2026, HC COS): khách chưa ai phụ trách → việc vào thẳng các D cho cả
+  // đội (không qua "Chờ phân công"); ai mở việc cũng là người đang chăm khách đó.
+  const chamChung = await laChamChung(opts.projectId);
+  // Người xem thấy sản phẩm khi là admin hoặc chính người phụ trách khách (job chăm chung:
+  // cả khách chưa ai phụ trách — người gọi cần biết khách đã mua gì).
+  const xemSanPham = (r: DongDb) =>
+    laAdmin || Number(r.resale_user_id) === opts.user.id || (chamChung && r.resale_user_id == null);
 
-  const phamVi = laQuanLy ? sql`` : sql`and l.resale_user_id = ${opts.user.id}`;
+  const phamVi = laQuanLy
+    ? sql``
+    : chamChung
+      ? sql`and (l.resale_user_id = ${opts.user.id} or l.resale_user_id is null)`
+      : sql`and l.resale_user_id = ${opts.user.id}`;
+  // Quá hạn: job thường chỉ việc ĐÃ có người phụ trách (chưa ai → "Chờ phân công").
+  const coNguoi = chamChung ? sql`` : sql`and l.resale_user_id is not null`;
   const coBan = sql`
     from care_tasks t
     join leads l on l.id = t.lead_id
@@ -141,13 +153,13 @@ export async function docViecHomNay(opts: {
       and t.due_at >= ${dau} and t.due_at < ${cuoi}
       order by t.moc, l.name`),
     db.execute<DongDb>(sql`select ${cot} ${coBan}
-      and t.due_at < ${dau} and l.resale_user_id is not null
+      and t.due_at < ${dau} ${coNguoi}
       ${phamVi}
       ${opts.mocQuaHan ? sql`and t.moc = ${opts.mocQuaHan}` : sql``}
       order by t.due_at desc
       limit ${GIOI_HAN_QUA_HAN}`),
     db.execute<{ n: number }>(sql`select count(*)::int as n ${coBan}
-      and t.due_at < ${dau} and l.resale_user_id is not null ${phamVi}
+      and t.due_at < ${dau} ${coNguoi} ${phamVi}
       ${opts.mocQuaHan ? sql`and t.moc = ${opts.mocQuaHan}` : sql``}`),
   ]);
 
@@ -156,14 +168,15 @@ export async function docViecHomNay(opts: {
   for (const r of homNay.rows) {
     const v = doiViec(r, xemSanPham, bayGio);
     if (r.resale_user_id == null) {
-      if (laQuanLy) choPhanCong.push(v);
+      if (chamChung) denHan[v.moc]?.push(v);
+      else if (laQuanLy) choPhanCong.push(v);
       continue;
     }
     if (!laQuanLy && Number(r.resale_user_id) !== opts.user.id) continue;
     denHan[v.moc]?.push(v);
   }
   // Chờ phân công gồm cả việc quá hạn chưa ai nhận (QL/admin cần thấy để chia).
-  if (laQuanLy) {
+  if (laQuanLy && !chamChung) {
     const chuaAi = await db.execute<DongDb>(sql`select ${cot} ${coBan}
       and t.due_at < ${dau} and l.resale_user_id is null
       order by t.due_at desc limit ${GIOI_HAN_QUA_HAN}`);
@@ -204,10 +217,11 @@ export async function docChiTietViec(opts: {
   const d = r.rows[0];
   if (!d || !opts.vaiTro) return null;
   const laQuanLy = opts.vaiTro === "admin" || opts.vaiTro === "project_admin" || opts.vaiTro === "ql";
-  if (!laQuanLy && Number(d.resale_user_id) !== opts.user.id) return null;
+  const chungChuaAi = d.resale_user_id == null && (await laChamChung(Number(d.project_id)));
+  if (!laQuanLy && Number(d.resale_user_id) !== opts.user.id && !chungChuaAi) return null;
 
   const laAdmin = opts.user.role === "admin";
-  const viec = doiViec(d, (x) => laAdmin || Number(x.resale_user_id) === opts.user.id, new Date());
+  const viec = doiViec(d, (x) => laAdmin || Number(x.resale_user_id) === opts.user.id || chungChuaAi, new Date());
 
   const [dsKichBan, hoiThoai, viecCu, ghiChu] = await Promise.all([
     db

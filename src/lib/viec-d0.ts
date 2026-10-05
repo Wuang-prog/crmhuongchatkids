@@ -4,6 +4,7 @@ import { db } from "@/db";
 import type { User } from "@/db/schema";
 import type { VaiTroHieuDung } from "@/lib/scope";
 import { dauNgayVn, soNgayTre } from "@/lib/viec-hom-nay";
+import { laChamChung } from "@/lib/cham-chung";
 
 // ════════════════════════════════════════════════════════════════════════════
 // 05/10/2026 — CLONE từ CRM Phạm Mộc Trang (chủ: "clone mục D0 qua HCKIDS"). Khác bản gốc:
@@ -58,9 +59,13 @@ export async function docD0(opts: {
   const dau = dauNgayVn(bayGio);
   const laQuanLy = opts.vaiTro === "admin" || opts.vaiTro === "project_admin" || opts.vaiTro === "ql";
   const anSi = opts.user.role === "admin" ? sql`` : sql`and l.wholesale = false`;
+  // Job chăm chung (HC COS, 05/10/2026): khách chưa ai giữ cũng hiện cho cả đội.
+  const chamChung = !laQuanLy && (await laChamChung(opts.projectId));
   const phamVi = laQuanLy
     ? sql`true`
-    : sql`(l.assigned_to = ${opts.user.id} or l.resale_user_id = ${opts.user.id})`;
+    : chamChung
+      ? sql`(l.assigned_to = ${opts.user.id} or l.resale_user_id = ${opts.user.id} or (l.assigned_to is null and l.resale_user_id is null))`
+      : sql`(l.assigned_to = ${opts.user.id} or l.resale_user_id = ${opts.user.id})`;
   const nguoi = laQuanLy
     ? sql`coalesce(l.assigned_to, l.resale_user_id)`
     : sql`${opts.user.id}::int`;
