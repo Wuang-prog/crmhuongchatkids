@@ -111,6 +111,15 @@ export async function layCauHinhNhanh(
   return null;
 }
 
+/**
+ * Job có phải CHỦ cửa hàng Nhanh của nó không (05/10/2026 — đơn sàn, lib/don-san.ts): cửa hàng
+ * riêng → có; cửa hàng chung (biến môi trường) → chỉ job cũ (HCMAB). HC3DO bật cờ dùng chung
+ * cửa hàng HCMAB thì KHÔNG — tránh một đơn Shopee đếm cho hai job.
+ */
+export function laChuCuaHang(slug: string, c: CauHinhNhanh): boolean {
+  return !c.dungChung || slug === JOB_CU;
+}
+
 /** Có dùng được Nhanh cho job này không (thay cho isNhanhV3Configured toàn cục). */
 export async function nhanhSanSang(projectId: number): Promise<boolean> {
   return (await layCauHinhNhanh(projectId)) !== null;

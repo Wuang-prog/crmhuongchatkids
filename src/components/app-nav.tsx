@@ -44,6 +44,7 @@ import {
   ClipboardList,
   UserSquare2,
   Gift,
+  Store,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -120,6 +121,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         // 02/10/2026 — báo cáo cho chủ: doanh thu, chi phí, SP bán chạy/chậm, nhân viên + Excel.
         { href: "/bao-cao-tong-the", label: "Báo cáo tổng thể", Icon: ClipboardList },
         { href: "/reports/monthly", label: "Doanh số", Icon: ChartColumn },
+        // 05/10/2026 — doanh thu Shopee (đơn sàn kéo từ Nhanh), nguồn tách riêng.
+        { href: "/doanh-thu-shopee", label: "Doanh thu Shopee", Icon: Store },
         // 25/09/2026 — chủ: "tag riêng Sale" + "tab marketing-chi phí".
         { href: "/sale", label: "Sale & CSKH", Icon: Contact },
         // 02/10/2026 — hồ sơ từng nhân viên: doanh thu theo kỳ, hoạt động từng ngày, hiệu quả chăm.
@@ -182,6 +185,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         // 02/10/2026 — báo cáo cho chủ: doanh thu, chi phí, SP bán chạy/chậm, nhân viên + Excel.
         { href: "/bao-cao-tong-the", label: "Báo cáo tổng thể", Icon: ClipboardList },
         { href: "/reports/monthly", label: "Doanh số", Icon: ChartColumn },
+        // 05/10/2026 — doanh thu Shopee (đơn sàn kéo từ Nhanh), nguồn tách riêng.
+        { href: "/doanh-thu-shopee", label: "Doanh thu Shopee", Icon: Store },
         { href: "/sale", label: "Sale & CSKH", Icon: Contact },
         // 02/10/2026 — hồ sơ từng nhân viên: doanh thu theo kỳ, hoạt động từng ngày, hiệu quả chăm.
         { href: "/ho-so-sale", label: "Hồ sơ Sale", Icon: UserSquare2 },
@@ -272,6 +277,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/dashboard", label: "Dashboard", Icon: LayoutDashboard },
         { href: "/bao-cao-tong-the", label: "Báo cáo tổng thể", Icon: ClipboardList },
         { href: "/reports/monthly", label: "Doanh số", Icon: ChartColumn },
+        // 05/10/2026 — doanh thu Shopee (đơn sàn kéo từ Nhanh), nguồn tách riêng.
+        { href: "/doanh-thu-shopee", label: "Doanh thu Shopee", Icon: Store },
         { href: "/sales", label: "Bán hàng", Icon: ShoppingCart },
         { href: "/reconcile", label: "COD · đơn hàng", Icon: HandCoins },
         { href: "/chi-phi", label: "Marketing · chi phí", Icon: Receipt },

@@ -8,7 +8,8 @@ import { db } from "@/db";
 import { eq } from "drizzle-orm";
 import { nhanhSettings, projects } from "@/db/schema";
 import { jsonError } from "@/lib/api";
-import { cacJobDungNhanh } from "@/lib/nhanh-cred";
+import { cacJobDungNhanh, laChuCuaHang } from "@/lib/nhanh-cred";
+import { dongBoDonSan } from "@/lib/don-san";
 import { importNhanhSuccessOrders } from "@/lib/nhanh-import-success";
 import { addDaysStr, vnDateStr } from "@/lib/nhanh-sync-utils";
 
@@ -166,6 +167,19 @@ export async function GET(req: NextRequest) {
     }
   }
 
+  // ĐƠN SÀN (Shopee, 05/10/2026 — lib/don-san.ts): quét lại 30 ngày để cập nhật trạng thái
+  // giao / huỷ / hoàn (cron 10 phút chỉ thấy đơn 3 ngày gần nhất).
+  const donSan: Array<{ projectId: number; quet?: number; san?: number; loi?: string }> = [];
+  for (const j of dsJob) {
+    if (!laChuCuaHang(j.slug, j.cauHinh)) continue;
+    try {
+      donSan.push({ projectId: j.projectId, ...(await dongBoDonSan(j.projectId, j.cauHinh, 30)) });
+    } catch (e) {
+      console.error(`[cron import-nhanh] đơn sàn job ${j.projectId} lỗi:`, e);
+      donSan.push({ projectId: j.projectId, loi: e instanceof Error ? e.message : String(e) });
+    }
+  }
+
   await ghiNhipCron("import-nhanh-success", true);
   // Đơn vừa import xong → Purchase có value lên Meta ngay (còn trong cửa sổ 7 ngày).
   const capiDonNhanh = await banPurchaseDonNhanhConThieu(80).catch((e) => ({
@@ -176,6 +190,7 @@ export async function GET(req: NextRequest) {
   }));
   return NextResponse.json({
     capiDonNhanh,
+    donSan,
     ok: true,
     ts: new Date().toISOString(),
     projects: results,

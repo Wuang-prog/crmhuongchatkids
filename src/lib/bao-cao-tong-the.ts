@@ -12,6 +12,7 @@ import type { PhanTichSp } from "@/lib/phan-tich-san-pham";
 import { soLieuMoiNguoi, type SoNguoi } from "@/lib/doanh-thu-team";
 import { dongSpSql, donTinhDoanhThuSql, maDongSql, slDongSql, tienHangDonSql } from "@/lib/tien-hang-don";
 import { kyTruocCua, nhanXetBaoCao, tiLe, type NhanXet } from "@/lib/bao-cao-nhan-xet";
+import { coDonSan, tongDoanhThuSan, type TongSan } from "@/lib/doanh-thu-san";
 
 // ════════════════════════════════════════════════════════════════════════════
 // BÁO CÁO TỔNG THỂ CHO CHỦ (02/10/2026). Trang /bao-cao-tong-the + file Excel
@@ -226,6 +227,8 @@ export type BaoCaoTongThe = {
   banCham: SpBanCham[];
   nhanVien: NhanVienBc[];
   nhanXet: NhanXet[];
+  /** Doanh thu Shopee — NGUỒN RIÊNG, không cộng vào doanhThu (05/10/2026, lib/don-san.ts). null = job không bán sàn. */
+  san: { nay: TongSan; truoc: TongSan } | null;
 };
 
 const tb = (x: { soDon: number; doanhThu: number }) => ({ ...x, giaTriTb: x.soDon ? Math.round(x.doanhThu / x.soDon) : null });
@@ -252,6 +255,12 @@ export async function baoCaoTongThe(projectId: number, ky: Ky, user: Pick<User, 
     soLieuMoiNguoi(projectId, ky, user),
     cuocGoiTheoNguoi(projectId, ky),
   ]);
+  const san = (await coDonSan(projectId))
+    ? {
+        nay: await tongDoanhThuSan(projectId, ky.from, ky.to),
+        truoc: await tongDoanhThuSan(projectId, kyTruoc.from, kyTruoc.to),
+      }
+    : null;
 
   const taiChinh = tinhTaiChinh({ doanhThu: dt.doanhThu, giaVonPhanTram: giaVonPt, chiPhi: cp.tong });
   const taiChinhTruoc = tinhTaiChinh({ doanhThu: dtT.doanhThu, giaVonPhanTram: giaVonPt, chiPhi: cpT.tong });
@@ -330,6 +339,7 @@ export async function baoCaoTongThe(projectId: number, ky: Ky, user: Pick<User, 
     banCham,
     nhanVien,
     nhanXet,
+    san,
   };
 }
 

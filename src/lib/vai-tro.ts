@@ -64,6 +64,8 @@ export const TRANG_VAN_PHONG: Record<VaiTroVanPhong, string[]> = {
     // 02/10/2026 — báo cáo tổng thể + file Excel.
     "/bao-cao-tong-the",
     "/api/export/bao-cao-tong-the",
+    // 05/10/2026 — doanh thu Shopee (lib/don-san.ts).
+    "/doanh-thu-shopee",
   ],
   // Đơn + tồn kho, không doanh thu.
   kho: ["/kho"],

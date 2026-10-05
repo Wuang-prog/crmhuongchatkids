@@ -9,7 +9,8 @@ import { docNhanSuBanHang } from "@/lib/so-lieu-ban-hang";
 import { dungTraCuu } from "@/lib/nhan-su-ban-hang";
 import { chonDonCanNhap } from "@/lib/don-nhanh-moi-loc";
 import { wholesalePhoneSet } from "@/lib/wholesale";
-import { cacJobDungNhanh } from "@/lib/nhanh-cred";
+import { cacJobDungNhanh, laChuCuaHang } from "@/lib/nhanh-cred";
+import { luuDonSan } from "@/lib/don-san";
 
 // ════════════════════════════════════════════════════════════════════════════
 // NHẬP ĐƠN LÊN THẲNG TRÊN NHANH NGAY KHI TẠO (02/10/2026 — xem lib/don-nhanh-moi-loc.ts).
@@ -35,20 +36,24 @@ function appOrderIdCua(raw: unknown): string | undefined {
   return ch.appOrderId == null ? "" : String(ch.appOrderId);
 }
 
-export type KetQuaDonNhanhMoi = { quet: number; nhap: number; khachMoi: number; boQua?: string };
+export type KetQuaDonNhanhMoi = { quet: number; nhap: number; khachMoi: number; san?: number; boQua?: string };
 
 export async function nhapDonNhanhMoi(
   projectId: number,
   cred: NhanhCred & { dungChung?: boolean },
   /** Số ngày quét (mặc định SO_NGAY_QUET). Quét bù: `?soNgay=` ở route cron. */
   soNgay = SO_NGAY_QUET,
+  /** Chủ cửa hàng (laChuCuaHang): ghi luôn đơn sàn Shopee từ danh sách vừa tải (lib/don-san.ts). */
+  chuCuaHang = false,
 ): Promise<KetQuaDonNhanhMoi> {
   // Cửa hàng Nhanh RIÊNG của job (HC COS, 05/10/2026): mọi đơn của cửa hàng là của job →
   // nhập hết, không đợi khai tên NV (xem don-nhanh-moi-loc.ts). Cửa hàng chung giữ luật cũ.
   let tenDaNoi: Set<string> | null = null;
+  let chuaNoiTen = false;
   if (cred.dungChung !== false) {
     const tra = dungTraCuu(await docNhanSuBanHang(projectId));
-    if (tra.theoNhanh.size === 0) return { quet: 0, nhap: 0, khachMoi: 0, boQua: "chua_noi_ten_nhanh" };
+    chuaNoiTen = tra.theoNhanh.size === 0;
+    if (chuaNoiTen && !chuCuaHang) return { quet: 0, nhap: 0, khachMoi: 0, boQua: "chua_noi_ten_nhanh" };
     tenDaNoi = new Set(tra.theoNhanh.keys());
   }
 
@@ -64,6 +69,8 @@ export async function nhapDonNhanhMoi(
     }
   }
   if (tatCa.length === 0) return { quet: 0, nhap: 0, khachMoi: 0 };
+  const san = chuCuaHang ? await luuDonSan(projectId, tatCa) : 0;
+  if (chuaNoiTen) return { quet: tatCa.length, nhap: 0, khachMoi: 0, san, boQua: "chua_noi_ten_nhanh" };
 
   const theoId = new Map(tatCa.map((o) => [o.id, o]));
   const daCo = new Set(
@@ -86,7 +93,7 @@ export async function nhapDonNhanhMoi(
     tenDaNoi,
     daCo,
   ).map((d) => theoId.get(d.id)!);
-  if (can.length === 0) return { quet: tatCa.length, nhap: 0, khachMoi: 0 };
+  if (can.length === 0) return { quet: tatCa.length, nhap: 0, khachMoi: 0, san };
 
   const soKhachSi = await wholesalePhoneSet(can.map((o) => o.customerMobile));
   let nhap = 0;
@@ -218,7 +225,7 @@ export async function nhapDonNhanhMoi(
     }
   });
 
-  return { quet: tatCa.length, nhap, khachMoi };
+  return { quet: tatCa.length, nhap, khachMoi, san };
 }
 
 /**
@@ -236,7 +243,7 @@ export function keuNhapDonNhanhMoi(): Promise<void> {
     do {
       st.lai = false;
       for (const j of await cacJobDungNhanh()) {
-        await nhapDonNhanhMoi(j.projectId, j.cauHinh).catch((e) =>
+        await nhapDonNhanhMoi(j.projectId, j.cauHinh, SO_NGAY_QUET, laChuCuaHang(j.slug, j.cauHinh)).catch((e) =>
           console.error(`[nhap don nhanh moi] job ${j.projectId} lỗi:`, e),
         );
       }

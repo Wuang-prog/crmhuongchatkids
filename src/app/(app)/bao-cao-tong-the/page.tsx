@@ -154,6 +154,36 @@ export default async function BaoCaoTongThePage({
         />
       </div>
 
+      {/* TÁCH NGUỒN DOANH THU (05/10/2026): Shopee là nguồn riêng — số "Doanh thu" ở trên vẫn
+          chỉ là đơn CRM/Nhanh. Chi tiết ở /doanh-thu-shopee. */}
+      {bc.san && (
+        <Bang
+          tieuDe="Doanh thu theo nguồn"
+          ghiChu="Shopee kéo từ Nhanh (đơn không có SĐT khách nên không tính vào doanh thu sale/CSKH). Cùng luật: tiền hàng đơn lên trong kỳ, trừ huỷ/hoàn."
+          cot={["Nguồn", "Số đơn", "Kỳ này", "Kỳ trước", "±"]}
+          canPhai={[1, 2, 3, 4]}
+          dong={[
+            ["Đơn CRM / Nhanh", bc.doanhThu.soDon.toLocaleString("vi-VN"), formatMoney(bc.doanhThu.doanhThu), formatMoney(bc.doanhThuTruoc.doanhThu), <SoSanh key="n1" nay={bc.doanhThu.doanhThu} truoc={bc.doanhThuTruoc.doanhThu} />],
+            [
+              <Link key="s0" href={`/doanh-thu-shopee?ky=${ky.kieu}&v=${encodeURIComponent(ky.giaTri)}`} className="font-medium text-orange-600 underline-offset-2 hover:underline dark:text-orange-400">
+                Shopee
+              </Link>,
+              bc.san.nay.soDon.toLocaleString("vi-VN"),
+              formatMoney(bc.san.nay.doanhThu),
+              formatMoney(bc.san.truoc.doanhThu),
+              <SoSanh key="n2" nay={bc.san.nay.doanhThu} truoc={bc.san.truoc.doanhThu} />,
+            ],
+            [
+              <b key="t0">Tổng</b>,
+              <b key="t1">{(bc.doanhThu.soDon + bc.san.nay.soDon).toLocaleString("vi-VN")}</b>,
+              <b key="t2">{formatMoney(bc.doanhThu.doanhThu + bc.san.nay.doanhThu)}</b>,
+              formatMoney(bc.doanhThuTruoc.doanhThu + bc.san.truoc.doanhThu),
+              <SoSanh key="n3" nay={bc.doanhThu.doanhThu + bc.san.nay.doanhThu} truoc={bc.doanhThuTruoc.doanhThu + bc.san.truoc.doanhThu} />,
+            ],
+          ]}
+        />
+      )}
+
       <section className="hc-panel p-3">
         <h2 className="font-heading mb-2 text-sm">Doanh thu theo {ky.kieu === "nam" ? "tháng" : "ngày"}</h2>
         <MonthlyRevenueChart

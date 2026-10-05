@@ -398,3 +398,9 @@ Phase 2: cron nhắc quá hạn (CHƯA có kênh gửi — Zalo notify vẫn Pha
 - Cron kéo Pancake 30 giây/lần (`/etc/cron.d/hc-crm`, 2 dòng, dòng sau `sleep 30`; sao lưu /root/hc-crm.cron.bak-20261002). Webhook Pancake ngừng từ 29/09; gọi sai khoá ghi nhịp `webhook-pancake-sai-token`.
 - `loading.tsx` cho mọi trang chính (`components/khung-cho.tsx`). Biểu đồ tải sau: import từ `components/charts-lazy` (đừng import `charts` thẳng vào trang). Ảnh đại diện AI dùng bản 160px (`hc-crm-ai-telesale-160.webp`, 12KB thay 267KB).
 - Caddy: `/brand/*`, `/icons/*` cache 7 ngày (sao lưu /etc/caddy/Caddyfile.bak-20261002) — ĐỔI ẢNH THÌ ĐỔI TÊN FILE.
+
+## DOANH THU SHOPEE — NGUỒN RIÊNG (05/10/2026, migration 0074)
+- Chủ: "thêm phần doanh thu bên shopee vào CRM. Doanh thu shopee có trên Nhanh. Để rõ shopee, để tách nguồn doanh thu". Đơn Shopee trên Nhanh = `channel.saleChannel` **42** (đã đối chiếu dữ liệu thật; mã sàn khác CHƯA map — `SAN_THEO_KENH` trong `lib/don-san-tach.ts`), KHÔNG có SĐT → luồng shipping_orders bỏ qua.
+- Bảng `don_san` (`lib/don-san.ts`): KHÔNG tạo lead, KHÔNG cộng vào doanh thu đơn CRM/Nhanh (Dashboard, Doanh số, Sale & CSKH giữ nguyên). Tiền hàng = Σ `products.totalAmount`; phí sàn `carrier.ecomFee`; thực nhận `payment.businessPayment`; raw bỏ địa chỉ người nhận.
+- Đồng bộ: cron `nhap-don-nhanh-moi` (10', 3 ngày, dùng lại danh sách đã tải) + `import-nhanh-success` 2h (30 ngày, cập nhật trạng thái) + quét bù `?san=1&soNgay=N&job=<slug>` (≤400, chỉ ghi don_san). Chỉ job CHỦ cửa hàng (`laChuCuaHang` trong `lib/nhanh-cred.ts`: cửa hàng riêng, hoặc job cũ với cửa hàng chung) — HC3DO dùng chung cửa hàng HCMAB không đếm trùng.
+- Hiển thị: `/doanh-thu-shopee` (admin/ql/ke_toan, `lib/doanh-thu-san.ts`: thẻ số, bảng "Doanh thu theo nguồn" CRM/Nhanh + Shopee + Tổng, theo ngày/tháng, SP, shop) + khối "Doanh thu theo nguồn" trong Báo cáo tổng thể (chỉ khi job có đơn sàn). Luật doanh thu giống đơn CRM: đơn TẠO trong kỳ, trừ huỷ/hoàn.
