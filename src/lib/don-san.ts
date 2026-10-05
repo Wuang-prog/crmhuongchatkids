@@ -15,7 +15,7 @@ import { tachDonSan, type DonSanDong } from "@/lib/don-san-tach";
 //   · báo cáo hiện thành NGUỒN riêng "Shopee" + tổng hai nguồn (lib/doanh-thu-san.ts).
 // Đồng bộ: cron nhap-don-nhanh-moi (10 phút, 3 ngày — dùng lại danh sách đơn vừa tải) +
 // import-nhanh-success 2h sáng (30 ngày, cập nhật trạng thái giao/huỷ) + quét bù
-// `?san=1&soNgay=N&job=` (≤400 ngày, chỉ ghi don_san — không đụng đơn/khách).
+// `?san=1&soNgay=N&job=` (≤1500 ngày, chỉ ghi don_san — không đụng đơn/khách).
 // Cửa hàng chung (biến môi trường) chỉ ghi cho job chủ cửa hàng (laChuCuaHang) — HC3DO
 // dùng chung cửa hàng HCMAB thì không đếm trùng.
 // ════════════════════════════════════════════════════════════════════════════

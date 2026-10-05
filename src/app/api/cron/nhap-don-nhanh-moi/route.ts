@@ -28,11 +28,11 @@ export async function GET(req: NextRequest) {
   // "đang giao" từ tháng 4 của HCMAB về (đội doanh thu tháng cũ) — đã phải gỡ tay.
   const jobBu = req.nextUrl.searchParams.get("job");
   const soNgay = jobBu ? Math.min(30, Math.max(1, Number(req.nextUrl.searchParams.get("soNgay")) || 3)) : 3;
-  // ĐƠN SÀN (Shopee) quét bù: ?san=1&soNgay=365&job=hcmab — CHỈ ghi bảng don_san (không
-  // đụng đơn/khách CRM), ≤400 ngày, bắt buộc job (05/10/2026, lib/don-san.ts).
+  // ĐƠN SÀN (Shopee) quét bù: ?san=1&soNgay=500&job=hcmab — CHỈ ghi bảng don_san (không
+  // đụng đơn/khách CRM), ≤1500 ngày, bắt buộc job (05/10/2026, lib/don-san.ts).
   if (req.nextUrl.searchParams.get("san") === "1") {
     if (!jobBu) return jsonError(400, "thieu_job");
-    const nSan = Math.min(400, Math.max(1, Number(req.nextUrl.searchParams.get("soNgay")) || 30));
+    const nSan = Math.min(1500, Math.max(1, Number(req.nextUrl.searchParams.get("soNgay")) || 30));
     const kq: Array<{ projectId: number; quet?: number; san?: number; boQua?: string; loi?: string }> = [];
     for (const j of await cacJobDungNhanh()) {
       if (j.slug !== jobBu) continue;
