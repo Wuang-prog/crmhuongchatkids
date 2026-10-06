@@ -45,6 +45,7 @@ import {
   UserSquare2,
   Gift,
   Store,
+  FilePlus2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -97,6 +98,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/queue", label: "Hàng chờ", Icon: Inbox },
         { href: "/leads", label: "Khách hàng", Icon: TableProperties },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
+        // 06/10/2026 — tạo đơn cho khách MỚI chưa từng mua (kiểm SĐT trước, rồi mở form lên đơn).
+        { href: "/tao-don", label: "Tạo đơn hàng", Icon: FilePlus2 },
         { href: "/sales", label: "Bán hàng", Icon: ShoppingCart },
         // 02/10/2026 — tình trạng TOÀN BỘ đơn (trạng thái Nhanh gửi về), lọc theo nhân viên.
         { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
@@ -169,6 +172,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/queue", label: "Hàng chờ", Icon: Inbox },
         { href: "/leads", label: "Khách hàng", Icon: TableProperties },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
+        // 06/10/2026 — tạo đơn cho khách MỚI chưa từng mua (kiểm SĐT trước, rồi mở form lên đơn).
+        { href: "/tao-don", label: "Tạo đơn hàng", Icon: FilePlus2 },
         { href: "/sales", label: "Bán hàng", Icon: ShoppingCart },
         // 02/10/2026 — tình trạng TOÀN BỘ đơn (trạng thái Nhanh gửi về), lọc theo nhân viên.
         { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
@@ -218,6 +223,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/my", label: "Việc", Icon: PhoneCall },
         { href: "/viec-hom-nay", label: "Việc cần làm hôm nay", Icon: ListChecks },
         { href: "/nhat-ky", label: "Nhật ký làm việc", Icon: NotebookPen },
+        // 06/10/2026 — tạo đơn cho khách MỚI chưa từng mua (kiểm SĐT trước, rồi mở form lên đơn).
+        { href: "/tao-don", label: "Tạo đơn hàng", Icon: FilePlus2 },
         // 28/09/2026: Telesale không vào hộp thư page (lib/pham-vi-don.ts `xemHopThu`).
         // 01/10/2026: tra cứu mọi khách trong job (chỉ đọc — lib/scope.ts traCuuDuocKhach).
         { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
@@ -243,6 +250,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         // 05/10/2026 — job chăm chung (HC COS): CSKH làm việc D3…D60 + D0.
         { href: "/viec-hom-nay", label: "Việc cần làm hôm nay", Icon: ListChecks },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
+        // 06/10/2026 — tạo đơn cho khách MỚI chưa từng mua (kiểm SĐT trước, rồi mở form lên đơn).
+        { href: "/tao-don", label: "Tạo đơn hàng", Icon: FilePlus2 },
         { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
         { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
         {
@@ -262,6 +271,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
       items: [
         { href: "/sale-page", label: "Dashboard", Icon: Gauge },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
+        // 06/10/2026 — tạo đơn cho khách MỚI chưa từng mua (kiểm SĐT trước, rồi mở form lên đơn).
+        { href: "/tao-don", label: "Tạo đơn hàng", Icon: FilePlus2 },
         { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
         { href: "/doanh-thu-team", label: "Doanh thu team", Icon: UsersRound },
         { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
@@ -320,6 +331,9 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/nhat-ky", label: "Nhật ký làm việc", Icon: NotebookPen },
         { href: "/my", label: "Chăm sóc", Icon: HeartHandshake },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
+        // 06/10/2026 — tạo đơn cho khách MỚI chưa từng mua (kiểm SĐT trước, rồi mở form lên đơn).
+        { href: "/tao-don", label: "Tạo đơn hàng", Icon: FilePlus2 },
+
         { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
         {
           href: "/doanh-so-cua-toi",

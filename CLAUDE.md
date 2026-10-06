@@ -405,3 +405,8 @@ Phase 2: cron nhắc quá hạn (CHƯA có kênh gửi — Zalo notify vẫn Pha
 - Đồng bộ: cron `nhap-don-nhanh-moi` (10', 3 ngày, dùng lại danh sách đã tải) + `import-nhanh-success` 2h (30 ngày, cập nhật trạng thái) + quét bù `?san=1&soNgay=N&job=<slug>` (≤1500, chỉ ghi don_san). Chỉ job CHỦ cửa hàng (`laChuCuaHang` trong `lib/nhanh-cred.ts`: cửa hàng riêng, hoặc job cũ với cửa hàng chung) — HC3DO dùng chung cửa hàng HCMAB không đếm trùng.
 - Dashboard (dải "Báo cáo theo kỳ", `dashboard/bao-cao-ky.tsx`): khi job có đơn sàn thêm hàng 4 thẻ — Doanh thu Shopee, Đơn Shopee, Tổng doanh thu (2 nguồn), Tỷ trọng nguồn; thẻ đầu đổi nhãn "Doanh thu đội bán".
 - Hiển thị: `/doanh-thu-shopee` (admin/ql/ke_toan, `lib/doanh-thu-san.ts`: thẻ số, bảng "Doanh thu theo nguồn" CRM/Nhanh + Shopee + Tổng, theo ngày/tháng, SP, shop) + khối "Doanh thu theo nguồn" trong Báo cáo tổng thể (chỉ khi job có đơn sàn). Luật doanh thu giống đơn CRM: đơn TẠO trong kỳ, trừ huỷ/hoàn.
+
+## TẠO ĐƠN HÀNG CHO KHÁCH MỚI (06/10/2026, `app/(app)/tao-don`)
+- Chủ: "Tab vận hành hãy cho tôi phần Tạo đơn hàng đối với khách hàng mới chưa từng mua hàng tại Hương Chất Kids". Menu "Tạo đơn hàng" cho admin/ql/sale/resale/cskh/sale_page (`tao-don/vai-tro.ts`).
+- Bước 1 kiểm SĐT (mọi hồ sơ cùng 9 số cuối trong job): đã mua (shipping_orders chưa huỷ/hoàn hoặc resale_orders) → CHẶN, đưa link hồ sơ lên đơn tái mua; có hồ sơ chưa mua → dùng lại (chặn nếu của người khác, trừ QL); chưa có → tạo lead `chot`, người tạo phụ trách (resale thì cả `resale_user_id`), `source_meta.tao_don_moi` + `nguoi_tao_don`.
+- Bước 2 chuyển `/lead/<id>?lenDon=1` — form lên đơn Nhanh có sẵn. Đội page được XEM khách gán cho mình (`canViewLead`) và LÊN ĐƠN khách mình tạo ở đây dù chưa nhắn page (ship-actions.ts + canShip ở lead page).

@@ -301,7 +301,11 @@ export default async function LeadDetailPage({
           (lead.assignedTo === user.id || lead.resaleUserId === user.id)))) ||
     // CSKH page: mọi khách đã nhắn page, KHÔNG đòi trạng thái "Chốt" (khách nhắn page
     // không qua bước chốt của telesale — chốt trong chat là lên đơn luôn; server kiểm lại).
-    (laCskhPage && khachNhanPage);
+    (laCskhPage && khachNhanPage) ||
+    // Khách đội page tự tạo ở "Tạo đơn hàng" (06/10/2026) — ship-actions.ts kiểm lại.
+    (laCskhPage &&
+      (lead.sourceMeta as Record<string, unknown> | null)?.tao_don_moi === true &&
+      Number((lead.sourceMeta as Record<string, unknown>).nguoi_tao_don) === user.id);
   const shipOrders = lead.shippingOrders ?? [];
   // Ẩn nút "Lên đơn Nhanh.vn" khi CHƯA cấu hình Nhanh thật (chế độ mock) để
   // không gây rối lúc cutover — chỉ hiện khi đã cắm key thật hoặc đã có đơn.

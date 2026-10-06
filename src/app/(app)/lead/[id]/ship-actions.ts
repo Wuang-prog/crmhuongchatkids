@@ -175,7 +175,11 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
     if (!memberIds.includes(lead.projectId)) {
       return fail("cskh_not_member", "Bạn không thuộc job của khách này.");
     }
-    if (!(await laKhachNhanPage(lead.id, lead.projectId))) {
+    // + Khách CHÍNH HỌ tạo ở trang "Tạo đơn hàng" (06/10/2026, app/(app)/tao-don) — khách mới
+    // gọi/nhắn ngoài page vẫn lên đơn được, không mở cho khách người khác tạo.
+    const meta = (lead.sourceMeta ?? {}) as Record<string, unknown>;
+    const toiTaoDon = meta.tao_don_moi === true && Number(meta.nguoi_tao_don) === user.id;
+    if (!toiTaoDon && !(await laKhachNhanPage(lead.id, lead.projectId))) {
       return fail("cskh_khong_nhan_page", "Khách này chưa nhắn page — CSKH page chỉ lên đơn cho khách trong hộp thư.");
     }
   } else {

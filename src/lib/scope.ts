@@ -293,7 +293,8 @@ export function canViewLead(
   // cskh (25/09/2026): khách ĐÃ NHẮN PAGE của job — ai trực page cũng phục vụ được, như
   // Pancake. Không thấy khách telesale/resale đang giữ mà chưa từng nhắn page.
   // Marketing làm hộp thư như CSKH page (02/10/2026) — cùng phạm vi khách đã nhắn page.
-  if (lamHopThu(vaiTro)) return lead.khachNhanPage === true;
+  // + khách GÁN CHO CHÍNH HỌ (06/10/2026 — khách đội page tự tạo ở "Tạo đơn hàng", chưa nhắn page).
+  if (lamHopThu(vaiTro)) return lead.khachNhanPage === true || lead.assignedTo === user.id;
   // Văn phòng (kế toán/kho/marketing) không mở hồ sơ khách.
   if (laVanPhong(vaiTro)) return false;
   // sale: thấy lead mình gọi (assigned_to) HOẶC lead mình chăm (resale_user_id legacy)
