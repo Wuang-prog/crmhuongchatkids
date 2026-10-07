@@ -103,7 +103,7 @@ function docThongKe(x: DongThongKe, now: number): ThongKeMua {
  */
 type PhamThongKe = { donS: SQL; taiMua: SQL; uid: number } | null;
 
-async function truyVanThongKe(where: ReturnType<typeof sql>, pham: PhamThongKe = null) {
+async function truyVanThongKe(where: ReturnType<typeof sql>, pham: PhamThongKe = null, theoSdt = false) {
   const tienLead = (c: "real_value" | "value") =>
     pham
       ? // Người chốt HOẶC người được giao chăm (29/09/2026) thấy tiền chốt.
@@ -113,11 +113,25 @@ async function truyVanThongKe(where: ReturnType<typeof sql>, pham: PhamThongKe =
   const taiMuaCuaToi = pham ? sql`and ${pham.taiMua}` : sql``;
   return db.execute<DongThongKe>(sql`
     with l as (
-      select id, status, closed_at, ${tienLead("real_value")} as real_value, ${tienLead("value")} as value
+      select id, project_id, status, closed_at, ${tienLead("real_value")} as real_value, ${tienLead("value")} as value,
+             right(regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g'), 9) as sdt9
       from leads where ${where}
     ),
+    -- NHÓM HỒ SƠ (07/10/2026): theoSdt = gộp đơn của MỌI hồ sơ cùng 9 số cuối SĐT trong job
+    -- (một khách có hồ sơ page chat + hồ sơ đơn Nhanh → thẻ nào cũng thấy đủ lịch sử mua).
+    -- Chỉ mục leads_project_sdt9_idx (migration 0075) — biểu thức phải viết y hệt.
+    nhom as (
+      select l.id as goc, l.id as lead_id from l
+      ${theoSdt
+        ? sql`union
+      select l.id, o.id from l
+      join leads o on o.project_id = l.project_id
+        and right(regexp_replace(coalesce(o.phone, ''), '[^0-9]', '', 'g'), 9) = l.sdt9
+      where length(l.sdt9) = 9`
+        : sql``}
+    ),
     don as (
-      select s.lead_id,
+      select n.goc as lead_id,
              (count(*) filter (where s.status = 'da_giao'))::int as so_giao,
              (count(*) filter (where s.status in ('huy','tra_hang')))::int as so_hong,
              (count(*) filter (where s.status in ('cho_xac_nhan','da_xac_nhan','dang_giao')))::int as so_dang_di,
@@ -125,17 +139,19 @@ async function truyVanThongKe(where: ReturnType<typeof sql>, pham: PhamThongKe =
              min(coalesce(s.shipped_at, s.created_at)) filter (where s.status = 'da_giao') as don_dau,
              max(coalesce(s.shipped_at, s.created_at)) filter (where s.status = 'da_giao') as don_cuoi
       from shipping_orders s
-      where s.lead_id in (select id from l) and s.is_mock = false ${donCuaToi}
-      group by s.lead_id
+      join nhom n on n.lead_id = s.lead_id
+      where s.is_mock = false ${donCuaToi}
+      group by n.goc
     ),
     sp as (
-      select s.lead_id, coalesce(p ->> 'name', p ->> 'productName') as ten, count(*)::int as so_lan
+      select n.goc as lead_id, coalesce(p ->> 'name', p ->> 'productName') as ten, count(*)::int as so_lan
       from shipping_orders s
+      join nhom n on n.lead_id = s.lead_id
       cross join lateral jsonb_array_elements(
         case when jsonb_typeof(s.raw_response -> 'products') = 'array'
              then s.raw_response -> 'products' else '[]'::jsonb end
       ) p
-      where s.lead_id in (select id from l) and s.is_mock = false and s.status = 'da_giao' ${donCuaToi}
+      where s.is_mock = false and s.status = 'da_giao' ${donCuaToi}
       group by 1, 2
     ),
     sp_top as (
@@ -149,9 +165,10 @@ async function truyVanThongKe(where: ReturnType<typeof sql>, pham: PhamThongKe =
       group by lead_id
     ),
     tm as (
-      select lead_id, count(*)::int as tm_so, coalesce(sum(value), 0) as tm_tien
-      from resale_orders r where lead_id in (select id from l) ${taiMuaCuaToi}
-      group by lead_id
+      select n.goc as lead_id, count(*)::int as tm_so, coalesce(sum(r.value), 0) as tm_tien
+      from resale_orders r join nhom n on n.lead_id = r.lead_id
+      where true ${taiMuaCuaToi}
+      group by n.goc
     )
     select l.id as lead_id, l.status, l.closed_at, l.real_value, l.value,
            (don.lead_id is not null) as co_don,
@@ -177,6 +194,8 @@ export async function thongKeMuaTheoLead(
    *  ghi nhận cho người đó. `null` chỉ dành cho việc chạy nền. */
   nguoiXem: Pick<User, "id" | "role"> | null,
   now = Date.now(),
+  /** Gộp mọi hồ sơ cùng SĐT trong job (07/10/2026) — thẻ "Thông tin khách hàng", hồ sơ 360. */
+  opts: { theoSdt?: boolean } = {},
 ): Promise<Map<number, ThongKeMua>> {
   const ra = new Map<number, ThongKeMua>();
   const ids = [...new Set(leadIds)].filter(Number.isInteger);
@@ -190,7 +209,7 @@ export async function thongKeMuaTheoLead(
           uid: nguoiXem.id,
         }
       : null;
-  const r = await truyVanThongKe(sql`id in (${IN(ids)})`, pham);
+  const r = await truyVanThongKe(sql`id in (${IN(ids)})`, pham, opts.theoSdt === true);
   for (const x of r.rows) ra.set(Number(x.lead_id), docThongKe(x, now));
   return ra;
 }

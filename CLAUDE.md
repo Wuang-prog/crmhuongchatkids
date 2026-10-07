@@ -410,3 +410,7 @@ Phase 2: cron nhắc quá hạn (CHƯA có kênh gửi — Zalo notify vẫn Pha
 - Chủ: "Tab vận hành hãy cho tôi phần Tạo đơn hàng đối với khách hàng mới chưa từng mua hàng tại Hương Chất Kids". Menu "Tạo đơn hàng" cho admin/ql/sale/resale/cskh/sale_page (`tao-don/vai-tro.ts`).
 - Bước 1 kiểm SĐT (mọi hồ sơ cùng 9 số cuối trong job): đã mua (shipping_orders chưa huỷ/hoàn hoặc resale_orders) → CHẶN, đưa link hồ sơ lên đơn tái mua; có hồ sơ chưa mua → dùng lại (chặn nếu của người khác, trừ QL); chưa có → tạo lead `chot`, người tạo phụ trách (resale thì cả `resale_user_id`), `source_meta.tao_don_moi` + `nguoi_tao_don`.
 - Bước 2 chuyển `/lead/<id>?lenDon=1` — form lên đơn Nhanh có sẵn. Đội page được XEM khách gán cho mình (`canViewLead`) và LÊN ĐƠN khách mình tạo ở đây dù chưa nhắn page (ship-actions.ts + canShip ở lead page).
+
+## LỊCH SỬ MUA GỘP THEO SĐT Ở THẺ KHÁCH / HỒ SƠ 360 (07/10/2026, migration 0075)
+- `thongKeMuaTheoLead(ids, nguoiXem, now, { theoSdt: true })` gộp đơn + tái mua của MỌI hồ sơ cùng 9 số cuối SĐT trong job (CTE `nhom`). Dùng ở `/khach-hang` và hồ sơ 360 (`lib/ho-so-360.ts` — danh sách đơn / tái mua cũng lấy theo `idsCungKhach`). Các chỗ khác (cron hạng, /leads, /resale, gợi ý ghép lead) giữ theo từng hồ sơ.
+- Chỉ mục `leads_project_sdt9_idx` trên `(project_id, right(regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g'), 9))` — viết ĐÚNG biểu thức này trong truy vấn mới để dùng được chỉ mục.

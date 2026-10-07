@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   careTasks,
@@ -157,9 +157,21 @@ export async function docHoSo360(
   // Telesale: không xem hội thoại page; khách từ page thì chỉ lấy SĐT (lib/pham-vi-don).
   const coHopThu = await xemHopThu(nguoiXem);
   const chiSdt = await chiSdtVoiKhach(nguoiXem, l);
+  // MỌI HỒ SƠ CÙNG KHÁCH (07/10/2026 — chủ: "khách đã mua hàng của tôi rồi nhưng chỉ hiện địa chỉ
+  // và sđt, không có lịch sử mua"): cùng 9 số cuối SĐT trong job. Đơn / tái mua / thống kê gộp hết.
+  const duoi = (l.phone ?? "").replace(/\D/g, "").slice(-9);
+  const idsCungKhach =
+    duoi.length === 9
+      ? (
+          await db.execute<{ id: number }>(sql`
+            select id from leads where project_id = ${l.projectId}
+              and right(regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g'), 9) = ${duoi}`)
+        ).rows.map((r) => Number(r.id))
+      : [l.id];
+  if (!idsCungKhach.includes(l.id)) idsCungKhach.push(l.id);
   const [tkMap, danhTinh, tinh, htRows, hdRows, donRows, tmRows, vcRows, noteRows, ghiChuHopThu] =
     await Promise.all([
-      thongKeMuaTheoLead([l.id], nguoiXem, now),
+      thongKeMuaTheoLead([l.id], nguoiXem, now, { theoSdt: true }),
       danhTinhKhac(l),
       resolveLeadProvince(l),
       // Hội thoại + số tin (đếm bảng tin đã đồng bộ).
@@ -216,7 +228,7 @@ export async function docHoSo360(
           rawResponse: shippingOrders.rawResponse,
         })
         .from(shippingOrders)
-        .where(and(eq(shippingOrders.leadId, l.id), eq(shippingOrders.isMock, false), donCuaToi))
+        .where(and(inArray(shippingOrders.leadId, idsCungKhach), eq(shippingOrders.isMock, false), donCuaToi))
         .orderBy(desc(shippingOrders.createdAt))
         .limit(60),
       db
@@ -227,7 +239,7 @@ export async function docHoSo360(
           closedAt: resaleOrders.closedAt,
         })
         .from(resaleOrders)
-        .where(and(eq(resaleOrders.leadId, l.id), taiMuaCuaToi))
+        .where(and(inArray(resaleOrders.leadId, idsCungKhach), taiMuaCuaToi))
         .orderBy(desc(resaleOrders.closedAt))
         .limit(30),
       db
