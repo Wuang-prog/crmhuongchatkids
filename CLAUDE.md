@@ -414,3 +414,9 @@ Phase 2: cron nhắc quá hạn (CHƯA có kênh gửi — Zalo notify vẫn Pha
 ## LỊCH SỬ MUA GỘP THEO SĐT Ở THẺ KHÁCH / HỒ SƠ 360 (07/10/2026, migration 0075)
 - `thongKeMuaTheoLead(ids, nguoiXem, now, { theoSdt: true })` gộp đơn + tái mua của MỌI hồ sơ cùng 9 số cuối SĐT trong job (CTE `nhom`). Dùng ở `/khach-hang` và hồ sơ 360 (`lib/ho-so-360.ts` — danh sách đơn / tái mua cũng lấy theo `idsCungKhach`). Các chỗ khác (cron hạng, /leads, /resale, gợi ý ghép lead) giữ theo từng hồ sơ.
 - Chỉ mục `leads_project_sdt9_idx` trên `(project_id, right(regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g'), 9))` — viết ĐÚNG biểu thức này trong truy vấn mới để dùng được chỉ mục.
+
+## CHIẾN DỊCH RESALE (08/10/2026, migration 0076, `lib/chien-dich-resale.ts`, `app/(app)/chien-dich`)
+- Chủ: "Hãy làm cho tôi trong CRM, chiến dịch Resale" (nhắn khách cũ để bán lại). Bảng `resale_chien_dich`, `resale_chien_dich_khach` (danh sách CHỐT lúc tạo, mỗi khách = 1 SĐT 9 số), `khach_tu_choi_tin` (từ chối nhận tin → mọi chiến dịch sau tự loại).
+- Lọc khách: số ngày từ đơn GIAO gần nhất (từ–đến), từng mua SP (ilike tên), số đơn, tổng mua, giới hạn; tự loại khách sỉ / ẩn / từ chối / đang có đơn mới / (tuỳ chọn) đang ở chiến dịch khác chạy. Mẫu tin biến `{ten}` (chữ cuối tên) `{san_pham}` `{so_ngay}` điền lúc tạo, `{nguoi_gui}` điền lúc hiện. Chia: giữ người đang chăm nếu được chọn, còn lại chia đều (`chiaKhach`, thuần + test).
+- KHÔNG gửi hàng loạt tự động: đo 08/10 HCMAB 3.919 khách đã mua từng nhắn page nhưng 2 người còn trong 24h; chưa nối Zalo OA/ZNS. Sale liên hệ từng khách: "Copy & mở Zalo" (zalo.me), Gọi (tel + log), "Nhắn page" (chỉ khi tin cuối của khách < 23h, gọi `guiTinTraLoi`). Kết quả → ghi `lead_activities` type `cham_soc` (vào nhật ký / thưởng).
+- "Mua lại" tính sống: đơn chưa huỷ/hoàn hoặc `resale_orders` cùng SĐT từ `bat_dau`. Tạo / giao / đóng: quản lý job (`laQuanLyJob`); nhân viên chỉ thấy khách giao cho mình.

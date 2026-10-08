@@ -100,6 +100,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
         // 06/10/2026 — tạo đơn cho khách MỚI chưa từng mua (kiểm SĐT trước, rồi mở form lên đơn).
         { href: "/tao-don", label: "Tạo đơn hàng", Icon: FilePlus2 },
+        // 08/10/2026 — chiến dịch resale: nhắn / gọi khách cũ, đo khách mua lại.
+        { href: "/chien-dich", label: "Chiến dịch Resale", Icon: Megaphone },
         { href: "/sales", label: "Bán hàng", Icon: ShoppingCart },
         // 02/10/2026 — tình trạng TOÀN BỘ đơn (trạng thái Nhanh gửi về), lọc theo nhân viên.
         { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
@@ -174,6 +176,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
         // 06/10/2026 — tạo đơn cho khách MỚI chưa từng mua (kiểm SĐT trước, rồi mở form lên đơn).
         { href: "/tao-don", label: "Tạo đơn hàng", Icon: FilePlus2 },
+        // 08/10/2026 — chiến dịch resale: nhắn / gọi khách cũ, đo khách mua lại.
+        { href: "/chien-dich", label: "Chiến dịch Resale", Icon: Megaphone },
         { href: "/sales", label: "Bán hàng", Icon: ShoppingCart },
         // 02/10/2026 — tình trạng TOÀN BỘ đơn (trạng thái Nhanh gửi về), lọc theo nhân viên.
         { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
@@ -225,6 +229,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/nhat-ky", label: "Nhật ký làm việc", Icon: NotebookPen },
         // 06/10/2026 — tạo đơn cho khách MỚI chưa từng mua (kiểm SĐT trước, rồi mở form lên đơn).
         { href: "/tao-don", label: "Tạo đơn hàng", Icon: FilePlus2 },
+        // 08/10/2026 — chiến dịch resale: nhắn / gọi khách cũ, đo khách mua lại.
+        { href: "/chien-dich", label: "Chiến dịch Resale", Icon: Megaphone },
         // 28/09/2026: Telesale không vào hộp thư page (lib/pham-vi-don.ts `xemHopThu`).
         // 01/10/2026: tra cứu mọi khách trong job (chỉ đọc — lib/scope.ts traCuuDuocKhach).
         { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
@@ -252,6 +258,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
         // 06/10/2026 — tạo đơn cho khách MỚI chưa từng mua (kiểm SĐT trước, rồi mở form lên đơn).
         { href: "/tao-don", label: "Tạo đơn hàng", Icon: FilePlus2 },
+        // 08/10/2026 — chiến dịch resale: nhắn / gọi khách cũ, đo khách mua lại.
+        { href: "/chien-dich", label: "Chiến dịch Resale", Icon: Megaphone },
         { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
         { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
         {
@@ -273,6 +281,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
         // 06/10/2026 — tạo đơn cho khách MỚI chưa từng mua (kiểm SĐT trước, rồi mở form lên đơn).
         { href: "/tao-don", label: "Tạo đơn hàng", Icon: FilePlus2 },
+        // 08/10/2026 — chiến dịch resale: nhắn / gọi khách cũ, đo khách mua lại.
+        { href: "/chien-dich", label: "Chiến dịch Resale", Icon: Megaphone },
         { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
         { href: "/doanh-thu-team", label: "Doanh thu team", Icon: UsersRound },
         { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
@@ -333,6 +343,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
         // 06/10/2026 — tạo đơn cho khách MỚI chưa từng mua (kiểm SĐT trước, rồi mở form lên đơn).
         { href: "/tao-don", label: "Tạo đơn hàng", Icon: FilePlus2 },
+        // 08/10/2026 — chiến dịch resale: nhắn / gọi khách cũ, đo khách mua lại.
+        { href: "/chien-dich", label: "Chiến dịch Resale", Icon: Megaphone },
 
         { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
         {
