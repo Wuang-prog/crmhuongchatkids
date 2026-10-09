@@ -160,6 +160,37 @@ async function goi(
   return j as Record<string, unknown>;
 }
 
+/**
+ * ẢNH ĐẠI DIỆN một khách (09/10/2026 — đo thật): `pages.fm/api/v1/pages/<page>/avatar/<psid>`
+ * trả 301 sang ảnh JPEG công khai trên content.pancake.vn (~3KB, cache 29 ngày). Không theo
+ * chuyển tiếp — chỉ lấy LINK. 200 / không có `location` = khách không có ảnh.
+ */
+export async function layAnhDaiDien(
+  pageToken: string,
+  pageId: string,
+  psid: string,
+): Promise<{ url: string | null } | { loi: string }> {
+  let res: Response;
+  try {
+    res = await fetch(
+      `${USER_API}/pages/${encodeURIComponent(pageId)}/avatar/${encodeURIComponent(psid)}?page_access_token=${encodeURIComponent(pageToken)}`,
+      { redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(HAN_CHO_MS) },
+    );
+  } catch (e) {
+    return { loi: e instanceof Error ? e.message : "loi_mang" };
+  }
+  if (res.status === 429 || res.status >= 500) {
+    ghiBiHan(`pancake_avatar_http_${res.status}`);
+    return { loi: `http_${res.status}` };
+  }
+  const loc = res.headers.get("location");
+  if (res.status >= 300 && res.status < 400 && loc && /^https:\/\//.test(loc)) {
+    ghiThanhCong();
+    return { url: loc };
+  }
+  return { url: null };
+}
+
 /** Pancake báo lỗi bằng `success:false` + `message`, không phải mã HTTP. */
 function loiCua(j: Record<string, unknown>): string | null {
   if (j.success === false) {

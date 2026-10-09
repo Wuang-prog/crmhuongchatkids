@@ -235,6 +235,7 @@ export default async function InboxPage({
   const cotDs = {
       id: conversations.id,
       khachTen: conversations.khachTen,
+      khachAvatar: conversations.khachAvatar,
       tinCuoi: conversations.tinCuoi,
       tinCuoiAt: conversations.tinCuoiAt,
       soTinChuaDoc: conversations.soTinChuaDoc,
@@ -746,7 +747,7 @@ export default async function InboxPage({
                   hơn hẳn một khối chữ đặc. */}
               <div className="flex gap-2">
                 <div className="relative mt-0.5 size-9 shrink-0">
-                  <UserAvatar name={c.khachTen ?? "Khách"} className="size-9 text-[11px]" />
+                  <UserAvatar name={c.khachTen ?? "Khách"} src={c.khachAvatar} className="size-9 text-[11px]" />
                   {nhieuPage && c.channelId && mauPage.has(c.channelId) && (
                     <span
                       aria-hidden
@@ -872,6 +873,7 @@ export default async function InboxPage({
             </Link>
             <UserAvatar
               name={chon.khachTen ?? "Khách"}
+              src={chon.khachAvatar}
               className="size-9 shrink-0 text-[11px] md:size-8"
             />
             <div className="min-w-0 max-md:flex-1">
@@ -961,6 +963,7 @@ export default async function InboxPage({
               key={`menu-${chon.id}`}
               conversationId={chon.id}
               khachTen={chon.khachTen ?? "Khách"}
+              khachAvatar={chon.khachAvatar}
               khachId={chon.khachExternalId}
               page={chon.page}
               leadId={chon.leadId}

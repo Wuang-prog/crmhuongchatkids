@@ -1,5 +1,6 @@
 import { identityTintStyle } from "@/lib/identity-colors";
 import { cn } from "@/lib/utils";
+import { AnhAvatar } from "@/components/anh-avatar";
 
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -16,12 +17,15 @@ export function UserAvatar({
   name,
   seed,
   className,
+  src,
 }: {
   name: string;
   seed?: string | number;
   className?: string;
+  /** Ảnh thật (khách — 09/10/2026). Không có / ảnh lỗi → chữ cái đầu. */
+  src?: string | null;
 }) {
-  return (
+  const chu = (
     <span
       className={cn(
         "flex size-7 shrink-0 items-center justify-center rounded-full font-mono text-xs font-semibold",
@@ -33,4 +37,5 @@ export function UserAvatar({
       {initials(name)}
     </span>
   );
+  return src ? <AnhAvatar src={src} className={className} duPhong={chu} /> : chu;
 }

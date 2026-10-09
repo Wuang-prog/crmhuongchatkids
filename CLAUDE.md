@@ -420,3 +420,8 @@ Phase 2: cron nhắc quá hạn (CHƯA có kênh gửi — Zalo notify vẫn Pha
 - Lọc khách: số ngày từ đơn GIAO gần nhất (từ–đến), từng mua SP (ilike tên), số đơn, tổng mua, giới hạn; tự loại khách sỉ / ẩn / từ chối / đang có đơn mới / (tuỳ chọn) đang ở chiến dịch khác chạy. Mẫu tin biến `{ten}` (chữ cuối tên) `{san_pham}` `{so_ngay}` điền lúc tạo, `{nguoi_gui}` điền lúc hiện. Chia: giữ người đang chăm nếu được chọn, còn lại chia đều (`chiaKhach`, thuần + test).
 - KHÔNG gửi hàng loạt tự động: đo 08/10 HCMAB 3.919 khách đã mua từng nhắn page nhưng 2 người còn trong 24h; chưa nối Zalo OA/ZNS. Sale liên hệ từng khách: "Copy & mở Zalo" (zalo.me), Gọi (tel + log), "Nhắn page" (chỉ khi tin cuối của khách < 23h, gọi `guiTinTraLoi`). Kết quả → ghi `lead_activities` type `cham_soc` (vào nhật ký / thưởng).
 - "Mua lại" tính sống: đơn chưa huỷ/hoàn hoặc `resale_orders` cùng SĐT từ `bat_dau`. Tạo / giao / đóng: quản lý job (`laQuanLyJob`); nhân viên chỉ thấy khách giao cho mình.
+
+## ẢNH ĐẠI DIỆN KHÁCH (09/10/2026, migration 0077, `lib/anh-dai-dien.ts`)
+- Nguồn: Pancake `pages.fm/api/v1/pages/<page>/avatar/<psid>?page_access_token=` → 301 sang JPEG công khai content.pancake.vn (`layAnhDaiDien` trong lib/pancake.ts, không theo chuyển tiếp — chỉ lưu link). Lưu `conversations.khach_avatar` + `khach_avatar_luc` (đã thử, kể cả không có ảnh).
+- Cron `keo-pancake` (2 lượt/phút) kéo ≤15 ảnh/lượt, ≤15s, chỉ hội thoại CÓ `lead_id`, mới nhất trước, nghỉ 0,5s/ảnh, dừng khi Pancake chặn (`pancakeDangBiHan`). 09/10: ~23.000 hội thoại có hồ sơ (HCMAB 22.637, HC COS 370).
+- Hiện: `UserAvatar` nhận `src` (ảnh lỗi → chữ cái, `components/anh-avatar.tsx`); hộp thư (danh sách, đầu hội thoại, menu), hồ sơ 360, trang khách — `anhTheoLead(ids)`.

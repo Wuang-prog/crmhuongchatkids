@@ -1061,6 +1061,10 @@ export const conversations = pgTable(
      * là shop (đã xong). `null` = chưa kéo được tin nào nên chưa biết.
      */
     tinCuoiTuKhach: boolean("tin_cuoi_tu_khach"),
+    /** Ảnh đại diện khách (link content.pancake.vn) — migration 0077, lib/anh-dai-dien.ts. */
+    khachAvatar: text("khach_avatar"),
+    /** Đã thử lấy ảnh lúc nào (kể cả khách không có ảnh) — để không hỏi lại mãi. */
+    khachAvatarLuc: timestamp("khach_avatar_luc", { withTimezone: true }),
     /**
      * ĐỒNG BỘ TIN ĐẦY ĐỦ — CRM là nơi lưu lâu dài (14/09/2026).
      *

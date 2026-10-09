@@ -23,6 +23,7 @@ import {
 } from "@/lib/hop-thu-pancake";
 import { banLeadInboxConThieu } from "@/lib/capi-inbox";
 import { guiTinMoiNgay } from "@/lib/thong-bao/quet";
+import { keoAnhDaiDien } from "@/lib/anh-dai-dien";
 
 export const maxDuration = 300;
 
@@ -85,6 +86,13 @@ export async function GET(req: NextRequest) {
       ? await dongBoTinConThieu(soCuuTin, 35_000)
       : { hoiThoai: 0, tinMoi: 0 };
 
+  // 4. ẢNH ĐẠI DIỆN khách (09/10/2026, lib/anh-dai-dien.ts) — vài ảnh mỗi lượt, khách có
+  //    hồ sơ CRM trước, hội thoại mới trước. ≤ 15s.
+  const anh =
+    !pancakeDangBiHan()
+      ? await keoAnhDaiDien(15, 15_000).catch((e) => ({ hoi: 0, coAnh: 0, loi: String(e) }))
+      : { hoi: 0, coAnh: 0 };
+
   const daBao = await guiNgay;
   await ghiNhipCron(
     "keo-pancake",
@@ -108,6 +116,7 @@ export async function GET(req: NextRequest) {
       chiTiet: lichSu,
     },
     cuuTin,
+    anh,
     thongBaoTinMoi: daBao,
   });
 }

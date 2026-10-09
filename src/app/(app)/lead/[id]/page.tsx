@@ -50,6 +50,7 @@ import { MarkDeliveredButton } from "./mark-delivered-button";
 import { PhoneChip } from "@/components/phone-chip";
 import { LeadAge } from "@/components/lead-age";
 import { UserAvatar } from "@/components/user-avatar";
+import { anhTheoLead } from "@/lib/anh-dai-dien";
 import { getCallNav, getLeadListNav, isCallListKey } from "@/lib/call-queue";
 import { docLocCham, qsLocCham, type ThamSoLocCham } from "@/lib/loc-cham-soc";
 import type { LeadFilters } from "@/lib/lead-filters";
@@ -599,6 +600,7 @@ export default async function LeadDetailPage({
         <div className="flex min-w-0 items-start gap-3">
           <UserAvatar
             name={lead.name}
+            src={(await anhTheoLead([lead.id])).get(lead.id)}
             className="mt-0.5 size-11 text-sm ring-1 ring-inset ring-current/15"
           />
           <div className="min-w-0">

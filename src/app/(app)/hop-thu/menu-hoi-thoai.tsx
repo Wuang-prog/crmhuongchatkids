@@ -37,6 +37,7 @@ import { cn } from "@/lib/utils";
 export function MenuHoiThoai({
   conversationId,
   khachTen,
+  khachAvatar = null,
   khachId,
   page,
   leadId,
@@ -46,6 +47,8 @@ export function MenuHoiThoai({
 }: {
   conversationId: number;
   khachTen: string;
+  /** Ảnh đại diện thật (09/10/2026). */
+  khachAvatar?: string | null;
   khachId: string | null;
   page: string | null;
   leadId: number | null;
@@ -168,7 +171,7 @@ export function MenuHoiThoai({
             <>
               <div className="bg-muted/40 px-4 pt-4 pb-3">
                 <div className="flex items-center gap-3">
-                  <UserAvatar name={khachTen} className="size-12 shrink-0 text-sm" />
+                  <UserAvatar name={khachTen} src={khachAvatar} className="size-12 shrink-0 text-sm" />
                   <div className="min-w-0">
                     <SheetTitle className="truncate text-lg">{khachTen}</SheetTitle>
                     <p className="text-muted-foreground truncate text-xs">

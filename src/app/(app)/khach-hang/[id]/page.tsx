@@ -47,6 +47,7 @@ import { StatTile } from "@/components/stat-tile";
 import { PhoneChip } from "@/components/phone-chip";
 import { CallButton } from "@/components/call-button";
 import { UserAvatar } from "@/components/user-avatar";
+import { anhTheoLead } from "@/lib/anh-dai-dien";
 import { HangKhachBadge } from "@/components/hang-khach-badge";
 import { EmptyState } from "@/components/empty-state";
 import { LeadTags } from "@/app/(app)/lead/[id]/lead-tags";
@@ -188,6 +189,7 @@ export default async function KhachHang360Page({
             <div className="flex items-start gap-3">
               <UserAvatar
                 name={lead.name}
+                src={(await anhTheoLead([lead.id])).get(lead.id)}
                 className="size-16 shrink-0 text-lg ring-1 ring-inset ring-current/15"
               />
               <div className="min-w-0 flex-1">
