@@ -423,5 +423,5 @@ Phase 2: cron nhắc quá hạn (CHƯA có kênh gửi — Zalo notify vẫn Pha
 
 ## ẢNH ĐẠI DIỆN KHÁCH (09/10/2026, migration 0077, `lib/anh-dai-dien.ts`)
 - Nguồn: Pancake `pages.fm/api/v1/pages/<page>/avatar/<psid>?page_access_token=` → 301 sang JPEG công khai content.pancake.vn (`layAnhDaiDien` trong lib/pancake.ts, không theo chuyển tiếp — chỉ lưu link). Lưu `conversations.khach_avatar` + `khach_avatar_luc` (đã thử, kể cả không có ảnh).
-- Cron `keo-pancake` (2 lượt/phút) kéo ≤15 ảnh/lượt, ≤15s, chỉ hội thoại CÓ `lead_id`, mới nhất trước, nghỉ 0,5s/ảnh, dừng khi Pancake chặn (`pancakeDangBiHan`). 09/10: ~23.000 hội thoại có hồ sơ (HCMAB 22.637, HC COS 370).
+- Cron `keo-pancake` (2 lượt/phút) kéo ≤30 ảnh/lượt, ≤20s (trong phần thời gian còn lại của lượt), MỌI hội thoại — có `lead_id` trước, mới nhất trước (migration 0078), nghỉ 0,3s/ảnh, dừng khi Pancake chặn (`pancakeDangBiHan`). 09/10: ~23.000 hội thoại có hồ sơ (HCMAB 22.637, HC COS 370).
 - Hiện: `UserAvatar` nhận `src` (ảnh lỗi → chữ cái, `components/anh-avatar.tsx`); hộp thư (danh sách, đầu hội thoại, menu), hồ sơ 360, trang khách — `anhTheoLead(ids)`.
