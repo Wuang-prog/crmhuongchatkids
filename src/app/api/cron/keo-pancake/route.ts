@@ -87,12 +87,10 @@ export async function GET(req: NextRequest) {
       : { hoiThoai: 0, tinMoi: 0 };
 
   // 4. ẢNH ĐẠI DIỆN khách (09/10/2026, lib/anh-dai-dien.ts) — vài ảnh mỗi lượt, khách có
-  //    hồ sơ CRM trước, hội thoại mới trước. Tối đa 30 ảnh / 20s, và chỉ dùng phần thời gian còn
-  //    lại của lượt (curl cron cắt ở 110s).
-  const conGiay = 95_000 - (Date.now() - t0);
+  //    hồ sơ CRM trước, hội thoại mới trước. ≤ 15s.
   const anh =
-    !pancakeDangBiHan() && conGiay > 5_000
-      ? await keoAnhDaiDien(30, Math.min(20_000, conGiay)).catch((e) => ({ hoi: 0, coAnh: 0, loi: String(e) }))
+    !pancakeDangBiHan()
+      ? await keoAnhDaiDien(15, 15_000).catch((e) => ({ hoi: 0, coAnh: 0, loi: String(e) }))
       : { hoi: 0, coAnh: 0 };
 
   const daBao = await guiNgay;

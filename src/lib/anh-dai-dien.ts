@@ -7,8 +7,8 @@ import { layAnhDaiDien, pancakeDangBiHan } from "@/lib/pancake";
 // ════════════════════════════════════════════════════════════════════════════
 // ẢNH ĐẠI DIỆN KHÁCH (09/10/2026, migration 0077 — chủ: "kéo cho tôi tất cả Avatar cá nhân
 // của khách hàng"). Nguồn duy nhất có ảnh: hội thoại page qua Pancake (Nhanh không lưu ảnh).
-// Đo 09/10: HCMAB 303.235 hội thoại, 22.637 gắn hồ sơ CRM; HC COS 11.291. Kéo MỌI hội thoại
-// (chủ: "tiếp tục kéo tất cả"): có hồ sơ trước, mới nhất trước, vài chục ảnh mỗi lượt cron (Pancake hay chặn
+// Đo 09/10: HCMAB 303.235 hội thoại nhưng 22.637 gắn hồ sơ CRM; HC COS 370 — chỉ kéo cho
+// hội thoại CÓ hồ sơ (lead_id), mới nhất trước, vài ảnh mỗi lượt cron (Pancake hay chặn
 // tần suất — lib/pancake.ts tự lùi khi bị chặn).
 // ════════════════════════════════════════════════════════════════════════════
 
@@ -18,10 +18,9 @@ export async function keoAnhDaiDien(soToiDa: number, nganSachMs: number): Promis
     select c.id, c.khach_external_id as psid, a.external_id as page_id, a.token_cipher
     from conversations c
     join channel_accounts a on a.id = c.channel_account_id
-    where c.khach_avatar_luc is null
+    where c.khach_avatar_luc is null and c.lead_id is not null
       and c.khach_external_id is not null and a.nha_cung_cap = 'pancake'
-    -- 09/10/2026 ("tiếp tục kéo tất cả"): MỌI hội thoại — có hồ sơ CRM trước (migration 0078).
-    order by (c.lead_id is null), c.tin_cuoi_at desc nulls last
+    order by c.tin_cuoi_at desc nulls last
     limit ${soToiDa}`);
   const token = new Map<string, string | null>();
   let hoi = 0;
@@ -47,7 +46,7 @@ export async function keoAnhDaiDien(soToiDa: number, nganSachMs: number): Promis
     if ("loi" in kq) break; // bị chặn / lỗi mạng → để lượt sau
     await db.execute(sql`update conversations set khach_avatar = ${kq.url}, khach_avatar_luc = now() where id = ${x.id}`);
     if (kq.url) coAnh++;
-    await new Promise((res) => setTimeout(res, 300));
+    await new Promise((res) => setTimeout(res, 500));
   }
   return { hoi, coAnh };
 }
