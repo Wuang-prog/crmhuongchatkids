@@ -12,6 +12,7 @@ import { PageHeader } from "@/components/page-header";
 import { NoProject } from "@/components/no-project";
 import { KyLocForm } from "@/components/ky-loc-form";
 import { BangSanPham, pct, TheSo, ThanhDat } from "@/components/sale-page-ui";
+import { DonKhongTinh } from "@/components/don-khong-tinh";
 
 export const metadata = { title: "Dashboard Sale · HC CRM" };
 
@@ -88,7 +89,7 @@ export default async function SalePageDashboard({
       )}
 
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-        <TheSo nhan="Doanh thu" Icon={BadgeDollarSign} giaTri={formatMoney(doanhThu)} mau="text-emerald-600 dark:text-emerald-400" phu="tiền hàng đơn thành công" />
+        <TheSo nhan="Doanh thu" Icon={BadgeDollarSign} giaTri={formatMoney(doanhThu)} mau="text-emerald-600 dark:text-emerald-400" phu="tiền hàng đơn lên trong kỳ, trừ huỷ / hoàn / thất bại" />
         <TheSo
           nhan="Mục tiêu"
           Icon={Target}
@@ -103,11 +104,12 @@ export default async function SalePageDashboard({
           <ThanhDat dat={chon?.dat ?? null} />
         </div>
         <TheSo nhan="Tin nhắn nhận" Icon={MessagesSquare} giaTri={chon ? chon.tinNhan.toLocaleString("vi-VN") : "—"} phu="hội thoại có thẻ tên bạn" />
-        <TheSo nhan="Đơn thành công" Icon={PackageCheck} giaTri={soDon.toLocaleString("vi-VN")} phu="không tính huỷ / hoàn" />
+        <TheSo nhan="Số đơn" Icon={PackageCheck} giaTri={soDon.toLocaleString("vi-VN")} phu="đơn lên, không tính huỷ / hoàn / thất bại" />
         <TheSo nhan="Hiệu suất" Icon={Percent} giaTri={pct(chon?.hieuSuat)} phu="đơn / tin nhắn nhận" />
       </div>
 
-      <BangSanPham ds={sanPham} tieuDe={`Sản phẩm lên đơn thành công · ${ky.nhan}`} />
+      <DonKhongTinh projectId={project.id} from={ky.from} to={ky.to} user={user} dk={dk} />
+      <BangSanPham ds={sanPham} tieuDe={`Sản phẩm đã lên đơn · ${ky.nhan}`} />
     </div>
   );
 }

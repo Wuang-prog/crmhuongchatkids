@@ -113,7 +113,7 @@ export default async function DoanhThuTeamPage({
       )}
 
       <div className="grid gap-2 sm:grid-cols-3">
-        <TheSo nhan="Doanh thu cả job" Icon={BadgeDollarSign} giaTri={formatMoney(bc.tongJob.doanhThu)} phu={`${bc.tongJob.soDon.toLocaleString("vi-VN")} đơn thành công`} />
+        <TheSo nhan="Doanh thu cả job" Icon={BadgeDollarSign} giaTri={formatMoney(bc.tongJob.doanhThu)} phu={`${bc.tongJob.soDon.toLocaleString("vi-VN")} đơn lên, trừ huỷ / hoàn / thất bại`} />
         <TheSo nhan="Của các team" Icon={UsersRound} giaTri={formatMoney(tongDaGan)} phu={pct(bc.tongJob.doanhThu ? (tongDaGan / bc.tongJob.doanhThu) * 100 : null) + " doanh thu job"} />
         <TheSo
           nhan="Chưa vào nhóm / chưa gán người"

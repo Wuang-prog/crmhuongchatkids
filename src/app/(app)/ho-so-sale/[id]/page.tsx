@@ -29,6 +29,7 @@ import { BangSanPham, pct, TheSo } from "@/components/sale-page-ui";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { DonKhongTinh } from "@/components/don-khong-tinh";
 
 export const metadata = { title: "Hồ sơ nhân viên · HC CRM" };
 
@@ -124,7 +125,7 @@ export default async function HoSoNhanVien({
       <KyLocForm kieu={ky.kieu} giaTri={ky.giaTri} />
 
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-        <TheSo nhan="Doanh thu" Icon={BadgeDollarSign} giaTri={formatMoney(doanhThu)} mau="text-emerald-600 dark:text-emerald-400" phu="tiền hàng đơn thành công" />
+        <TheSo nhan="Doanh thu" Icon={BadgeDollarSign} giaTri={formatMoney(doanhThu)} mau="text-emerald-600 dark:text-emerald-400" phu="tiền hàng đơn lên trong kỳ, trừ huỷ / hoàn / thất bại" />
         <TheSo nhan="Số đơn" Icon={PackageCheck} giaTri={soDon.toLocaleString("vi-VN")} phu={`TB ${formatMoneyCompact(soDon ? Math.round(doanhThu / soDon) : null)}/đơn`} />
         <TheSo
           nhan="Mục tiêu"
@@ -139,6 +140,7 @@ export default async function HoSoNhanVien({
           phu={`hiệu suất ${pct(n?.hieuSuat)} đơn/${cham ? "khách" : "tin"}`}
         />
       </div>
+      <DonKhongTinh projectId={project.id} from={ky.from} to={ky.to} user={user} dk={dk} />
 
       {cham && hq && giu && (
         <section className="hc-panel space-y-2 p-3">

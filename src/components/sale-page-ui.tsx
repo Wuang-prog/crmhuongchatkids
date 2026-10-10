@@ -49,7 +49,7 @@ export function BangSanPham({ ds, tieuDe }: { ds: { ten: string; soLuong: number
     <section className="hc-panel overflow-hidden">
       <h2 className="font-heading border-b px-3 py-2 text-sm">{tieuDe}</h2>
       {ds.length === 0 ? (
-        <p className="text-muted-foreground px-3 py-4 text-sm">Chưa có đơn thành công trong kỳ.</p>
+        <p className="text-muted-foreground px-3 py-4 text-sm">Chưa có đơn trong kỳ.</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">

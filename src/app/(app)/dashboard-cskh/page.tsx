@@ -15,6 +15,7 @@ import { requireUser } from "@/lib/auth";
 import { getProjectResaleStaff, getSelectedProject, requireRolePage } from "@/lib/scope";
 import { docKy } from "@/lib/ky-loc";
 import { dkDonCuaNguoi, sanPhamCuaDon, soLieuMoiNguoi } from "@/lib/doanh-thu-team";
+import { DonKhongTinh } from "@/components/don-khong-tinh";
 import { donTinhDoanhThuSql, tienHangDonSql } from "@/lib/tien-hang-don";
 import { soLieuCskh } from "@/lib/so-lieu-cskh";
 import { formatDateTime, formatMoney } from "@/lib/format";
@@ -112,8 +113,8 @@ export default async function DashboardCskh({
       </Link>
 
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-        <TheSo nhan="Doanh thu" Icon={BadgeDollarSign} giaTri={formatMoney(doanhThu)} mau="text-emerald-600 dark:text-emerald-400" phu="tiền hàng đơn thành công" />
-        <TheSo nhan="Số đơn" Icon={PackageCheck} giaTri={soDon.toLocaleString("vi-VN")} phu="không tính huỷ / hoàn" />
+        <TheSo nhan="Doanh thu" Icon={BadgeDollarSign} giaTri={formatMoney(doanhThu)} mau="text-emerald-600 dark:text-emerald-400" phu="tiền hàng đơn lên trong kỳ, trừ huỷ / hoàn / thất bại" />
+        <TheSo nhan="Số đơn" Icon={PackageCheck} giaTri={soDon.toLocaleString("vi-VN")} phu="không tính huỷ / hoàn / thất bại" />
         <TheSo
           nhan="Sản phẩm bán tốt nhất"
           Icon={Crown}
@@ -137,6 +138,7 @@ export default async function DashboardCskh({
           phu={`đang giữ mà chưa chăm lần nào · ${pct(data.dangGiu ? Math.round((data.chuaCham / data.dangGiu) * 1000) / 10 : null)}`}
         />
       </div>
+      <DonKhongTinh projectId={project.id} from={ky.from} to={ky.to} user={user} dk={dk} />
 
       <div className="grid gap-3 lg:grid-cols-2">
         <BangSanPham ds={sanPham} tieuDe={`Sản phẩm bán được · ${ky.nhan}`} />

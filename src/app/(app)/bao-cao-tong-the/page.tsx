@@ -262,7 +262,7 @@ export default async function BaoCaoTongThePage({
           s.soDonHuy,
           s.ton == null ? "—" : s.ton < 0 ? <span key="ton" className="text-rose-600" title="Nhanh đang âm kho — kiểm tra nhập kho">{s.ton}</span> : s.ton,
         ])}
-        rong="Chưa có đơn thành công trong kỳ."
+        rong="Chưa có đơn trong kỳ."
       />
 
       <div className="grid gap-3 lg:grid-cols-2">
