@@ -302,11 +302,11 @@ export async function dongBoTrangThaiDon(): Promise<KetQuaDongBoTrangThai> {
         isNotNull(shippingOrders.nhanhOrderId),
         eq(shippingOrders.isMock, false),
         // Chưa kết thúc theo nhóm CRM, HOẶC theo mã Nhanh (10/10/2026): 61 Thất bại / 71 Đang
-        // chuyển hoàn / 74 Xác nhận hoàn / 58 HVC huỷ còn đổi tiếp trên Nhanh; đơn "trả hàng"
-        // chưa biết mã thì hỏi một lần để điền mã.
+        // chuyển hoàn / 74 Xác nhận hoàn / 58 HVC huỷ còn đổi tiếp trên Nhanh; đơn CHƯA có mã gốc
+        // (đơn CRM lên trước 10/10) thì hỏi một lần để điền mã.
         sql`(${shippingOrders.status} not in ('da_giao', 'huy', 'tra_hang')
           or (${shippingOrders.nhanhTrangThai} is not null and ${shippingOrders.nhanhTrangThai} not in (${sql.raw(MA_KET_THUC_NHANH.join(", "))}))
-          or (${shippingOrders.nhanhTrangThai} is null and ${shippingOrders.status} = 'tra_hang'))`,
+          or ${shippingOrders.nhanhTrangThai} is null)`,
         sql`${shippingOrders.createdAt} >= now() - interval '${sql.raw(String(SO_NGAY_TRUY))} days'`,
       ),
     )
