@@ -201,7 +201,13 @@ export async function apDungBanNhanh(
 ): Promise<{ ghiChu: string | null; trangThaiMoi: ShippingStatusValue | null }> {
   const ss = soSanhDon(don, o);
   const ghiChu = ss.thieuCu && !ss.doiCod ? null : ghiChuSua(String(don.nhanhOrderId), ss, ss.doiSp ? tenSpTuDong(o) : null);
-  const canGhi = Boolean(ghiChu) || (ss.thieuCu && ss.coSpMoi);
+  // 10/10/2026 — CHI TIẾT ĐƠN NHƯ NHANH (/tinh-trang-don/[id]): Nhanh cập nhật đơn (đóng gói, mã vận
+  // đơn, người đóng gói…) mà không đổi SP / COD / nhóm trạng thái thì trước đây bản lưu đứng yên.
+  // Mốc info.updatedAt khác → ghi lại bản Nhanh (một câu update, chỉ khi có đổi).
+  const capNhatCu = Number((((don.rawResponse ?? {}) as Record<string, unknown>).info as Record<string, unknown> | undefined)?.updatedAt ?? 0);
+  const capNhatMoi = Number((o.info as Record<string, unknown> | undefined)?.updatedAt ?? 0);
+  const banMoiHon = capNhatMoi > 0 && capNhatMoi !== capNhatCu;
+  const canGhi = Boolean(ghiChu) || (ss.thieuCu && ss.coSpMoi) || banMoiHon;
   if (canGhi) {
     await db.transaction(async (tx) => {
       await tx

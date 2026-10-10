@@ -98,7 +98,7 @@ export default async function TinhTrangDonPage({
       select s.id, s.lead_id, s.nhanh_order_id as ma, s.created_at as luc, s.status::text as status, s.nhanh_trang_thai as ma_nhanh,
              s.customer_name as ten, s.customer_mobile as sdt, s.cod_amount as cod,
              coalesce(nullif(s.carrier, ''), nullif(s.raw_response->'data'->'carrier'->>'name', '')) as carrier,
-             nullif(s.raw_response->'data'->'carrier'->>'carrierCode', '') as van_don,
+             coalesce(nullif(s.raw_response->'carrier'->>'carrierCode', ''), nullif(s.raw_response->'data'->'carrier'->>'carrierCode', '')) as van_don,
              (select string_agg(coalesce(${tenDongSql("p")}, '?') || ' ×' || ${slDongSql("p")}::int, ' · ')
                 from jsonb_array_elements(${dongSpSql("s")}) p) as hang,
              s.confirmed_at as xac_nhan, s.shipped_at as gui_di,
@@ -191,7 +191,9 @@ export default async function TinhTrangDonPage({
           {rows.rows.map((r) => (
             <li key={r.id} className="hc-panel space-y-1 p-3 text-sm">
               <div className="flex items-center gap-2">
-                <span className="font-mono text-xs">#{r.ma}</span>
+                <Link href={`/tinh-trang-don/${r.id}`} className="text-primary font-mono text-xs hover:underline" title="Xem chi tiết đơn như trên Nhanh">
+                  #{r.ma} · chi tiết
+                </Link>
                 <span className={cn("ml-auto rounded-full px-2 py-0.5 text-xs font-semibold", TT[r.status]?.mau)}>
                   {tenTrangThaiNhanh(r.ma_nhanh) ?? TT[r.status]?.nhan ?? r.status}
                 </span>
