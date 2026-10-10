@@ -46,6 +46,7 @@ import {
   Gift,
   Store,
   FilePlus2,
+  Banknote,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -102,6 +103,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/tao-don", label: "Tạo đơn hàng", Icon: FilePlus2 },
         // 08/10/2026 — chiến dịch resale: nhắn / gọi khách cũ, đo khách mua lại.
         { href: "/chien-dich", label: "Chiến dịch Resale", Icon: Megaphone },
+        // 10/10/2026 — hoàn tiền: Sale gửi → Kho → Kế toán → Admin chi trả.
+        { href: "/hoan-tien", label: "Hoàn tiền", Icon: Banknote },
         { href: "/sales", label: "Bán hàng", Icon: ShoppingCart },
         // 02/10/2026 — tình trạng TOÀN BỘ đơn (trạng thái Nhanh gửi về), lọc theo nhân viên.
         { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
@@ -178,6 +181,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/tao-don", label: "Tạo đơn hàng", Icon: FilePlus2 },
         // 08/10/2026 — chiến dịch resale: nhắn / gọi khách cũ, đo khách mua lại.
         { href: "/chien-dich", label: "Chiến dịch Resale", Icon: Megaphone },
+        // 10/10/2026 — hoàn tiền: Sale gửi → Kho → Kế toán → Admin chi trả.
+        { href: "/hoan-tien", label: "Hoàn tiền", Icon: Banknote },
         { href: "/sales", label: "Bán hàng", Icon: ShoppingCart },
         // 02/10/2026 — tình trạng TOÀN BỘ đơn (trạng thái Nhanh gửi về), lọc theo nhân viên.
         { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
@@ -231,6 +236,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/tao-don", label: "Tạo đơn hàng", Icon: FilePlus2 },
         // 08/10/2026 — chiến dịch resale: nhắn / gọi khách cũ, đo khách mua lại.
         { href: "/chien-dich", label: "Chiến dịch Resale", Icon: Megaphone },
+        // 10/10/2026 — hoàn tiền: Sale gửi → Kho → Kế toán → Admin chi trả.
+        { href: "/hoan-tien", label: "Hoàn tiền", Icon: Banknote },
         // 28/09/2026: Telesale không vào hộp thư page (lib/pham-vi-don.ts `xemHopThu`).
         // 01/10/2026: tra cứu mọi khách trong job (chỉ đọc — lib/scope.ts traCuuDuocKhach).
         { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
@@ -260,6 +267,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/tao-don", label: "Tạo đơn hàng", Icon: FilePlus2 },
         // 08/10/2026 — chiến dịch resale: nhắn / gọi khách cũ, đo khách mua lại.
         { href: "/chien-dich", label: "Chiến dịch Resale", Icon: Megaphone },
+        // 10/10/2026 — hoàn tiền: Sale gửi → Kho → Kế toán → Admin chi trả.
+        { href: "/hoan-tien", label: "Hoàn tiền", Icon: Banknote },
         { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
         { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
         {
@@ -283,6 +292,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/tao-don", label: "Tạo đơn hàng", Icon: FilePlus2 },
         // 08/10/2026 — chiến dịch resale: nhắn / gọi khách cũ, đo khách mua lại.
         { href: "/chien-dich", label: "Chiến dịch Resale", Icon: Megaphone },
+        // 10/10/2026 — hoàn tiền: Sale gửi → Kho → Kế toán → Admin chi trả.
+        { href: "/hoan-tien", label: "Hoàn tiền", Icon: Banknote },
         { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
         { href: "/doanh-thu-team", label: "Doanh thu team", Icon: UsersRound },
         { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
@@ -302,6 +313,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/doanh-thu-shopee", label: "Doanh thu Shopee", Icon: Store },
         { href: "/sales", label: "Bán hàng", Icon: ShoppingCart },
         { href: "/reconcile", label: "COD · đơn hàng", Icon: HandCoins },
+        // 10/10/2026 — hoàn tiền: Sale gửi → Kho → Kế toán → Admin chi trả.
+        { href: "/hoan-tien", label: "Hoàn tiền", Icon: Banknote },
         { href: "/chi-phi", label: "Marketing · chi phí", Icon: Receipt },
         { href: "/thuong", label: "Thưởng", Icon: Gift },
       ],
@@ -311,6 +324,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
     {
       items: [
         { href: "/kho", label: "Kho · đơn hàng", Icon: Package },
+        // 10/10/2026 — hoàn tiền: Sale gửi → Kho → Kế toán → Admin chi trả.
+        { href: "/hoan-tien", label: "Hoàn tiền", Icon: Banknote },
         { href: "/thuong", label: "Thưởng", Icon: Gift },
       ],
     },
@@ -345,6 +360,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/tao-don", label: "Tạo đơn hàng", Icon: FilePlus2 },
         // 08/10/2026 — chiến dịch resale: nhắn / gọi khách cũ, đo khách mua lại.
         { href: "/chien-dich", label: "Chiến dịch Resale", Icon: Megaphone },
+        // 10/10/2026 — hoàn tiền: Sale gửi → Kho → Kế toán → Admin chi trả.
+        { href: "/hoan-tien", label: "Hoàn tiền", Icon: Banknote },
 
         { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
         {

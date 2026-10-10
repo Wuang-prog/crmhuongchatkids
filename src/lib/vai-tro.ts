@@ -66,9 +66,12 @@ export const TRANG_VAN_PHONG: Record<VaiTroVanPhong, string[]> = {
     "/api/export/bao-cao-tong-the",
     // 05/10/2026 — doanh thu Shopee (lib/don-san.ts).
     "/doanh-thu-shopee",
+    // 10/10/2026 — hoàn tiền: kế toán xác nhận (lib/hoan-tien.ts).
+    "/hoan-tien",
   ],
   // Đơn + tồn kho, không doanh thu.
-  kho: ["/kho"],
+  // + /hoan-tien (10/10/2026): kho xác nhận đã nhận hàng hoàn.
+  kho: ["/kho", "/hoan-tien"],
   // Quảng cáo & phễu — không thấy SĐT/tên khách.
   marketing: [
     "/ads",
