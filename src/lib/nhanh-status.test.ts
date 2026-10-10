@@ -10,7 +10,8 @@ describe("mapNhanhStatus — mã số Nhanh.vn", () => {
     [63, "huy"],
     [64, "huy"],
     [59, "dang_giao"],
-    [57, "dang_giao"],
+    [57, "cho_xac_nhan"], // "Chờ khách xác nhận" — bảng chính thức (10/10/2026)
+    [58, "huy"], // "Hãng vận chuyển hủy đơn"
     [56, "da_xac_nhan"],
     [40, "da_xac_nhan"],
     [54, "cho_xac_nhan"],

@@ -403,6 +403,8 @@ export const shippingOrders = pgTable(
     nhanhTrafficSourceAt: timestamp("nhanh_traffic_source_at", {
       withTimezone: true,
     }),
+    /** MÃ trạng thái gốc Nhanh (54…74 — lib/nhanh-trang-thai.ts), migration 0081. */
+    nhanhTrangThai: integer("nhanh_trang_thai"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

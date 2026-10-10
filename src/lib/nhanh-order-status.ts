@@ -9,6 +9,7 @@ import { capNhatHangMotLead } from "@/lib/ho-so-khach";
 import { nguonNhanhGhi } from "@/lib/nguon-don-lech";
 import { layCauHinhNhanh } from "@/lib/nhanh-cred";
 import { ghiChuSua, soSanhDon, tenSpTuDong } from "@/lib/don-nhanh-sua";
+import { maTrangThaiNhanh, MA_KET_THUC_NHANH } from "@/lib/nhanh-trang-thai";
 
 // ════════════════════════════════════════════════════════════════════════════
 // KÉO TRẠNG THÁI ĐƠN TỪ NHANH VỀ (không chờ webhook)
@@ -93,6 +94,7 @@ export async function apDungTrangThai(opts: {
           ? { nhanhTrafficSource: nguon, nhanhTrafficSourceAt: now }
           : {}),
         status: opts.trangThaiMoi,
+        ...(maTrangThaiNhanh(opts.raw) != null ? { nhanhTrangThai: maTrangThaiNhanh(opts.raw) } : {}),
         // Ngày xác nhận = lần đầu rời `cho_xac_nhan`. `coalesce` giữ mốc cũ nếu đã có
         // (đơn nhảy da_xac_nhan → dang_giao không được ghi đè).
         ...(opts.trangThaiCu === "cho_xac_nhan" && opts.trangThaiMoi !== "cho_xac_nhan"
@@ -181,6 +183,7 @@ type DonDangGiu = {
   rawRequest: unknown;
   rawResponse: unknown;
   codAmount: number | null;
+  nhanhTrangThai?: number | null;
 };
 
 /**
@@ -215,7 +218,15 @@ export async function apDungBanNhanh(
   const raw = o.info?.status ?? o.status;
   if (raw == null || String(raw).trim() === "") return { ghiChu, trangThaiMoi: null };
   const moi = mapNhanhStatus(raw);
-  if (moi === don.status) return { ghiChu, trangThaiMoi: null };
+  // MÃ GỐC NHANH (10/10/2026): cùng nhóm CRM nhưng khác chữ Nhanh (Đang đóng gói → Chờ thu gom…)
+  // vẫn phải ghi để màn Tình trạng đơn khớp Nhanh.
+  const ma = maTrangThaiNhanh(o);
+  if (moi === don.status) {
+    if (ma != null && ma !== (don.nhanhTrangThai ?? null)) {
+      await db.update(shippingOrders).set({ nhanhTrangThai: ma, updatedAt: new Date() }).where(eq(shippingOrders.id, don.id));
+    }
+    return { ghiChu, trangThaiMoi: null };
+  }
   await apDungTrangThai({
     orderId: don.id,
     leadId: don.leadId,
@@ -249,6 +260,7 @@ export async function capNhatMotDonTuNhanh(
       rawRequest: shippingOrders.rawRequest,
       rawResponse: shippingOrders.rawResponse,
       codAmount: shippingOrders.codAmount,
+      nhanhTrangThai: shippingOrders.nhanhTrangThai,
     })
     .from(shippingOrders)
     .where(and(eq(shippingOrders.nhanhOrderId, nhanhOrderId), eq(shippingOrders.isMock, false)))
@@ -282,13 +294,19 @@ export async function dongBoTrangThaiDon(): Promise<KetQuaDongBoTrangThai> {
       rawRequest: shippingOrders.rawRequest,
       rawResponse: shippingOrders.rawResponse,
       codAmount: shippingOrders.codAmount,
+      nhanhTrangThai: shippingOrders.nhanhTrangThai,
     })
     .from(shippingOrders)
     .where(
       and(
         isNotNull(shippingOrders.nhanhOrderId),
         eq(shippingOrders.isMock, false),
-        notInArray(shippingOrders.status, [...TRANG_THAI_KET]),
+        // Chưa kết thúc theo nhóm CRM, HOẶC theo mã Nhanh (10/10/2026): 61 Thất bại / 71 Đang
+        // chuyển hoàn / 74 Xác nhận hoàn / 58 HVC huỷ còn đổi tiếp trên Nhanh; đơn "trả hàng"
+        // chưa biết mã thì hỏi một lần để điền mã.
+        sql`(${shippingOrders.status} not in ('da_giao', 'huy', 'tra_hang')
+          or (${shippingOrders.nhanhTrangThai} is not null and ${shippingOrders.nhanhTrangThai} not in (${sql.raw(MA_KET_THUC_NHANH.join(", "))}))
+          or (${shippingOrders.nhanhTrangThai} is null and ${shippingOrders.status} = 'tra_hang'))`,
         sql`${shippingOrders.createdAt} >= now() - interval '${sql.raw(String(SO_NGAY_TRUY))} days'`,
       ),
     )

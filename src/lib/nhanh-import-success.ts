@@ -582,6 +582,7 @@ export async function importNhanhSuccessOrders(
             .update(shippingOrders)
             .set({
               status: "da_giao",
+              nhanhTrangThai: 60,
               note: orderNote,
               carrier: o.carrierName,
               rawResponse: rawWithV3,
@@ -601,6 +602,7 @@ export async function importNhanhSuccessOrders(
           nhanhOrderId: o.id,
           carrier: o.carrierName,
           status: "da_giao",
+          nhanhTrangThai: 60,
           codAmount: cod,
           customerName: o.customerName || "—",
           customerMobile: phone,

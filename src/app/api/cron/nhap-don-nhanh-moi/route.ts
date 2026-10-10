@@ -27,7 +27,7 @@ export async function GET(req: NextRequest) {
   // BẮT BUỘC kèm ?job= và tối đa 30 ngày: lần chạy 180 ngày không chỉ job đã kéo cả đơn kẹt
   // "đang giao" từ tháng 4 của HCMAB về (đội doanh thu tháng cũ) — đã phải gỡ tay.
   const jobBu = req.nextUrl.searchParams.get("job");
-  const soNgay = jobBu ? Math.min(30, Math.max(1, Number(req.nextUrl.searchParams.get("soNgay")) || 3)) : 3;
+  const soNgay = jobBu ? Math.min(60, Math.max(1, Number(req.nextUrl.searchParams.get("soNgay")) || 3)) : 3;
   // ĐƠN SÀN (Shopee) quét bù: ?san=1&soNgay=500&job=hcmab — CHỈ ghi bảng don_san (không
   // đụng đơn/khách CRM), ≤1500 ngày, bắt buộc job (05/10/2026, lib/don-san.ts).
   if (req.nextUrl.searchParams.get("san") === "1") {

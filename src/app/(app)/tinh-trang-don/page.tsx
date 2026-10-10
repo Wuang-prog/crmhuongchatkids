@@ -17,6 +17,7 @@ import { KyLocForm } from "@/components/ky-loc-form";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { tenTrangThaiNhanh, THU_TU_TRANG_THAI_NHANH } from "@/lib/nhanh-trang-thai";
 
 export const metadata = { title: "Tình trạng đơn · HC CRM" };
 
@@ -25,6 +26,10 @@ export const metadata = { title: "Tình trạng đơn · HC CRM" };
  * thế nào, lấy dữ liệu từ Nhanh đẩy về"). Trạng thái = `shipping_orders.status`, do webhook
  * Nhanh + cron đồng bộ 2h/lần cập nhật. Đơn "của mình" theo đúng luật tính doanh số
  * (dkDonCuaNguoi). Hiện MỌI trạng thái, kể cả huỷ / hoàn.
+ *
+ * 10/10/2026 — KHỚP NHANH (chủ: "tình trạng đơn hàng vẫn đang chưa khớp với dữ liệu trên nhanh"):
+ * nhãn + bộ lọc theo MÃ trạng thái gốc Nhanh (`nhanh_trang_thai`, 18 mã — lib/nhanh-trang-thai.ts),
+ * màu theo nhóm CRM. Đơn cũ chưa có mã thì hiện theo nhóm CRM.
  *
  * 02/10/2026 — ADMIN / QL: TOÀN BỘ đơn của job (chủ: "thêm chức năng tình trạng đơn toàn bộ
  * các đơn hàng") — có trên menu Vận hành, lọc theo nhân viên, hiện người lên đơn, tải Excel.
@@ -41,7 +46,7 @@ const TT: Record<string, { nhan: string; mau: string }> = {
 export default async function TinhTrangDonPage({
   searchParams,
 }: {
-  searchParams: Promise<{ ky?: string; v?: string; tt?: string; q?: string; ns?: string }>;
+  searchParams: Promise<{ ky?: string; v?: string; tt?: string; ma?: string; q?: string; ns?: string }>;
 }) {
   const user = await requireUser();
   // 02/10/2026 — + CSKH (resale, CSKH page): đơn của chính mình.
@@ -51,6 +56,8 @@ export default async function TinhTrangDonPage({
   const sp = await searchParams;
   const ky = docKy(sp.ky, sp.v);
   const tt = sp.tt && TT[sp.tt] ? sp.tt : "";
+  // Lọc theo mã Nhanh (ưu tiên) — "ma=40" = Đã đóng gói.
+  const ma = sp.ma && tenTrangThaiNhanh(Number(sp.ma)) ? Number(sp.ma) : null;
   const q = (sp.q ?? "").trim();
   const quanLy = user.role === "admin" || user.role === "ql";
 
@@ -68,15 +75,16 @@ export default async function TinhTrangDonPage({
     and s.created_at >= ${ky.from} and s.created_at <= ${ky.to} and ${cuaAi} ${anSi} ${tim}`;
 
   const [dem, rows] = await Promise.all([
-    db.execute<{ status: string; n: number }>(sql`
-      select s.status::text as status, count(*)::int as n
-      from shipping_orders s left join leads l on l.id = s.lead_id where ${pham} group by 1`),
+    db.execute<{ ma: number | null; status: string; n: number }>(sql`
+      select s.nhanh_trang_thai as ma, s.status::text as status, count(*)::int as n
+      from shipping_orders s left join leads l on l.id = s.lead_id where ${pham} group by 1, 2`),
     db.execute<{
       id: number;
       lead_id: number;
       ma: string;
       luc: string;
       status: string;
+      ma_nhanh: number | null;
       ten: string;
       sdt: string;
       cod: string | null;
@@ -87,7 +95,7 @@ export default async function TinhTrangDonPage({
       gui_di: string | null;
       nv: string | null;
     }>(sql`
-      select s.id, s.lead_id, s.nhanh_order_id as ma, s.created_at as luc, s.status::text as status,
+      select s.id, s.lead_id, s.nhanh_order_id as ma, s.created_at as luc, s.status::text as status, s.nhanh_trang_thai as ma_nhanh,
              s.customer_name as ten, s.customer_mobile as sdt, s.cod_amount as cod,
              coalesce(nullif(s.carrier, ''), nullif(s.raw_response->'data'->'carrier'->>'name', '')) as carrier,
              nullif(s.raw_response->'data'->'carrier'->>'carrierCode', '') as van_don,
@@ -97,14 +105,20 @@ export default async function TinhTrangDonPage({
              coalesce(u.display_name, nullif(s.raw_response->'info'->>'saleName', '')) as nv
       from shipping_orders s left join leads l on l.id = s.lead_id
       left join users u on u.id = s.created_by
-      where ${pham} ${tt ? sql`and s.status = ${tt}` : sql``}
+      where ${pham} ${ma != null ? sql`and s.nhanh_trang_thai = ${ma}` : tt ? sql`and s.status = ${tt} and s.nhanh_trang_thai is null` : sql``}
       order by s.created_at desc
       limit 300`),
   ]);
-  const soTheo = new Map(dem.rows.map((r) => [r.status, Number(r.n)]));
-  const tong = [...soTheo.values()].reduce((a, b) => a + b, 0);
+  // Đếm theo mã Nhanh; đơn chưa có mã gom theo nhóm CRM.
+  const soMa = new Map<number, number>();
+  const soNhom = new Map<string, number>();
+  for (const r of dem.rows) {
+    if (r.ma != null && tenTrangThaiNhanh(Number(r.ma))) soMa.set(Number(r.ma), (soMa.get(Number(r.ma)) ?? 0) + Number(r.n));
+    else soNhom.set(r.status, (soNhom.get(r.status) ?? 0) + Number(r.n));
+  }
+  const tong = dem.rows.reduce((a, r) => a + Number(r.n), 0);
   const href = (o: Record<string, string>) => {
-    const p = new URLSearchParams({ ky: ky.kieu, v: ky.giaTri, ...(tt ? { tt } : {}), ...(q ? { q } : {}), ...(dong && quanLy ? { ns: String(dong.id) } : {}), ...o });
+    const p = new URLSearchParams({ ky: ky.kieu, v: ky.giaTri, ...(tt ? { tt } : {}), ...(ma != null ? { ma: String(ma) } : {}), ...(q ? { q } : {}), ...(dong && quanLy ? { ns: String(dong.id) } : {}), ...o });
     for (const [k, v] of [...p.entries()]) if (!v) p.delete(k);
     return `/tinh-trang-don?${p}`;
   };
@@ -121,6 +135,7 @@ export default async function TinhTrangDonPage({
         <input type="hidden" name="ky" value={ky.kieu} />
         <input type="hidden" name="v" value={ky.giaTri} />
         {tt && <input type="hidden" name="tt" value={tt} />}
+        {ma != null && <input type="hidden" name="ma" value={ma} />}
         <Input name="q" defaultValue={q} placeholder="Mã đơn / tên / SĐT khách…" className="h-9 min-w-0 flex-1 pointer-coarse:h-11" />
         {quanLy && (
           <select
@@ -152,14 +167,21 @@ export default async function TinhTrangDonPage({
         )}
       </form>
       <div className="flex flex-wrap gap-1.5">
-        <Link href={href({ tt: "" })} className={chip(!tt)}>
+        <Link href={href({ tt: "", ma: "" })} className={chip(!tt && ma == null)}>
           Tất cả <span className="tabular-nums opacity-80">{tong.toLocaleString("vi-VN")}</span>
         </Link>
-        {Object.entries(TT).map(([k, v]) => (
-          <Link key={k} href={href({ tt: k })} className={chip(tt === k)}>
-            {v.nhan} <span className="tabular-nums opacity-80">{(soTheo.get(k) ?? 0).toLocaleString("vi-VN")}</span>
+        {THU_TU_TRANG_THAI_NHANH.filter((m) => soMa.has(m)).map((m) => (
+          <Link key={m} href={href({ ma: String(m), tt: "" })} className={chip(ma === m)}>
+            {tenTrangThaiNhanh(m)} <span className="tabular-nums opacity-80">{(soMa.get(m) ?? 0).toLocaleString("vi-VN")}</span>
           </Link>
         ))}
+        {Object.entries(TT)
+          .filter(([k]) => soNhom.has(k))
+          .map(([k, v]) => (
+            <Link key={k} href={href({ tt: k, ma: "" })} className={chip(tt === k && ma == null)} title="Đơn cũ chưa đọc được mã trạng thái Nhanh — hiện theo nhóm CRM">
+              {v.nhan} (cũ) <span className="tabular-nums opacity-80">{(soNhom.get(k) ?? 0).toLocaleString("vi-VN")}</span>
+            </Link>
+          ))}
       </div>
 
       {rows.rows.length === 0 ? (
@@ -171,7 +193,7 @@ export default async function TinhTrangDonPage({
               <div className="flex items-center gap-2">
                 <span className="font-mono text-xs">#{r.ma}</span>
                 <span className={cn("ml-auto rounded-full px-2 py-0.5 text-xs font-semibold", TT[r.status]?.mau)}>
-                  {TT[r.status]?.nhan ?? r.status}
+                  {tenTrangThaiNhanh(r.ma_nhanh) ?? TT[r.status]?.nhan ?? r.status}
                 </span>
               </div>
               <Link href={`/khach-hang/${r.lead_id}`} className="block font-medium hover:underline">

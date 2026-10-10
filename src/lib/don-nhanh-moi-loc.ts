@@ -45,13 +45,15 @@ export function chonDonCanNhap(
   tenDaNoi: Set<string> | null,
   daCo: Set<string>,
   now: Date = new Date(),
+  /** 10/10/2026 — chủ cửa hàng: nhập cả đơn huỷ / hoàn để Tình trạng đơn khớp Nhanh. */
+  kemHuyHoan = false,
 ): DonNhanhMoi[] {
   const moc = now.getTime() - CHO_PHUT * 60_000;
   return ds.filter((o) => {
     if (!o.id || daCo.has(o.id)) return false;
     if (tenDaNoi && !tenDaNoi.has(chuanHoaTen(o.saleName))) return false;
     // Đơn hủy / hoàn không phải doanh số — không cần mang về.
-    if (o.trangThai === "huy" || o.trangThai === "tra_hang") return false;
+    if (!kemHuyHoan && (o.trangThai === "huy" || o.trangThai === "tra_hang")) return false;
     if (doAppTao(o.appOrderId)) return false;
     const sdt = normPhone(o.customerMobile);
     if (!sdt || sdt.length < 10) return false;

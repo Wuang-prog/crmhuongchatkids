@@ -10,6 +10,7 @@ import { dungTraCuu } from "@/lib/nhan-su-ban-hang";
 import { chonDonCanNhap } from "@/lib/don-nhanh-moi-loc";
 import { wholesalePhoneSet } from "@/lib/wholesale";
 import { cacJobDungNhanh, laChuCuaHang } from "@/lib/nhanh-cred";
+import { maTrangThaiNhanh } from "@/lib/nhanh-trang-thai";
 import { luuDonSan } from "@/lib/don-san";
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -48,9 +49,13 @@ export async function nhapDonNhanhMoi(
 ): Promise<KetQuaDonNhanhMoi> {
   // Cửa hàng Nhanh RIÊNG của job (HC COS, 05/10/2026): mọi đơn của cửa hàng là của job →
   // nhập hết, không đợi khai tên NV (xem don-nhanh-moi-loc.ts). Cửa hàng chung giữ luật cũ.
+  // 10/10/2026 — chủ: "tình trạng đơn hàng chưa khớp Nhanh". Đo 45 ngày: HCMAB thiếu 99 đơn, HC COS 33
+  // — đơn gõ tay trên Nhanh của tên NV CHƯA nối, đơn quá cửa sổ 3 ngày, đơn huỷ/hoàn. CHỦ cửa hàng
+  // (laChuCuaHang) nay nhận MỌI tên NV và cả đơn huỷ/hoàn; đơn vẫn chỉ tính doanh số cho người khi
+  // tên NV đã nối (chuDon). HC3DO dùng chung cửa hàng HCMAB vẫn theo luật tên đã nối.
   let tenDaNoi: Set<string> | null = null;
   let chuaNoiTen = false;
-  if (cred.dungChung !== false) {
+  if (cred.dungChung !== false && !chuCuaHang) {
     const tra = dungTraCuu(await docNhanSuBanHang(projectId));
     chuaNoiTen = tra.theoNhanh.size === 0;
     if (chuaNoiTen && !chuCuaHang) return { quet: 0, nhap: 0, khachMoi: 0, boQua: "chua_noi_ten_nhanh" };
@@ -92,6 +97,8 @@ export async function nhapDonNhanhMoi(
     })),
     tenDaNoi,
     daCo,
+    new Date(),
+    chuCuaHang,
   ).map((d) => theoId.get(d.id)!);
   if (can.length === 0) return { quet: tatCa.length, nhap: 0, khachMoi: 0, san };
 
@@ -132,6 +139,9 @@ export async function nhapDonNhanhMoi(
       const tienCod = Number.isFinite(cod) ? cod : Math.max(0, o.calcTotalMoney - o.moneyDeposit - o.moneyTransfer);
       const ghiChu = buildNhanhImportNote(o, tienCod);
       const daGiao = trangThai === "da_giao";
+      // Đơn huỷ / hoàn: chỉ để Tình trạng đơn khớp Nhanh — KHÔNG nâng khách lên "đã lên đơn",
+      // khách mới thì vào hàng chờ với nhãn "Khách Nhanh chưa mua".
+      const huyHoan = trangThai === "huy" || trangThai === "tra_hang";
       const giaoLuc = daGiao ? (parseVn(o.deliveryDate, true) ?? taoLuc) : null;
 
       const hit = pickLeadForPhone(
@@ -151,10 +161,11 @@ export async function nhapDonNhanhMoi(
             qty: 1,
             value: o.calcTotalMoney > 0 ? o.calcTotalMoney : tienCod,
             realValue: tienCod > 0 ? tienCod : o.calcTotalMoney,
-            status: "len_don",
+            status: huyHoan ? "cho_chia" : "len_don",
+            ...(huyHoan ? { nhan: ["Khách Nhanh chưa mua"] } : {}),
             wholesale: soKhachSi.has(phone),
             createdAt: taoLuc,
-            closedAt: taoLuc,
+            closedAt: huyHoan ? null : taoLuc,
             deliveredAt: giaoLuc,
             note: ghiChu,
             sourceMeta: {
@@ -171,14 +182,14 @@ export async function nhapDonNhanhMoi(
           .returning({ id: leads.id });
         leadId = moi.id;
         khachMoi++;
-        leadCu.push({ id: moi.id, phone, status: "len_don", createdAt: taoLuc });
+        leadCu.push({ id: moi.id, phone, status: huyHoan ? "cho_chia" : "len_don", createdAt: taoLuc });
         await tx.insert(leadActivities).values({
           leadId,
           userId: null,
           type: "tao",
           content: `Tạo từ đơn lên trên Nhanh (${o.saleName}, ${phone})`,
         });
-      } else if (hit && hit.status !== "chot" && hit.status !== "len_don" && taoLuc >= hit.createdAt) {
+      } else if (hit && !huyHoan && hit.status !== "chot" && hit.status !== "len_don" && taoLuc >= hit.createdAt) {
         // Giống luồng bấm "Lên đơn" trong CRM: khách đã có đơn thì lead lên `len_don`.
         // Đơn CŨ HƠN lead (khách mua trước, nay nhắn page lại — quét bù) chỉ gắn làm lịch sử
         // mua, KHÔNG kéo lead mới ra khỏi hàng chờ (05/10/2026).
@@ -201,6 +212,7 @@ export async function nhapDonNhanhMoi(
         nhanhOrderId: o.id,
         carrier: o.carrierName,
         status: trangThai,
+        nhanhTrangThai: maTrangThaiNhanh(o.raw),
         codAmount: tienCod,
         customerName: o.customerName || "—",
         customerMobile: phone,

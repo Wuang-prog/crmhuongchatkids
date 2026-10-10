@@ -392,8 +392,12 @@ export function mapNhanhStatus(raw: unknown): LocalShippingStatus {
   // "hủy" (có dấu) khớp thẳng; bản KHÔNG dấu "huy" phải dùng ranh giới TỪ \bhuy\b —
   // nếu includes("huy") trần sẽ dính "c-huy-ển" (đang CHUYỂN = đang giao) → phân loại
   // nhầm đơn đang giao thành đã hủy (sai trạng thái + rớt COD). (bug bắt được bằng test)
+  // 10/10/2026 — ĐỐI CHIẾU BẢNG MÃ CHÍNH THỨC (developers.nhanh.group/pos/model-constant,
+  // lib/nhanh-trang-thai.ts): 58 = "Hãng vận chuyển hủy đơn" (trước xếp nhầm đang giao),
+  // 68 = "Hết hàng", 57 = "Chờ khách xác nhận" (trước: đang giao), 73 = "Đổi kho xuất hàng"
+  // (trước: trả hàng), 55 = "Đang xác nhận".
   if (
-    [63, 64].includes(code) ||
+    [58, 63, 64, 68].includes(code) ||
     s.includes("cancel") ||
     s.includes("hủy") ||
     /\bhuy\b/.test(s) ||
@@ -401,7 +405,7 @@ export function mapNhanhStatus(raw: unknown): LocalShippingStatus {
   )
     return "huy";
   if (
-    [61, 62, 71, 72, 73, 74].includes(code) ||
+    [61, 62, 71, 72, 74].includes(code) ||
     has("return", "fail", "hoàn", "hoan", "thất bại", "that bai")
   )
     return "tra_hang";
@@ -411,7 +415,7 @@ export function mapNhanhStatus(raw: unknown): LocalShippingStatus {
   )
     return "da_giao";
   if (
-    [57, 58, 59].includes(code) ||
+    code === 59 ||
     has(
       "shipping",
       "delivering",
@@ -423,7 +427,7 @@ export function mapNhanhStatus(raw: unknown): LocalShippingStatus {
   )
     return "dang_giao";
   if (
-    [40, 42, 43, 56].includes(code) ||
+    [40, 42, 43, 56, 73].includes(code) ||
     has(
       "confirm",
       "packing",
