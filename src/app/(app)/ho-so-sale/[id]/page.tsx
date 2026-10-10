@@ -67,7 +67,8 @@ export default async function HoSoNhanVien({
   const nv = (await dsNhanVienBan(project.id)).find((u) => u.id === Number(id));
   if (!nv) notFound();
   const ky = docKy(sp.ky, sp.v);
-  const ngay = NGAY_RE.test(sp.ngay ?? "") ? sp.ngay! : homNayVn();
+  // Hoạt động chi tiết mặc định theo ngày đang xem khi kỳ là "ngày" (10/10/2026), không phải hôm nay.
+  const ngay = NGAY_RE.test(sp.ngay ?? "") ? sp.ngay! : ky.kieu === "ngay" ? ky.giaTri : homNayVn();
   const cham = laNhomCham(nv.role);
 
   const { ds, nguoi } = await soLieuMoiNguoi(project.id, ky, user);
