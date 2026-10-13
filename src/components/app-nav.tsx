@@ -47,6 +47,7 @@ import {
   Store,
   FilePlus2,
   Banknote,
+  ShieldAlert,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -111,6 +112,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/resale", label: "Chăm sóc", Icon: HeartHandshake },
         // 04/10/2026 — Thưởng: điểm (100 điểm = 100.000₫), nhiệm vụ; admin thưởng + phân tích.
         { href: "/thuong", label: "Thưởng", Icon: Gift },
+        { href: "/phat", label: "Phạt", Icon: ShieldAlert },
         // Hồ sơ 360 (chủ đưa mẫu 18/09/2026) — nhìn toàn cảnh một khách trước khi gọi.
         { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
       ],
@@ -189,6 +191,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/resale", label: "Chăm sóc", Icon: HeartHandshake },
         // 04/10/2026 — Thưởng: điểm (100 điểm = 100.000₫), nhiệm vụ; admin thưởng + phân tích.
         { href: "/thuong", label: "Thưởng", Icon: Gift },
+        { href: "/phat", label: "Phạt", Icon: ShieldAlert },
         { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
       ],
     },
@@ -242,6 +245,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         // 01/10/2026: tra cứu mọi khách trong job (chỉ đọc — lib/scope.ts traCuuDuocKhach).
         { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
         { href: "/thuong", label: "Thưởng", Icon: Gift },
+        { href: "/phat", label: "Phạt", Icon: ShieldAlert },
       ],
     },
   ],
@@ -277,6 +281,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
           Icon: BadgeDollarSign,
         },
         { href: "/thuong", label: "Thưởng", Icon: Gift },
+        { href: "/phat", label: "Phạt", Icon: ShieldAlert },
       ],
     },
   ],
@@ -298,6 +303,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/doanh-thu-team", label: "Doanh thu team", Icon: UsersRound },
         { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
         { href: "/thuong", label: "Thưởng", Icon: Gift },
+        { href: "/phat", label: "Phạt", Icon: ShieldAlert },
       ],
     },
   ],
@@ -370,6 +376,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
           Icon: BadgeDollarSign,
         },
         { href: "/thuong", label: "Thưởng", Icon: Gift },
+        { href: "/phat", label: "Phạt", Icon: ShieldAlert },
       ],
     },
   ],
