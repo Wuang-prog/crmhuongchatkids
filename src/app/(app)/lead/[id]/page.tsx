@@ -307,7 +307,9 @@ export default async function LeadDetailPage({
     (laCskhPage &&
       (lead.sourceMeta as Record<string, unknown> | null)?.tao_don_moi === true &&
       Number((lead.sourceMeta as Record<string, unknown>).nguoi_tao_don) === user.id);
-  const shipOrders = lead.shippingOrders ?? [];
+  // 13/10/2026 — dòng LÊN ĐƠN LỖI (không có mã Nhanh, không phải đơn thử) chỉ là nhật ký lỗi: trước
+  // đây hiện thành thẻ "Chờ xác nhận · COD —" như đơn thật → sale tưởng đơn treo, bấm lại → trùng.
+  const shipOrders = (lead.shippingOrders ?? []).filter((o) => o.nhanhOrderId != null || o.isMock);
   // Ẩn nút "Lên đơn Nhanh.vn" khi CHƯA cấu hình Nhanh thật (chế độ mock) để
   // không gây rối lúc cutover — chỉ hiện khi đã cắm key thật hoặc đã có đơn.
   // Ẩn nút "Lên đơn" khi CHƯA cắm Nhanh thật (chế độ mock) để sale không tạo đơn thử

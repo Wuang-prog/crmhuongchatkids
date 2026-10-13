@@ -697,7 +697,19 @@ export function ShipOrderDialog({
         }
         return;
       }
-      const res = await createShippingOrder(duLieu);
+      let res = await createShippingOrder(duLieu);
+      // 13/10/2026 — khách vừa có đơn trong 20 phút (hay lần bấm lỗi trước thực ra đã lên Nhanh):
+      // máy chủ trả NGHI_TRUNG → hỏi lại, đồng ý mới tạo thêm.
+      if (!res.ok && res.error.startsWith("NGHI_TRUNG|")) {
+        const loi = res.error.slice("NGHI_TRUNG|".length);
+        if (!window.confirm(`${loi}\n\nVẫn lên THÊM một đơn mới cho khách?`)) {
+          toast.info(loi, { duration: 10000 });
+          setOpen(false);
+          router.refresh();
+          return;
+        }
+        res = await createShippingOrder({ ...duLieu, xacNhanTrung: true });
+      }
       if (res.ok) {
         toast.success(
           `Đã lên đơn ${res.nhanhOrderId}${res.isMock ? " (chế độ thử)" : ""}`,

@@ -1,7 +1,8 @@
 "use server";
 
 import { after } from "next/server";
-import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import type { ShippingStatusValue } from "@/lib/shipping-meta";
 import { db } from "@/db";
 import {
   leadActivities,
@@ -16,7 +17,8 @@ import { customerTag } from "@/lib/customer-tag";
 import { blockedWholesale } from "@/lib/wholesale";
 import { laKhachNhanPage } from "@/lib/scope";
 import { getMemberProjectIds } from "@/lib/api";
-import { createShipOrder, datPhiShipBaoKhach } from "@/lib/nhanh";
+import { createShipOrder, datPhiShipBaoKhach, listNhanhOrders, mapNhanhStatus, type NhanhCred } from "@/lib/nhanh";
+import { vnDateStr } from "@/lib/nhanh-sync-utils";
 import { layCauHinhNhanh } from "@/lib/nhanh-cred";
 import { docNguonNhanSu } from "@/lib/nhanh-nguon-nhan-su";
 import { firePurchaseForLead, fireResalePurchase } from "@/lib/purchase-capi";
@@ -81,6 +83,8 @@ export type ShipInput = {
   internalNote?: string; // ghi chú nội bộ (kèm tên sale)
   note?: string; // tương thích cũ (ghi vào note bản ghi + customerNote)
   idempotencyKey?: string; // 1 khóa/lần bấm — chống lên đơn nhân đôi (double COD)
+  /** Sale đã xác nhận "vẫn lên thêm đơn" sau cảnh báo NGHI_TRUNG (13/10/2026). */
+  xacNhanTrung?: boolean;
   // Mã SP thật đã chọn (nhanh_products) — tên chuẩn gửi Nhanh + productId cho v3.
   // Bỏ trống = giữ hành vi cũ (tên từ lead.product). (1 sản phẩm — tương thích cũ)
   nhanhProductId?: number | null;
@@ -472,11 +476,15 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
     // timeout → lưu bản ghi lỗi) khiến retry đổi id gốc → `-r2` → Nhanh coi là đơn MỚI →
     // tạo đơn thứ 2 (khách nhận 2 kiện, thu COD 2 lần). Đếm đúng thì retry dùng LẠI id
     // gốc → Nhanh dedupe theo merchant id → trả đơn cũ, không double.
+    // 13/10/2026 — CHỈ đếm đơn CRM BẤM (created_by có). Đơn kéo từ Nhanh (gõ tay, hoặc chính đơn
+    // vừa tạo lúc mạng chậm mà cron nhập về trước) không dùng mã CRM — đếm vào thì lần bấm lại đổi
+    // -r3 → -r4 và Nhanh tạo đơn MỚI (sự cố 13/10: 2 khách bị trùng đơn trên Nhanh).
     const existingCount = await tx.$count(
       shippingOrders,
       and(
         eq(shippingOrders.leadId, lead.id),
         isNotNull(shippingOrders.nhanhOrderId),
+        isNotNull(shippingOrders.createdBy),
       ),
     );
     const appOrderId =
@@ -507,10 +515,48 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
       for (const r of rows) if (r.w && r.w > 0) weightById.set(r.id, r.w);
     }
 
+    // CHỐNG TRÙNG KHI NHANH CHẬM (13/10/2026 — chủ: "sale lên đơn bị trùng, crm chưa ghi nhận đơn").
+    // 07:33–08:24 13/10 Nhanh trả lời 7–25s → CRM báo lỗi quá giờ dù Nhanh ĐÃ tạo đơn; sale bấm lại
+    // → đơn thứ 2 trên Nhanh. Trước khi tạo: khách vừa có đơn trong 20 phút (CRM hoặc chính lần bấm
+    // lỗi trước đã lên Nhanh) → hỏi lại, sale xác nhận mới tạo thêm.
+    if (!input.xacNhanTrung) {
+      const sdt9 = mobile.replace(/\D/g, "").slice(-9);
+      const ganDay = await tx.execute<{ ma: string; luc: string }>(sql`
+        select s.nhanh_order_id as ma, s.created_at as luc
+        from shipping_orders s join leads o on o.id = s.lead_id
+        where o.project_id = ${lead.projectId} and s.is_mock = false and s.nhanh_order_id is not null
+          and s.status::text not in ('huy')
+          and (s.lead_id = ${lead.id} or right(regexp_replace(coalesce(o.phone, ''), '[^0-9]', '', 'g'), 9) = ${sdt9})
+          and s.created_at >= now() - interval '20 minutes'
+        order by s.created_at desc limit 1`);
+      if (ganDay.rows[0]) {
+        const g = ganDay.rows[0];
+        return fail(
+          "nghi_trung",
+          `NGHI_TRUNG|Khách vừa có đơn #${g.ma} lên lúc ${gioVn(g.luc)} (có thể là lần bấm trước — Nhanh chậm nhưng đơn vẫn lên). Kiểm tra Tình trạng đơn trước.`,
+        );
+      }
+      const loiTruoc = await tx.execute<{ luc: string }>(sql`
+        select created_at as luc from shipping_orders
+        where lead_id = ${lead.id} and nhanh_order_id is null and is_mock = false
+          and created_at >= now() - interval '20 minutes'
+        order by created_at asc limit 1`);
+      if (loiTruoc.rows[0]) {
+        const da = await donNhanhVuaTao(cauHinhNhanh, mobile, new Date(loiTruoc.rows[0].luc).getTime() - 60_000);
+        if (da) {
+          return fail(
+            "nghi_trung",
+            `NGHI_TRUNG|Lần bấm lúc ${gioVn(loiTruoc.rows[0].luc)} báo lỗi nhưng Nhanh ĐÃ tạo đơn #${da.id} cho khách này. CRM sẽ tự nhận đơn đó trong vài phút — không cần lên lại.`,
+          );
+        }
+      }
+    }
+
     console.info(
       `${tag} calling Nhanh appOrderId=${appOrderId} cod=${cod} goods=${goods} ship=${shipFee} deposit=${deposit}`,
     );
-    const result = await createShipOrder({
+    const batDauGoi = Date.now();
+    let result = await createShipOrder({
       appOrderId,
       customerName: name,
       customerMobile: mobile,
@@ -601,6 +647,33 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
       // job khác mà lại mang mã kho của job này — đơn rơi vào kho lạ.
       cauHinhNhanh,
     );
+
+    // LỖI MẠNG / QUÁ GIỜ (13/10/2026): chưa chắc Nhanh không tạo. Đợi vài giây rồi tra đơn của
+    // khách vừa tạo trên Nhanh — thấy thì coi như THÀNH CÔNG (nhận đúng đơn đó), không để sale bấm lại.
+    if (!result.ok && !result.isMock && /timeout|abort|fetch failed|ECONN|socket/i.test(JSON.stringify(result.rawResponse ?? ""))) {
+      await new Promise((r) => setTimeout(r, 4000));
+      const da = await donNhanhVuaTao(cauHinhNhanh, mobile, batDauGoi - 60_000).catch(() => null);
+      if (da) {
+        console.info(`${tag} Nhanh quá giờ nhưng ĐÃ tạo đơn ${da.id} → nhận đơn này`);
+        // Cron có thể đã kéo đơn này về dưới dạng "gõ tay trên Nhanh" → thay bằng dòng CRM bấm.
+        await tx.delete(shippingOrders).where(and(eq(shippingOrders.nhanhOrderId, da.id), isNull(shippingOrders.createdBy)));
+        result = {
+          ok: true,
+          isMock: false,
+          nhanhOrderId: da.id,
+          carrier: da.carrier,
+          status: da.status,
+          rawRequest: result.rawRequest,
+          rawResponse: da.raw,
+        };
+      } else {
+        result = {
+          ...result,
+          error:
+            "Nhanh phản hồi quá chậm — CRM đã tra lại và CHƯA thấy đơn trên Nhanh. Đợi 1–2 phút rồi bấm lên đơn lại (CRM sẽ kiểm tra trùng trước khi tạo).",
+        };
+      }
+    }
 
     if (!result.ok) {
       // Phase 0: Nhanh (hoặc build payload) TRẢ LỖI → log nguyên văn để chẩn đoán.
@@ -828,4 +901,35 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
     });
   }
   return shipResult;
+}
+
+const gioVn = (v: string | Date) =>
+  new Date(v).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Ho_Chi_Minh" });
+
+/**
+ * Đơn trên Nhanh của SĐT này tạo từ `tuMs` (13/10/2026 — chống trùng khi Nhanh chậm). Đọc danh sách
+ * đơn hôm nay (vài trang) và khớp 9 số cuối SĐT người nhận. null = không thấy / không hỏi được.
+ */
+async function donNhanhVuaTao(
+  cred: NhanhCred,
+  mobile: string,
+  tuMs: number,
+): Promise<{ id: string; status: ShippingStatusValue; carrier: string | null; raw: unknown } | null> {
+  const sdt9 = mobile.replace(/\D/g, "").slice(-9);
+  if (sdt9.length < 9) return null;
+  const den = vnDateStr(new Date());
+  const tu = vnDateStr(new Date(tuMs));
+  for (let trang = 1, tong = 1; trang <= tong && trang <= 3; trang++) {
+    const r = await listNhanhOrders(tu, den, trang, 100, undefined, cred);
+    tong = r.totalPages;
+    const thay = r.orders
+      .filter((o) => o.customerMobile.replace(/\D/g, "").slice(-9) === sdt9)
+      .filter((o) => {
+        const t = Number((o.raw as { info?: { createdAt?: number } })?.info?.createdAt ?? 0) * 1000;
+        return t >= tuMs;
+      })
+      .sort((a, b) => Number(b.id) - Number(a.id))[0];
+    if (thay) return { id: thay.id, status: mapNhanhStatus(thay.statusCode || thay.statusName), carrier: thay.carrierName, raw: thay.raw };
+  }
+  return null;
 }
