@@ -7,6 +7,7 @@ import { thayDoi, tiLe } from "@/lib/bao-cao-nhan-xet";
 import { formatMoneyCompact } from "@/lib/format";
 import { pct, TheSo } from "@/components/sale-page-ui";
 import { cn } from "@/lib/utils";
+import { BangNguonDon } from "@/components/bang-nguon-don";
 
 /**
  * BÁO CÁO THEO KỲ trên Dashboard (02/10/2026 — chủ: "phần dashboard thêm lọc báo cáo theo
@@ -86,6 +87,8 @@ export async function BaoCaoKy({ projectId, ky, user }: { projectId: number; ky:
           />
         </div>
       )}
+      {/* 14/10/2026 — doanh thu chia theo NGUỒN ĐƠN Nhanh (lib/doanh-thu-nguon.ts). */}
+      <BangNguonDon projectId={projectId} ky={ky} kyTruoc={s.kyTruoc} nhanKy={ky.nhan} nhanKyTruoc={s.kyTruoc.nhan} user={user} />
       <div className="flex flex-wrap gap-2">
         <Link
           href={`/bao-cao-tong-the?${q}`}

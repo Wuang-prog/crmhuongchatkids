@@ -28,6 +28,7 @@ import { KyLocForm } from "@/components/ky-loc-form";
 import { MonthlyRevenueChart } from "@/components/charts-lazy";
 import { pct, TheSo, ThanhDat } from "@/components/sale-page-ui";
 import { cn } from "@/lib/utils";
+import { BangNguonDon } from "@/components/bang-nguon-don";
 
 export const metadata = { title: "Báo cáo tổng thể · HC CRM" };
 
@@ -183,6 +184,9 @@ export default async function BaoCaoTongThePage({
           ]}
         />
       )}
+
+      {/* 14/10/2026 — chủ: "chia rõ tất cả nguồn đơn ra, chia doanh thu" (lib/doanh-thu-nguon.ts). */}
+      <BangNguonDon projectId={project.id} ky={ky} kyTruoc={bc.kyTruoc} nhanKy={ky.nhan} nhanKyTruoc={bc.kyTruoc.nhan} user={user} />
 
       <section className="hc-panel p-3">
         <h2 className="font-heading mb-2 text-sm">Doanh thu theo {ky.kieu === "nam" ? "tháng" : "ngày"}</h2>

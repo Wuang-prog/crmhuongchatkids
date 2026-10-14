@@ -450,3 +450,7 @@ Phase 2: cron nhắc quá hạn (CHƯA có kênh gửi — Zalo notify vẫn Pha
 ## PHẠT (14/10/2026, migration 0082, `lib/phat.ts`, `app/(app)/phat`)
 - Chủ: "tab Phạt trong phần vận hành để tôi có thể trừ điểm nhân sự nếu làm công việc không tốt. Có phần ghi lý do". Bảng `diem_phat` (điểm > 0, nhóm lỗi `loai` từ `LOAI_LOI`, `ly_do` bắt buộc). CÙNG đơn vị điểm Thưởng (1 điểm = 1.000₫): còn lại = thưởng − phạt (`diemThuongPhat`).
 - CHỈ admin trừ / xoá (`phat/actions.ts`, có confirm), báo đẩy cho người bị trừ. QL xem bảng điểm từng người tháng này (thưởng / trừ / còn lại) + lịch sử; nhân viên xem các lần mình bị trừ + điểm còn lại tháng. Menu "Phạt" dưới Thưởng cho admin/ql/sale/resale/cskh/sale_page (không cho văn phòng).
+
+## DOANH THU THEO NGUỒN ĐƠN NHANH (14/10/2026, `lib/doanh-thu-nguon.ts`, `components/bang-nguon-don.tsx`)
+- Chủ (HC COS): "trên Nhanh có những nguồn đơn CSKH, SHOPEE, COS ADS, Facebook HC (bỏ chị Duyên). Hãy chia rõ tất cả nguồn đơn ra, chia doanh thu". Bảng ở Dashboard (dải Báo cáo theo kỳ) + Báo cáo tổng thể, mọi job: số đơn, doanh thu, tỷ trọng, kỳ trước, ±, huỷ/hoàn.
+- Nguồn = chữ Nhanh: `raw_response.channel.trafficSource` → `nhanh_traffic_source` → `channel.trafficSource.name` → `raw_request.channel.sourceName` → "Chưa chọn nguồn" (đơn gõ tay không chọn nguồn — 09–10/2026 HC COS ~135 đơn). `NGUON_GOP_KHAC` ("chị duyên") gộp vào "Khác".
