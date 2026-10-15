@@ -41,9 +41,9 @@ export async function BangNguonDon({
               <th className="py-1.5 text-right font-medium">Số đơn</th>
               <th className="py-1.5 text-right font-medium">Doanh thu</th>
               <th className="py-1.5 pl-3 font-medium">Tỷ trọng</th>
-              <th className="py-1.5 text-right font-medium">{nhanKyTruoc}</th>
-              <th className="py-1.5 text-right font-medium">±</th>
-              <th className="py-1.5 text-right font-medium">Huỷ/hoàn</th>
+              <th className="py-1.5 text-right font-medium max-sm:hidden">{nhanKyTruoc}</th>
+              <th className="py-1.5 text-right font-medium max-sm:hidden">±</th>
+              <th className="py-1.5 text-right font-medium max-sm:hidden">Huỷ/hoàn</th>
             </tr>
           </thead>
           <tbody className="tabular-nums">
@@ -59,17 +59,17 @@ export async function BangNguonDon({
                   <td className="py-1.5 text-right font-medium">{formatMoney(x.doanhThu)}</td>
                   <td className="py-1.5 pl-3">
                     <span className="flex items-center gap-1.5">
-                      <span className="bg-muted h-2 w-20 overflow-hidden rounded-full">
+                      <span className="bg-muted h-2 w-20 overflow-hidden rounded-full max-sm:hidden">
                         <span className="bg-primary block h-full rounded-full" style={{ width: `${Math.round((x.doanhThu / max) * 100)}%` }} />
                       </span>
                       <span className="text-xs">{tiLe(x.doanhThu, tong) ?? 0}%</span>
                     </span>
                   </td>
-                  <td className="text-muted-foreground py-1.5 text-right">{formatMoney(x.doanhThuTruoc)}</td>
-                  <td className={cn("py-1.5 text-right text-xs", td == null ? "text-muted-foreground" : td >= 0 ? "text-emerald-600" : "text-rose-600")}>
+                  <td className="text-muted-foreground py-1.5 text-right max-sm:hidden">{formatMoney(x.doanhThuTruoc)}</td>
+                  <td className={cn("py-1.5 text-right text-xs max-sm:hidden", td == null ? "text-muted-foreground" : td >= 0 ? "text-emerald-600" : "text-rose-600")}>
                     {td == null ? "—" : `${td > 0 ? "+" : ""}${td}%`}
                   </td>
-                  <td className="text-muted-foreground py-1.5 text-right">{x.huyHoan || "—"}</td>
+                  <td className="text-muted-foreground py-1.5 text-right max-sm:hidden">{x.huyHoan || "—"}</td>
                 </tr>
               );
             })}
@@ -78,12 +78,12 @@ export async function BangNguonDon({
               <td className="py-1.5 text-right">{tongDon.toLocaleString("vi-VN")}</td>
               <td className="py-1.5 text-right">{formatMoney(tong)}</td>
               <td className="py-1.5 pl-3 text-xs">100%</td>
-              <td className="text-muted-foreground py-1.5 text-right">{formatMoney(tongTruoc)}</td>
-              <td className="py-1.5 text-right text-xs">{(() => {
+              <td className="text-muted-foreground py-1.5 text-right max-sm:hidden">{formatMoney(tongTruoc)}</td>
+              <td className="py-1.5 text-right text-xs max-sm:hidden">{(() => {
                 const td = thayDoi(tong, tongTruoc);
                 return td == null ? "—" : `${td > 0 ? "+" : ""}${td}%`;
               })()}</td>
-              <td className="py-1.5 text-right">{tongHuy || "—"}</td>
+              <td className="py-1.5 text-right max-sm:hidden">{tongHuy || "—"}</td>
             </tr>
           </tbody>
         </table>
