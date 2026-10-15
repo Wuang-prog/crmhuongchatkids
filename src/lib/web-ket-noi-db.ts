@@ -60,6 +60,8 @@ export async function nhanDonWeb(
           web_loai: d.loai,
           web_tong: d.tong,
           web_luc: d.luc,
+          // Đủ chi tiết đơn (15/10/2026) — tab Đơn website (lib/don-web.ts) đọc lại không phải dò nhật ký.
+          web_don: d,
           ...(cu ? { returning: true } : {}),
         },
         wholesale: laSi,

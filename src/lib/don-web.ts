@@ -1,0 +1,85 @@
+import "server-only";
+import { sql } from "drizzle-orm";
+import { db } from "@/db";
+import type { DonWeb } from "@/lib/web-ket-noi";
+import { tienHangDonSql } from "@/lib/tien-hang-don";
+
+// ════════════════════════════════════════════════════════════════════════════
+// ĐƠN WEBSITE (15/10/2026 — chủ: "kéo cho tôi phần đơn website ra 1 tab riêng và hiển thị hết các
+// đơn website đổ về"). Đơn từ huongchatkids.vn về CRM qua webhook web-don (lib/web-ket-noi-db.ts):
+// mỗi đơn = một hồ sơ khách `source_meta.tu_web`, mã HCK… ở `web_ma`. Chi tiết đơn: `web_don`
+// (đơn từ 15/10/2026) hoặc dòng nhật ký "🌐 …" (đơn cũ hơn). Đơn Nhanh của khách lên SAU lúc đặt
+// web = kết quả xử lý (trạng thái Nhanh).
+// ════════════════════════════════════════════════════════════════════════════
+
+export type DonNhanhCuaWeb = { id: number; ma: string; trangThai: string; maTt: number | null; tien: number; luc: string };
+
+export type DongDonWeb = {
+  leadId: number;
+  ma: string;
+  loai: string;
+  luc: string;
+  ten: string;
+  sdt: string;
+  diaChi: string | null;
+  tong: number;
+  chiTiet: DonWeb | null;
+  ghiChu: string | null;
+  trangThaiKhach: string;
+  phuTrach: string | null;
+  donNhanh: DonNhanhCuaWeb[];
+};
+
+export async function dsDonWeb(projectId: number, opts: { q?: string } = {}): Promise<DongDonWeb[]> {
+  const q = (opts.q ?? "").trim();
+  const tim = q.length >= 2
+    ? sql`and (l.phone ilike ${`%${q}%`} or l.name ilike ${`%${q}%`} or l.source_meta->>'web_ma' ilike ${`%${q}%`})`
+    : sql``;
+  const r = await db.execute<{
+    id: number;
+    name: string;
+    phone: string;
+    address: string | null;
+    status: string;
+    meta: Record<string, unknown>;
+    created_at: string;
+    phu_trach: string | null;
+    ghi_chu: string | null;
+    don: DonNhanhCuaWeb[] | null;
+  }>(sql`
+    select l.id, l.name, l.phone, l.address, l.status::text as status, l.source_meta as meta, l.created_at,
+           coalesce(ur.display_name, ua.display_name) as phu_trach,
+           (select a.content from lead_activities a where a.lead_id = l.id and a.type = 'note' and a.content like '🌐%'
+             order by a.created_at limit 1) as ghi_chu,
+           (select jsonb_agg(jsonb_build_object('id', s.id, 'ma', s.nhanh_order_id, 'trangThai', s.status::text,
+                     'maTt', s.nhanh_trang_thai, 'tien', ${tienHangDonSql("s")}, 'luc', s.created_at) order by s.created_at)
+              from shipping_orders s join leads o on o.id = s.lead_id
+              where o.project_id = l.project_id and s.is_mock = false and s.nhanh_order_id is not null
+                and right(regexp_replace(coalesce(o.phone, ''), '[^0-9]', '', 'g'), 9) = right(regexp_replace(coalesce(l.phone, ''), '[^0-9]', '', 'g'), 9)
+                and s.created_at >= l.created_at - interval '1 hour') as don
+    from leads l
+    left join users ua on ua.id = l.assigned_to
+    left join users ur on ur.id = l.resale_user_id
+    where l.project_id = ${projectId} and l.source_meta->>'tu_web' = 'true' ${tim}
+    order by l.created_at desc
+    limit 500`);
+  return r.rows.map((x) => {
+    const m = x.meta ?? {};
+    const chiTiet = (m.web_don as DonWeb | undefined) ?? null;
+    return {
+      leadId: Number(x.id),
+      ma: String(m.web_ma ?? ""),
+      loai: String(m.web_loai ?? "quick"),
+      luc: new Date(String(m.web_luc || x.created_at)).toISOString(),
+      ten: x.name,
+      sdt: x.phone,
+      diaChi: x.address,
+      tong: Number(m.web_tong ?? 0) || 0,
+      chiTiet,
+      ghiChu: x.ghi_chu,
+      trangThaiKhach: x.status,
+      phuTrach: x.phu_trach,
+      donNhanh: (x.don ?? []).map((d) => ({ ...d, id: Number(d.id), tien: Number(d.tien) || 0, maTt: d.maTt == null ? null : Number(d.maTt) })),
+    };
+  });
+}

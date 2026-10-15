@@ -98,6 +98,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/viec-hom-nay", label: "Việc cần làm hôm nay", Icon: ListChecks },
         { href: "/nhat-ky", label: "Nhật ký làm việc", Icon: NotebookPen },
         { href: "/queue", label: "Hàng chờ", Icon: Inbox },
+        // 15/10/2026 — mọi đơn huongchatkids.vn đổ về (lib/don-web.ts).
+        { href: "/don-web", label: "Đơn website", Icon: Globe },
         { href: "/leads", label: "Khách hàng", Icon: TableProperties },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
         // 06/10/2026 — tạo đơn cho khách MỚI chưa từng mua (kiểm SĐT trước, rồi mở form lên đơn).
@@ -177,6 +179,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/viec-hom-nay", label: "Việc cần làm hôm nay", Icon: ListChecks },
         { href: "/nhat-ky", label: "Nhật ký làm việc", Icon: NotebookPen },
         { href: "/queue", label: "Hàng chờ", Icon: Inbox },
+        // 15/10/2026 — mọi đơn huongchatkids.vn đổ về (lib/don-web.ts).
+        { href: "/don-web", label: "Đơn website", Icon: Globe },
         { href: "/leads", label: "Khách hàng", Icon: TableProperties },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
         // 06/10/2026 — tạo đơn cho khách MỚI chưa từng mua (kiểm SĐT trước, rồi mở form lên đơn).
