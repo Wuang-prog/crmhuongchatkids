@@ -23,6 +23,11 @@ import { cn } from "@/lib/utils";
 import type { ChiTietViec, TrangThaiViec, ViecCham } from "@/lib/viec-hom-nay";
 import { layChiTietViec, layLichSuMua } from "./actions";
 import { LichSuMuaView } from "@/components/lich-su-mua-view";
+import { CallButton } from "@/components/call-button";
+import { NutZalo } from "@/components/nut-zalo";
+import { GhiChuNhanh } from "@/components/ghi-chu-nhanh";
+import { GhiNhanhMenu } from "@/components/ghi-nhanh-menu";
+import { NutCopySdt } from "@/components/nut-copy-sdt";
 import type { LichSuMua } from "@/lib/lich-su-mua";
 import { MOC_CHAM } from "@/lib/viec-cham";
 
@@ -57,7 +62,10 @@ function DongViec({ v, onMo, choPhanCong }: { v: ViecCham; onMo: (id: number) =>
       <button type="button" onClick={() => onMo(v.id)} className="min-w-0 grow basis-full text-left sm:basis-0">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-semibold">{v.ten}</span>
-          <span className="text-muted-foreground font-mono text-xs">{v.sdt}</span>
+          <span className="text-muted-foreground inline-flex items-center gap-0.5 font-mono text-xs">
+            {v.sdt}
+            <NutCopySdt sdt={v.sdt} />
+          </span>
           <span className={cn("rounded px-1.5 py-0.5 text-[11px] font-semibold", MAU_TT[v.trangThai])}>
             {TEN_TT[v.trangThai]}
           </span>
@@ -73,6 +81,13 @@ function DongViec({ v, onMo, choPhanCong }: { v: ViecCham; onMo: (id: number) =>
         )}
         {v.phanHoi && <p className="text-muted-foreground mt-0.5 truncate text-xs italic">Phản hồi: {v.phanHoi}</p>}
       </button>
+      {/* Gọi · Zalo · ghi chú ngay trên dòng (15/10/2026, như CRM Trang Mộc) — không phải mở chi tiết. */}
+      <span className="flex shrink-0 items-center gap-1.5">
+        <CallButton leadId={v.leadId} phone={v.sdt} size="icon" className="size-10 rounded-full pointer-coarse:size-12" />
+        <NutZalo phone={v.sdt} />
+        <GhiChuNhanh leadId={v.leadId} iconOnly className="size-10 rounded-full pointer-coarse:size-12" />
+        <GhiNhanhMenu leadId={v.leadId} ngu="cham" iconOnly />
+      </span>
       {choPhanCong}
     </li>
   );

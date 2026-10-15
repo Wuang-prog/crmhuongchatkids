@@ -6,6 +6,7 @@ import { ExternalLink, Inbox } from "lucide-react";
 import { CallButton } from "@/components/call-button";
 import { GhiChuNhanh } from "@/components/ghi-chu-nhanh";
 import { NutZalo } from "@/components/nut-zalo";
+import { GhiNhanhMenu } from "@/components/ghi-nhanh-menu";
 import { cn } from "@/lib/utils";
 import type { D0, ViecD0 } from "@/lib/viec-d0";
 
@@ -48,6 +49,7 @@ function DongD0({ v, laQuanLy }: { v: ViecD0; laQuanLy: boolean }) {
         <CallButton leadId={v.leadId} phone={v.sdt} size="icon" className="size-10 rounded-full pointer-coarse:size-12" />
         <NutZalo phone={v.sdt} />
         <GhiChuNhanh leadId={v.leadId} iconOnly className="size-10 rounded-full pointer-coarse:size-12" />
+        <GhiNhanhMenu leadId={v.leadId} ngu="cham" iconOnly />
         <Link
           href={`/lead/${v.leadId}`}
           aria-label="Mở trang khách"

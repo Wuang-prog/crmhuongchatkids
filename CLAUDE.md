@@ -368,6 +368,7 @@ Phase 2: cron nhắc quá hạn (CHƯA có kênh gửi — Zalo notify vẫn Pha
 ## D0 Ở VIỆC CẦN LÀM HÔM NAY (05/10/2026 — clone từ CRM Phạm Mộc Trang)
 - Khối đầu `/viec-hom-nay`: khách **page đẩy về CRM từ 00:00 hôm nay** (`source_meta.tu_hop_thu`, theo `created_at`, KHÔNG theo ngày chia) **đã có lịch sử mua** (đơn chưa huỷ/hoàn của lead hoặc lead cùng SĐT trong job). Nhân viên thấy khách trong tay mình (chia gọi / giao chăm); admin/QL thấy cả job kể cả chưa chia. "Đã chăm" = người phụ trách gọi/ghi chú/chăm/đổi trạng thái/lên đơn/tái mua sau lúc về, hoặc đã nhắn khách trong hộp thư.
 - `lib/viec-d0.ts` (tên page đọc `page_ten` — HC, rồi `page_name` — Trang Mộc), `viec-hom-nay/d0-client.tsx`, nút `components/nut-zalo.tsx` (chỉ mở zalo.me — HC chưa có Hộp thư Zalo), `components/ghi-chu-nhanh.tsx` (ghi chú tự do + lịch sử, dùng `NoteList` export từ note-thread.tsx).
+- (15/10/2026, như CRM Trang Mộc) MỌI dòng việc D0…D60 có nút Gọi (`CallButton`, ghi activity gọi) · Zalo · Ghi chú (`GhiChuNhanh`) · **Ghi nhanh** câu mẫu 1 chạm (`components/ghi-nhanh-menu.tsx`, `MAU_GHI_NHANH` goi/cham) + nút copy SĐT (`components/nut-copy-sdt.tsx`) — clone nguyên từ trangmoc-crm.
 
 ## CHĂM CHUNG THEO JOB (05/10/2026, migration 0073 — bật cho HC COS)
 - Chủ: "chia data chờ phân công về các D trong việc cần làm hôm nay ở HC COS". HC COS 10.310 khách, 0 khách có `resale_user_id` → 1.051 việc D3…D60 dồn hết vào "Chờ phân công" (chỉ QL thấy).
