@@ -11,6 +11,7 @@ import { NoProject } from "@/components/no-project";
 import { StatTile } from "@/components/stat-tile";
 import { EmptyState } from "@/components/empty-state";
 import { cn } from "@/lib/utils";
+import { SuaXoaDonWeb } from "./sua-xoa-don-web";
 
 export const metadata = { title: "Đơn website · HC CRM" };
 
@@ -77,7 +78,7 @@ export default async function DonWebPage({ searchParams }: { searchParams: Promi
       ) : (
         <ul className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(340px,1fr))]">
           {hien.map((d) => (
-            <TheDonWeb key={d.leadId} d={d} />
+            <TheDonWeb key={d.leadId} d={d} laAdmin={user.role === "admin"} />
           ))}
         </ul>
       )}
@@ -88,8 +89,9 @@ export default async function DonWebPage({ searchParams }: { searchParams: Promi
   );
 }
 
-function TheDonWeb({ d }: { d: DongDonWeb }) {
-  const ct = d.chiTiet;
+function TheDonWeb({ d, laAdmin }: { d: DongDonWeb; laAdmin: boolean }) {
+  // Chi tiết đọc ngược từ nhật ký mà không ra sản phẩm/tổng → hiện nguyên dòng nhật ký.
+  const ct = d.chiTiet && (d.chiTiet.sanPham.length || d.chiTiet.tong) ? d.chiTiet : null;
   const tt = STATUS_META[d.trangThaiKhach as LeadStatusValue];
   return (
     <li className={cn("hc-panel space-y-2 p-3 text-sm", !goiLai(d) && !daLen(d) && !daBo(d) && "border-amber-500/50", daBo(d) && "opacity-60")}>
@@ -147,6 +149,9 @@ function TheDonWeb({ d }: { d: DongDonWeb }) {
             #{x.ma} · {tenTrangThaiNhanh(x.maTt) ?? x.trangThai} · {formatMoney(x.tien)}
           </Link>
         ))}
+        {laAdmin && d.chiTiet && (
+          <SuaXoaDonWeb leadId={d.leadId} don={d.chiTiet} coDon={d.donNhanh.length > 0 || d.trangThaiKhach === "chot" || d.trangThaiKhach === "len_don"} />
+        )}
       </div>
     </li>
   );

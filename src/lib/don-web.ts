@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import type { DonWeb } from "@/lib/web-ket-noi";
 import { tienHangDonSql } from "@/lib/tien-hang-don";
+import { docGhiChuDonWeb } from "@/lib/don-web-thuan";
 
 // ════════════════════════════════════════════════════════════════════════════
 // ĐƠN WEBSITE (15/10/2026 — chủ: "kéo cho tôi phần đơn website ra 1 tab riêng và hiển thị hết các
@@ -60,17 +61,23 @@ export async function dsDonWeb(projectId: number, opts: { q?: string } = {}): Pr
     from leads l
     left join users ua on ua.id = l.assigned_to
     left join users ur on ur.id = l.resale_user_id
-    where l.project_id = ${projectId} and l.source_meta->>'tu_web' = 'true' ${tim}
+    where l.project_id = ${projectId} and l.source_meta->>'tu_web' = 'true' and l.source_meta->'web_xoa' is null ${tim}
     order by l.created_at desc
     limit 500`);
   return r.rows.map((x) => {
     const m = x.meta ?? {};
-    const chiTiet = (m.web_don as DonWeb | undefined) ?? null;
+    const ma = String(m.web_ma ?? "");
+    const loai = String(m.web_loai ?? "quick");
+    const luc = new Date(String(m.web_luc || x.created_at)).toISOString();
+    // Đơn cũ (trước 15/10/2026) chưa có web_don → đọc ngược dòng nhật ký "🌐 …".
+    const chiTiet =
+      (m.web_don as DonWeb | undefined) ??
+      (x.ghi_chu ? docGhiChuDonWeb(x.ghi_chu, { ma, loai, luc, ten: x.name, sdt: x.phone, diaChi: x.address ?? "" }) : null);
     return {
       leadId: Number(x.id),
-      ma: String(m.web_ma ?? ""),
-      loai: String(m.web_loai ?? "quick"),
-      luc: new Date(String(m.web_luc || x.created_at)).toISOString(),
+      ma,
+      loai,
+      luc,
       ten: x.name,
       sdt: x.phone,
       diaChi: x.address,

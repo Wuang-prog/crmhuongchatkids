@@ -1,0 +1,35 @@
+import { describe, expect, it } from "vitest";
+import { docGhiChuDonWeb, tinhTongDonWeb } from "@/lib/don-web-thuan";
+
+const goc = { ma: "HCK1", ten: "A", sdt: "0900000000", diaChi: "", loai: "quick", luc: "" };
+
+describe("đọc ngược ghi chú đơn web", () => {
+  it("đơn đủ: SP có dấu · trong tên, giảm theo hạng, quà, địa chỉ", () => {
+    const d = docGhiChuDonWeb(
+      "🌐 ĐƠN WEB HCK2610152951: Men vi sinh (Men Kids (xanh) · từ 24 tháng) × 1 (986.000đ); Vitamin D3K2 (1 lọ) × 2 (390.000đ) · Tạm tính 1.766.000đ · giảm 124.000đ (hạng Silver) mã HCK5 · ship 30.000đ · TỔNG 1.672.000đ · thanh toán: cod · quà: 5 gói nước ép Lotte (Hồng – Tăng cân) · giao: R2 swanlake, Hưng Yên",
+      goc,
+    );
+    expect(d.sanPham).toEqual([
+      { ten: "Men vi sinh (Men Kids (xanh) · từ 24 tháng)", sl: 1, gia: 986000 },
+      { ten: "Vitamin D3K2 (1 lọ)", sl: 2, gia: 390000 },
+    ]);
+    expect(d).toMatchObject({ tamTinh: 1766000, giam: 124000, hang: "Silver", maGiam: "HCK5", phiShip: 30000, tong: 1672000, thanhToan: "cod" });
+    expect(d.qua).toBe("5 gói nước ép Lotte (Hồng – Tăng cân)");
+    expect(d.diaChi).toBe("R2 swanlake, Hưng Yên");
+  });
+
+  it("không giảm, không quà", () => {
+    const d = docGhiChuDonWeb("🌐 ĐƠN WEB X: Canxi × 1 (2.480.000đ) · Tạm tính 2.480.000đ · ship 30.000đ · TỔNG 2.510.000đ · thanh toán: bank", goc);
+    expect(d).toMatchObject({ giam: 0, phiShip: 30000, tong: 2510000, thanhToan: "bank", qua: "" });
+  });
+
+  it("khách xin gọi lại", () => {
+    const d = docGhiChuDonWeb("🌐 Khách để lại SĐT trên web (mã X) — cần GỌI LẠI tư vấn · quan tâm: Canxi, D3K2.", goc);
+    expect(d.loai).toBe("callback");
+    expect(d.sanPham.map((x) => x.ten)).toEqual(["Canxi", "D3K2"]);
+  });
+
+  it("tính lại tổng", () => {
+    expect(tinhTongDonWeb({ sanPham: [{ ten: "a", sl: 2, gia: 100 }, { ten: "b", sl: 1, gia: 50 }], giam: 30, phiShip: 20 })).toEqual({ tamTinh: 250, tong: 240 });
+  });
+});
