@@ -88,6 +88,7 @@ export function SidebarContent({
               — QL đa job đổi job hàng chục lần mỗi ngày thì không dùng nổi. */}
           <CommandPalette
             rail={rail}
+            truocKhiMo={onNavigate}
             role={user.role}
             projects={projects}
             selectedProjectId={selectedProjectId}

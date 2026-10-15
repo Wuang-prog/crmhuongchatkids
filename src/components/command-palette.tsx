@@ -50,6 +50,7 @@ export function CommandPalette({
   projects,
   selectedProjectId,
   rail = false,
+  truocKhiMo,
 }: {
   role: string;
   projects: Job[];
@@ -60,6 +61,12 @@ export function CommandPalette({
    * nhất để đổi job.
    */
   rail?: boolean;
+  /**
+   * Nút nằm TRONG menu trượt (Sheet) trên điện thoại (15/10/2026 — chủ: "bản mobile đang bị lỗi việc
+   * chuyển project"): Sheet là hộp thoại modal — khoá chạm + giữ tiêu điểm trong nó, nên bảng lệnh
+   * mở qua portal nằm SAU, không bấm / gõ được. Đóng menu trước rồi mới mở bảng lệnh.
+   */
+  truocKhiMo?: () => void;
 }) {
   const router = useRouter();
   const [mo, setMo] = useState(false);
@@ -157,7 +164,13 @@ export function CommandPalette({
       {/* Nút mở — vẫn có cho người dùng chuột, không bắt ai phải nhớ phím tắt. */}
       <button
         type="button"
-        onClick={() => doiMo(true)}
+        onClick={() => {
+          if (truocKhiMo) {
+            truocKhiMo();
+            // Chờ menu trượt đóng xong (hiệu ứng ~300ms) và trả lại quyền chạm cho trang.
+            setTimeout(() => doiMo(true), 350);
+          } else doiMo(true);
+        }}
         className={cn(
           "border-sidebar-border bg-sidebar-accent/78 text-sidebar-foreground hover:bg-sidebar-accent focus-visible:ring-ring/35 flex h-9 w-full items-center gap-2 rounded-xl border px-2.5 text-sm shadow-[inset_0_1px_0_oklch(1_0_0/0.1),0_12px_28px_-22px_oklch(0.08_0.03_258/0.75)] transition-colors focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11",
           rail && "max-xl:mx-auto max-xl:size-11 max-xl:justify-center max-xl:px-0",
