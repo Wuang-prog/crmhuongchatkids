@@ -18,6 +18,8 @@ type Loc = "tat_ca" | "chua" | "da_len" | "goi_lai";
 
 const daLen = (d: DongDonWeb) => d.donNhanh.some((x) => x.trangThai !== "huy");
 const goiLai = (d: DongDonWeb) => d.loai === "callback";
+/** Khách đã bị đánh dấu Bỏ (đơn thử, khách huỷ) — không còn là việc chờ xử lý. */
+const daBo = (d: DongDonWeb) => d.trangThaiKhach === "bo";
 
 /**
  * ĐƠN WEBSITE (15/10/2026 — chủ: "kéo phần đơn website ra 1 tab riêng và hiển thị hết các đơn
@@ -36,7 +38,8 @@ export default async function DonWebPage({ searchParams }: { searchParams: Promi
 
   const datHang = ds.filter((d) => !goiLai(d));
   const daLenDs = datHang.filter(daLen);
-  const chua = datHang.filter((d) => !daLen(d));
+  const chua = datHang.filter((d) => !daLen(d) && !daBo(d));
+  const soBo = datHang.filter((d) => !daLen(d) && daBo(d)).length;
   const tongTien = datHang.reduce((t, d) => t + d.tong, 0);
   const hien = loc === "chua" ? chua : loc === "da_len" ? daLenDs : loc === "goi_lai" ? ds.filter(goiLai) : ds;
   const href = (l: Loc) => `/don-web?${new URLSearchParams({ ...(l !== "tat_ca" ? { loc: l } : {}), ...(q ? { q } : {}) })}`;
@@ -49,7 +52,7 @@ export default async function DonWebPage({ searchParams }: { searchParams: Promi
         <StatTile icon={ShoppingCart} tone="primary" accent label="Đơn đặt hàng web" count={datHang.length} sub={`${ds.length - datHang.length} khách xin gọi lại`} />
         <StatTile icon={Wallet} tone="green" label="Tổng giá trị đơn web" value={formatMoney(tongTien)} sub="theo tổng web báo" />
         <StatTile icon={PackageCheck} label="Đã lên đơn Nhanh" count={daLenDs.length} sub={datHang.length ? `${Math.round((daLenDs.length / datHang.length) * 100)}% đơn web` : "—"} />
-        <StatTile icon={PhoneCall} tone="red" label="Chưa xử lý" count={chua.length} sub="chưa có đơn Nhanh" />
+        <StatTile icon={PhoneCall} tone="red" label="Chưa xử lý" count={chua.length} sub={`chưa có đơn Nhanh${soBo ? ` · ${soBo} đơn đã bỏ` : ""}`} />
       </div>
 
       <form className="hc-panel flex flex-wrap items-center gap-2 p-2" action="/don-web">
@@ -89,7 +92,7 @@ function TheDonWeb({ d }: { d: DongDonWeb }) {
   const ct = d.chiTiet;
   const tt = STATUS_META[d.trangThaiKhach as LeadStatusValue];
   return (
-    <li className={cn("hc-panel space-y-2 p-3 text-sm", !goiLai(d) && !daLen(d) && "border-amber-500/50")}>
+    <li className={cn("hc-panel space-y-2 p-3 text-sm", !goiLai(d) && !daLen(d) && !daBo(d) && "border-amber-500/50", daBo(d) && "opacity-60")}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="font-mono text-xs">{d.ma || "—"}</p>
@@ -138,7 +141,7 @@ function TheDonWeb({ d }: { d: DongDonWeb }) {
           {tt?.label ?? d.trangThaiKhach}
         </span>
         <span className="text-muted-foreground">{d.phuTrach ? `· ${d.phuTrach}` : "· chưa chia"}</span>
-        {d.donNhanh.length === 0 && !goiLai(d) && <span className="font-medium text-amber-700 dark:text-amber-300">· chưa lên đơn Nhanh</span>}
+        {d.donNhanh.length === 0 && !goiLai(d) && !daBo(d) && <span className="font-medium text-amber-700 dark:text-amber-300">· chưa lên đơn Nhanh</span>}
         {d.donNhanh.map((x) => (
           <Link key={x.id} href={`/tinh-trang-don/${x.id}`} className="bg-muted rounded px-1.5 py-0.5 hover:underline">
             #{x.ma} · {tenTrangThaiNhanh(x.maTt) ?? x.trangThai} · {formatMoney(x.tien)}
