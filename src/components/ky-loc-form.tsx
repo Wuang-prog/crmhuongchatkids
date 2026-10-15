@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CalendarRange } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DateField } from "@/components/date-field";
 import type { KieuKy } from "@/lib/ky-loc";
 
 /**
@@ -68,16 +69,20 @@ export function KyLocForm({ kieu, giaTri }: { kieu: KieuKy; giaTri: string }) {
           aria-label="Năm"
           className="h-9 w-28 tabular-nums pointer-coarse:h-11"
         />
+      ) : k === "ngay" ? (
+        // 15/10/2026 — ô ngày gõ dd/mm/yyyy (DateField): ô date gốc hiện THÁNG/NGÀY trên máy ngôn
+        // ngữ tiếng Anh (thấy "10/15/2026" ở Dashboard điện thoại) — cùng lỗi đã sửa 07/10.
+        <DateField value={v} onChange={setV} className="w-44" />
       ) : (
         <Input
-          type={k === "ngay" ? "date" : "month"}
+          type="month"
           value={v}
           onChange={(e) => setV(e.target.value)}
-          aria-label={k === "ngay" ? "Ngày" : "Tháng"}
+          aria-label="Tháng"
           className="h-9 w-44 pointer-coarse:h-11"
         />
       )}
-      <Button type="submit" size="sm" className="pointer-coarse:h-11">
+      <Button type="submit" size="sm" className="pointer-coarse:h-11" disabled={!v}>
         Xem
       </Button>
     </form>
