@@ -31,6 +31,9 @@ import { cn } from "@/lib/utils";
  */
 
 type Job = { id: number; name: string };
+
+/** Sự kiện mở bảng lệnh — ô trong menu trượt điện thoại phát, bản ngoài menu nhận (15/10/2026). */
+const SU_KIEN_MO = "hc:mo-bang-lenh";
 type Muc =
   | { loai: "job"; id: number; nhan: string; phu: string }
   | { loai: "trang"; href: string; nhan: string; phu: string };
@@ -86,6 +89,14 @@ export function CommandPalette({
       setTimeout(() => oRef.current?.focus(), 30);
     }
   }, []);
+
+  // Lệnh mở từ ô chọn job trong menu trượt (chỉ bản ngoài menu nghe).
+  useEffect(() => {
+    if (truocKhiMo) return;
+    const mo = () => doiMo(true);
+    window.addEventListener(SU_KIEN_MO, mo);
+    return () => window.removeEventListener(SU_KIEN_MO, mo);
+  }, [doiMo, truocKhiMo]);
 
   // Ctrl/Cmd+K ở bất kỳ đâu.
   useEffect(() => {
@@ -167,8 +178,9 @@ export function CommandPalette({
         onClick={() => {
           if (truocKhiMo) {
             truocKhiMo();
-            // Chờ menu trượt đóng xong (hiệu ứng ~300ms) và trả lại quyền chạm cho trang.
-            setTimeout(() => doiMo(true), 350);
+            // Đóng menu là GỠ luôn bản này khỏi trang → nhờ bản NGOÀI menu (thanh bên ẩn trên điện
+            // thoại vẫn được gắn) mở bảng lệnh, sau khi menu đóng xong (~300ms).
+            setTimeout(() => window.dispatchEvent(new Event(SU_KIEN_MO)), 350);
           } else doiMo(true);
         }}
         className={cn(
