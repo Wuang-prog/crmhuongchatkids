@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { LoaderCircle, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { LOAI_CHI_PHI, type LoaiChiPhi } from "@/lib/tai-chinh";
+import { LOAI_CHI_PHI, PAGE_CHI_PHI, type LoaiChiPhi } from "@/lib/tai-chinh";
 import { docSoTien } from "@/lib/doc-so-tien";
 import { formatMoney } from "@/lib/format";
 import { luuGiaVon, themChiPhi, xoaChiPhi } from "./actions";
@@ -13,10 +13,13 @@ import { luuGiaVon, themChiPhi, xoaChiPhi } from "./actions";
 const oNhap =
   "border-input bg-card h-9 w-full rounded-lg border px-2 text-sm outline-none focus:border-ring focus:ring-3 focus:ring-ring/30 pointer-coarse:h-11";
 
-export function ChiPhiForm({ projectId, homNay }: { projectId: number; homNay: string }) {
+export function ChiPhiForm({ projectId, homNay, chiPr }: { projectId: number; homNay: string; chiPr?: boolean }) {
   const router = useRouter();
   const [ngay, setNgay] = useState(homNay);
-  const [loai, setLoai] = useState<LoaiChiPhi>("kol");
+  const [loai, setLoai] = useState<LoaiChiPhi>(chiPr ? "ads_meta" : "kol");
+  const [nguonPage, setNguonPage] = useState("");
+  const dsLoai = chiPr ? LOAI_CHI_PHI.filter((l) => l.nhom === "pr") : LOAI_CHI_PHI;
+  const laPr = LOAI_CHI_PHI.find((l) => l.loai === loai)?.nhom === "pr";
   const [soTien, setSoTien] = useState("");
   const [ghiChu, setGhiChu] = useState("");
   const [pending, startTransition] = useTransition();
@@ -26,7 +29,7 @@ export function ChiPhiForm({ projectId, homNay }: { projectId: number; homNay: s
   function luu(e: React.FormEvent) {
     e.preventDefault();
     startTransition(async () => {
-      const r = await themChiPhi({ projectId, ngay, loai, soTien, ghiChu });
+      const r = await themChiPhi({ projectId, ngay, loai, soTien, ghiChu, nguonPage });
       if (r.ok) {
         toast.success("Đã lưu khoản chi");
         setSoTien("");
@@ -46,7 +49,7 @@ export function ChiPhiForm({ projectId, homNay }: { projectId: number; homNay: s
         <label className="space-y-1 text-xs">
           <span className="text-muted-foreground font-semibold">Loại</span>
           <select className={oNhap} value={loai} onChange={(e) => setLoai(e.target.value as LoaiChiPhi)}>
-            {LOAI_CHI_PHI.map((l) => (
+            {dsLoai.map((l) => (
               <option key={l.loai} value={l.loai}>
                 {l.nhan}
               </option>
@@ -54,6 +57,17 @@ export function ChiPhiForm({ projectId, homNay }: { projectId: number; homNay: s
           </select>
         </label>
       </div>
+      <label className="block space-y-1 text-xs">
+        <span className="text-muted-foreground font-semibold">Nguồn page{laPr ? "" : " (không bắt buộc)"}</span>
+        <select className={oNhap} value={nguonPage} onChange={(e) => setNguonPage(e.target.value)} required={laPr}>
+          <option value="">{laPr ? "— Chọn page —" : "Chung (không theo page)"}</option>
+          {PAGE_CHI_PHI.map((p) => (
+            <option key={p} value={p}>
+              {p}
+            </option>
+          ))}
+        </select>
+      </label>
       <label className="block space-y-1 text-xs">
         <span className="text-muted-foreground font-semibold">Số tiền</span>
         <input

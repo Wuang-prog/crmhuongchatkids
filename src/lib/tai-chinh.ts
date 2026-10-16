@@ -36,6 +36,20 @@ export const LOAI_CHI_PHI: { loai: LoaiChiPhi; nhan: string; nhom: "pr" | "van_h
   { loai: "khac", nhan: "Khác", nhom: "van_hanh" },
 ];
 
+/**
+ * NGUỒN PAGE của khoản chi (16/10/2026 — chủ: "thêm nguồn page nào Kids - Mommy hay Kids by HC").
+ * Bắt buộc với chi phí PR (ads, KOL); vận hành được để "Chung".
+ */
+export const PAGE_CHI_PHI = ["Kids - Mommy", "Kids by HC"] as const;
+
+export function laPageChiPhi(v: unknown): v is (typeof PAGE_CHI_PHI)[number] {
+  return (PAGE_CHI_PHI as readonly unknown[]).includes(v);
+}
+
+export function laChiPhiPr(loai: string): boolean {
+  return LOAI_CHI_PHI.some((l) => l.loai === loai && l.nhom === "pr");
+}
+
 export function laLoaiChiPhi(v: unknown): v is LoaiChiPhi {
   return LOAI_CHI_PHI.some((l) => l.loai === v);
 }

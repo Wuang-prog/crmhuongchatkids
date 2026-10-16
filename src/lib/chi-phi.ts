@@ -15,6 +15,7 @@ export type DongChiPhi = {
   loai: LoaiChiPhi;
   soTien: number;
   ghiChu: string | null;
+  nguonPage: string | null;
   nguoiNhap: string | null;
   nguoiNhapId: number;
 };
@@ -36,6 +37,7 @@ export async function docSoChiPhi(
       loai: chiPhi.loai,
       soTien: chiPhi.soTien,
       ghiChu: chiPhi.ghiChu,
+      nguonPage: chiPhi.nguonPage,
       nguoiNhap: users.displayName,
       nguoiNhapId: chiPhi.nguoiNhap,
     })

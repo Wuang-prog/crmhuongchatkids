@@ -1403,6 +1403,8 @@ export const chiPhi = pgTable(
     >(),
     soTien: bigint("so_tien", { mode: "number" }).notNull(),
     ghiChu: text("ghi_chu"),
+    /** Nguồn page (16/10/2026, migration 0083) — nhãn trong PAGE_CHI_PHI; null = chi chung. */
+    nguonPage: text("nguon_page"),
     nguoiNhap: integer("nguoi_nhap")
       .notNull()
       .references(() => users.id),

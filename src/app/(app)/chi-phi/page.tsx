@@ -8,7 +8,7 @@ import {
   kyThanhNgay,
   tongChiPhiKy,
 } from "@/lib/chi-phi";
-import { LOAI_CHI_PHI, tinhTaiChinh } from "@/lib/tai-chinh";
+import { LOAI_CHI_PHI, PAGE_CHI_PHI, tinhTaiChinh } from "@/lib/tai-chinh";
 import { PageHeader } from "@/components/page-header";
 import { PeriodFilter } from "@/components/period-filter";
 import { StatTile } from "@/components/stat-tile";
@@ -32,7 +32,9 @@ export default async function ChiPhiPage({ searchParams }: { searchParams: Promi
   const user = await requireUser();
   // + Kế toán, Marketing (01/10/2026) — CHỈ XEM, ẩn ô nhập/xoá.
   requireRolePage(user, ["admin", "ql", "ke_toan", "marketing"]);
-  const chiXem = laVanPhong(user.role);
+  const laMarketing = user.role === "marketing";
+  // Marketing (16/10/2026): nhập chi phí PR (ads/KOL), xoá khoản mình nhập. Kế toán vẫn chỉ xem.
+  const chiXem = laVanPhong(user.role) && !laMarketing;
   const { project } = await getSelectedProject(user);
   if (!project) return <NoProject coTheTao={user.role === "admin"} />;
 
@@ -47,6 +49,11 @@ export default async function ChiPhiPage({ searchParams }: { searchParams: Promi
   // Doanh thu 0: trang này chỉ cần phần chi phí của hàm tính (PR / vận hành / tổng).
   const kq = tinhTaiChinh({ doanhThu: 0, giaVonPhanTram: giaVon, chiPhi: tong });
 
+  // Chi theo nguồn page (sổ nhập tay; ads Meta tự lấy không chia được theo page).
+  const theoPage = [...PAGE_CHI_PHI, null].map((p) => ({
+    page: p,
+    so: so.filter((r) => (r.nguonPage ?? null) === p).reduce((t, r) => t + r.soTien, 0),
+  }));
   const dongLoai = [
     // Đã nhập tay "Quảng cáo Meta / Facebook" trong kỳ → số tự lấy chỉ để đối chiếu, KHÔNG cộng.
     {
@@ -130,6 +137,14 @@ export default async function ChiPhiPage({ searchParams }: { searchParams: Promi
               </tr>
             </tfoot>
           </table>
+          <h3 className="font-heading mt-3 mb-1 text-sm">Theo nguồn page</h3>
+          <div className="flex flex-wrap gap-2 text-sm">
+            {theoPage.map((x) => (
+              <span key={x.page ?? "chung"} className="bg-muted/60 rounded-md px-2.5 py-1">
+                {x.page ?? "Chung / chưa chọn page"}: <b className="tabular-nums">{x.so > 0 ? formatMoney(x.so) : "—"}</b>
+              </span>
+            ))}
+          </div>
           {!meta.ok && (
             <p className="text-accent-warm mt-2 text-xs">
               {meta.loi}
@@ -142,8 +157,9 @@ export default async function ChiPhiPage({ searchParams }: { searchParams: Promi
         <div className="space-y-3">
           <section className="hc-panel p-3">
             <h2 className="font-heading mb-2 text-sm">Nhập chi phí</h2>
-            <ChiPhiForm projectId={project.id} homNay={vnDateString()} />
+            <ChiPhiForm projectId={project.id} homNay={vnDateString()} chiPr={laMarketing} />
           </section>
+          {!laMarketing && (
           <section className="hc-panel p-3">
             <h2 className="font-heading mb-1 text-sm">% giá vốn</h2>
             <p className="text-muted-foreground mb-2 text-xs">
@@ -152,6 +168,7 @@ export default async function ChiPhiPage({ searchParams }: { searchParams: Promi
             </p>
             <GiaVonForm projectId={project.id} giaTri={giaVon} />
           </section>
+          )}
         </div>
         )}
       </div>
@@ -169,6 +186,7 @@ export default async function ChiPhiPage({ searchParams }: { searchParams: Promi
                 <tr className="border-border border-b text-left">
                   <th className="py-1.5 pr-2 font-medium">Ngày</th>
                   <th className="py-1.5 pr-2 font-medium">Loại</th>
+                  <th className="py-1.5 pr-2 font-medium">Page</th>
                   <th className="py-1.5 pr-2 font-medium">Ghi chú</th>
                   <th className="py-1.5 pr-2 font-medium">Người nhập</th>
                   <th className="py-1.5 pr-2 text-right font-medium">Số tiền</th>
@@ -180,11 +198,12 @@ export default async function ChiPhiPage({ searchParams }: { searchParams: Promi
                   <tr key={r.id} className="border-border/60 border-b last:border-b-0">
                     <td className="py-1.5 pr-2 tabular-nums">{ngayVn(r.ngay)}</td>
                     <td className="py-1.5 pr-2">{LOAI_CHI_PHI.find((l) => l.loai === r.loai)?.nhan ?? r.loai}</td>
+                    <td className="py-1.5 pr-2">{r.nguonPage ?? <span className="text-muted-foreground">Chung</span>}</td>
                     <td className="text-muted-foreground py-1.5 pr-2">{r.ghiChu ?? ""}</td>
                     <td className="text-muted-foreground py-1.5 pr-2 text-xs">{r.nguoiNhap ?? ""}</td>
                     <td className="py-1.5 pr-2 text-right font-medium tabular-nums">{formatMoney(r.soTien)}</td>
                     <td className="py-1.5 text-right">
-                      {!chiXem && <NutXoaChiPhi projectId={project.id} id={r.id} moTa={`${formatMoney(r.soTien)} ngày ${ngayVn(r.ngay)}`} />}
+                      {!chiXem && (!laMarketing || r.nguoiNhapId === user.id) && <NutXoaChiPhi projectId={project.id} id={r.id} moTa={`${formatMoney(r.soTien)} ngày ${ngayVn(r.ngay)}`} />}
                     </td>
                   </tr>
                 ))}

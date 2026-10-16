@@ -8,16 +8,22 @@ import { requireUser } from "@/lib/auth";
 import { getProjectRole, QUAN_LY_JOB, vaiTroDat } from "@/lib/scope";
 import { docSoTien } from "@/lib/doc-so-tien";
 import { MAX_MONEY_VND } from "@/lib/money";
-import { laLoaiChiPhi } from "@/lib/tai-chinh";
+import { laChiPhiPr, laLoaiChiPhi, laPageChiPhi } from "@/lib/tai-chinh";
 
 type KetQua = { ok: true } | { ok: false; error: string };
 
-async function kiemQuyen(projectId: number): Promise<{ userId: number } | { error: string }> {
+async function kiemQuyen(
+  projectId: number,
+  choMarketing = false,
+): Promise<{ userId: number; laMarketing: boolean } | { error: string }> {
   const user = await requireUser();
   const vaiTro = await getProjectRole(user, projectId);
   // Tiền nhà, điện nước là số nhạy cảm của công ty — chỉ quản lý job (và admin).
-  if (!vaiTroDat(vaiTro, QUAN_LY_JOB)) return { error: "Chỉ quản lý job mới nhập được chi phí." };
-  return { userId: user.id };
+  if (vaiTroDat(vaiTro, QUAN_LY_JOB)) return { userId: user.id, laMarketing: false };
+  // 16/10/2026 — chủ: "tài khoản marketing có phần nhập chi ads". Marketing thành viên job
+  // nhập được chi phí PR (ads/KOL) và xoá khoản CHÍNH MÌNH nhập; không đụng vận hành, % giá vốn.
+  if (choMarketing && vaiTro === "marketing") return { userId: user.id, laMarketing: true };
+  return { error: "Chỉ quản lý job mới nhập được chi phí." };
 }
 
 function ngayHopLe(s: string): boolean {
@@ -32,14 +38,20 @@ export async function themChiPhi(input: {
   loai: string;
   soTien: string;
   ghiChu?: string;
+  nguonPage?: string;
 }): Promise<KetQua> {
   const projectId = Number(input.projectId);
   if (!Number.isInteger(projectId)) return { ok: false, error: "Thiếu job." };
-  const q = await kiemQuyen(projectId);
+  const q = await kiemQuyen(projectId, true);
   if ("error" in q) return { ok: false, error: q.error };
 
   if (!ngayHopLe(input.ngay)) return { ok: false, error: "Ngày không hợp lệ." };
   if (!laLoaiChiPhi(input.loai)) return { ok: false, error: "Chọn loại chi phí." };
+  if (q.laMarketing && !laChiPhiPr(input.loai))
+    return { ok: false, error: "Marketing chỉ nhập được chi phí quảng cáo / KOL." };
+  const nguonPage = (input.nguonPage ?? "").trim();
+  if (nguonPage && !laPageChiPhi(nguonPage)) return { ok: false, error: "Nguồn page không hợp lệ." };
+  if (!nguonPage && laChiPhiPr(input.loai)) return { ok: false, error: "Chọn nguồn page (Kids - Mommy / Kids by HC)." };
   // Nhận cả "1,5tr", "900k", "2 tỷ" như ô mục tiêu tháng.
   const soTien = docSoTien(input.soTien ?? "");
   if (soTien == null || !Number.isInteger(soTien) || soTien <= 0)
@@ -54,6 +66,7 @@ export async function themChiPhi(input: {
     loai: input.loai,
     soTien,
     ghiChu: (input.ghiChu ?? "").trim().slice(0, 200) || null,
+    nguonPage: nguonPage || null,
     nguoiNhap: q.userId,
   });
   revalidatePath("/chi-phi");
@@ -63,11 +76,20 @@ export async function themChiPhi(input: {
 
 export async function xoaChiPhi(input: { projectId: number; id: number }): Promise<KetQua> {
   const projectId = Number(input.projectId);
-  const q = await kiemQuyen(projectId);
+  const q = await kiemQuyen(projectId, true);
   if ("error" in q) return { ok: false, error: q.error };
-  await db
+  const xoa = await db
     .delete(chiPhi)
-    .where(and(eq(chiPhi.id, Number(input.id)), eq(chiPhi.projectId, projectId)));
+    .where(
+      and(
+        eq(chiPhi.id, Number(input.id)),
+        eq(chiPhi.projectId, projectId),
+        // Marketing chỉ xoá khoản chính mình nhập.
+        ...(q.laMarketing ? [eq(chiPhi.nguoiNhap, q.userId)] : []),
+      ),
+    )
+    .returning({ id: chiPhi.id });
+  if (!xoa.length) return { ok: false, error: q.laMarketing ? "Chỉ xoá được khoản chính bạn nhập." : "Không thấy khoản chi." };
   revalidatePath("/chi-phi");
   revalidatePath("/dashboard");
   return { ok: true };
