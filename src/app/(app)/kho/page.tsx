@@ -243,9 +243,7 @@ const so = (n: number) => (n ? n.toLocaleString("vi-VN") : "—");
 
 async function BangTon({ projectId, q, loc, xep, xemTien }: { projectId: number; q: string; loc: string; xep: string; xemTien: boolean }) {
   const kq = await tonKhoJob(projectId);
-  if (!kq) {
-    return <EmptyState icon={PackageSearch} title="Job chưa cắm Nhanh" description="Chưa có danh mục sản phẩm để xem tồn kho." />;
-  }
+  if ("khongCoKho" in kq) return <KhongKho loai={kq.khongCoKho} />;
   const tuKhoa = q.toLowerCase();
   const timDuoc = kq.ds.filter((r) => q.length < 2 || r.name.toLowerCase().includes(tuKhoa) || (r.code ?? "").toLowerCase().includes(tuKhoa));
   const dem: Record<MucTon, number> = { con: 0, sap_het: 0, het: 0, am: 0 };
@@ -368,9 +366,7 @@ async function BangTon({ projectId, q, loc, xep, xemTien }: { projectId: number;
 
 async function BangPhieu({ projectId, q, loai, xemTien }: { projectId: number; q: string; loai: "" | "nhap" | "xuat"; xemTien: boolean }) {
   const kq = await phieuKhoJob(projectId);
-  if (!kq) {
-    return <EmptyState icon={ArrowLeftRight} title="Job chưa cắm Nhanh" description="Chưa xem được phiếu xuất nhập kho." />;
-  }
+  if ("khongCoKho" in kq) return <KhongKho loai={kq.khongCoKho} />;
   const tuKhoa = q.toLowerCase();
   const timDuoc = kq.ds.filter(
     (p) =>
@@ -471,6 +467,19 @@ async function BangPhieu({ projectId, q, loai, xemTien }: { projectId: number; q
         Nhanh. Hàng xuất theo đơn bán xem ở bảng “Xuất bán (đơn hàng)”.
       </p>
     </>
+  );
+}
+
+/** Job chưa cắm Nhanh / dùng chung cửa hàng của job khác — không hiện kho của job khác. */
+function KhongKho({ loai }: { loai: "chua_cam" | "chung" }) {
+  return loai === "chung" ? (
+    <EmptyState
+      icon={Warehouse}
+      title="Job này chưa có kho riêng"
+      description="Job đang dùng chung cửa hàng Nhanh của job khác nên tồn kho và phiếu kho thuộc job kia — không hiện ở đây. Muốn có kho riêng thì kết nối cửa hàng Nhanh riêng cho job ở mục Dự án."
+    />
+  ) : (
+    <EmptyState icon={PackageSearch} title="Job chưa cắm Nhanh" description="Chưa có danh mục sản phẩm và phiếu kho để xem." />
   );
 }
 
