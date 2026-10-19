@@ -90,7 +90,7 @@ export async function soLieuKhoCrm(khoa: string, jobIds: number[], mocLuc: strin
       select id, sum(sl) as sl from (
         select ${maDongSql("p")} as id, ${slDongSql("p")} as sl
         from shipping_orders s, jsonb_array_elements(${dongSpSql("s")}) p
-        where s.project_id in ${dsId(jobIds)} and s.is_mock = false
+        where s.project_id in ${dsId(jobIds)} and s.is_mock = false and s.nhanh_order_id is not null
           and s.status in ('cho_xac_nhan', 'da_xac_nhan', 'dang_giao') and s.created_at >= now() - interval '60 days'
         union all
         select p->>'id', coalesce((p->>'sl')::numeric, 0)

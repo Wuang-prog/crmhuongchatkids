@@ -535,7 +535,11 @@ export async function createShipOrder(
       return {
         ok: false,
         isMock: false,
-        error: `Nhanh từ chối đơn: ${typeof msg3 === "string" ? msg3 : JSON.stringify(msg3)}`,
+        error:
+          typeof msg3 === "string" && /đã tồn tại/i.test(msg3)
+            ? // 19/10/2026 — trùng mã đơn CRM: nói rõ cho sale việc cần làm thay vì câu Nhanh trơn.
+              `Nhanh báo đã có đơn mang mã ${input.appOrderId}. Có thể lần bấm trước đã lên đơn — mở Tình trạng đơn kiểm tra; nếu chưa có đơn, báo admin.`
+            : `Nhanh từ chối đơn: ${typeof msg3 === "string" ? msg3 : JSON.stringify(msg3)}`,
         rawRequest: v3Request,
         rawResponse: j3,
       };

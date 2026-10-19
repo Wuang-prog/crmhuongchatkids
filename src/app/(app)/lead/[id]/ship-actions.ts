@@ -29,6 +29,7 @@ import { lamHopThu } from "@/lib/vai-tro";
 import { maNvNhanhCuaNguoi } from "@/lib/nhanh-nv-tu-dong";
 import { traTruocChoNhanh } from "@/lib/tai-khoan-nhan-nhanh";
 import { xaV2HopLe } from "@/lib/dia-gioi-v2";
+import { maDonTiepTheo } from "@/lib/ma-don-crm";
 
 export type ShipInput = {
   leadId: number;
@@ -487,8 +488,16 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
         isNotNull(shippingOrders.createdBy),
       ),
     );
-    const appOrderId =
-      existingCount > 0 ? `${lead.id}-r${existingCount + 1}` : String(lead.id);
+    // 19/10/2026 — sự cố khách #4717: đơn CRM cũ đã mang "4717-r2" (đánh số lúc còn đếm cả đơn gõ
+    // tay) mà cách đếm mới lại ra -r2 → Nhanh "đã tồn tại". Đọc MÃ ĐÃ DÙNG của các đơn thành công
+    // rồi lấy số kế tiếp (lib/ma-don-crm.ts); cách đếm cũ giữ làm sàn cho đơn cũ không đọc được mã.
+    const maDaDung = await tx.execute<{ ma: string | null }>(sql`
+      select coalesce(raw_request->'channel'->>'appOrderId', raw_response->'channel'->>'appOrderId') as ma
+      from shipping_orders where lead_id = ${lead.id} and nhanh_order_id is not null`);
+    const appOrderId = maDonTiepTheo(lead.id, [
+      ...maDaDung.rows.map((r) => r.ma),
+      existingCount > 0 ? `${lead.id}-r${existingCount}` : null,
+    ]);
 
     // KHỐI LƯỢNG: tra từ danh mục Nhanh đã sync (nhanh_products.weight, gram/đơn vị).
     // Hãng vận chuyển tính phí ship theo cân nặng — thiếu KL thì Nhanh áp mặc định và
