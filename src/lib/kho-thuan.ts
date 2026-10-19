@@ -80,7 +80,11 @@ const KIEU_PHIEU: Record<number, string> = {
   6: "Bán sỉ",
 };
 
-/** Nhãn phiếu: "Nhập · Nhà cung cấp", "Xuất · Chuyển kho"… (type 1 = nhập, 2 = xuất). */
+/**
+ * Nhãn phiếu: "Nhập · Nhà cung cấp", "Xuất · Chuyển kho"… (type 1 = nhập, 2 = xuất). Phiếu NHẬP kiểu
+ * bán (giao hàng / bán lẻ / bán sỉ) là hàng khách TRẢ VỀ (đơn đổi, thu hồi — đo 19/10/2026).
+ */
 export function nhanPhieu(type: number, mode: number): string {
+  if (type === 1 && (mode === 1 || mode === 2 || mode === 6)) return `Nhập hàng trả · ${KIEU_PHIEU[mode]}`;
   return `${type === 1 ? "Nhập" : type === 2 ? "Xuất" : "Phiếu"} · ${KIEU_PHIEU[mode] ?? `kiểu ${mode}`}`;
 }

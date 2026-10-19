@@ -345,12 +345,12 @@ async function BangTon({ projectId, q, loc, xep, xemTien }: { projectId: number;
                     <td className="text-muted-foreground px-2 py-1.5 text-right">{so(r.dangChuyen)}</td>
                     <td className={cn("px-2 py-1.5 text-right font-semibold", MUC[m].mau)}>{r.coTheBan.toLocaleString("vi-VN")}</td>
                     <td className="px-2 py-1.5 text-right">{so(r.ban30)}</td>
-                    <td className={cn("px-2 py-1.5 text-right text-xs", n != null && n < 7 && "font-semibold text-amber-600")}>
-                      {n == null ? "—" : n > 365 ? "> 1 năm" : `${n} ngày`}
+                    <td className={cn("px-2 py-1.5 text-right text-xs whitespace-nowrap", n != null && n < 7 && "font-semibold text-amber-600", r.coTheBan <= 0 && "text-destructive")}>
+                      {r.coTheBan <= 0 ? "Hết" : n == null ? "—" : n > 365 ? "> 1 năm" : `${n} ngày`}
                     </td>
-                    {xemTien && <td className="text-muted-foreground px-2 py-1.5 text-right">{r.giaVon ? formatMoney(r.giaVon) : "—"}</td>}
-                    {xemTien && <td className="px-2 py-1.5 text-right">{r.giaVon && r.ton > 0 ? formatMoney(r.giaVon * r.ton) : "—"}</td>}
-                    <td className="px-3 py-1.5 text-right">{r.giaBan != null ? formatMoney(r.giaBan) : "—"}</td>
+                    {xemTien && <td className="text-muted-foreground px-2 py-1.5 text-right whitespace-nowrap">{r.giaVon ? formatMoney(r.giaVon) : "—"}</td>}
+                    {xemTien && <td className="px-2 py-1.5 text-right whitespace-nowrap">{r.giaVon && r.ton > 0 ? formatMoney(r.giaVon * r.ton) : "—"}</td>}
+                    <td className="px-3 py-1.5 text-right whitespace-nowrap">{r.giaBan != null ? formatMoney(r.giaBan) : "—"}</td>
                   </tr>
                 );
               })}

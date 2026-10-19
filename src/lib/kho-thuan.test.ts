@@ -35,5 +35,6 @@ describe("tồn kho", () => {
   it("nhãn phiếu", () => {
     expect(nhanPhieu(1, 5)).toBe("Nhập · Nhà cung cấp");
     expect(nhanPhieu(2, 9)).toBe("Xuất · kiểu 9");
+    expect(nhanPhieu(1, 2)).toBe("Nhập hàng trả · Bán lẻ");
   });
 });
