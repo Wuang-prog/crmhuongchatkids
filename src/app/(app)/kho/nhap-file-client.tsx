@@ -51,7 +51,7 @@ export function NhapFileKho({ projectId, laAdmin }: { projectId: number; laAdmin
           <FileSpreadsheet className="size-4" /> Nhập từ Excel
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="font-heading">Nhập kho từ file Excel</DialogTitle>
           <DialogDescription>
