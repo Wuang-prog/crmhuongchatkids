@@ -931,7 +931,9 @@ export default async function InboxPage({
             >
               <StickyNote className="size-5" aria-hidden />
             </a>
-            <span className="ml-auto flex shrink-0 items-center gap-2 max-md:hidden">
+            {/* 19/10/2026 — laptop 1366px: nhóm này không co nên đẩy nút ≡ (Menu hội thoại) chui
+                dưới cột "Thông tin", bấm không được. Cho co + chip page chỉ hiện từ 2xl. */}
+            <span className="ml-auto flex min-w-0 shrink items-center gap-2 max-md:hidden">
               <span className="text-muted-foreground hidden text-xs 2xl:inline">
                 Sale:
               </span>
@@ -945,7 +947,7 @@ export default async function InboxPage({
               />
               {chon.page && (
                 <span
-                  className="hidden max-w-[11rem] truncate rounded-md px-1.5 py-0.5 text-xs font-semibold md:inline-block"
+                  className="hidden max-w-[11rem] truncate rounded-md px-1.5 py-0.5 text-xs font-semibold 2xl:inline-block"
                   style={
                     chon.channelId && mauPage.has(chon.channelId)
                       ? {

@@ -29,6 +29,45 @@ const AXIS = {
   tickLine: false as const,
 };
 
+/**
+ * NHÃN TRỤC TỰ VẼ (19/10/2026 — tăng tốc). Nhãn mặc định của recharts đo chữ bằng cách chèn
+ * <span> vào trang rồi getBoundingClientRect cho TỪNG nhãn (để chọn nhãn nào hiện + ngắt dòng):
+ * mỗi lần đo bắt trình duyệt tính lại bố cục cả trang. Đo trên Dashboard điện thoại: 2,2 giây
+ * chặn trang (CPU chậm ×4). Tự vẽ <text> + tự chọn khoảng cách nhãn theo số điểm = không đo gì.
+ */
+function NhanTruc(p: {
+  x?: number;
+  y?: number;
+  payload?: { value?: string | number };
+  anchor: "middle" | "end";
+  fmt?: (v: number) => string;
+}) {
+  const v = p.payload?.value ?? "";
+  return (
+    <text
+      x={p.x}
+      y={p.y}
+      dy={p.anchor === "middle" ? 12 : 4}
+      dx={p.anchor === "end" ? -4 : 0}
+      textAnchor={p.anchor}
+      fill="var(--muted-foreground)"
+      fontSize={11}
+    >
+      {p.fmt ? p.fmt(Number(v)) : String(v)}
+    </text>
+  );
+}
+
+/** Trục X: hiện tối đa ~8 nhãn, cách đều — không đo chữ. */
+function trucX(n: number) {
+  return { ...AXIS, interval: n > 12 ? Math.ceil(n / 8) - 1 : 0, tick: <NhanTruc anchor="middle" /> };
+}
+
+/** Trục Y: vài vạch, hiện hết — không đo chữ. */
+function trucY(fmt?: (v: number) => string) {
+  return { ...AXIS, interval: 0, tick: <NhanTruc anchor="end" fmt={fmt} /> };
+}
+
 /** Lưới nền: hairline 1px SOLID, 1 bậc lệch nền (dataviz — không nét đứt). */
 const GRID = {
   stroke: "var(--border)",
@@ -108,8 +147,8 @@ export function MonthlyLeadsChart({
           <BarGradient id="bar-closed" color="var(--status-chot)" />
         </defs>
         <CartesianGrid {...GRID} />
-        <XAxis dataKey="label" {...AXIS} />
-        <YAxis allowDecimals={false} {...AXIS} />
+        <XAxis dataKey="label" {...trucX(data.length)} />
+        <YAxis allowDecimals={false} {...trucY()} />
         <Tooltip content={<ChartTooltip />} cursor={{ fill: "var(--muted)" }} />
         <Legend
           formatter={(v: string) => (
@@ -163,8 +202,8 @@ export function MonthlyOrdersChart({
           <BarGradient id="bar-cu" color="var(--status-chot)" />
         </defs>
         <CartesianGrid {...GRID} />
-        <XAxis dataKey="label" {...AXIS} />
-        <YAxis allowDecimals={false} {...AXIS} />
+        <XAxis dataKey="label" {...trucX(data.length)} />
+        <YAxis allowDecimals={false} {...trucY()} />
         <Tooltip content={<ChartTooltip />} cursor={{ fill: "var(--muted)" }} />
         <Legend
           formatter={(v: string) => (
@@ -223,8 +262,8 @@ export function MonthlyRevenueChart({
           <BarGradient id="bar-revenue" color="var(--accent-warm)" />
         </defs>
         <CartesianGrid {...GRID} />
-        <XAxis dataKey="label" {...AXIS} />
-        <YAxis tickFormatter={(v: number) => formatMoneyCompact(v)} {...AXIS} />
+        <XAxis dataKey="label" {...trucX(data.length)} />
+        <YAxis {...trucY((v) => formatMoneyCompact(v))} />
         <Tooltip content={<ChartTooltip money />} cursor={{ fill: "var(--muted)" }} />
         <Bar
           dataKey="revenue"
@@ -274,8 +313,8 @@ export function Daily30Chart({
           })}
         </defs>
         <CartesianGrid {...GRID} />
-        <XAxis dataKey="label" {...AXIS} interval="preserveStartEnd" minTickGap={24} />
-        <YAxis allowDecimals={false} {...AXIS} />
+        <XAxis dataKey="label" {...trucX(data.length)} />
+        <YAxis allowDecimals={false} {...trucY()} />
         <Tooltip content={<ChartTooltip />} cursor={{ stroke: "var(--border)" }} />
         {series.length > 1 && (
           <Legend

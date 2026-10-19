@@ -465,3 +465,9 @@ Phase 2: cron nhắc quá hạn (CHƯA có kênh gửi — Zalo notify vẫn Pha
 - Xuất nhập kho: Nhanh v3 `bill/list`. Đo 19/10/2026: CHỈ trả phiếu làm tay (11 phiếu/31 ngày, đều nhập hàng hoàn mode 2); phiếu xuất theo đơn KHÔNG có; lọc `fromDate/toDate`, `type`, `modes` đều ra 0 → gọi không lọc (Nhanh mặc định 31 ngày), ≤10 trang × 100, cache 5 phút/cửa hàng, không tên SĐT khách.
 - **Chủ chốt 19/10/2026: "HCMAB và HC3DO thì là 1"** — hai job chung cửa hàng Nhanh = CHUNG một kho: HC3DO thấy đúng kho HCMAB, bán 30 ngày cộng đơn cả hai job. Chỉ cửa hàng riêng (HC COS) mới tách kho. Đừng chặn kho theo `laChuCuaHang` (đã thử rồi hoàn lại).
 - Đối chiếu LIVE với Nhanh product/list 19/10/2026: HCMAB 309/309 mã, HC COS 797/797 mã, 0 mã lệch ở cả 6 cột. Ô "Tổng tồn kho" cộng CẢ SỐ ÂM như Nhanh (HCMAB −917).
+
+## TĂNG TỐC & CHỖ KHÔNG BẤM ĐƯỢC (19/10/2026)
+- Đo máy chủ: mọi trang chính xong < 0,4 s → chậm là phía TRÌNH DUYỆT. Công cụ đo (scratchpad `do-trang.mjs`): CDP, CPU ×4 + 4G, dò nút bị che bằng elementFromPoint (bỏ phần tử bị cắt trong vùng cuộn / `<details>` đóng — báo nhầm).
+- **Biểu đồ recharts**: nhãn trục mặc định đo chữ (chèn span + getBoundingClientRect từng nhãn → tính lại bố cục cả trang) = 2,2 s chặn Dashboard điện thoại. `components/charts.tsx` dùng `trucX(n)`/`trucY(fmt)` (tự vẽ `<text>`, interval tính theo số điểm). Biểu đồ mới PHẢI dùng hai hàm này, không để `tick`/`interval` mặc định.
+- Hộp thư laptop 1366: nhóm "Sale + chip page" đầu khung chat không co → nút ≡ Menu hội thoại chui dưới cột Thông tin. Nay co được, chip page chỉ hiện từ 2xl.
+- Mọi trang có `loading.tsx` (bấm là có khung chờ ngay) — trang mới nhớ thêm.
