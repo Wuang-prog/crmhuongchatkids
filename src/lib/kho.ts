@@ -1,9 +1,9 @@
 import "server-only";
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { nhanhProducts, projects } from "@/db/schema";
+import { nhanhProducts } from "@/db/schema";
 import { postV3 } from "@/lib/nhanh";
-import { laChuCuaHang, layCauHinhNhanh } from "@/lib/nhanh-cred";
+import { cacJobDungNhanh, layCauHinhNhanh } from "@/lib/nhanh-cred";
 import { dongSpSql, maDongSql, slDongSql } from "@/lib/tien-hang-don";
 import { docGiaVon, docTonKho, type TonKho } from "@/lib/kho-thuan";
 
@@ -12,14 +12,11 @@ import { docGiaVon, docTonKho, type TonKho } from "@/lib/kho-thuan";
 // CHỈ ĐỌC Nhanh, không tạo/sửa gì bên Nhanh.
 //   · TỒN KHO: danh mục `nhanh_products` (cron sync-nhanh-products 15 phút) — số cấp KHO của
 //     job (inventory.depots[]): tồn / đang giao / tạm giữ / lỗi / đang chuyển / có thể bán, giá
-//     vốn bình quân; + bán 30 ngày (đơn Nhanh trong CRM + đơn sàn `don_san` của CHÍNH job).
+//     vốn bình quân; + bán 30 ngày (đơn Nhanh trong CRM + đơn sàn `don_san`, mọi job chung cửa hàng).
 //   · XUẤT NHẬP KHO: Nhanh v3 `bill/list`. Đo 19/10/2026: API chỉ trả PHIẾU LÀM TAY trên Nhanh
 //     (nhập hàng hoàn, nhập NCC, chuyển kho…) — phiếu xuất của đơn hàng KHÔNG có (lọc type=2,
 //     modes=[1] ra 0); bộ lọc fromDate/toDate cũng ra 0 → gọi không lọc (Nhanh mặc định 31 ngày
 //     gần nhất), lọc ngày phía CRM. Cache 5 phút / cửa hàng.
-// 19/10/2026 — chủ: "JOB nào của JOB đấy không được chung". Job DÙNG CHUNG cửa hàng của job khác
-// (HC3DO bật cờ dùng chung cửa hàng HCMAB) KHÔNG có kho: không hiện tồn/phiếu của HCMAB. Bán 30
-// ngày chỉ đếm đơn của CHÍNH job.
 // ════════════════════════════════════════════════════════════════════════════
 
 /** Kho cửa hàng chung (như lib/nhanh-product-sync.ts DEPOT_CHUNG). */
@@ -37,14 +34,9 @@ export type DongTon = TonKho & {
 
 type CuaHangJob = { khoa: string; depotId: number | null; cred: Parameters<typeof postV3>[2] };
 
-/** "chung" = job dùng chung cửa hàng Nhanh của job khác → không có kho riêng. */
-export type KhongCoKho = { khongCoKho: "chua_cam" | "chung" };
-
-async function cuaHangCuaJob(projectId: number): Promise<CuaHangJob | KhongCoKho> {
+async function cuaHangCuaJob(projectId: number): Promise<CuaHangJob | null> {
   const c = await layCauHinhNhanh(projectId);
-  if (!c) return { khongCoKho: "chua_cam" };
-  const p = await db.query.projects.findFirst({ where: eq(projects.id, projectId), columns: { slug: true } });
-  if (!laChuCuaHang(p?.slug ?? "", c)) return { khongCoKho: "chung" };
+  if (!c) return null;
   return {
     khoa: c.dungChung ? "" : c.businessId,
     depotId: c.depotId ?? (c.dungChung ? DEPOT_CHUNG : null),
@@ -52,9 +44,16 @@ async function cuaHangCuaJob(projectId: number): Promise<CuaHangJob | KhongCoKho
   };
 }
 
-export async function tonKhoJob(projectId: number): Promise<{ ds: DongTon[]; depotId: number | null; capNhat: string | null } | KhongCoKho> {
+/** Mọi job dùng cùng cửa hàng Nhanh (HCMAB + HC3DO chung một cửa hàng) — để đếm hàng đã bán. */
+async function jobCungCuaHang(khoa: string): Promise<number[]> {
+  const ds = await cacJobDungNhanh();
+  return ds.filter((j) => (j.cauHinh.dungChung ? "" : j.cauHinh.businessId) === khoa).map((j) => j.projectId);
+}
+
+export async function tonKhoJob(projectId: number): Promise<{ ds: DongTon[]; depotId: number | null; capNhat: string | null } | null> {
   const ch = await cuaHangCuaJob(projectId);
-  if ("khongCoKho" in ch) return ch;
+  if (!ch) return null;
+  const jobIds = await jobCungCuaHang(ch.khoa);
   const [sp, ban] = await Promise.all([
     db
       .select({
@@ -68,18 +67,20 @@ export async function tonKhoJob(projectId: number): Promise<{ ds: DongTon[]; dep
       })
       .from(nhanhProducts)
       .where(and(eq(nhanhProducts.businessId, ch.khoa), eq(nhanhProducts.active, true))),
-    db.execute<{ id: string; sl: string }>(sql`
+    jobIds.length
+      ? db.execute<{ id: string; sl: string }>(sql`
           select id, sum(sl) as sl from (
             select ${maDongSql("p")} as id, ${slDongSql("p")} as sl
             from shipping_orders s, jsonb_array_elements(${dongSpSql("s")}) p
-            where s.project_id = ${projectId} and s.is_mock = false
+            where s.project_id in ${sql.raw(`(${jobIds.join(",")})`)} and s.is_mock = false
               and s.status not in ('huy', 'tra_hang') and s.created_at >= now() - interval '30 days'
             union all
             select p->>'id', coalesce((p->>'sl')::numeric, 0)
             from don_san d, jsonb_array_elements(d.san_pham) p
-            where d.project_id = ${projectId}
+            where d.project_id in ${sql.raw(`(${jobIds.join(",")})`)}
               and d.trang_thai not in ('huy', 'tra_hang') and d.tao_luc >= now() - interval '30 days'
-          ) x where id is not null group by id`),
+          ) x where id is not null group by id`)
+      : Promise.resolve({ rows: [] as { id: string; sl: string }[] }),
   ]);
   const banTheo = new Map(ban.rows.map((r) => [String(r.id), Number(r.sl) || 0]));
   let capNhat: Date | null = null;
@@ -130,9 +131,9 @@ type BillRaw = {
 const cachePhieu = new Map<string, { at: number; ds: PhieuKho[]; loi?: string }>();
 
 /** Phiếu xuất nhập kho Nhanh (31 ngày gần nhất — giới hạn của Nhanh), mới nhất trước. */
-export async function phieuKhoJob(projectId: number): Promise<{ ds: PhieuKho[]; loi?: string } | KhongCoKho> {
+export async function phieuKhoJob(projectId: number): Promise<{ ds: PhieuKho[]; loi?: string } | null> {
   const ch = await cuaHangCuaJob(projectId);
-  if ("khongCoKho" in ch) return ch;
+  if (!ch) return null;
   const c = cachePhieu.get(ch.khoa);
   if (c && Date.now() - c.at < 5 * 60_000) return c;
   const ds: PhieuKho[] = [];
