@@ -71,7 +71,8 @@ export const TRANG_VAN_PHONG: Record<VaiTroVanPhong, string[]> = {
   ],
   // Đơn + tồn kho, không doanh thu.
   // + /hoan-tien (10/10/2026): kho xác nhận đã nhận hàng hoàn.
-  kho: ["/kho", "/hoan-tien"],
+  // + /api/kho (19/10/2026): tải file mẫu nhập kho Excel.
+  kho: ["/kho", "/hoan-tien", "/api/kho"],
   // Quảng cáo & phễu — không thấy SĐT/tên khách.
   marketing: [
     "/ads",

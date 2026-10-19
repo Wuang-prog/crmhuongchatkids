@@ -45,6 +45,8 @@ const nextConfig: NextConfig = {
   // bản Next mới nhất 16.2.11 chưa vá (npm audit fix --force sẽ hạ Next về 9.3.3 —
   // không chấp nhận được). Tắt tối ưu ảnh = cắt hẳn code path đó, không mất tính năng nào.
   images: { unoptimized: true },
+  // Nhập kho bằng file Excel (19/10/2026, kho/nhap-file-actions.ts) — file ≤ 2 MB qua server action (mặc định 1 MB).
+  experimental: { serverActions: { bodySizeLimit: "3mb" } },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

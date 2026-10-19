@@ -19,6 +19,7 @@ import { docSoHien, HienThem } from "@/components/hien-them";
 import { cuaHangCuaJob } from "@/lib/kho";
 import { dsButToan, layMocKho } from "@/lib/kho-crm";
 import { NhapKhoForm, NutResetKho, NutXoaNhap } from "./kho-client";
+import { NhapFileKho } from "./nhap-file-client";
 
 export const metadata = { title: "Kho · HC CRM" };
 
@@ -301,6 +302,7 @@ async function BangTon({ projectId, q, loc, xep, xemTien, soHien, vaiTro }: { pr
             sanPham={kq.ds.map((r) => ({ nhanhId: r.nhanhId, ten: r.name, ma: r.code })).sort((a, b) => a.ten.localeCompare(b.ten, "vi"))}
           />
         )}
+        {crm && ["admin", "ql", "kho"].includes(vaiTro) && <NhapFileKho projectId={projectId} laAdmin={vaiTro === "admin"} />}
         {vaiTro === "admin" && <NutResetKho projectId={projectId} daCoMoc={Boolean(crm)} />}
       </div>
       <div className="hc-stagger grid grid-cols-2 gap-3 lg:grid-cols-4">

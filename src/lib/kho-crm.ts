@@ -148,3 +148,18 @@ export async function dsButToan(khoa: string, mocLuc: string): Promise<ButToan[]
     order by k.luc desc, k.id desc limit 500`);
   return r.rows.map((x) => ({ id: Number(x.id), pid: Number(x.pid), ten: x.ten, ma: x.ma, sl: Number(x.sl), loai: x.loai, ghiChu: x.ghi_chu, boi: x.boi, luc: new Date(x.luc).toISOString() }));
 }
+
+/** Ghi một LÔ nhập (file Excel) trong một câu lệnh. `lo` = mã lô để truy lại trong sổ. */
+export async function themNhapLo(
+  khoa: string,
+  ds: { pid: number; sl: number; ghiChu: string }[],
+  userId: number,
+  lo: string,
+): Promise<number> {
+  if (!ds.length) return 0;
+  const r = await db.execute(sql`
+    insert into kho_nhap (khoa, nhanh_product_id, sl, loai, nguon_id, ghi_chu, boi)
+    values ${sql.join(ds.map((d, i) => sql`(${khoa}, ${d.pid}, ${d.sl}, 'tay', ${`file:${lo}:${i}`}, ${d.ghiChu || null}, ${userId})`), sql`, `)}
+    on conflict (khoa, nguon_id) do nothing`);
+  return r.rowCount ?? 0;
+}
