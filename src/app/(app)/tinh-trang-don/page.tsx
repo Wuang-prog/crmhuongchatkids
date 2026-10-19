@@ -17,6 +17,7 @@ import { KyLocForm } from "@/components/ky-loc-form";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { docSoHien, HienThem } from "@/components/hien-them";
 import { tenTrangThaiNhanh, THU_TU_TRANG_THAI_NHANH } from "@/lib/nhanh-trang-thai";
 
 export const metadata = { title: "Tình trạng đơn · HC CRM" };
@@ -46,7 +47,7 @@ const TT: Record<string, { nhan: string; mau: string }> = {
 export default async function TinhTrangDonPage({
   searchParams,
 }: {
-  searchParams: Promise<{ ky?: string; v?: string; tt?: string; ma?: string; q?: string; ns?: string }>;
+  searchParams: Promise<{ ky?: string; v?: string; tt?: string; ma?: string; q?: string; ns?: string; n?: string }>;
 }) {
   const user = await requireUser();
   // 02/10/2026 — + CSKH (resale, CSKH page): đơn của chính mình.
@@ -59,6 +60,8 @@ export default async function TinhTrangDonPage({
   // Lọc theo mã Nhanh (ưu tiên) — "ma=40" = Đã đóng gói.
   const ma = sp.ma && tenTrangThaiNhanh(Number(sp.ma)) ? Number(sp.ma) : null;
   const q = (sp.q ?? "").trim();
+  // Ẩn / hiện (19/10/2026): mặc định 50 đơn, "Hiện thêm" qua ?n= (components/hien-them.tsx).
+  const soHien = docSoHien(sp.n);
   const quanLy = user.role === "admin" || user.role === "ql";
 
   const ds = await docNhanSuBanHang(project.id);
@@ -107,7 +110,7 @@ export default async function TinhTrangDonPage({
       left join users u on u.id = s.created_by
       where ${pham} ${ma != null ? sql`and s.nhanh_trang_thai = ${ma}` : tt ? sql`and s.status = ${tt} and s.nhanh_trang_thai is null` : sql``}
       order by s.created_at desc
-      limit 300`),
+      limit ${soHien}`),
   ]);
   // Đếm theo mã Nhanh; đơn chưa có mã gom theo nhóm CRM.
   const soMa = new Map<number, number>();
@@ -117,6 +120,7 @@ export default async function TinhTrangDonPage({
     else soNhom.set(r.status, (soNhom.get(r.status) ?? 0) + Number(r.n));
   }
   const tong = dem.rows.reduce((a, r) => a + Number(r.n), 0);
+  const tongLoc = ma != null ? (soMa.get(ma) ?? 0) : tt ? (soNhom.get(tt) ?? 0) : tong;
   const href = (o: Record<string, string>) => {
     const p = new URLSearchParams({ ky: ky.kieu, v: ky.giaTri, ...(tt ? { tt } : {}), ...(ma != null ? { ma: String(ma) } : {}), ...(q ? { q } : {}), ...(dong && quanLy ? { ns: String(dong.id) } : {}), ...o });
     for (const [k, v] of [...p.entries()]) if (!v) p.delete(k);
@@ -219,7 +223,7 @@ export default async function TinhTrangDonPage({
           ))}
         </ul>
       )}
-      {rows.rows.length === 300 && <p className="text-muted-foreground text-xs">Hiện 300 đơn mới nhất — thu hẹp kỳ để xem hết.</p>}
+      <HienThem dangHien={soHien} tong={tongLoc} href={(n) => href({ n: String(n) })} />
     </div>
   );
 }

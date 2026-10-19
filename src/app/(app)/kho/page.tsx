@@ -15,6 +15,7 @@ import { StatTile } from "@/components/stat-tile";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { docSoHien, HienThem } from "@/components/hien-them";
 
 export const metadata = { title: "Kho · HC CRM" };
 
@@ -43,7 +44,7 @@ const ngayHopLe = (s: string | undefined) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s)
 export default async function KhoPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; tu?: string; den?: string; tt?: string; q?: string; loc?: string; xep?: string; loai?: string }>;
+  searchParams: Promise<{ tab?: string; tu?: string; den?: string; tt?: string; q?: string; loc?: string; xep?: string; loai?: string; n?: string }>;
 }) {
   const user = await requireUser();
   requireRolePage(user, ["admin", "ql", "kho"]);
@@ -52,6 +53,8 @@ export default async function KhoPage({
   const sp = await searchParams;
   const tab = sp.tab === "don" ? "don" : sp.tab === "phieu" ? "phieu" : "ton";
   const xemTien = user.role !== "kho";
+  // Ẩn / hiện (19/10/2026): mặc định 50 dòng, "Hiện thêm" qua ?n= (components/hien-them.tsx).
+  const soHien = docSoHien(sp.n);
   const q = (sp.q ?? "").trim();
 
   const homNay = vnDateString();
@@ -92,11 +95,11 @@ export default async function KhoPage({
         ))}
       </nav>
       {tab === "don" ? (
-        <BangDon projectId={project.id} tu={tu} den={den} tt={tt} q={q} href={href} />
+        <BangDon projectId={project.id} tu={tu} den={den} tt={tt} q={q} href={href} soHien={soHien} />
       ) : tab === "phieu" ? (
         <BangPhieu projectId={project.id} q={q} loai={sp.loai === "nhap" || sp.loai === "xuat" ? sp.loai : ""} xemTien={xemTien} />
       ) : (
-        <BangTon projectId={project.id} q={q} loc={sp.loc ?? ""} xep={sp.xep ?? ""} xemTien={xemTien} />
+        <BangTon projectId={project.id} q={q} loc={sp.loc ?? ""} xep={sp.xep ?? ""} xemTien={xemTien} soHien={soHien} />
       )}
     </div>
   );
@@ -109,6 +112,7 @@ async function BangDon({
   tt,
   q,
   href,
+  soHien,
 }: {
   projectId: number;
   tu: string;
@@ -116,6 +120,7 @@ async function BangDon({
   tt: string;
   q: string;
   href: (o: Record<string, string>) => string;
+  soHien: number;
 }) {
   const khoang = sql`s.created_at >= ${`${tu}T00:00:00+07:00`}::timestamptz and s.created_at < (${`${den}T00:00:00+07:00`}::timestamptz + interval '1 day')`;
   // Khách sỉ sếp giữ riêng — kho không thấy (như mọi báo cáo người không phải admin).
@@ -148,7 +153,7 @@ async function BangDon({
       from shipping_orders s join leads l on l.id = s.lead_id
       where ${pham} ${tim} ${tt ? sql`and s.status = ${tt}` : sql``}
       order by s.created_at desc
-      limit 300`),
+      limit ${soHien}`),
   ]);
   const soTheo = new Map(dem.rows.map((r) => [r.status, Number(r.n)]));
   const tong = [...soTheo.values()].reduce((a, b) => a + b, 0);
@@ -223,11 +228,9 @@ async function BangDon({
               ))}
             </tbody>
           </table>
-          {rows.rows.length === 300 && (
-            <p className="text-muted-foreground border-t px-3 py-2 text-xs">Hiện 300 đơn mới nhất — thu hẹp ngày để xem hết.</p>
-          )}
         </div>
       )}
+      <HienThem dangHien={soHien} tong={tt ? (soTheo.get(tt) ?? 0) : tong} href={(n) => href({ n: String(n) })} />
     </>
   );
 }
@@ -241,7 +244,7 @@ const MUC: Record<MucTon, { nhan: string; mau: string }> = {
 
 const so = (n: number) => (n ? n.toLocaleString("vi-VN") : "—");
 
-async function BangTon({ projectId, q, loc, xep, xemTien }: { projectId: number; q: string; loc: string; xep: string; xemTien: boolean }) {
+async function BangTon({ projectId, q, loc, xep, xemTien, soHien }: { projectId: number; q: string; loc: string; xep: string; xemTien: boolean; soHien: number }) {
   const kq = await tonKhoJob(projectId);
   if (!kq) {
     return <EmptyState icon={PackageSearch} title="Job chưa cắm Nhanh" description="Chưa có danh mục sản phẩm để xem tồn kho." />;
@@ -331,7 +334,7 @@ async function BangTon({ projectId, q, loc, xep, xemTien }: { projectId: number;
               </tr>
             </thead>
             <tbody className="tabular-nums">
-              {ds.map((r) => {
+              {ds.slice(0, soHien).map((r) => {
                 const m = mucTon(r);
                 const n = ngay(r);
                 return (
@@ -360,6 +363,7 @@ async function BangTon({ projectId, q, loc, xep, xemTien }: { projectId: number;
           </table>
         </div>
       )}
+      <HienThem dangHien={soHien} tong={ds.length} href={(n) => href({ n: String(n) })} />
       <p className="text-muted-foreground text-xs">
         Số tồn theo kho {kq.depotId ?? "mặc định"} của cửa hàng Nhanh, đồng bộ 15 phút/lần
         {kq.capNhat ? ` (lần cuối ${formatDateTime(kq.capNhat)})` : ""}. Đủ bán = có thể bán ÷ tốc độ bán 30 ngày.
