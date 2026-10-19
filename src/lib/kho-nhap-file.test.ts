@@ -34,12 +34,12 @@ describe("đọc file nhập kho", () => {
     expect(kq.dong[0]).toMatchObject({ nhanhId: 9, sl: 5, loi: null, dong: 4 });
   });
 
-  it("báo lỗi từng dòng", () => {
+  it("báo lỗi từng dòng; dòng trống số lượng bỏ qua", () => {
     const kq = docBangNhapKho(
       [["Mã", "Số lượng"], ["XXX", 3], ["TP00024.G", ""], ["TPCN00025.G", "abc"], ["TP00024.G", 2]],
       dm,
     );
-    expect(kq.dong.map((d) => d.loi)).toEqual(["Không có mã “XXX” trong danh mục", "Bỏ trống số lượng", "Số lượng không phải số", null]);
+    expect(kq.dong.map((d) => d.loi)).toEqual(["Không có mã “XXX” trong danh mục", "Số lượng không phải số", null]);
   });
 
   it("trùng mã nhiều dòng", () => {

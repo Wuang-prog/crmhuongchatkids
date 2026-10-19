@@ -81,12 +81,12 @@ export function docBangNhapKho(
     const ma = cMa >= 0 ? chu(r[cMa]) : "";
     const ten = cTen >= 0 ? chu(r[cTen]) : "";
     const slTho = r[cSl];
-    if (!ma && !ten && (slTho === null || slTho === undefined || slTho === "")) continue;
+    // Bỏ trống số lượng = không nhập mã đó (file mẫu liệt kê đủ mã, người ta chỉ điền vài dòng).
     const sl = docSoLuong(slTho);
+    if (sl === null) continue;
     const sp = (ma && theoMa.get(ma.toLowerCase())) || (ten && theoTen.get(ten.toLowerCase())) || null;
     let loi: string | null = null;
     if (!sp) loi = ma ? `Không có mã “${ma}” trong danh mục` : "Thiếu mã sản phẩm";
-    else if (sl === null) loi = "Bỏ trống số lượng";
     else if (Number.isNaN(sl)) loi = "Số lượng không phải số";
     else if (Math.abs(sl) > 100_000) loi = "Số lượng quá lớn";
     dong.push({
@@ -104,5 +104,5 @@ export function docBangNhapKho(
   const dem = new Map<number, number>();
   for (const d of dong) if (d.nhanhId && !d.loi) dem.set(d.nhanhId, (dem.get(d.nhanhId) ?? 0) + 1);
   for (const d of dong) if (d.nhanhId && !d.loi && (dem.get(d.nhanhId) ?? 0) > 1) d.loi = "Mã này có nhiều dòng trong file";
-  return { dong, loiChung: dong.length ? null : "File không có dòng dữ liệu nào dưới tiêu đề." };
+  return { dong, loiChung: dong.length ? null : "Chưa có dòng nào điền số lượng." };
 }
