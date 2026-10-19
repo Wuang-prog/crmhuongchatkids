@@ -262,8 +262,10 @@ async function BangTon({ projectId, q, loc, xep, xemTien }: { projectId: number;
           ? x.name.localeCompare(y.name, "vi")
           : x.coTheBan - y.coTheBan || x.name.localeCompare(y.name, "vi"),
   );
-  const tongTon = timDuoc.reduce((t, r) => t + Math.max(0, r.ton), 0);
-  const tongBan = timDuoc.reduce((t, r) => t + Math.max(0, r.coTheBan), 0);
+  // Tổng CỘNG CẢ SỐ ÂM — đúng như Nhanh tính (đối chiếu 19/10/2026: HCMAB −917, HC COS 1.991).
+  const tongTon = timDuoc.reduce((t, r) => t + r.ton, 0);
+  const tongBan = timDuoc.reduce((t, r) => t + r.coTheBan, 0);
+  const tonDuong = timDuoc.reduce((t, r) => t + Math.max(0, r.ton), 0);
   const giaTri = timDuoc.reduce((t, r) => t + Math.max(0, r.ton) * r.giaVon, 0);
   const href = (o: Record<string, string>) => {
     const p = new URLSearchParams({ tab: "ton", ...(q ? { q } : {}), ...(locHop ? { loc: locHop } : {}), ...(xep ? { xep } : {}), ...o });
@@ -274,7 +276,7 @@ async function BangTon({ projectId, q, loc, xep, xemTien }: { projectId: number;
   return (
     <>
       <div className="hc-stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile icon={Boxes} tone="primary" accent label="Tổng tồn kho" count={tongTon} sub={`${timDuoc.length.toLocaleString("vi-VN")} mã · có thể bán ${tongBan.toLocaleString("vi-VN")}`} />
+        <StatTile icon={Boxes} tone="primary" accent label="Tổng tồn kho" value={tongTon.toLocaleString("vi-VN")} sub={`${timDuoc.length.toLocaleString("vi-VN")} mã · có thể bán ${tongBan.toLocaleString("vi-VN")} · hàng thực ở mã còn hàng ${tonDuong.toLocaleString("vi-VN")}`} />
         <StatTile icon={AlertTriangle} tone="amber" label="Sắp hết (< 10)" count={dem.sap_het} sub="theo số có thể bán" />
         <StatTile icon={PackageX} tone="red" label="Hết hàng" count={dem.het + dem.am} sub={dem.am ? `${dem.am} mã tồn âm — kiểm lại trên Nhanh` : "có thể bán = 0"} />
         {xemTien ? (
