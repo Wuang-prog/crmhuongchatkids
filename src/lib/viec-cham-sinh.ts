@@ -1,13 +1,8 @@
 // Sinh việc chăm sau giao hàng. Logic mốc nằm ở lib/viec-cham.ts (thuần, có test).
-import { and, eq, gte, isNotNull, ne, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { db } from "@/db";
-import { careTasks, leads, shippingOrders } from "@/db/schema";
-import {
-  MocCham,
-  hanMoc,
-  mocCanSinh,
-  ngayGiaoSomNhatCanQuet,
-} from "@/lib/viec-cham";
+import { careTasks } from "@/db/schema";
+import { MOC_CHAM, mocCanSinhTheoLienHe } from "@/lib/viec-cham";
 
 export type KetQuaSinh = {
   quet: number;
@@ -22,32 +17,32 @@ export type KetQuaSinh = {
  * nên cron chạy 10 lần cũng chỉ ra một việc mỗi mốc.
  */
 export async function sinhViecCham(bayGio = new Date()): Promise<KetQuaSinh> {
-  const som = ngayGiaoSomNhatCanQuet(bayGio);
-
-  // THEO TỪNG ĐƠN (28/09/2026): ngày bắt đầu = ngày giao thành công của ĐƠN
-  // (shipping_orders.shipped_at). Khách mua lại có lịch riêng cho đơn mới — trước đây
-  // lịch gắn với khách (leads.delivered_at = lần giao ĐẦU) nên đơn thứ hai không ai chăm.
-  const ds = await db
-    .select({
-      donId: shippingOrders.id,
-      leadId: shippingOrders.leadId,
-      projectId: shippingOrders.projectId,
-      giaoLuc: shippingOrders.shippedAt,
-    })
-    .from(shippingOrders)
-    .innerJoin(leads, eq(leads.id, shippingOrders.leadId))
-    .where(
-      and(
-        eq(shippingOrders.status, "da_giao"),
-        eq(shippingOrders.isMock, false),
-        isNotNull(shippingOrders.shippedAt),
-        gte(shippingOrders.shippedAt, som),
-        // Lead đã bỏ thì thôi, đừng gọi nữa
-        ne(leads.status, "bo"),
-        // Khách sỉ sếp giữ riêng — không đưa vào lịch chăm của telesale
-        eq(leads.wholesale, false),
-      ),
-    );
+  // THEO TỪNG ĐƠN (28/09/2026): D3 tính từ ngày giao thành công của ĐƠN (shipping_orders.shipped_at).
+  // 19/10/2026 — mốc SAU tính từ lần LIÊN HỆ GẦN NHẤT của nhân viên (mocCanSinhTheoLienHe, có test):
+  // nhật ký gọi / ghi chú / chăm sóc có người làm + tin nhắn gửi khách trong hộp thư, sau ngày giao.
+  // Quét 200 ngày (chuỗi mốc có thể giãn quá 60 ngày khi liên hệ trễ); ân hạn chặn đơn quá cũ.
+  const som = new Date(bayGio.getTime() - 200 * 86_400_000);
+  const ds = await db.execute<{
+    don_id: number;
+    lead_id: number;
+    project_id: number;
+    giao_luc: string;
+    da_co: Record<string, string> | null;
+    lien_he: string | null;
+  }>(sql`
+    select s.id as don_id, s.lead_id, s.project_id, s.shipped_at as giao_luc,
+           (select json_object_agg(t.moc, t.due_at) from care_tasks t where t.shipping_order_id = s.id) as da_co,
+           greatest(
+             (select max(a.created_at) from lead_activities a
+               where a.lead_id = s.lead_id and a.user_id is not null
+                 and a.type in (goi, note, cham_soc) and a.created_at > s.shipped_at),
+             (select max(m.gui_luc) from conversations c join conversation_messages m on m.conversation_id = c.id
+               where c.lead_id = s.lead_id and m.tu_khach = false and m.gui_luc > s.shipped_at)
+           ) as lien_he
+    from shipping_orders s join leads l on l.id = s.lead_id
+    where s.status = da_giao and s.is_mock = false and s.shipped_at is not null and s.shipped_at >= ${som}
+      -- Lead đã bỏ thì thôi, đừng gọi nữa · khách sỉ sếp giữ riêng — không vào lịch chăm telesale
+      and l.status <> bo and l.wholesale = false`);
 
   const rows: {
     leadId: number;
@@ -58,17 +53,16 @@ export async function sinhViecCham(bayGio = new Date()): Promise<KetQuaSinh> {
   }[] = [];
   const theoMoc: Record<number, number> = {};
 
-  for (const d of ds) {
-    if (!d.giaoLuc) continue;
-    for (const m of mocCanSinh(d.giaoLuc, bayGio)) {
-      rows.push({
-        leadId: d.leadId,
-        projectId: d.projectId,
-        shippingOrderId: d.donId,
-        moc: m,
-        dueAt: hanMoc(d.giaoLuc, m as MocCham),
-      });
-      theoMoc[m] = (theoMoc[m] ?? 0) + 1;
+  for (const d of ds.rows) {
+    const daCo = new Map(Object.entries(d.da_co ?? {}).map(([m, h]) => [Number(m), new Date(h)]));
+    if (MOC_CHAM.every((m) => daCo.has(m))) continue;
+    const viec = mocCanSinhTheoLienHe(new Date(d.giao_luc), bayGio, {
+      daCo,
+      lienHeCuoi: d.lien_he ? new Date(d.lien_he) : null,
+    });
+    for (const v of viec) {
+      rows.push({ leadId: Number(d.lead_id), projectId: Number(d.project_id), shippingOrderId: Number(d.don_id), moc: v.moc, dueAt: v.han });
+      theoMoc[v.moc] = (theoMoc[v.moc] ?? 0) + 1;
     }
   }
 
@@ -84,7 +78,7 @@ export async function sinhViecCham(bayGio = new Date()): Promise<KetQuaSinh> {
     taoMoi += kq.length;
   }
 
-  return { quet: ds.length, taoMoi, theoMoc };
+  return { quet: ds.rows.length, taoMoi, theoMoc };
 }
 
 /** Đếm việc đang chờ, để cron trả về cho người trực nhìn thấy ngay. */

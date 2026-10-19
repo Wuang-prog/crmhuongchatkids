@@ -92,3 +92,55 @@ export function ngayGiaoSomNhatCanQuet(bayGio: Date, anHanNgay = AN_HAN_NGAY): D
   const xa = MOC_CHAM[MOC_CHAM.length - 1] + anHanNgay + 1;
   return new Date(bayGio.getTime() - xa * MOT_NGAY_MS);
 }
+
+/**
+ * MỐC TÍNH TỪ LẦN LIÊN HỆ GẦN NHẤT (19/10/2026 — chủ: "code lại theo đúng các D là kể từ ngày ghi
+ * chú gần nhất"; chọn "giữ khoảng cách giữa các mốc" + "mọi liên hệ của nhân viên").
+ *
+ * Trước đây MỌI mốc = ngày giao + N (đơn gốc) — nhân viên chăm D3 trễ 3 ngày thì D7 vẫn tới hạn
+ * sau đó 1 ngày. Nay: D3 = ngày giao + 3; mốc sau = max(hạn mốc trước, lần liên hệ gần nhất) +
+ * khoảng cách tới mốc đó (D3→D7: 4 · D7→D15: 8 · D15→D30→D45→D60: 15), ghim 08:00 VN.
+ *   · chưa liên hệ → lịch y như cũ (không bao giờ SỚM hơn lịch cũ → deploy không đẻ dồn việc);
+ *   · mốc đã có việc → lấy đúng hạn đã ghi của việc đó làm "hạn mốc trước";
+ *   · mốc rơi ra ngoài ân hạn (quá hạn > AN_HAN_NGAY) → bỏ, chuỗi đi tiếp như cũ;
+ *   · liên hệ chỉ làm lùi mốc ĐANG SỐNG — không làm sống lại mốc đã chết.
+ *
+ * @param daCo  mốc → hạn của việc đã sinh (mọi trạng thái).
+ * @param lienHeCuoi  lần liên hệ gần nhất của nhân viên SAU ngày giao (null = chưa).
+ */
+export function mocCanSinhTheoLienHe(
+  giaoLuc: Date,
+  bayGio: Date,
+  opts: { daCo?: ReadonlyMap<number, Date>; lienHeCuoi?: Date | null; anHanNgay?: number } = {},
+): { moc: MocCham; han: Date }[] {
+  const daCo = opts.daCo ?? new Map<number, Date>();
+  const lienHe = opts.lienHeCuoi && opts.lienHeCuoi.getTime() > giaoLuc.getTime() ? opts.lienHeCuoi : null;
+  const t = bayGio.getTime();
+  const anHan = opts.anHanNgay ?? AN_HAN_NGAY;
+  const somNhat = luc8hVn(new Date(t - anHan * MOT_NGAY_MS)).getTime();
+  const ra: { moc: MocCham; han: Date }[] = [];
+  let mocTruoc = 0;
+  let hanTruoc: Date | null = null;
+  for (const m of MOC_CHAM) {
+    const co = daCo.get(m);
+    if (co) {
+      mocTruoc = m;
+      hanTruoc = co;
+      continue;
+    }
+    // Hạn theo lịch không liên hệ; liên hệ SAU hạn mốc trước làm lùi mốc này — nhưng chỉ khi liên
+    // hệ xảy ra lúc mốc còn sống (chưa quá hạn quá ân hạn). Mốc đã chết từ lâu KHÔNG sống lại chỉ vì
+    // khách vừa được nhắn tin (đo 19/10/2026: không chặn thì một ngày đẻ 1.695 việc cũ).
+    const gap = (m - mocTruoc) * MOT_NGAY_MS;
+    const hanGoc = luc8hVn(new Date((hanTruoc ?? giaoLuc).getTime() + gap));
+    let han = hanGoc;
+    if (hanTruoc && lienHe && lienHe.getTime() > hanTruoc.getTime() && lienHe.getTime() <= hanGoc.getTime() + anHan * MOT_NGAY_MS) {
+      han = luc8hVn(new Date(lienHe.getTime() + gap));
+    }
+    if (han.getTime() > t) break;
+    if (han.getTime() >= somNhat) ra.push({ moc: m, han });
+    mocTruoc = m;
+    hanTruoc = han;
+  }
+  return ra;
+}

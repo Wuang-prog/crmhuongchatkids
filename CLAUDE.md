@@ -298,6 +298,7 @@ Phase 2: cron nhắc quá hạn (CHƯA có kênh gửi — Zalo notify vẫn Pha
 ## MỐC CHĂM D3 · D7 · D15 · D30 · D45 · D60 (29/09/2026, migration 0060)
 
 - Chủ đổi từ 3/5/7/15 sang 6 mốc. Một chỗ gốc: `MOC_CHAM` (lib/viec-cham.ts) + `MOC_KICH_BAN` (lib/kich-ban-cham.ts) — mọi truy vấn/màn đọc từ đây (đừng ghi cứng mốc). Việc mốc 5 cũ còn trong CSDL nhưng không hiện; việc mốc 30 cũ hiện lại. Kịch bản có sẵn được thêm nội dung mặc định D30/D45/D60 (giữ nguyên nội dung cũ); AI soạn kịch bản theo 6 mốc. Cron sinh việc tự quét tới 60+7 ngày.
+- **19/10/2026 — MỐC TÍNH TỪ LẦN LIÊN HỆ GẦN NHẤT** (chủ: "các D là kể từ ngày ghi chú gần nhất"; chọn "giữ khoảng cách giữa các mốc" + "mọi liên hệ của nhân viên"). Trước đó MỌI mốc = ngày giao đơn gốc + N. Nay `mocCanSinhTheoLienHe` (lib/viec-cham.ts, test): D3 = giao + 3; mốc sau = max(hạn mốc trước, liên hệ gần nhất) + khoảng cách (D3→D7 4 · D7→D15 8 · rồi 15), ghim 08:00 VN. Liên hệ = nhật ký `goi`/`note`/`cham_soc` có user_id + tin `tu_khach=false` trong hộp thư, SAU ngày giao, của lead của đơn. Liên hệ chỉ làm lùi mốc ĐANG SỐNG (xảy ra trước hạn-gốc + ân hạn) — không làm sống lại mốc chết (chạy thử 19/10: không chặn thì 1 ngày đẻ 1.695 việc cũ; có chặn: 4 việc, cách cũ 3). `sinhViecCham` quét đơn giao 200 ngày (chuỗi có thể giãn quá 60 ngày).
 
 ## NHẬT KÝ LÀM VIỆC `/nhat-ky` (29/09/2026, `lib/nhat-ky-lam-viec.ts`)
 
