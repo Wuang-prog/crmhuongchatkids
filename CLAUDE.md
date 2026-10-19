@@ -468,6 +468,6 @@ Phase 2: cron nhắc quá hạn (CHƯA có kênh gửi — Zalo notify vẫn Pha
 
 ## TĂNG TỐC & CHỖ KHÔNG BẤM ĐƯỢC (19/10/2026)
 - Đo máy chủ: mọi trang chính xong < 0,4 s → chậm là phía TRÌNH DUYỆT. Công cụ đo (scratchpad `do-trang.mjs`): CDP, CPU ×4 + 4G, dò nút bị che bằng elementFromPoint (bỏ phần tử bị cắt trong vùng cuộn / `<details>` đóng — báo nhầm).
-- **Biểu đồ recharts**: nhãn trục mặc định đo chữ (chèn span + getBoundingClientRect từng nhãn → tính lại bố cục cả trang) = 2,2 s chặn Dashboard điện thoại. `components/charts.tsx` dùng `trucX(n)`/`trucY(fmt)` (tự vẽ `<text>`, interval tính theo số điểm). Biểu đồ mới PHẢI dùng hai hàm này, không để `tick`/`interval` mặc định.
+- **Biểu đồ recharts**: nhãn trục mặc định đo chữ (chèn span + getBoundingClientRect từng nhãn → tính lại bố cục cả trang) = 2,2 s chặn Dashboard điện thoại. `components/charts.tsx` dùng `trucX(n)`/`trucY(fmt)` (tự vẽ `<text>`, interval tính theo số điểm). Biểu đồ mới PHẢI dùng hai hàm này, không để `tick`/`interval` mặc định. Lúc khởi tạo recharts vẫn đo ~20 lần (nội bộ, không tắt được) → `charts-lazy.tsx` `KhiThay`: chỉ vẽ (và tải gói 390 KB) khi khung cách màn hình 300px.
 - Hộp thư laptop 1366: nhóm "Sale + chip page" đầu khung chat không co → nút ≡ Menu hội thoại chui dưới cột Thông tin. Nay co được, chip page chỉ hiện từ 2xl.
 - Mọi trang có `loading.tsx` (bấm là có khung chờ ngay) — trang mới nhớ thêm.
