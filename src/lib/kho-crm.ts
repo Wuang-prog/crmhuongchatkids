@@ -1,0 +1,150 @@
+import "server-only";
+import { sql } from "drizzle-orm";
+import { db } from "@/db";
+import { dongSpSql, maDongSql, slDongSql } from "@/lib/tien-hang-don";
+
+// ════════════════════════════════════════════════════════════════════════════
+// TỒN KHO TÍNH TRONG CRM (19/10/2026, migration 0084 — chủ: "Reset kho tồn về 0" · "Lên đơn nhanh
+// thì kho sẽ bị trừ khi đơn đã xử lý và giao thành công"; cộng = phiếu nhập Nhanh + nhập tay CRM;
+// đơn hoàn KHÔNG cộng lại — đơn chưa thành công thì chưa từng bị trừ).
+//
+// Theo CỬA HÀNG (khoa '' = HCMAB + HC3DO chung). Cửa hàng có mốc (`kho_moc`):
+//   tồn = Σ kho_nhap (từ mốc) − Σ SL dòng SP của đơn trong kho_don_giao (truoc_moc = false)
+//   có thể bán = tồn − SL đơn đang xử lý (chờ xác nhận / đã xác nhận / đang giao, 60 ngày)
+// shipping_orders KHÔNG có giờ giao thành công → sổ kho_don_giao: lúc reset ghi mọi đơn ĐÃ giao là
+// truoc_moc (không trừ); mỗi lượt đồng bộ (mở tab Kho + cron 15') đơn mới thành công → ghi = trừ.
+// Đơn Shopee (don_san) cũng trừ — hàng ra từ cùng kho.
+// ════════════════════════════════════════════════════════════════════════════
+
+export type MocKho = { mocLuc: string; boi: string | null };
+
+const dsId = (ids: number[]) => sql.raw(`(${ids.length ? ids.join(",") : "0"})`);
+
+export async function layMocKho(khoa: string): Promise<MocKho | null> {
+  const r = await db.execute<{ moc_luc: string; boi: string | null }>(sql`
+    select m.moc_luc, u.display_name as boi from kho_moc m left join users u on u.id = m.boi where m.khoa = ${khoa}`);
+  const x = r.rows[0];
+  return x ? { mocLuc: new Date(x.moc_luc).toISOString(), boi: x.boi } : null;
+}
+
+/** Ghi các đơn MỚI giao thành công (chưa có trong sổ). Gọi được nhiều lần, không ghi trùng. */
+export async function ghiDonGiaoMoi(khoa: string, jobIds: number[], truocMoc = false): Promise<number> {
+  const a = await db.execute(sql`
+    insert into kho_don_giao (khoa, nguon, don_id, truoc_moc)
+    select ${khoa}, 'don', s.id, ${truocMoc} from shipping_orders s
+    where s.project_id in ${dsId(jobIds)} and s.is_mock = false and s.status = 'da_giao'
+    on conflict do nothing`);
+  const b = await db.execute(sql`
+    insert into kho_don_giao (khoa, nguon, don_id, truoc_moc)
+    select ${khoa}, 'san', d.id, ${truocMoc} from don_san d
+    where d.project_id in ${dsId(jobIds)} and d.trang_thai = 'da_giao'
+    on conflict do nothing`);
+  return (a.rowCount ?? 0) + (b.rowCount ?? 0);
+}
+
+export type PhieuGhiSo = { id: number; luc: string | null; ngay: string; type: number; orderId?: number; sanPham: { id: number; sl: number }[]; ghiChu: string | null };
+
+/**
+ * Ghi phiếu Nhanh lập SAU mốc vào sổ: phiếu NHẬP cộng; phiếu XUẤT làm tay (không gắn đơn) trừ.
+ * Phiếu xuất theo đơn (orderId ≠ 0) bỏ qua — đơn đã trừ khi giao thành công.
+ */
+export async function ghiPhieuVaoSo(khoa: string, mocLuc: string, ds: PhieuGhiSo[]): Promise<number> {
+  const moc = Date.parse(mocLuc);
+  const dong: { pid: number; sl: number; nguon: string; ghiChu: string; luc: string }[] = [];
+  for (const p of ds) {
+    const luc = p.luc ?? `${p.ngay}T00:00:00+07:00`;
+    if (Date.parse(luc) < moc) continue;
+    if (p.type === 2 && p.orderId) continue;
+    const dau = p.type === 1 ? 1 : p.type === 2 ? -1 : 0;
+    if (!dau) continue;
+    p.sanPham.forEach((x, i) => {
+      if (x.id && x.sl) dong.push({ pid: x.id, sl: dau * x.sl, nguon: `bill:${p.id}:${i}`, ghiChu: `Phiếu Nhanh #${p.id}${p.ghiChu ? ` — ${p.ghiChu.slice(0, 120)}` : ""}`, luc });
+    });
+  }
+  if (!dong.length) return 0;
+  const r = await db.execute(sql`
+    insert into kho_nhap (khoa, nhanh_product_id, sl, loai, nguon_id, ghi_chu, luc)
+    values ${sql.join(dong.map((d) => sql`(${khoa}, ${d.pid}, ${d.sl}, 'phieu', ${d.nguon}, ${d.ghiChu}, ${d.luc}::timestamptz)`), sql`, `)}
+    on conflict (khoa, nguon_id) do nothing`);
+  return r.rowCount ?? 0;
+}
+
+export type SoLieuCrm = { nhap: number; daGiao: number; dangXuLy: number };
+
+/** Số liệu tồn CRM theo id SP Nhanh (chuỗi). */
+export async function soLieuKhoCrm(khoa: string, jobIds: number[], mocLuc: string): Promise<Map<string, SoLieuCrm>> {
+  const r = await db.execute<{ id: string; nhap: string; da_giao: string; dang: string }>(sql`
+    with nhap as (
+      select nhanh_product_id::text as id, sum(sl) as sl from kho_nhap where khoa = ${khoa} and luc >= ${mocLuc}::timestamptz group by 1
+    ), giao as (
+      select id, sum(sl) as sl from (
+        select ${maDongSql("p")} as id, ${slDongSql("p")} as sl
+        from kho_don_giao g join shipping_orders s on g.nguon = 'don' and s.id = g.don_id, jsonb_array_elements(${dongSpSql("s")}) p
+        where g.khoa = ${khoa} and g.truoc_moc = false
+        union all
+        select p->>'id', coalesce((p->>'sl')::numeric, 0)
+        from kho_don_giao g join don_san d on g.nguon = 'san' and d.id = g.don_id, jsonb_array_elements(d.san_pham) p
+        where g.khoa = ${khoa} and g.truoc_moc = false
+      ) x where id is not null group by id
+    ), dang as (
+      select id, sum(sl) as sl from (
+        select ${maDongSql("p")} as id, ${slDongSql("p")} as sl
+        from shipping_orders s, jsonb_array_elements(${dongSpSql("s")}) p
+        where s.project_id in ${dsId(jobIds)} and s.is_mock = false
+          and s.status in ('cho_xac_nhan', 'da_xac_nhan', 'dang_giao') and s.created_at >= now() - interval '60 days'
+        union all
+        select p->>'id', coalesce((p->>'sl')::numeric, 0)
+        from don_san d, jsonb_array_elements(d.san_pham) p
+        where d.project_id in ${dsId(jobIds)}
+          and d.trang_thai in ('cho_xac_nhan', 'da_xac_nhan', 'dang_giao') and d.tao_luc >= now() - interval '60 days'
+      ) x where id is not null group by id
+    )
+    select coalesce(n.id, g.id, d.id) as id, coalesce(n.sl, 0) as nhap, coalesce(g.sl, 0) as da_giao, coalesce(d.sl, 0) as dang
+    from nhap n full join giao g on g.id = n.id full join dang d on d.id = coalesce(n.id, g.id)`);
+  return new Map(r.rows.map((x) => [String(x.id), { nhap: Number(x.nhap) || 0, daGiao: Number(x.da_giao) || 0, dangXuLy: Number(x.dang) || 0 }]));
+}
+
+/** RESET TỒN VỀ 0: mốc = bây giờ; đơn đã giao trước đó ghi "trước mốc" (không trừ). */
+export async function resetKho(khoa: string, jobIds: number[], userId: number): Promise<void> {
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`delete from kho_don_giao where khoa = ${khoa}`);
+    await tx.execute(sql`
+      insert into kho_moc (khoa, moc_luc, boi) values (${khoa}, now(), ${userId})
+      on conflict (khoa) do update set moc_luc = excluded.moc_luc, boi = excluded.boi`);
+    await tx.execute(sql`
+      insert into kho_don_giao (khoa, nguon, don_id, truoc_moc)
+      select ${khoa}, 'don', s.id, true from shipping_orders s
+      where s.project_id in ${dsId(jobIds)} and s.is_mock = false and s.status = 'da_giao'
+      on conflict do nothing`);
+    await tx.execute(sql`
+      insert into kho_don_giao (khoa, nguon, don_id, truoc_moc)
+      select ${khoa}, 'san', d.id, true from don_san d
+      where d.project_id in ${dsId(jobIds)} and d.trang_thai = 'da_giao'
+      on conflict do nothing`);
+  });
+}
+
+export async function themNhapTay(khoa: string, pid: number, sl: number, ghiChu: string, userId: number): Promise<void> {
+  await db.execute(sql`
+    insert into kho_nhap (khoa, nhanh_product_id, sl, loai, nguon_id, ghi_chu, boi)
+    values (${khoa}, ${pid}, ${sl}, 'tay', ${`tay:${crypto.randomUUID()}`}, ${ghiChu || null}, ${userId})`);
+}
+
+export async function xoaNhapTay(khoa: string, id: number): Promise<boolean> {
+  const r = await db.execute(sql`delete from kho_nhap where id = ${id} and khoa = ${khoa} and loai = 'tay'`);
+  return (r.rowCount ?? 0) > 0;
+}
+
+export type ButToan = { id: number; pid: number; ten: string | null; ma: string | null; sl: number; loai: string; ghiChu: string | null; boi: string | null; luc: string };
+
+/** Sổ nhập / điều chỉnh từ mốc, mới nhất trước. */
+export async function dsButToan(khoa: string, mocLuc: string): Promise<ButToan[]> {
+  const r = await db.execute<{ id: number; pid: number; ten: string | null; ma: string | null; sl: number; loai: string; ghi_chu: string | null; boi: string | null; luc: string }>(sql`
+    select k.id, k.nhanh_product_id as pid, p.name as ten, p.code as ma, k.sl, k.loai, k.ghi_chu, u.display_name as boi, k.luc
+    from kho_nhap k
+    left join nhanh_products p on p.business_id = k.khoa and p.nhanh_id = k.nhanh_product_id
+    left join users u on u.id = k.boi
+    where k.khoa = ${khoa} and k.luc >= ${mocLuc}::timestamptz
+    order by k.luc desc, k.id desc limit 500`);
+  return r.rows.map((x) => ({ id: Number(x.id), pid: Number(x.pid), ten: x.ten, ma: x.ma, sl: Number(x.sl), loai: x.loai, ghiChu: x.ghi_chu, boi: x.boi, luc: new Date(x.luc).toISOString() }));
+}

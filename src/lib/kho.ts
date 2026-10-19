@@ -6,6 +6,7 @@ import { postV3 } from "@/lib/nhanh";
 import { cacJobDungNhanh, layCauHinhNhanh } from "@/lib/nhanh-cred";
 import { dongSpSql, maDongSql, slDongSql } from "@/lib/tien-hang-don";
 import { docGiaVon, docTonKho, type TonKho } from "@/lib/kho-thuan";
+import { ghiDonGiaoMoi, ghiPhieuVaoSo, layMocKho, soLieuKhoCrm, type MocKho } from "@/lib/kho-crm";
 
 // ════════════════════════════════════════════════════════════════════════════
 // TAB KHO (19/10/2026 — chủ: "thêm cho tôi tab Kho trong CRM tương tự với kho trên Nhanh").
@@ -30,11 +31,14 @@ export type DongTon = TonKho & {
   giaBan: number | null;
   giaVon: number;
   ban30: number;
+  /** Chỉ khi cửa hàng có mốc tồn CRM (lib/kho-crm.ts): nhập từ mốc · đã giao thành công từ mốc. */
+  nhapMoc?: number;
+  daGiaoMoc?: number;
 };
 
-type CuaHangJob = { khoa: string; depotId: number | null; cred: Parameters<typeof postV3>[2] };
+export type CuaHangJob = { khoa: string; depotId: number | null; cred: Parameters<typeof postV3>[2] };
 
-async function cuaHangCuaJob(projectId: number): Promise<CuaHangJob | null> {
+export async function cuaHangCuaJob(projectId: number): Promise<CuaHangJob | null> {
   const c = await layCauHinhNhanh(projectId);
   if (!c) return null;
   return {
@@ -45,15 +49,45 @@ async function cuaHangCuaJob(projectId: number): Promise<CuaHangJob | null> {
 }
 
 /** Mọi job dùng cùng cửa hàng Nhanh (HCMAB + HC3DO chung một cửa hàng) — để đếm hàng đã bán. */
-async function jobCungCuaHang(khoa: string): Promise<number[]> {
+export async function jobCungCuaHang(khoa: string): Promise<number[]> {
   const ds = await cacJobDungNhanh();
   return ds.filter((j) => (j.cauHinh.dungChung ? "" : j.cauHinh.businessId) === khoa).map((j) => j.projectId);
 }
 
-export async function tonKhoJob(projectId: number): Promise<{ ds: DongTon[]; depotId: number | null; capNhat: string | null } | null> {
+/**
+ * Đồng bộ sổ tồn CRM của một cửa hàng (nếu có mốc): ghi đơn mới giao thành công + phiếu Nhanh lập
+ * sau mốc. Gọi khi mở tab Kho và từ cron sync-nhanh-products (15 phút).
+ */
+export async function dongBoKhoCuaHang(ch: CuaHangJob, jobIds: number[]): Promise<MocKho | null> {
+  const moc = await layMocKho(ch.khoa);
+  if (!moc) return null;
+  await ghiDonGiaoMoi(ch.khoa, jobIds);
+  const p = await phieuKhoCuaHang(ch);
+  if (!p.loi) await ghiPhieuVaoSo(ch.khoa, moc.mocLuc, p.ds);
+  return moc;
+}
+
+/** Cron: đồng bộ sổ tồn CRM mọi cửa hàng đã reset. */
+export async function dongBoKhoMoiCuaHang(): Promise<number> {
+  const daLam = new Set<string>();
+  for (const j of await cacJobDungNhanh()) {
+    const ch = await cuaHangCuaJob(j.projectId);
+    if (!ch || daLam.has(ch.khoa)) continue;
+    daLam.add(ch.khoa);
+    await dongBoKhoCuaHang(ch, await jobCungCuaHang(ch.khoa));
+  }
+  return daLam.size;
+}
+
+export async function tonKhoJob(projectId: number): Promise<{ ds: DongTon[]; depotId: number | null; capNhat: string | null; moc: MocKho | null } | null> {
   const ch = await cuaHangCuaJob(projectId);
   if (!ch) return null;
   const jobIds = await jobCungCuaHang(ch.khoa);
+  const moc = await dongBoKhoCuaHang(ch, jobIds).catch((e) => {
+    console.error("[kho] đồng bộ sổ tồn CRM lỗi:", e);
+    return null;
+  });
+  const crm = moc ? await soLieuKhoCrm(ch.khoa, jobIds, moc.mocLuc) : null;
   const [sp, ban] = await Promise.all([
     db
       .select({
@@ -94,14 +128,24 @@ export async function tonKhoJob(projectId: number): Promise<{ ds: DongTon[]; dep
       giaBan: r.price == null ? null : Number(r.price),
       giaVon: docGiaVon(r.raw),
       ban30: banTheo.get(String(r.nhanhId)) ?? 0,
-      ...docTonKho(r.raw, ch.depotId),
+      ...tonDong(r.nhanhId, r.raw),
     };
   });
-  return { ds, depotId: ch.depotId, capNhat: capNhat ? (capNhat as Date).toISOString() : null };
+  return { ds, depotId: ch.depotId, capNhat: capNhat ? (capNhat as Date).toISOString() : null, moc };
+
+  /** Có mốc → tồn CRM (nhập − đã giao; có thể bán = tồn − đang xử lý); không → số Nhanh. */
+  function tonDong(nhanhId: number, raw: unknown): TonKho & { nhapMoc?: number; daGiaoMoc?: number } {
+    if (!crm) return docTonKho(raw, ch!.depotId);
+    const x = crm.get(String(nhanhId)) ?? { nhap: 0, daGiao: 0, dangXuLy: 0 };
+    const ton = x.nhap - x.daGiao;
+    return { ton, dangGiao: x.dangXuLy, tamGiu: 0, loi: 0, dangChuyen: 0, coTheBan: ton - x.dangXuLy, nhapMoc: x.nhap, daGiaoMoc: x.daGiao };
+  }
 }
 
 export type PhieuKho = {
   id: number;
+  /** Đơn Nhanh của phiếu (0 = phiếu làm tay). */
+  orderId: number;
   ngay: string;
   luc: string | null;
   type: number;
@@ -116,6 +160,7 @@ export type PhieuKho = {
 
 type BillRaw = {
   id?: number;
+  orderId?: number;
   date?: string;
   type?: number;
   mode?: number;
@@ -134,6 +179,10 @@ const cachePhieu = new Map<string, { at: number; ds: PhieuKho[]; loi?: string }>
 export async function phieuKhoJob(projectId: number): Promise<{ ds: PhieuKho[]; loi?: string } | null> {
   const ch = await cuaHangCuaJob(projectId);
   if (!ch) return null;
+  return phieuKhoCuaHang(ch);
+}
+
+async function phieuKhoCuaHang(ch: CuaHangJob): Promise<{ ds: PhieuKho[]; loi?: string }> {
   const c = cachePhieu.get(ch.khoa);
   if (c && Date.now() - c.at < 5 * 60_000) return c;
   const ds: PhieuKho[] = [];
@@ -156,6 +205,7 @@ export async function phieuKhoJob(projectId: number): Promise<{ ds: PhieuKho[]; 
         if (ch.depotId && b.depotId && b.depotId !== ch.depotId) continue;
         ds.push({
           id: Number(b.id),
+          orderId: Number(b.orderId) || 0,
           ngay: String(b.date ?? ""),
           luc: b.created?.createdAt ? new Date(b.created.createdAt * 1000).toISOString() : null,
           type: Number(b.type) || 0,

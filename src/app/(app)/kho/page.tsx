@@ -16,6 +16,9 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { docSoHien, HienThem } from "@/components/hien-them";
+import { cuaHangCuaJob } from "@/lib/kho";
+import { dsButToan, layMocKho } from "@/lib/kho-crm";
+import { NhapKhoForm, NutResetKho, NutXoaNhap } from "./kho-client";
 
 export const metadata = { title: "Kho · HC CRM" };
 
@@ -97,9 +100,9 @@ export default async function KhoPage({
       {tab === "don" ? (
         <BangDon projectId={project.id} tu={tu} den={den} tt={tt} q={q} href={href} soHien={soHien} />
       ) : tab === "phieu" ? (
-        <BangPhieu projectId={project.id} q={q} loai={sp.loai === "nhap" || sp.loai === "xuat" ? sp.loai : ""} xemTien={xemTien} />
+        <BangPhieu projectId={project.id} q={q} loai={sp.loai === "nhap" || sp.loai === "xuat" ? sp.loai : ""} xemTien={xemTien} vaiTro={user.role} />
       ) : (
-        <BangTon projectId={project.id} q={q} loc={sp.loc ?? ""} xep={sp.xep ?? ""} xemTien={xemTien} soHien={soHien} />
+        <BangTon projectId={project.id} q={q} loc={sp.loc ?? ""} xep={sp.xep ?? ""} xemTien={xemTien} soHien={soHien} vaiTro={user.role} />
       )}
     </div>
   );
@@ -244,7 +247,7 @@ const MUC: Record<MucTon, { nhan: string; mau: string }> = {
 
 const so = (n: number) => (n ? n.toLocaleString("vi-VN") : "—");
 
-async function BangTon({ projectId, q, loc, xep, xemTien, soHien }: { projectId: number; q: string; loc: string; xep: string; xemTien: boolean; soHien: number }) {
+async function BangTon({ projectId, q, loc, xep, xemTien, soHien, vaiTro }: { projectId: number; q: string; loc: string; xep: string; xemTien: boolean; soHien: number; vaiTro: string }) {
   const kq = await tonKhoJob(projectId);
   if (!kq) {
     return <EmptyState icon={PackageSearch} title="Job chưa cắm Nhanh" description="Chưa có danh mục sản phẩm để xem tồn kho." />;
@@ -270,6 +273,8 @@ async function BangTon({ projectId, q, loc, xep, xemTien, soHien }: { projectId:
   const tongBan = timDuoc.reduce((t, r) => t + r.coTheBan, 0);
   const tonDuong = timDuoc.reduce((t, r) => t + Math.max(0, r.ton), 0);
   const giaTri = timDuoc.reduce((t, r) => t + Math.max(0, r.ton) * r.giaVon, 0);
+  // Tồn CRM (19/10/2026, lib/kho-crm.ts): có mốc reset → cột Nhập / Đã giao / Tồn / Đang xử lý.
+  const crm = kq.moc;
   const href = (o: Record<string, string>) => {
     const p = new URLSearchParams({ tab: "ton", ...(q ? { q } : {}), ...(locHop ? { loc: locHop } : {}), ...(xep ? { xep } : {}), ...o });
     for (const [k, v] of [...p.entries()]) if (!v) p.delete(k);
@@ -278,10 +283,30 @@ async function BangTon({ projectId, q, loc, xep, xemTien, soHien }: { projectId:
 
   return (
     <>
+      <div className="hc-panel flex flex-wrap items-center gap-2 p-2.5 text-sm">
+        <span className="min-w-0 flex-1">
+          {crm ? (
+            <>
+              <b>Tồn tính trong CRM</b> từ mốc reset {formatDateTime(crm.mocLuc)}
+              {crm.boi ? ` (${crm.boi})` : ""}: + phiếu nhập Nhanh + nhập tay − đơn giao thành công.
+            </>
+          ) : (
+            <span className="text-muted-foreground">Đang hiện số tồn của Nhanh. Admin bấm “Reset tồn về 0” để CRM tự tính tồn từ 0.</span>
+          )}
+        </span>
+        {crm && ["admin", "ql", "kho"].includes(vaiTro) && (
+          <NhapKhoForm
+            projectId={projectId}
+            choGiam={vaiTro === "admin"}
+            sanPham={kq.ds.map((r) => ({ nhanhId: r.nhanhId, ten: r.name, ma: r.code })).sort((a, b) => a.ten.localeCompare(b.ten, "vi"))}
+          />
+        )}
+        {vaiTro === "admin" && <NutResetKho projectId={projectId} daCoMoc={Boolean(crm)} />}
+      </div>
       <div className="hc-stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile icon={Boxes} tone="primary" accent label="Tổng tồn kho" value={tongTon.toLocaleString("vi-VN")} sub={`${timDuoc.length.toLocaleString("vi-VN")} mã · có thể bán ${tongBan.toLocaleString("vi-VN")} · hàng thực ở mã còn hàng ${tonDuong.toLocaleString("vi-VN")}`} />
         <StatTile icon={AlertTriangle} tone="amber" label="Sắp hết (< 10)" count={dem.sap_het} sub="theo số có thể bán" />
-        <StatTile icon={PackageX} tone="red" label="Hết hàng" count={dem.het + dem.am} sub={dem.am ? `${dem.am} mã tồn âm — kiểm lại trên Nhanh` : "có thể bán = 0"} />
+        <StatTile icon={PackageX} tone="red" label="Hết hàng" count={dem.het + dem.am} sub={dem.am ? `${dem.am} mã tồn âm — ${crm ? "giao nhiều hơn đã nhập, cần nhập kho" : "kiểm lại trên Nhanh"}` : "có thể bán = 0"} />
         {xemTien ? (
           <StatTile icon={Wallet} tone="green" label="Giá trị tồn (giá vốn)" value={formatMoney(giaTri)} sub="tồn × giá vốn bình quân Nhanh" />
         ) : (
@@ -320,11 +345,23 @@ async function BangTon({ projectId, q, loc, xep, xemTien, soHien }: { projectId:
             <thead className="text-muted-foreground border-b text-left text-xs">
               <tr>
                 <th className="px-3 py-2 font-medium">Sản phẩm</th>
+                {crm ? (
+                  <>
+                    <th className="px-2 py-2 text-right font-medium">Nhập</th>
+                    <th className="px-2 py-2 text-right font-medium">Đã giao</th>
+                  </>
+                ) : null}
                 <th className="px-2 py-2 text-right font-medium">Tồn</th>
-                <th className="px-2 py-2 text-right font-medium">Đang giao</th>
-                <th className="px-2 py-2 text-right font-medium">Tạm giữ</th>
-                <th className="px-2 py-2 text-right font-medium">Lỗi</th>
-                <th className="px-2 py-2 text-right font-medium">Đang chuyển</th>
+                <th className="px-2 py-2 text-right font-medium" title={crm ? "Đơn chờ xác nhận / đã xác nhận / đang giao — chưa trừ kho" : undefined}>
+                  {crm ? "Đang xử lý" : "Đang giao"}
+                </th>
+                {!crm && (
+                  <>
+                    <th className="px-2 py-2 text-right font-medium">Tạm giữ</th>
+                    <th className="px-2 py-2 text-right font-medium">Lỗi</th>
+                    <th className="px-2 py-2 text-right font-medium">Đang chuyển</th>
+                  </>
+                )}
                 <th className="px-2 py-2 text-right font-medium">Có thể bán</th>
                 <th className="px-2 py-2 text-right font-medium" title="Đơn Nhanh + đơn sàn 30 ngày, trừ huỷ/hoàn">Bán 30 ngày</th>
                 <th className="px-2 py-2 text-right font-medium">Đủ bán</th>
@@ -343,11 +380,21 @@ async function BangTon({ projectId, q, loc, xep, xemTien, soHien }: { projectId:
                       {r.name}
                       {r.code && <span className="text-muted-foreground block font-mono text-[11px]">{r.code}</span>}
                     </td>
-                    <td className="px-2 py-1.5 text-right">{so(r.ton)}</td>
+                    {crm && (
+                      <>
+                        <td className="text-muted-foreground px-2 py-1.5 text-right">{so(r.nhapMoc ?? 0)}</td>
+                        <td className="text-muted-foreground px-2 py-1.5 text-right">{so(r.daGiaoMoc ?? 0)}</td>
+                      </>
+                    )}
+                    <td className="px-2 py-1.5 text-right">{crm ? r.ton.toLocaleString("vi-VN") : so(r.ton)}</td>
                     <td className="text-muted-foreground px-2 py-1.5 text-right">{so(r.dangGiao)}</td>
-                    <td className="text-muted-foreground px-2 py-1.5 text-right">{so(r.tamGiu)}</td>
-                    <td className="text-muted-foreground px-2 py-1.5 text-right">{so(r.loi)}</td>
-                    <td className="text-muted-foreground px-2 py-1.5 text-right">{so(r.dangChuyen)}</td>
+                    {!crm && (
+                      <>
+                        <td className="text-muted-foreground px-2 py-1.5 text-right">{so(r.tamGiu)}</td>
+                        <td className="text-muted-foreground px-2 py-1.5 text-right">{so(r.loi)}</td>
+                        <td className="text-muted-foreground px-2 py-1.5 text-right">{so(r.dangChuyen)}</td>
+                      </>
+                    )}
                     <td className={cn("px-2 py-1.5 text-right font-semibold", MUC[m].mau)}>{r.coTheBan.toLocaleString("vi-VN")}</td>
                     <td className="px-2 py-1.5 text-right">{so(r.ban30)}</td>
                     <td className={cn("px-2 py-1.5 text-right text-xs whitespace-nowrap", n != null && n < 7 && "font-semibold text-amber-600", r.coTheBan <= 0 && "text-destructive")}>
@@ -365,14 +412,16 @@ async function BangTon({ projectId, q, loc, xep, xemTien, soHien }: { projectId:
       )}
       <HienThem dangHien={soHien} tong={ds.length} href={(n) => href({ n: String(n) })} />
       <p className="text-muted-foreground text-xs">
-        Số tồn theo kho {kq.depotId ?? "mặc định"} của cửa hàng Nhanh, đồng bộ 15 phút/lần
-        {kq.capNhat ? ` (lần cuối ${formatDateTime(kq.capNhat)})` : ""}. Đủ bán = có thể bán ÷ tốc độ bán 30 ngày.
+        {crm
+          ? "Tồn CRM cập nhật mỗi lần mở trang và 15 phút/lần (đơn mới giao thành công, phiếu Nhanh mới). Có thể bán = tồn − đơn đang xử lý."
+          : `Số tồn theo kho ${kq.depotId ?? "mặc định"} của cửa hàng Nhanh, đồng bộ 15 phút/lần${kq.capNhat ? ` (lần cuối ${formatDateTime(kq.capNhat)})` : ""}.`}{" "}
+        Đủ bán = có thể bán ÷ tốc độ bán 30 ngày.
       </p>
     </>
   );
 }
 
-async function BangPhieu({ projectId, q, loai, xemTien }: { projectId: number; q: string; loai: "" | "nhap" | "xuat"; xemTien: boolean }) {
+async function BangPhieu({ projectId, q, loai, xemTien, vaiTro }: { projectId: number; q: string; loai: "" | "nhap" | "xuat"; xemTien: boolean; vaiTro: string }) {
   const kq = await phieuKhoJob(projectId);
   if (!kq) {
     return <EmptyState icon={ArrowLeftRight} title="Job chưa cắm Nhanh" description="Chưa xem được phiếu xuất nhập kho." />;
@@ -476,7 +525,59 @@ async function BangPhieu({ projectId, q, loai, xemTien }: { projectId: number; q
         Phiếu xuất nhập làm trên Nhanh (nhập nhà cung cấp, nhập hàng hoàn, chuyển kho…), 31 ngày gần nhất — giới hạn của
         Nhanh. Hàng xuất theo đơn bán xem ở bảng “Xuất bán (đơn hàng)”.
       </p>
+      <SoNhapCrm projectId={projectId} laAdmin={vaiTro === "admin"} />
     </>
+  );
+}
+
+/** Sổ nhập / điều chỉnh tồn CRM từ mốc reset (phiếu Nhanh đã cộng + nhập tay). */
+async function SoNhapCrm({ projectId, laAdmin }: { projectId: number; laAdmin: boolean }) {
+  const ch = await cuaHangCuaJob(projectId);
+  const moc = ch ? await layMocKho(ch.khoa) : null;
+  if (!ch || !moc) return null;
+  const ds = await dsButToan(ch.khoa, moc.mocLuc);
+  return (
+    <section className="hc-panel p-3">
+      <h2 className="font-heading mb-2 text-sm font-semibold">Sổ nhập kho CRM · từ mốc {formatDateTime(moc.mocLuc)}</h2>
+      {ds.length === 0 ? (
+        <p className="text-muted-foreground text-sm">Chưa có lần nhập nào từ mốc.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="text-muted-foreground border-b text-left text-xs">
+              <tr>
+                <th className="py-1.5 pr-2 font-medium">Lúc</th>
+                <th className="py-1.5 pr-2 font-medium">Sản phẩm</th>
+                <th className="py-1.5 pr-2 text-right font-medium">SL</th>
+                <th className="py-1.5 pr-2 font-medium">Nguồn</th>
+                <th className="py-1.5 pr-2 font-medium">Ghi chú</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {ds.map((x) => (
+                <tr key={x.id} className="border-border/60 border-b last:border-0">
+                  <td className="py-1.5 pr-2 text-xs whitespace-nowrap tabular-nums">{formatDateTime(x.luc)}</td>
+                  <td className="py-1.5 pr-2">
+                    {x.ten ?? `SP #${x.pid}`}
+                    {x.ma && <span className="text-muted-foreground ml-1.5 font-mono text-[11px]">{x.ma}</span>}
+                  </td>
+                  <td className={cn("py-1.5 pr-2 text-right font-semibold tabular-nums", x.sl < 0 ? "text-destructive" : "text-emerald-700 dark:text-emerald-300")}>
+                    {x.sl > 0 ? "+" : ""}
+                    {x.sl.toLocaleString("vi-VN")}
+                  </td>
+                  <td className="text-muted-foreground py-1.5 pr-2 text-xs">{x.loai === "tay" ? `Nhập tay${x.boi ? ` · ${x.boi}` : ""}` : "Phiếu Nhanh"}</td>
+                  <td className="text-muted-foreground py-1.5 pr-2 text-xs">{x.ghiChu ?? ""}</td>
+                  <td className="py-1.5 text-right">
+                    {laAdmin && x.loai === "tay" && <NutXoaNhap projectId={projectId} id={x.id} moTa={`${x.sl > 0 ? "+" : ""}${x.sl} ${x.ten ?? ""}`} />}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }
 

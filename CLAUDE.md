@@ -472,3 +472,9 @@ Phase 2: cron nhắc quá hạn (CHƯA có kênh gửi — Zalo notify vẫn Pha
 - Hộp thư laptop 1366: nhóm "Sale + chip page" đầu khung chat không co → nút ≡ Menu hội thoại chui dưới cột Thông tin. Nay co được, chip page chỉ hiện từ 2xl.
 - Mọi trang có `loading.tsx` (bấm là có khung chờ ngay) — trang mới nhớ thêm.
 - **Ẩn / hiện danh sách dài** (chủ chọn cho Kho + Tình trạng đơn): `components/hien-them.tsx` — `docSoHien(sp.n)` mặc định 50, `<HienThem>` "Hiện thêm 50 / Hiện tất cả (≤1000) / Thu gọn" qua `?n=`, server chỉ gửi đúng số dòng. Danh sách dài mới dùng lại cái này.
+
+## TỒN KHO TÍNH TRONG CRM (19/10/2026, migration 0084, `lib/kho-crm.ts`, `kho/actions.ts`, `kho/kho-client.tsx`)
+- Chủ: "Reset kho tồn về 0" · "Lên đơn nhanh thì kho sẽ bị trừ khi đơn đã xử lý và giao thành công" · cộng = phiếu nhập Nhanh + nhập tay CRM · đơn hoàn KHÔNG cộng lại. Áp cho cửa hàng chung (HCMAB + HC3DO, khoa ''). Cửa hàng chưa reset (HC COS) vẫn hiện số Nhanh.
+- Bảng: `kho_moc` (mốc theo cửa hàng) · `kho_don_giao` (sổ đơn giao thành công; lúc reset ghi đơn đã giao = `truoc_moc` không trừ — shipping_orders KHÔNG có giờ giao thành công) · `kho_nhap` (phiếu Nhanh `bill:<id>:<dòng>` không trùng; phiếu xuất tay không gắn đơn = trừ; nhập tay `tay:<uuid>`).
+- Tồn = Σ kho_nhap từ mốc − Σ SL dòng SP đơn trong kho_don_giao (truoc_moc=false, gồm Shopee don_san). Có thể bán = tồn − đơn chờ xác nhận/đã xác nhận/đang giao (60 ngày). Đồng bộ: mở tab Kho + cron sync-nhanh-products 15' (`dongBoKhoMoiCuaHang`).
+- Quyền: Reset (gõ RESET) chỉ admin · Nhập kho: admin/QL/kho (số âm = điều chỉnh giảm, chỉ admin) · Xoá dòng nhập tay: admin. Ghi admin_audit. KHÔNG ghi gì sang Nhanh.

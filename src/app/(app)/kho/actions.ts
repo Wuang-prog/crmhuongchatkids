@@ -1,0 +1,83 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { and, eq } from "drizzle-orm";
+import { db } from "@/db";
+import { adminAudit, nhanhProducts } from "@/db/schema";
+import { requireUser } from "@/lib/auth";
+import { getProjectsForUser } from "@/lib/scope";
+import { cuaHangCuaJob, jobCungCuaHang } from "@/lib/kho";
+import { layMocKho, resetKho, themNhapTay, xoaNhapTay } from "@/lib/kho-crm";
+
+// ════════════════════════════════════════════════════════════════════════════
+// SỔ TỒN KHO CRM (19/10/2026, lib/kho-crm.ts). Reset về 0: CHỈ admin. Nhập kho tay: admin / QL /
+// kho. Xoá dòng nhập tay: admin. Không ghi gì sang Nhanh. Mọi thao tác ghi admin_audit.
+// ════════════════════════════════════════════════════════════════════════════
+
+type KetQua = { ok: true } | { ok: false; loi: string };
+
+async function quyen(projectId: number, vaiTro: string[]) {
+  const u = await requireUser();
+  if (!vaiTro.includes(u.role)) return null;
+  const ds = await getProjectsForUser(u);
+  if (!ds.some((p) => p.id === Number(projectId))) return null;
+  const ch = await cuaHangCuaJob(Number(projectId));
+  return ch ? { u, ch } : null;
+}
+
+export async function resetTonKho(projectId: number): Promise<KetQua> {
+  const q = await quyen(projectId, ["admin"]);
+  if (!q) return { ok: false, loi: "Chỉ admin được reset tồn kho." };
+  const jobIds = await jobCungCuaHang(q.ch.khoa);
+  const truoc = await layMocKho(q.ch.khoa);
+  await resetKho(q.ch.khoa, jobIds, q.u.id);
+  await db.insert(adminAudit).values({
+    actorUserId: q.u.id,
+    action: "reset_ton_kho",
+    targetType: "project",
+    targetId: Number(projectId),
+    detail: { cuaHang: q.ch.khoa || "chung", jobIds, mocCu: truoc?.mocLuc ?? null },
+  });
+  revalidatePath("/kho");
+  return { ok: true };
+}
+
+export async function nhapKhoTay(input: { projectId: number; nhanhId: number; sl: number; ghiChu: string }): Promise<KetQua> {
+  const q = await quyen(input.projectId, ["admin", "ql", "kho"]);
+  if (!q) return { ok: false, loi: "Bạn không có quyền nhập kho job này." };
+  if (!(await layMocKho(q.ch.khoa))) return { ok: false, loi: "Cửa hàng chưa reset tồn kho — admin bấm “Reset tồn về 0” trước." };
+  const sl = Math.trunc(Number(input.sl));
+  if (!Number.isFinite(sl) || sl === 0 || Math.abs(sl) > 100_000) return { ok: false, loi: "Số lượng không hợp lệ." };
+  if (sl < 0 && q.u.role !== "admin") return { ok: false, loi: "Chỉ admin được điều chỉnh giảm." };
+  const sp = await db.query.nhanhProducts.findFirst({
+    where: and(eq(nhanhProducts.businessId, q.ch.khoa), eq(nhanhProducts.nhanhId, Number(input.nhanhId))),
+    columns: { name: true },
+  });
+  if (!sp) return { ok: false, loi: "Không thấy sản phẩm trong danh mục cửa hàng." };
+  const ghiChu = (input.ghiChu ?? "").trim().slice(0, 300);
+  await themNhapTay(q.ch.khoa, Number(input.nhanhId), sl, ghiChu, q.u.id);
+  await db.insert(adminAudit).values({
+    actorUserId: q.u.id,
+    action: "nhap_kho_tay",
+    targetType: "project",
+    targetId: Number(input.projectId),
+    detail: { cuaHang: q.ch.khoa || "chung", nhanhId: Number(input.nhanhId), ten: sp.name, sl, ghiChu },
+  });
+  revalidatePath("/kho");
+  return { ok: true };
+}
+
+export async function xoaNhapKhoTay(projectId: number, id: number): Promise<KetQua> {
+  const q = await quyen(projectId, ["admin"]);
+  if (!q) return { ok: false, loi: "Chỉ admin được xoá dòng nhập kho." };
+  if (!(await xoaNhapTay(q.ch.khoa, Number(id)))) return { ok: false, loi: "Không thấy dòng nhập tay." };
+  await db.insert(adminAudit).values({
+    actorUserId: q.u.id,
+    action: "xoa_nhap_kho_tay",
+    targetType: "project",
+    targetId: Number(projectId),
+    detail: { cuaHang: q.ch.khoa || "chung", id: Number(id) },
+  });
+  revalidatePath("/kho");
+  return { ok: true };
+}
