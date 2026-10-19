@@ -1,16 +1,17 @@
 import Link from "next/link";
-import { and, asc, eq, ilike, or, sql } from "drizzle-orm";
-import { Package, PackageSearch, Search, Warehouse } from "lucide-react";
+import { sql } from "drizzle-orm";
+import { AlertTriangle, ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, Boxes, Package, PackageSearch, PackageX, Search, Wallet, Warehouse } from "lucide-react";
 import { db } from "@/db";
-import { nhanhProducts } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getSelectedProject, requireRolePage } from "@/lib/scope";
-import { khoaCuaHang } from "@/lib/nhanh-cred";
 import { dongSpSql, slDongSql, tenDongSql } from "@/lib/tien-hang-don";
 import { formatDateTime, formatMoney, vnDateString } from "@/lib/format";
+import { phieuKhoJob, tonKhoJob, type DongTon } from "@/lib/kho";
+import { mucTon, nhanPhieu, soNgayDuBan, type MucTon } from "@/lib/kho-thuan";
 import { PageHeader } from "@/components/page-header";
 import { NoProject } from "@/components/no-project";
 import { EmptyState } from "@/components/empty-state";
+import { StatTile } from "@/components/stat-tile";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -22,6 +23,11 @@ export const metadata = { title: "Kho · HC CRM" };
  * Hai tab: ĐƠN HÀNG (mã đơn, hàng, COD, hãng VC, trạng thái — KHÔNG tên/SĐT khách, không
  * tổng doanh thu) và TỒN KHO (danh mục Nhanh của cửa hàng job, ít hàng lên trước).
  * Chỉ đọc. Admin/QL cũng mở được để xem như kho thấy.
+ *
+ * 19/10/2026 — chủ: "thêm cho tôi tab Kho trong CRM tương tự với kho trên Nhanh". Ba bảng như
+ * module Kho của Nhanh: TỒN KHO (tồn / đang giao / tạm giữ / lỗi / đang chuyển / có thể bán +
+ * bán 30 ngày, đủ bán bao lâu; giá vốn & giá trị tồn chỉ admin/QL), XUẤT NHẬP KHO (phiếu Nhanh
+ * bill/list), XUẤT BÁN (đơn hàng — bảng cũ). lib/kho.ts. Menu "Kho" cho admin/QL.
  */
 const TT: Record<string, { nhan: string; mau: string }> = {
   cho_xac_nhan: { nhan: "Chờ xác nhận", mau: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200" },
@@ -37,14 +43,15 @@ const ngayHopLe = (s: string | undefined) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s)
 export default async function KhoPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; tu?: string; den?: string; tt?: string; q?: string }>;
+  searchParams: Promise<{ tab?: string; tu?: string; den?: string; tt?: string; q?: string; loc?: string; xep?: string; loai?: string }>;
 }) {
   const user = await requireUser();
   requireRolePage(user, ["admin", "ql", "kho"]);
   const { project } = await getSelectedProject(user);
   if (!project) return <NoProject coTheTao={user.role === "admin"} />;
   const sp = await searchParams;
-  const tab = sp.tab === "ton" ? "ton" : "don";
+  const tab = sp.tab === "don" ? "don" : sp.tab === "phieu" ? "phieu" : "ton";
+  const xemTien = user.role !== "kho";
   const q = (sp.q ?? "").trim();
 
   const homNay = vnDateString();
@@ -62,17 +69,18 @@ export default async function KhoPage({
     <div className="space-y-3">
       <PageHeader
         icon={Warehouse}
-        title="Kho · đơn hàng"
-        description={`${project.name} · đơn Nhanh và tồn kho — chỉ xem`}
+        title="Kho"
+        description={`${project.name} · tồn kho, xuất nhập kho, xuất bán theo Nhanh — chỉ xem`}
       />
-      <nav className="flex gap-1.5" aria-label="Chọn bảng">
+      <nav className="flex flex-wrap gap-1.5" aria-label="Chọn bảng">
         {[
-          { k: "don", nhan: "Đơn hàng", Icon: Package },
           { k: "ton", nhan: "Tồn kho", Icon: PackageSearch },
+          { k: "phieu", nhan: "Xuất nhập kho", Icon: ArrowLeftRight },
+          { k: "don", nhan: "Xuất bán (đơn hàng)", Icon: Package },
         ].map(({ k, nhan, Icon }) => (
           <Link
             key={k}
-            href={href({ tab: k })}
+            href={`/kho?tab=${k}`}
             aria-current={tab === k ? "page" : undefined}
             className={cn(
               "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium pointer-coarse:min-h-11",
@@ -85,8 +93,10 @@ export default async function KhoPage({
       </nav>
       {tab === "don" ? (
         <BangDon projectId={project.id} tu={tu} den={den} tt={tt} q={q} href={href} />
+      ) : tab === "phieu" ? (
+        <BangPhieu projectId={project.id} q={q} loai={sp.loai === "nhap" || sp.loai === "xuat" ? sp.loai : ""} xemTien={xemTien} />
       ) : (
-        <BangTon projectId={project.id} q={q} tab={tab} />
+        <BangTon projectId={project.id} q={q} loc={sp.loc ?? ""} xep={sp.xep ?? ""} xemTien={xemTien} />
       )}
     </div>
   );
@@ -222,68 +232,244 @@ async function BangDon({
   );
 }
 
-async function BangTon({ projectId, q, tab }: { projectId: number; q: string; tab: string }) {
-  const cuaHang = await khoaCuaHang(projectId);
-  if (cuaHang == null) {
+const MUC: Record<MucTon, { nhan: string; mau: string }> = {
+  con: { nhan: "Còn hàng", mau: "" },
+  sap_het: { nhan: "Sắp hết", mau: "text-amber-600" },
+  het: { nhan: "Hết hàng", mau: "text-destructive" },
+  am: { nhan: "Tồn âm", mau: "text-destructive" },
+};
+
+const so = (n: number) => (n ? n.toLocaleString("vi-VN") : "—");
+
+async function BangTon({ projectId, q, loc, xep, xemTien }: { projectId: number; q: string; loc: string; xep: string; xemTien: boolean }) {
+  const kq = await tonKhoJob(projectId);
+  if (!kq) {
     return <EmptyState icon={PackageSearch} title="Job chưa cắm Nhanh" description="Chưa có danh mục sản phẩm để xem tồn kho." />;
   }
-  const rows = await db
-    .select({ id: nhanhProducts.id, code: nhanhProducts.code, name: nhanhProducts.name, remain: nhanhProducts.remain, price: nhanhProducts.price })
-    .from(nhanhProducts)
-    .where(
-      and(
-        eq(nhanhProducts.businessId, cuaHang),
-        eq(nhanhProducts.active, true),
-        q.length >= 2 ? or(ilike(nhanhProducts.name, `%${q}%`), ilike(nhanhProducts.code, `%${q}%`)) : undefined,
-      ),
-    )
-    // Hết/ít hàng lên đầu — việc kho cần làm trước.
-    .orderBy(sql`coalesce(${nhanhProducts.remain}, 0)`, asc(nhanhProducts.name))
-    .limit(1000);
-  const het = rows.filter((r) => (r.remain ?? 0) <= 0).length;
+  const tuKhoa = q.toLowerCase();
+  const timDuoc = kq.ds.filter((r) => q.length < 2 || r.name.toLowerCase().includes(tuKhoa) || (r.code ?? "").toLowerCase().includes(tuKhoa));
+  const dem: Record<MucTon, number> = { con: 0, sap_het: 0, het: 0, am: 0 };
+  for (const r of timDuoc) dem[mucTon(r)]++;
+  const locHop = loc === "con" || loc === "sap_het" || loc === "het" || loc === "am" ? (loc as MucTon) : null;
+  const ds = timDuoc.filter((r) => !locHop || mucTon(r) === locHop);
+  const ngay = (r: DongTon) => soNgayDuBan(r.coTheBan, r.ban30);
+  ds.sort((x, y) =>
+    xep === "ban"
+      ? y.ban30 - x.ban30
+      : xep === "ngay"
+        ? (ngay(x) ?? 1e9) - (ngay(y) ?? 1e9)
+        : xep === "ten"
+          ? x.name.localeCompare(y.name, "vi")
+          : x.coTheBan - y.coTheBan || x.name.localeCompare(y.name, "vi"),
+  );
+  const tongTon = timDuoc.reduce((t, r) => t + Math.max(0, r.ton), 0);
+  const tongBan = timDuoc.reduce((t, r) => t + Math.max(0, r.coTheBan), 0);
+  const giaTri = timDuoc.reduce((t, r) => t + Math.max(0, r.ton) * r.giaVon, 0);
+  const href = (o: Record<string, string>) => {
+    const p = new URLSearchParams({ tab: "ton", ...(q ? { q } : {}), ...(locHop ? { loc: locHop } : {}), ...(xep ? { xep } : {}), ...o });
+    for (const [k, v] of [...p.entries()]) if (!v) p.delete(k);
+    return `/kho?${p}`;
+  };
 
   return (
     <>
+      <div className="hc-stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatTile icon={Boxes} tone="primary" accent label="Tổng tồn kho" count={tongTon} sub={`${timDuoc.length.toLocaleString("vi-VN")} mã · có thể bán ${tongBan.toLocaleString("vi-VN")}`} />
+        <StatTile icon={AlertTriangle} tone="amber" label="Sắp hết (< 10)" count={dem.sap_het} sub="theo số có thể bán" />
+        <StatTile icon={PackageX} tone="red" label="Hết hàng" count={dem.het + dem.am} sub={dem.am ? `${dem.am} mã tồn âm — kiểm lại trên Nhanh` : "có thể bán = 0"} />
+        {xemTien ? (
+          <StatTile icon={Wallet} tone="green" label="Giá trị tồn (giá vốn)" value={formatMoney(giaTri)} sub="tồn × giá vốn bình quân Nhanh" />
+        ) : (
+          <StatTile icon={Package} label="Còn hàng" count={dem.con} sub="có thể bán ≥ 10" />
+        )}
+      </div>
       <form method="GET" className="hc-panel flex flex-wrap items-center gap-2 p-2.5">
-        <input type="hidden" name="tab" value={tab} />
+        <input type="hidden" name="tab" value="ton" />
+        {locHop && <input type="hidden" name="loc" value={locHop} />}
         <Input name="q" defaultValue={q} placeholder="Tên / mã sản phẩm…" className="h-9 min-w-0 flex-1 pointer-coarse:h-11" />
+        <select name="xep" defaultValue={xep} aria-label="Sắp xếp" className="border-input bg-card h-9 rounded-md border px-2 text-sm pointer-coarse:h-11">
+          <option value="">Ít hàng trước</option>
+          <option value="ngay">Sắp cạn (theo ngày đủ bán)</option>
+          <option value="ban">Bán chạy 30 ngày</option>
+          <option value="ten">Tên A–Z</option>
+        </select>
+        <Button type="submit" size="sm" className="pointer-coarse:h-11">
+          <Search className="size-4" /> Xem
+        </Button>
+      </form>
+      <div className="flex flex-wrap gap-1.5">
+        <Link href={href({ loc: "" })} className={chip(!locHop)}>
+          Tất cả <span className="tabular-nums opacity-80">{timDuoc.length.toLocaleString("vi-VN")}</span>
+        </Link>
+        {(Object.keys(MUC) as MucTon[]).map((k) => (
+          <Link key={k} href={href({ loc: k })} className={chip(locHop === k)}>
+            {MUC[k].nhan} <span className="tabular-nums opacity-80">{dem[k].toLocaleString("vi-VN")}</span>
+          </Link>
+        ))}
+      </div>
+      {ds.length === 0 ? (
+        <EmptyState icon={PackageSearch} title="Không có sản phẩm" description="Đổi từ khoá hoặc bộ lọc." />
+      ) : (
+        <div className="hc-panel overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="text-muted-foreground border-b text-left text-xs">
+              <tr>
+                <th className="px-3 py-2 font-medium">Sản phẩm</th>
+                <th className="px-2 py-2 text-right font-medium">Tồn</th>
+                <th className="px-2 py-2 text-right font-medium">Đang giao</th>
+                <th className="px-2 py-2 text-right font-medium">Tạm giữ</th>
+                <th className="px-2 py-2 text-right font-medium">Lỗi</th>
+                <th className="px-2 py-2 text-right font-medium">Đang chuyển</th>
+                <th className="px-2 py-2 text-right font-medium">Có thể bán</th>
+                <th className="px-2 py-2 text-right font-medium" title="Đơn Nhanh + đơn sàn 30 ngày, trừ huỷ/hoàn">Bán 30 ngày</th>
+                <th className="px-2 py-2 text-right font-medium">Đủ bán</th>
+                {xemTien && <th className="px-2 py-2 text-right font-medium">Giá vốn</th>}
+                {xemTien && <th className="px-2 py-2 text-right font-medium">Giá trị tồn</th>}
+                <th className="px-3 py-2 text-right font-medium">Giá bán</th>
+              </tr>
+            </thead>
+            <tbody className="tabular-nums">
+              {ds.map((r) => {
+                const m = mucTon(r);
+                const n = ngay(r);
+                return (
+                  <tr key={r.id} className="border-border/60 border-b last:border-0">
+                    <td className="min-w-56 px-3 py-1.5">
+                      {r.name}
+                      {r.code && <span className="text-muted-foreground block font-mono text-[11px]">{r.code}</span>}
+                    </td>
+                    <td className="px-2 py-1.5 text-right">{so(r.ton)}</td>
+                    <td className="text-muted-foreground px-2 py-1.5 text-right">{so(r.dangGiao)}</td>
+                    <td className="text-muted-foreground px-2 py-1.5 text-right">{so(r.tamGiu)}</td>
+                    <td className="text-muted-foreground px-2 py-1.5 text-right">{so(r.loi)}</td>
+                    <td className="text-muted-foreground px-2 py-1.5 text-right">{so(r.dangChuyen)}</td>
+                    <td className={cn("px-2 py-1.5 text-right font-semibold", MUC[m].mau)}>{r.coTheBan.toLocaleString("vi-VN")}</td>
+                    <td className="px-2 py-1.5 text-right">{so(r.ban30)}</td>
+                    <td className={cn("px-2 py-1.5 text-right text-xs", n != null && n < 7 && "font-semibold text-amber-600")}>
+                      {n == null ? "—" : n > 365 ? "> 1 năm" : `${n} ngày`}
+                    </td>
+                    {xemTien && <td className="text-muted-foreground px-2 py-1.5 text-right">{r.giaVon ? formatMoney(r.giaVon) : "—"}</td>}
+                    {xemTien && <td className="px-2 py-1.5 text-right">{r.giaVon && r.ton > 0 ? formatMoney(r.giaVon * r.ton) : "—"}</td>}
+                    <td className="px-3 py-1.5 text-right">{r.giaBan != null ? formatMoney(r.giaBan) : "—"}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="text-muted-foreground text-xs">
+        Số tồn theo kho {kq.depotId ?? "mặc định"} của cửa hàng Nhanh, đồng bộ 15 phút/lần
+        {kq.capNhat ? ` (lần cuối ${formatDateTime(kq.capNhat)})` : ""}. Đủ bán = có thể bán ÷ tốc độ bán 30 ngày.
+      </p>
+    </>
+  );
+}
+
+async function BangPhieu({ projectId, q, loai, xemTien }: { projectId: number; q: string; loai: "" | "nhap" | "xuat"; xemTien: boolean }) {
+  const kq = await phieuKhoJob(projectId);
+  if (!kq) {
+    return <EmptyState icon={ArrowLeftRight} title="Job chưa cắm Nhanh" description="Chưa xem được phiếu xuất nhập kho." />;
+  }
+  const tuKhoa = q.toLowerCase();
+  const timDuoc = kq.ds.filter(
+    (p) =>
+      q.length < 2 ||
+      String(p.id).includes(q) ||
+      (p.ghiChu ?? "").toLowerCase().includes(tuKhoa) ||
+      (p.doiTac ?? "").toLowerCase().includes(tuKhoa) ||
+      p.sanPham.some((x) => x.name.toLowerCase().includes(tuKhoa) || (x.code ?? "").toLowerCase().includes(tuKhoa)),
+  );
+  const nhap = timDuoc.filter((p) => p.type === 1);
+  const xuat = timDuoc.filter((p) => p.type === 2);
+  const ds = loai === "nhap" ? nhap : loai === "xuat" ? xuat : timDuoc;
+  const sl = (a: typeof ds) => a.reduce((t, p) => t + p.sanPham.reduce((s, x) => s + x.sl, 0), 0);
+  const href = (l: string) => `/kho?${new URLSearchParams({ tab: "phieu", ...(l ? { loai: l } : {}), ...(q ? { q } : {}) })}`;
+
+  return (
+    <>
+      <div className="hc-stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatTile icon={ArrowDownToLine} tone="green" accent label="Phiếu nhập" count={nhap.length} sub={`${sl(nhap).toLocaleString("vi-VN")} sản phẩm`} />
+        <StatTile icon={ArrowUpFromLine} tone="amber" label="Phiếu xuất" count={xuat.length} sub={`${sl(xuat).toLocaleString("vi-VN")} sản phẩm`} />
+        {xemTien ? (
+          <>
+            <StatTile icon={Wallet} label="Giá trị nhập" value={formatMoney(nhap.reduce((t, p) => t + p.tien, 0))} sub="31 ngày gần nhất" />
+            <StatTile icon={Wallet} label="Giá trị xuất" value={formatMoney(xuat.reduce((t, p) => t + p.tien, 0))} sub="31 ngày gần nhất" />
+          </>
+        ) : null}
+      </div>
+      <form method="GET" className="hc-panel flex flex-wrap items-center gap-2 p-2.5">
+        <input type="hidden" name="tab" value="phieu" />
+        {loai && <input type="hidden" name="loai" value={loai} />}
+        <Input name="q" defaultValue={q} placeholder="Mã phiếu / sản phẩm / ghi chú…" className="h-9 min-w-0 flex-1 pointer-coarse:h-11" />
         <Button type="submit" size="sm" className="pointer-coarse:h-11">
           <Search className="size-4" /> Tìm
         </Button>
       </form>
-      <p className="text-muted-foreground text-xs">
-        {rows.length.toLocaleString("vi-VN")} sản phẩm · <b className="text-destructive">{het}</b> hết hàng · số tồn theo kho
-        đã chọn của cửa hàng Nhanh, cập nhật mỗi đêm.
-      </p>
-      <div className="hc-panel overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="text-muted-foreground border-b text-left text-xs">
-            <tr>
-              <th className="px-3 py-2 font-medium">Sản phẩm</th>
-              <th className="px-3 py-2 font-medium">Mã</th>
-              <th className="px-3 py-2 text-right font-medium">Tồn</th>
-              <th className="px-3 py-2 text-right font-medium">Giá bán</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.id} className="border-border/60 border-b last:border-0">
-                <td className="px-3 py-1.5">{r.name}</td>
-                <td className="text-muted-foreground px-3 py-1.5 font-mono text-xs">{r.code ?? ""}</td>
-                <td
-                  className={cn(
-                    "px-3 py-1.5 text-right font-semibold tabular-nums",
-                    (r.remain ?? 0) <= 0 ? "text-destructive" : (r.remain ?? 0) < 10 ? "text-amber-600" : "",
-                  )}
-                >
-                  {r.remain ?? "—"}
-                </td>
-                <td className="px-3 py-1.5 text-right tabular-nums">{r.price != null ? formatMoney(Number(r.price)) : "—"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="flex flex-wrap gap-1.5">
+        <Link href={href("")} className={chip(!loai)}>
+          Tất cả <span className="tabular-nums opacity-80">{timDuoc.length}</span>
+        </Link>
+        <Link href={href("nhap")} className={chip(loai === "nhap")}>
+          Nhập kho <span className="tabular-nums opacity-80">{nhap.length}</span>
+        </Link>
+        <Link href={href("xuat")} className={chip(loai === "xuat")}>
+          Xuất kho <span className="tabular-nums opacity-80">{xuat.length}</span>
+        </Link>
       </div>
+      {kq.loi && <p className="text-destructive text-sm">{kq.loi}</p>}
+      {ds.length === 0 ? (
+        <EmptyState icon={ArrowLeftRight} title="Không có phiếu" description="31 ngày gần nhất chưa có phiếu nào khớp bộ lọc." />
+      ) : (
+        <ul className="hc-panel divide-border/60 divide-y">
+          {ds.map((p) => (
+            <li key={p.id}>
+              <details className="group">
+                <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 text-sm hover:bg-muted/40">
+                  <span className="font-mono text-xs">#{p.id}</span>
+                  <span
+                    className={cn(
+                      "rounded-full px-2 py-0.5 text-xs font-medium",
+                      p.type === 1 ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200" : "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200",
+                    )}
+                  >
+                    {nhanPhieu(p.type, p.mode)}
+                  </span>
+                  <span className="tabular-nums">{p.luc ? formatDateTime(p.luc) : p.ngay}</span>
+                  <span className="text-muted-foreground">
+                    {p.sanPham.length} mã · {p.sanPham.reduce((t, x) => t + x.sl, 0).toLocaleString("vi-VN")} SP
+                  </span>
+                  {p.doiTac && <span className="text-muted-foreground truncate">· {p.doiTac}</span>}
+                  <span className="text-muted-foreground ml-auto text-xs">{p.nguoiTao ?? ""}</span>
+                  {xemTien && <span className="font-semibold tabular-nums">{formatMoney(p.tien)}</span>}
+                </summary>
+                <div className="space-y-2 px-3 pb-3 text-sm">
+                  {p.ghiChu && <p className="text-muted-foreground text-xs whitespace-pre-wrap">Ghi chú: {p.ghiChu}</p>}
+                  <table className="w-full text-sm">
+                    <tbody className="tabular-nums">
+                      {p.sanPham.map((x, i) => (
+                        <tr key={i} className="border-border/60 border-t">
+                          <td className="py-1 pr-2">
+                            {x.name}
+                            {x.code && <span className="text-muted-foreground ml-1.5 font-mono text-[11px]">{x.code}</span>}
+                          </td>
+                          <td className="py-1 pr-2 text-right">× {x.sl.toLocaleString("vi-VN")}</td>
+                          {xemTien && <td className="text-muted-foreground py-1 pr-2 text-right">{formatMoney(x.gia)}</td>}
+                          {xemTien && <td className="py-1 text-right">{formatMoney(x.tien)}</td>}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </details>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="text-muted-foreground text-xs">
+        Phiếu xuất nhập làm trên Nhanh (nhập nhà cung cấp, nhập hàng hoàn, chuyển kho…), 31 ngày gần nhất — giới hạn của
+        Nhanh. Hàng xuất theo đơn bán xem ở bảng “Xuất bán (đơn hàng)”.
+      </p>
     </>
   );
 }

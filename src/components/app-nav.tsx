@@ -48,6 +48,7 @@ import {
   FilePlus2,
   Banknote,
   ShieldAlert,
+  Warehouse,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -108,6 +109,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/chien-dich", label: "Chiến dịch Resale", Icon: Megaphone },
         // 10/10/2026 — hoàn tiền: Sale gửi → Kho → Kế toán → Admin chi trả.
         { href: "/hoan-tien", label: "Hoàn tiền", Icon: Banknote },
+        // 19/10/2026 — Kho như Nhanh: tồn kho, xuất nhập kho, xuất bán (lib/kho.ts).
+        { href: "/kho", label: "Kho", Icon: Warehouse },
         { href: "/sales", label: "Bán hàng", Icon: ShoppingCart },
         // 02/10/2026 — tình trạng TOÀN BỘ đơn (trạng thái Nhanh gửi về), lọc theo nhân viên.
         { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
@@ -189,6 +192,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/chien-dich", label: "Chiến dịch Resale", Icon: Megaphone },
         // 10/10/2026 — hoàn tiền: Sale gửi → Kho → Kế toán → Admin chi trả.
         { href: "/hoan-tien", label: "Hoàn tiền", Icon: Banknote },
+        // 19/10/2026 — Kho như Nhanh: tồn kho, xuất nhập kho, xuất bán (lib/kho.ts).
+        { href: "/kho", label: "Kho", Icon: Warehouse },
         { href: "/sales", label: "Bán hàng", Icon: ShoppingCart },
         // 02/10/2026 — tình trạng TOÀN BỘ đơn (trạng thái Nhanh gửi về), lọc theo nhân viên.
         { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
@@ -333,7 +338,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
   kho: [
     {
       items: [
-        { href: "/kho", label: "Kho · đơn hàng", Icon: Package },
+        { href: "/kho", label: "Kho", Icon: Warehouse },
         // 10/10/2026 — hoàn tiền: Sale gửi → Kho → Kế toán → Admin chi trả.
         { href: "/hoan-tien", label: "Hoàn tiền", Icon: Banknote },
         { href: "/thuong", label: "Thưởng", Icon: Gift },
