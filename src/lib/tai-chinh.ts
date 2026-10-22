@@ -46,6 +46,14 @@ export function laPageChiPhi(v: unknown): v is (typeof PAGE_CHI_PHI)[number] {
   return (PAGE_CHI_PHI as readonly unknown[]).includes(v);
 }
 
+/**
+ * Loại chi phí BẮT BUỘC chọn nguồn page (22/10/2026): chỉ quảng cáo Meta/Facebook — Kids - Mommy /
+ * Kids by HC là page Facebook. Ads Shopee/TikTok/Web, KOL không gắn page (được để Chung).
+ */
+export function canChonPage(loai: string): boolean {
+  return loai === "ads_meta";
+}
+
 export function laChiPhiPr(loai: string): boolean {
   return LOAI_CHI_PHI.some((l) => l.loai === loai && l.nhom === "pr");
 }

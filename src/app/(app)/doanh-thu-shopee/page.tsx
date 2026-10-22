@@ -1,8 +1,12 @@
-import { BadgeDollarSign, CircleCheck, Info, PackageX, Store, Wallet } from "lucide-react";
+import { BadgeDollarSign, CircleCheck, Coins, Info, Megaphone, PackageX, Store, Wallet } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { getSelectedProject, requireRolePage } from "@/lib/scope";
 import { docKy } from "@/lib/ky-loc";
-import { baoCaoSan } from "@/lib/doanh-thu-san";
+import { baoCaoSan, chiPhiDonSanKy } from "@/lib/doanh-thu-san";
+import { tenTrangThaiNhanh } from "@/lib/nhanh-trang-thai";
+import { docSoHien, HienThem } from "@/components/hien-them";
+import { vnDateString } from "@/lib/format";
+import { NhapAdsShopee } from "./nhap-ads-shopee";
 import { doanhThuDonNhanh } from "@/lib/doanh-thu-don";
 import { thayDoi, tiLe } from "@/lib/bao-cao-nhan-xet";
 import { formatDateTime, formatMoney, formatMoneyCompact } from "@/lib/format";
@@ -24,7 +28,7 @@ export const metadata = { title: "Doanh thu Shopee · HC CRM" };
 export default async function DoanhThuShopeePage({
   searchParams,
 }: {
-  searchParams: Promise<{ ky?: string; v?: string }>;
+  searchParams: Promise<{ ky?: string; v?: string; n?: string }>;
 }) {
   const user = await requireUser();
   requireRolePage(user, ["admin", "ql", "ke_toan"]);
@@ -32,8 +36,16 @@ export default async function DoanhThuShopeePage({
   if (projects.length === 0 || !project) return <NoProject coTheTao={user.role === "admin"} />;
   const sp = await searchParams;
   const ky = docKy(sp.ky, sp.v);
-  const [bc, crm] = await Promise.all([baoCaoSan(project.id, ky), doanhThuDonNhanh(project.id, ky.from, ky.to, user)]);
+  const [bc, crm, cp] = await Promise.all([
+    baoCaoSan(project.id, ky),
+    doanhThuDonNhanh(project.id, ky.from, ky.to, user),
+    chiPhiDonSanKy(project.id, ky),
+  ]);
+  const soHien = docSoHien(sp.n);
+  const coQuyenNhap = user.role === "admin" || user.role === "ql";
+  const cong = (f: (d: (typeof cp.dong)[number]) => number) => cp.dong.reduce((a, d) => a + f(d), 0);
   const t = bc.tong;
+  const tongChiPhi = t.phiSan + cp.adsKy + cp.tongGiaVon;
   const tongHaiNguon = crm.doanhThu + t.doanhThu;
   const tongDonLen = t.soDon + t.huyHoan;
 
@@ -80,6 +92,124 @@ export default async function DoanhThuShopeePage({
           phu={`${pct(tiLe(t.huyHoan, tongDonLen))} số đơn · ${formatMoneyCompact(t.tienHuyHoan)}`}
         />
       </div>
+
+      {/* CHI PHÍ & LỢI NHUẬN SHOPEE (22/10/2026) — ads nhập tay phân bổ theo tiền hàng, giá vốn Nhanh. */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <TheSo
+          Icon={Megaphone}
+          nhan="Chi phí ads Shopee"
+          giaTri={formatMoneyCompact(cp.adsKy)}
+          mau={cp.adsKy ? undefined : "text-amber-600"}
+          phu={
+            cp.adsKy
+              ? `${pct(tiLe(cp.adsKy, t.doanhThu))} doanh thu · TB ${formatMoneyCompact(t.soDon ? cp.adsKy / t.soDon : null)}/đơn`
+              : "chưa nhập trong kỳ"
+          }
+        />
+        <TheSo
+          Icon={Coins}
+          nhan="Giá vốn hàng bán"
+          giaTri={formatMoneyCompact(cp.tongGiaVon)}
+          phu={`${pct(tiLe(cp.tongGiaVon, t.doanhThu))} doanh thu${cp.soThieuGiaVon ? ` · ${cp.soThieuGiaVon} đơn thiếu giá vốn` : ""}`}
+        />
+        <TheSo
+          Icon={Wallet}
+          nhan="Tổng chi phí Shopee"
+          giaTri={formatMoneyCompact(tongChiPhi)}
+          phu={`phí sàn + ads + giá vốn · ${pct(tiLe(tongChiPhi, t.doanhThu))} doanh thu`}
+        />
+        <TheSo
+          Icon={BadgeDollarSign}
+          nhan="Lợi nhuận tạm tính"
+          giaTri={formatMoneyCompact(cp.tongLoiNhuan)}
+          mau={cp.tongLoiNhuan < 0 ? "text-rose-600" : "text-emerald-600"}
+          phu={`thực nhận − ads − giá vốn · ${pct(tiLe(cp.tongLoiNhuan, t.doanhThu))} doanh thu`}
+        />
+      </div>
+      {coQuyenNhap && (
+        <section className="hc-panel p-3">
+          <h2 className="font-heading mb-2 text-sm">Nhập chi phí ads Shopee</h2>
+          <NhapAdsShopee projectId={project.id} homNay={vnDateString()} />
+          <p className="text-muted-foreground mt-2 text-xs">
+            Nhanh không có tiền quảng cáo Shopee — nhập theo ngày (hoá đơn Shopee Ads). Lưu vào mục Marketing · chi phí, loại
+            “Quảng cáo Shopee”; xoá / sửa ở đó.
+          </p>
+        </section>
+      )}
+
+      <section className="hc-panel p-3">
+        <h2 className="font-heading mb-2 text-sm">Chi phí từng đơn Shopee · {ky.nhan}</h2>
+        {cp.dong.length === 0 ? (
+          <p className="text-muted-foreground text-sm">Chưa có đơn trong kỳ.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-muted-foreground text-xs">
+                <tr className="border-b text-right">
+                  <th className="py-1.5 pr-2 text-left font-medium">Đơn</th>
+                  <th className="py-1.5 pr-2 font-medium">Tiền hàng</th>
+                  <th className="py-1.5 pr-2 font-medium">Phí sàn</th>
+                  <th className="py-1.5 pr-2 font-medium">Thực nhận</th>
+                  <th className="py-1.5 pr-2 font-medium">Ads phân bổ</th>
+                  <th className="py-1.5 pr-2 font-medium">Giá vốn</th>
+                  <th className="py-1.5 font-medium">Lợi nhuận</th>
+                </tr>
+              </thead>
+              <tbody className="tabular-nums">
+                {cp.dong.slice(0, soHien).map((d) => (
+                  <tr key={d.id} className="border-b text-right last:border-0">
+                    <td className="py-1.5 pr-2 text-left">
+                      <span className="font-mono text-xs">{d.maSan ?? d.maNhanh}</span>
+                      <span className="text-muted-foreground block text-[11px]">
+                        {formatDateTime(d.luc)} · {tenTrangThaiNhanh(d.trangThaiNhanh) ?? d.trangThai} · {d.soLuong} SP
+                      </span>
+                    </td>
+                    <td className="py-1.5 pr-2">{formatMoney(d.tienHang)}</td>
+                    <td className="py-1.5 pr-2 whitespace-nowrap text-rose-600">
+                      −{formatMoney(d.phiSan + d.phiKhac)}
+                      <span className="text-muted-foreground block text-[11px]">{pct(tiLe(d.phiSan + d.phiKhac, d.tienHang))}</span>
+                    </td>
+                    <td className="py-1.5 pr-2">{formatMoney(d.thucNhanTinh)}</td>
+                    <td className="py-1.5 pr-2 text-rose-600">{d.adsPhanBo ? `−${formatMoney(d.adsPhanBo)}` : "—"}</td>
+                    <td className="py-1.5 pr-2 text-rose-600" title={d.thieuGiaVon ? "Có sản phẩm chưa có giá vốn trên Nhanh" : undefined}>
+                      {d.giaVon ? `−${formatMoney(d.giaVon)}` : "—"}
+                      {d.thieuGiaVon && <span className="text-amber-600"> *</span>}
+                    </td>
+                    <td className={cn("py-1.5 font-semibold", d.loiNhuan < 0 ? "text-rose-600" : "text-emerald-700 dark:text-emerald-400")}>
+                      {formatMoney(d.loiNhuan)}
+                      <span className="text-muted-foreground block text-[11px] font-normal">{d.tyLeLoiNhuan == null ? "" : `${d.tyLeLoiNhuan}%`}</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot className="tabular-nums">
+                <tr className="border-t text-right font-semibold">
+                  <td className="py-1.5 pr-2 text-left">Tổng {cp.dong.length.toLocaleString("vi-VN")} đơn</td>
+                  <td className="py-1.5 pr-2">{formatMoney(cong((d) => d.tienHang))}</td>
+                  <td className="py-1.5 pr-2 text-rose-600">−{formatMoney(cong((d) => d.phiSan + d.phiKhac))}</td>
+                  <td className="py-1.5 pr-2">{formatMoney(cong((d) => d.thucNhanTinh))}</td>
+                  <td className="py-1.5 pr-2 text-rose-600">−{formatMoney(cp.adsKy)}</td>
+                  <td className="py-1.5 pr-2 text-rose-600">−{formatMoney(cp.tongGiaVon)}</td>
+                  <td className={cn("py-1.5", cp.tongLoiNhuan < 0 ? "text-rose-600" : "text-emerald-700 dark:text-emerald-400")}>
+                    {formatMoney(cp.tongLoiNhuan)}
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        )}
+        <HienThem
+          dangHien={soHien}
+          tong={cp.dong.length}
+          href={(n) => `/doanh-thu-shopee?${new URLSearchParams({ ky: ky.kieu, v: ky.giaTri, n: String(n) })}`}
+        />
+        <p className="text-muted-foreground mt-2 text-xs">
+          Phí sàn = khoản Shopee trừ (hoa hồng + phí dịch vụ + phí thanh toán — Nhanh chỉ trả về một con số tổng). Ads phân bổ =
+          chi phí ads Shopee trong kỳ chia theo tỷ lệ tiền hàng từng đơn. Giá vốn = giá vốn bình quân trên Nhanh × số lượng
+          {cp.soThieuGiaVon ? " (* = có sản phẩm chưa có giá vốn trên Nhanh → lợi nhuận cao hơn thực tế)" : ""}. Không gồm đơn huỷ /
+          hoàn.
+        </p>
+      </section>
 
       {/* TÁCH NGUỒN DOANH THU — Shopee đứng riêng, cạnh đơn CRM/Nhanh. */}
       <section className="hc-panel p-3">

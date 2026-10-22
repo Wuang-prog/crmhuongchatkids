@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { LoaderCircle, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { LOAI_CHI_PHI, PAGE_CHI_PHI, type LoaiChiPhi } from "@/lib/tai-chinh";
+import { canChonPage, LOAI_CHI_PHI, PAGE_CHI_PHI, type LoaiChiPhi } from "@/lib/tai-chinh";
 import { docSoTien } from "@/lib/doc-so-tien";
 import { formatMoney } from "@/lib/format";
 import { luuGiaVon, themChiPhi, xoaChiPhi } from "./actions";
@@ -19,7 +19,7 @@ export function ChiPhiForm({ projectId, homNay, chiPr }: { projectId: number; ho
   const [loai, setLoai] = useState<LoaiChiPhi>(chiPr ? "ads_meta" : "kol");
   const [nguonPage, setNguonPage] = useState("");
   const dsLoai = chiPr ? LOAI_CHI_PHI.filter((l) => l.nhom === "pr") : LOAI_CHI_PHI;
-  const laPr = LOAI_CHI_PHI.find((l) => l.loai === loai)?.nhom === "pr";
+  const laPr = canChonPage(loai);
   const [soTien, setSoTien] = useState("");
   const [ghiChu, setGhiChu] = useState("");
   const [pending, startTransition] = useTransition();

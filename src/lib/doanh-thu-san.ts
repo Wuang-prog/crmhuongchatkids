@@ -3,6 +3,9 @@ import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import type { Ky } from "@/lib/ky-loc";
 import { kyTruocCua } from "@/lib/bao-cao-nhan-xet";
+import { kyThanhNgay } from "@/lib/chi-phi";
+import { khoaCuaHang } from "@/lib/nhanh-cred";
+import { phanBoChiPhiDonSan, type DongChiPhi, type DonSanChiPhi } from "@/lib/chi-phi-don-san";
 
 // ════════════════════════════════════════════════════════════════════════════
 // SỐ LIỆU DOANH THU SÀN (Shopee) — 05/10/2026, xem lib/don-san.ts.
@@ -125,5 +128,91 @@ export async function baoCaoSan(projectId: number, ky: Ky): Promise<BaoCaoSan> {
     sanPham: spR.rows.map((x) => ({ ten: x.ten, ma: x.ma, sl: so(x.sl), tien: so(x.tien), soDon: so(x.so_don) })),
     shop: shopR.rows.map((x) => ({ shopId: x.shop_id ?? "—", soDon: so(x.so_don), doanhThu: so(x.doanh_thu) })),
     capNhatLuc: capR.rows[0]?.luc ? new Date(capR.rows[0].luc).toISOString() : null,
+  };
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// CHI PHÍ TỪNG ĐƠN SHOPEE (22/10/2026 — chủ: "thiếu phần chi phí ads của shopee (hiện tất cả các chi
+// phí cho 1 đơn hàng)"). Ads Shopee = sổ chi phí loại `ads_shopee` trong kỳ (nhập tay — Nhanh không
+// có), phân bổ theo tiền hàng (lib/chi-phi-don-san.ts). Giá vốn = SL × prices.avgCost của danh mục
+// cửa hàng Nhanh của job.
+// ────────────────────────────────────────────────────────────────────────────
+
+export type DonSanChiTiet = DongChiPhi<
+  DonSanChiPhi & { id: number; maNhanh: string; maSan: string | null; luc: string; trangThai: string; trangThaiNhanh: number | null; soLuong: number }
+>;
+
+export type ChiPhiSanKy = {
+  adsKy: number;
+  tongGiaVon: number;
+  tongLoiNhuan: number;
+  soThieuGiaVon: number;
+  dong: DonSanChiTiet[];
+};
+
+export async function chiPhiDonSanKy(projectId: number, ky: Ky): Promise<ChiPhiSanKy> {
+  const { tu, den } = kyThanhNgay(ky.from, ky.to);
+  const khoa = await khoaCuaHang(projectId);
+  const [adsR, donR, gvR] = await Promise.all([
+    db.execute<{ s: string | null }>(sql`
+      select sum(so_tien) as s from chi_phi where project_id = ${projectId} and loai = 'ads_shopee' and ngay >= ${tu} and ngay <= ${den}`),
+    db.execute<{
+      id: number;
+      nhanh_order_id: string;
+      ma_san: string | null;
+      tao_luc: string;
+      trang_thai: string;
+      trang_thai_nhanh: number | null;
+      tien_hang: string;
+      phi_san: string;
+      thuc_nhan: string;
+      so_luong: number;
+      san_pham: { id: string | null; sl: number }[];
+    }>(sql`
+      select id, nhanh_order_id, ma_san, tao_luc, trang_thai, trang_thai_nhanh, tien_hang, phi_san, thuc_nhan, so_luong, san_pham
+      from don_san
+      where project_id = ${projectId} and tao_luc >= ${ky.from.toISOString()}::timestamptz and tao_luc <= ${ky.to.toISOString()}::timestamptz
+        and trang_thai not in ${HUY}
+      order by tao_luc desc`),
+    khoa == null
+      ? Promise.resolve({ rows: [] as { id: number; gv: string | null }[] })
+      : db.execute<{ id: number; gv: string | null }>(sql`
+          select nhanh_id as id, coalesce(nullif(raw->'prices'->>'avgCost', '0'), nullif(raw->'prices'->>'import', '0')) as gv
+          from nhanh_products where business_id = ${khoa}`),
+  ]);
+  const giaVon = new Map(gvR.rows.map((x) => [String(x.id), so(x.gv)]));
+  const adsKy = so(adsR.rows[0]?.s);
+  const dong = phanBoChiPhiDonSan(
+    donR.rows.map((d) => {
+      let gv = 0;
+      let thieu = false;
+      for (const p of d.san_pham ?? []) {
+        const g = p.id ? (giaVon.get(String(p.id)) ?? 0) : 0;
+        if (!g) thieu = true;
+        gv += g * so(p.sl);
+      }
+      return {
+        id: Number(d.id),
+        maNhanh: String(d.nhanh_order_id),
+        maSan: d.ma_san,
+        luc: new Date(d.tao_luc).toISOString(),
+        trangThai: d.trang_thai,
+        trangThaiNhanh: d.trang_thai_nhanh == null ? null : Number(d.trang_thai_nhanh),
+        soLuong: so(d.so_luong),
+        tienHang: so(d.tien_hang),
+        phiSan: so(d.phi_san),
+        thucNhan: so(d.thuc_nhan),
+        giaVon: Math.round(gv),
+        thieuGiaVon: thieu,
+      };
+    }),
+    adsKy,
+  );
+  return {
+    adsKy,
+    tongGiaVon: dong.reduce((t, d) => t + d.giaVon, 0),
+    tongLoiNhuan: dong.reduce((t, d) => t + d.loiNhuan, 0),
+    soThieuGiaVon: dong.filter((d) => d.thieuGiaVon).length,
+    dong,
   };
 }
