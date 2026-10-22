@@ -35,14 +35,14 @@ export async function sinhViecCham(bayGio = new Date()): Promise<KetQuaSinh> {
            greatest(
              (select max(a.created_at) from lead_activities a
                where a.lead_id = s.lead_id and a.user_id is not null
-                 and a.type in (goi, note, cham_soc) and a.created_at > s.shipped_at),
+                 and a.type in ('goi', 'note', 'cham_soc') and a.created_at > s.shipped_at),
              (select max(m.gui_luc) from conversations c join conversation_messages m on m.conversation_id = c.id
                where c.lead_id = s.lead_id and m.tu_khach = false and m.gui_luc > s.shipped_at)
            ) as lien_he
     from shipping_orders s join leads l on l.id = s.lead_id
-    where s.status = da_giao and s.is_mock = false and s.shipped_at is not null and s.shipped_at >= ${som}
+    where s.status = 'da_giao' and s.is_mock = false and s.shipped_at is not null and s.shipped_at >= ${som}
       -- Lead đã bỏ thì thôi, đừng gọi nữa · khách sỉ sếp giữ riêng — không vào lịch chăm telesale
-      and l.status <> bo and l.wholesale = false`);
+      and l.status <> 'bo' and l.wholesale = false`);
 
   const rows: {
     leadId: number;
