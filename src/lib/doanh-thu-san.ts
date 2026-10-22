@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import type { Ky } from "@/lib/ky-loc";
 import { kyTruocCua } from "@/lib/bao-cao-nhan-xet";
-import { kyThanhNgay } from "@/lib/chi-phi";
+import { docGiaVonPhanTram, kyThanhNgay } from "@/lib/chi-phi";
 import { khoaCuaHang } from "@/lib/nhanh-cred";
 import { phanBoChiPhiDonSan, type DongChiPhi, type DonSanChiPhi } from "@/lib/chi-phi-don-san";
 
@@ -144,6 +144,8 @@ export type DonSanChiTiet = DongChiPhi<
 
 export type ChiPhiSanKy = {
   adsKy: number;
+  /** % giá vốn job đã khai (Marketing · chi phí) — có thì giá vốn = tiền hàng × %, không thì giá vốn Nhanh. */
+  giaVonPhanTram: number | null;
   tongGiaVon: number;
   tongLoiNhuan: number;
   soThieuGiaVon: number;
@@ -152,7 +154,7 @@ export type ChiPhiSanKy = {
 
 export async function chiPhiDonSanKy(projectId: number, ky: Ky): Promise<ChiPhiSanKy> {
   const { tu, den } = kyThanhNgay(ky.from, ky.to);
-  const khoa = await khoaCuaHang(projectId);
+  const [khoa, giaVonPhanTram] = await Promise.all([khoaCuaHang(projectId), docGiaVonPhanTram(projectId)]);
   const [adsR, donR, gvR] = await Promise.all([
     db.execute<{ s: string | null }>(sql`
       select sum(so_tien) as s from chi_phi where project_id = ${projectId} and loai = 'ads_shopee' and ngay >= ${tu} and ngay <= ${den}`),
@@ -186,7 +188,9 @@ export async function chiPhiDonSanKy(projectId: number, ky: Ky): Promise<ChiPhiS
     donR.rows.map((d) => {
       let gv = 0;
       let thieu = false;
-      for (const p of d.san_pham ?? []) {
+      // Nhanh không lưu giá nhập đáng tin (nhiều mã giá vốn ≈ giá bán) → % đã khai thắng, như Dashboard.
+      if (giaVonPhanTram != null) gv = (so(d.tien_hang) * giaVonPhanTram) / 100;
+      else for (const p of d.san_pham ?? []) {
         const g = p.id ? (giaVon.get(String(p.id)) ?? 0) : 0;
         if (!g) thieu = true;
         gv += g * so(p.sl);
@@ -210,6 +214,7 @@ export async function chiPhiDonSanKy(projectId: number, ky: Ky): Promise<ChiPhiS
   );
   return {
     adsKy,
+    giaVonPhanTram,
     tongGiaVon: dong.reduce((t, d) => t + d.giaVon, 0),
     tongLoiNhuan: dong.reduce((t, d) => t + d.loiNhuan, 0),
     soThieuGiaVon: dong.filter((d) => d.thieuGiaVon).length,

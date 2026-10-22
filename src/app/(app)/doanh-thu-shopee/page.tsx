@@ -110,7 +110,11 @@ export default async function DoanhThuShopeePage({
           Icon={Coins}
           nhan="Giá vốn hàng bán"
           giaTri={formatMoneyCompact(cp.tongGiaVon)}
-          phu={`${pct(tiLe(cp.tongGiaVon, t.doanhThu))} doanh thu${cp.soThieuGiaVon ? ` · ${cp.soThieuGiaVon} đơn thiếu giá vốn` : ""}`}
+          phu={
+            cp.giaVonPhanTram != null
+              ? `theo % giá vốn đã khai: ${cp.giaVonPhanTram}% tiền hàng`
+              : `giá vốn Nhanh${cp.soThieuGiaVon ? ` · ${cp.soThieuGiaVon} đơn thiếu` : ""} — nên khai % giá vốn`
+          }
         />
         <TheSo
           Icon={Wallet}
@@ -205,8 +209,11 @@ export default async function DoanhThuShopeePage({
         />
         <p className="text-muted-foreground mt-2 text-xs">
           Phí sàn = khoản Shopee trừ (hoa hồng + phí dịch vụ + phí thanh toán — Nhanh chỉ trả về một con số tổng). Ads phân bổ =
-          chi phí ads Shopee trong kỳ chia theo tỷ lệ tiền hàng từng đơn. Giá vốn = giá vốn bình quân trên Nhanh × số lượng
-          {cp.soThieuGiaVon ? " (* = có sản phẩm chưa có giá vốn trên Nhanh → lợi nhuận cao hơn thực tế)" : ""}. Không gồm đơn huỷ /
+          chi phí ads Shopee trong kỳ chia theo tỷ lệ tiền hàng từng đơn. Giá vốn ={" "}
+          {cp.giaVonPhanTram != null
+            ? `tiền hàng × ${cp.giaVonPhanTram}% (% giá vốn khai ở Marketing · chi phí, cùng cách Dashboard)`
+            : `giá vốn bình quân trên Nhanh × số lượng — Nhanh không lưu giá nhập đáng tin (nhiều mã giá vốn gần bằng giá bán), nên khai % giá vốn ở Marketing · chi phí${cp.soThieuGiaVon ? "; * = sản phẩm chưa có giá vốn trên Nhanh" : ""}`}
+          . Không gồm đơn huỷ /
           hoàn.
         </p>
       </section>
