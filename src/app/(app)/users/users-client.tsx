@@ -39,6 +39,7 @@ import {
 import { ROLE_LABEL } from "@/lib/format";
 import { createUser, deleteUser, updateUser } from "./actions";
 import { laDoiPage } from "@/lib/vai-tro";
+import { OHoSo, type CoHoSo } from "./ho-so-nhan-vien";
 
 type UserRow = {
   id: number;
@@ -50,6 +51,8 @@ type UserRow = {
   callCount: number;
   careCount: number;
   projectIds: number[];
+  /** Hồ sơ cá nhân đã điền mục nào (23/10/2026) — chỉ admin thấy cột này. */
+  hoSo: CoHoSo;
 };
 type ProjectOpt = { id: number; name: string };
 
@@ -579,6 +582,7 @@ export function UsersClient({
               <TableHead>Vai trò</TableHead>
               <TableHead>Project</TableHead>
               <TableHead>Active</TableHead>
+              {actorRole === "admin" && <TableHead>Hồ sơ</TableHead>}
               <TableHead className="text-right">Thao tác</TableHead>
             </TableRow>
           </TableHeader>
@@ -616,6 +620,11 @@ export function UsersClient({
                       aria-label={`Active ${u.displayName}`}
                     />
                   </TableCell>
+                  {actorRole === "admin" && (
+                    <TableCell>
+                      <OHoSo userId={u.id} co={u.hoSo} />
+                    </TableCell>
+                  )}
                   <TableCell>
                     <div className="flex items-center justify-end gap-0.5">
                       {editable && u.role !== "admin" && (

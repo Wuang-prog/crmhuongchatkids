@@ -92,6 +92,12 @@ export const users = pgTable("users", {
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
+  // HỒ SƠ CÁ NHÂN (23/10/2026, migration 0086) — nhân viên tự điền; chỉ chính người đó + admin xem.
+  ngaySinh: date("ngay_sinh"),
+  diaChi: text("dia_chi"),
+  /** Số CCCD đã mã hoá (lib/crypto.ts encryptSecret) — KHÔNG đọc thẳng ra màn hình. */
+  cccdCipher: text("cccd_cipher"),
+  hoSoLuc: timestamp("ho_so_luc", { withTimezone: true }),
 });
 
 // VAI TRÒ TRONG TỪNG JOB (23/08/2026).

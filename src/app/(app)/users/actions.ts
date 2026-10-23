@@ -12,6 +12,7 @@ import {
   laAdminHeThong,
 } from "@/lib/scope";
 import { laDoiPage } from "@/lib/vai-tro";
+import { decryptSecret } from "@/lib/crypto";
 
 type Result = { ok: true } | { ok: false; error: string };
 
@@ -395,4 +396,31 @@ export async function deleteUser(input: { userId: number }): Promise<Result> {
 
   revalidatePath("/users");
   return { ok: true };
+}
+
+/**
+ * HỒ SƠ CÁ NHÂN của một nhân viên (23/10/2026) — CHỈ admin hệ thống xem (có số CCCD đầy đủ).
+ * Nhân viên tự điền ở menu tài khoản (account/actions.ts luuHoSoCuaToi).
+ */
+export async function docHoSoNhanVien(
+  userId: number,
+): Promise<{ ok: true; ten: string; ngaySinh: string; diaChi: string; cccd: string; capNhat: string | null } | { ok: false; error: string }> {
+  const actor = await requireUser();
+  if (actor.role !== "admin") return { ok: false, error: "Chỉ admin xem được hồ sơ cá nhân." };
+  const u = await db.query.users.findFirst({ where: eq(users.id, Number(userId)) });
+  if (!u) return { ok: false, error: "Không thấy tài khoản." };
+  let cccd = "";
+  try {
+    cccd = u.cccdCipher ? decryptSecret(u.cccdCipher) : "";
+  } catch {
+    cccd = "(không giải mã được)";
+  }
+  return {
+    ok: true,
+    ten: u.displayName,
+    ngaySinh: u.ngaySinh ?? "",
+    diaChi: u.diaChi ?? "",
+    cccd,
+    capNhat: u.hoSoLuc ? u.hoSoLuc.toISOString() : null,
+  };
 }

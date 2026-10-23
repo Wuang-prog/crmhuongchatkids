@@ -127,6 +127,8 @@ export default async function UsersPage() {
           projectIds: memberships
             .filter((m) => m.userId === u.id)
             .map((m) => m.projectId),
+          // Chỉ cờ có/không — số CCCD không rời máy chủ ở đây (admin bấm xem mới giải mã).
+          hoSo: { ngaySinh: Boolean(u.ngaySinh), diaChi: Boolean(u.diaChi?.trim()), cccd: Boolean(u.cccdCipher) },
         }))}
         projects={visibleProjects.map((p) => ({ id: p.id, name: p.name }))}
       />

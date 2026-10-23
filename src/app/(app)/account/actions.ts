@@ -5,6 +5,8 @@ import { db } from "@/db";
 import { users } from "@/db/schema";
 import { hashPassword, requireUser, verifyPassword } from "@/lib/auth";
 import { clearFails, isRateLimited, recordFail } from "@/lib/rate-limit";
+import { decryptSecret, encryptSecret, isAdsCryptoReady } from "@/lib/crypto";
+import { kiemHoSo } from "@/lib/ho-so-ca-nhan";
 import { cookies } from "next/headers";
 import {
   SESSION_COOKIE,
@@ -70,5 +72,49 @@ export async function changeMyPassword(input: {
   });
   (await cookies()).set(SESSION_COOKIE, token, sessionCookieOptions());
 
+  return { ok: true };
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// HỒ SƠ CÁ NHÂN (23/10/2026, migration 0086 — chủ: "tạo cho các tài khoản sale profile ghi ngày tháng
+// năm sinh, địa chỉ, số cccd nhé (để sale điền vào)"). Mọi tài khoản tự điền của CHÍNH MÌNH; admin
+// xem ở /users (users/actions.ts docHoSoNhanVien). Số CCCD mã hoá trước khi lưu.
+// ════════════════════════════════════════════════════════════════════════════
+
+export type HoSoCuaToi = { ngaySinh: string; diaChi: string; cccd: string; capNhat: string | null };
+
+function giaiCccd(cipher: string | null): string {
+  if (!cipher) return "";
+  try {
+    return decryptSecret(cipher);
+  } catch {
+    return "";
+  }
+}
+
+export async function docHoSoCuaToi(): Promise<HoSoCuaToi> {
+  const u = await requireUser();
+  return {
+    ngaySinh: u.ngaySinh ?? "",
+    diaChi: u.diaChi ?? "",
+    cccd: giaiCccd(u.cccdCipher),
+    capNhat: u.hoSoLuc ? u.hoSoLuc.toISOString() : null,
+  };
+}
+
+export async function luuHoSoCuaToi(input: { ngaySinh: string; diaChi: string; cccd: string }): Promise<Result> {
+  const u = await requireUser();
+  const kq = kiemHoSo(input);
+  if (!kq.ok) return { ok: false, error: kq.loi };
+  if (kq.hoSo.cccd && !isAdsCryptoReady()) return { ok: false, error: "Máy chủ chưa cấu hình khoá mã hoá — báo admin." };
+  await db
+    .update(users)
+    .set({
+      ngaySinh: kq.hoSo.ngaySinh || null,
+      diaChi: kq.hoSo.diaChi || null,
+      cccdCipher: kq.hoSo.cccd ? encryptSecret(kq.hoSo.cccd) : null,
+      hoSoLuc: new Date(),
+    })
+    .where(eq(users.id, u.id));
   return { ok: true };
 }

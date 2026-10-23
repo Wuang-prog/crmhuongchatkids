@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { BellRing, ChevronDown, KeyRound, LogOut } from "lucide-react";
+import { BellRing, ChevronDown, IdCard, KeyRound, LogOut } from "lucide-react";
 import { logout } from "@/app/login/actions";
 import { ChangePasswordDialog } from "@/components/change-password-dialog";
+import { HoSoCaNhanDialog } from "@/components/ho-so-ca-nhan-dialog";
 import { UserAvatar } from "@/components/user-avatar";
 import {
   DropdownMenu,
@@ -24,6 +25,7 @@ export function AccountMenu({
   role: string;
 }) {
   const [pwOpen, setPwOpen] = useState(false);
+  const [hsOpen, setHsOpen] = useState(false);
 
   return (
     <>
@@ -56,6 +58,16 @@ export function AccountMenu({
               Thông báo trên điện thoại
             </Link>
           </DropdownMenuItem>
+          {/* Hồ sơ cá nhân (23/10/2026) — ngày sinh, địa chỉ, CCCD; chỉ mình + admin xem. */}
+          <DropdownMenuItem
+            onSelect={(e: Event) => {
+              e.preventDefault();
+              setHsOpen(true);
+            }}
+          >
+            <IdCard />
+            Hồ sơ cá nhân
+          </DropdownMenuItem>
           <DropdownMenuItem
             onSelect={(e: Event) => {
               e.preventDefault();
@@ -79,6 +91,7 @@ export function AccountMenu({
       </DropdownMenu>
 
       <ChangePasswordDialog open={pwOpen} onOpenChange={setPwOpen} hideTrigger />
+      <HoSoCaNhanDialog open={hsOpen} onOpenChange={setHsOpen} />
     </>
   );
 }
