@@ -9,7 +9,7 @@ import { normPhone } from "@/lib/nhanh-sync-utils";
 import { isValidVnPhone } from "@/lib/lead-quality";
 import { deleteLeads } from "@/app/(app)/leads/delete-actions";
 import { coDauVetTien } from "@/lib/khach-an-db";
-import type { DonWeb } from "@/lib/web-ket-noi";
+import { tenKhachWeb, type DonWeb } from "@/lib/web-ket-noi";
 import { docGhiChuDonWeb, tinhTongDonWeb } from "@/lib/don-web-thuan";
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -116,7 +116,8 @@ export async function suaDonWeb(leadId: number, input: SuaDonWebInput): Promise<
     await tx
       .update(leads)
       .set({
-        name: ten,
+        // Giữ mã "WEB2026/000001" đầu tên khách (23/10/2026) khi admin sửa tên.
+        name: typeof meta.web_stt === "string" ? tenKhachWeb(meta.web_stt, ten) : ten,
         phone: sdt,
         address: sau.diaChi || null,
         product,

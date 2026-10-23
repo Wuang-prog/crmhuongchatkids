@@ -6,7 +6,7 @@ import { normalizePhone } from "@/lib/phone";
 import { isWholesalePhone } from "@/lib/wholesale";
 import { hangHieuLuc } from "@/lib/hang-thanh-vien";
 import { layDsHangTv } from "@/lib/hang-thanh-vien-db";
-import { cheTen, tenSach, duoiSdt, ghiChuDonWeb, type DonWeb } from "@/lib/web-ket-noi";
+import { cheTen, tenSach, duoiSdt, ghiChuDonWeb, maStt, namVn, tenKhachWeb, type DonWeb } from "@/lib/web-ket-noi";
 
 /** Job nhận đơn web (mặc định HCMAB — Hương Chất Kids). */
 export async function duAnWeb() {
@@ -42,12 +42,24 @@ export async function nhanDonWeb(
       columns: { id: true, status: true },
     });
     const laSi = await isWholesalePhone(phone);
+    // MÃ ĐƠN WEB trong tên khách (23/10/2026): "WEB2026/000001 Anh Tân" — số thứ tự theo job + năm,
+    // cấp trong cùng transaction (đơn trùng mã HCK đã thoát ở trên nên không tốn số). Khách chỉ
+    // để lại SĐT xin gọi lại KHÔNG phải đơn → không cấp số.
+    let maWeb: string | null = null;
+    if (d.loai !== "callback") {
+      const nam = namVn();
+      const r = await tx.execute<{ so: number }>(sql`
+        insert into web_stt (project_id, nam, so) values (${projectId}, ${nam}, 1)
+        on conflict (project_id, nam) do update set so = web_stt.so + 1
+        returning so`);
+      maWeb = maStt(nam, Number(r.rows[0].so));
+    }
     const sanPham = d.sanPham.map((x) => `${x.ten} × ${x.sl}`).join("; ").slice(0, 300);
     const [tao] = await tx
       .insert(leads)
       .values({
         projectId,
-        name: d.ten,
+        name: maWeb ? tenKhachWeb(maWeb, d.ten) : d.ten,
         phone,
         address: d.diaChi || null,
         product: sanPham || (d.loai === "callback" ? "Khách web xin gọi lại" : null),
@@ -57,6 +69,7 @@ export async function nhanDonWeb(
         sourceMeta: {
           tu_web: true,
           web_ma: d.ma,
+          ...(maWeb ? { web_stt: maWeb } : {}),
           web_loai: d.loai,
           web_tong: d.tong,
           web_luc: d.luc,

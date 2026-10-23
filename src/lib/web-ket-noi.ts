@@ -141,3 +141,21 @@ export function duoiSdt(sdt: string): string {
   const d = sdt.replace(/\D/g, "");
   return d.length >= 9 ? d.slice(-9) : "";
 }
+
+/**
+ * MÃ ĐƠN WEB TRONG TÊN KHÁCH (23/10/2026 — chủ: "đơn trên web về thì tên khách hàng sẽ cấu trúc như
+ * này: WEB+ năm/ số thứ tự đơn Tên KH (vd: WEB2026/000001 Anh Tân)"; sang năm 2027 đếm lại từ
+ * WEB2027/000001). Số thứ tự theo job + năm (bảng `web_stt`, lib/web-ket-noi-db.ts).
+ */
+export function maStt(nam: number, stt: number): string {
+  return `WEB${nam}/${String(stt).padStart(6, "0")}`;
+}
+
+export function tenKhachWeb(ma: string, ten: string): string {
+  return `${ma} ${ten.trim()}`.trim();
+}
+
+/** Năm theo giờ Việt Nam (đơn 23:30 ngày 31/12 vẫn thuộc năm cũ). */
+export function namVn(d = new Date()): number {
+  return new Date(d.getTime() + 7 * 3_600_000).getUTCFullYear();
+}

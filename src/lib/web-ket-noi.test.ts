@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cheTen, tenSach, docDonWeb, duoiSdt, ghiChuDonWeb } from "@/lib/web-ket-noi";
+import { cheTen, tenSach, docDonWeb, duoiSdt, ghiChuDonWeb, maStt, namVn, tenKhachWeb } from "@/lib/web-ket-noi";
 
 // Đúng khuôn web huongchatkids.vn gửi (js/app.js — submitOrder, loại "quick").
 const DON = {
@@ -66,5 +66,19 @@ describe("tenSach — tên để web tự điền sau OTP (01/10/2026)", () => {
   it("rỗng / toàn mã → chuỗi rỗng", () => {
     expect(tenSach(null)).toBe("");
     expect(tenSach("KT09.12/3")).toBe("");
+  });
+});
+
+describe("mã đơn web trong tên khách (23/10/2026)", () => {
+  it("WEB2026/000001 Anh Tân", () => {
+    expect(tenKhachWeb(maStt(2026, 1), "Anh Tân")).toBe("WEB2026/000001 Anh Tân");
+    expect(maStt(2027, 1234567)).toBe("WEB2027/1234567");
+  });
+  it("năm theo giờ VN", () => {
+    expect(namVn(new Date("2026-12-31T16:30:00.000Z"))).toBe(2026);
+    expect(namVn(new Date("2026-12-31T17:30:00.000Z"))).toBe(2027);
+  });
+  it("tên sạch bỏ mã đơn web khi web tự điền form", () => {
+    expect(tenSach("WEB2026/000001 Nguyễn Tân")).toBe("Nguyễn Tân");
   });
 });
