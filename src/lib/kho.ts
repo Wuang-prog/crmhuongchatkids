@@ -236,3 +236,55 @@ async function phieuKhoCuaHang(ch: CuaHangJob): Promise<{ ds: PhieuKho[]; loi?: 
   if (!loi) cachePhieu.set(ch.khoa, kq);
   return kq;
 }
+
+export type TongKho = { soMa: number; tongTon: number; tongCoTheBan: number; giaTriTon: number; soMaHet: number; soMaSapHet: number };
+
+/** Tổng hợp tồn của một job (cùng cách tính tab Kho: tồn CRM nếu đã reset, không thì số Nhanh). */
+export async function tongKhoJob(projectId: number): Promise<TongKho | null> {
+  const kq = await tonKhoJob(projectId);
+  if (!kq) return null;
+  let tongTon = 0;
+  let tongCoTheBan = 0;
+  let giaTriTon = 0;
+  let soMaHet = 0;
+  let soMaSapHet = 0;
+  for (const r of kq.ds) {
+    tongTon += r.ton;
+    tongCoTheBan += r.coTheBan;
+    giaTriTon += Math.max(0, r.ton) * r.giaVon;
+    if (r.coTheBan <= 0) soMaHet++;
+    else if (r.coTheBan < 10) soMaSapHet++;
+  }
+  return { soMa: kq.ds.length, tongTon, tongCoTheBan, giaTriTon: Math.round(giaTriTon), soMaHet, soMaSapHet };
+}
+
+/** ẢNH TỒN KHO HẰNG NGÀY (28/10/2026, migration 0089) — cron sync-nhanh-products, ghi đè dòng của ngày. */
+export async function chupTonKhoMoiCuaHang(): Promise<number> {
+  const daLam = new Set<string>();
+  for (const j of await cacJobDungNhanh()) {
+    const ch = await cuaHangCuaJob(j.projectId);
+    if (!ch || daLam.has(ch.khoa)) continue;
+    daLam.add(ch.khoa);
+    const t = await tongKhoJob(j.projectId);
+    if (!t) continue;
+    await db.execute(sql`
+      insert into ton_kho_chup (khoa, ngay, so_ma, tong_ton, tong_co_the_ban, gia_tri_ton, so_ma_het, so_ma_sap_het, luc)
+      values (${ch.khoa}, (now() at time zone 'Asia/Ho_Chi_Minh')::date, ${t.soMa}, ${t.tongTon}, ${t.tongCoTheBan}, ${t.giaTriTon}, ${t.soMaHet}, ${t.soMaSapHet}, now())
+      on conflict (khoa, ngay) do update set so_ma = excluded.so_ma, tong_ton = excluded.tong_ton, tong_co_the_ban = excluded.tong_co_the_ban,
+        gia_tri_ton = excluded.gia_tri_ton, so_ma_het = excluded.so_ma_het, so_ma_sap_het = excluded.so_ma_sap_het, luc = now()`);
+  }
+  return daLam.size;
+}
+
+/** Ảnh tồn cuối một ngày (hoặc ngày gần nhất trước đó trong 7 ngày). null = chưa có ảnh. */
+export async function anhTonNgay(projectId: number, ngay: string): Promise<(TongKho & { ngay: string }) | null> {
+  const ch = await cuaHangCuaJob(projectId);
+  if (!ch) return null;
+  const r = await db.execute<{ ngay: string; so_ma: number; tong_ton: number; tong_co_the_ban: number; gia_tri_ton: string; so_ma_het: number; so_ma_sap_het: number }>(sql`
+    select ngay::text, so_ma, tong_ton, tong_co_the_ban, gia_tri_ton, so_ma_het, so_ma_sap_het from ton_kho_chup
+    where khoa = ${ch.khoa} and ngay <= ${ngay}::date and ngay > ${ngay}::date - 7 order by ngay desc limit 1`);
+  const x = r.rows[0];
+  return x
+    ? { ngay: x.ngay, soMa: x.so_ma, tongTon: x.tong_ton, tongCoTheBan: x.tong_co_the_ban, giaTriTon: Number(x.gia_tri_ton), soMaHet: x.so_ma_het, soMaSapHet: x.so_ma_sap_het }
+    : null;
+}

@@ -44,7 +44,7 @@ const sdtSql = sql.raw(`nullif(regexp_replace(coalesce(l.phone, ''), '[^0-9]', '
 export type TrangThaiDon = { status: string; nhan: string; soDon: number; tien: number };
 
 /** Mọi đơn Nhanh LÊN trong kỳ theo trạng thái (gồm cả huỷ/hoàn — để tính tỷ lệ huỷ). */
-async function donTheoTrangThai(projectId: number, ky: Pick<Ky, "from" | "to">, user: Pick<User, "role">): Promise<TrangThaiDon[]> {
+export async function donTheoTrangThai(projectId: number, ky: Pick<Ky, "from" | "to">, user: Pick<User, "role">): Promise<TrangThaiDon[]> {
   const r = await db.execute<{ status: string; so_don: number; tien: string | null }>(sql`
     select s.status::text as status, count(*)::int as so_don, sum(${tienHangDonSql("s")})::bigint as tien
     from shipping_orders s
@@ -65,7 +65,7 @@ async function donTheoTrangThai(projectId: number, ky: Pick<Ky, "from" | "to">, 
 const LANDING = sql.raw(
   `((coalesce(l.source_meta->>'imported','') <> 'true' or l.source_meta->>'import_source' = 'sheet') and coalesce(l.source_meta->>'tu_hop_thu','') <> 'true')`,
 );
-async function phieuLead(projectId: number, ky: Pick<Ky, "from" | "to">, user: Pick<User, "role">) {
+export async function phieuLead(projectId: number, ky: Pick<Ky, "from" | "to">, user: Pick<User, "role">) {
   const r = await db.execute<{ landing: number; da_mua: number; tu_choi: number; hop_thu: number }>(sql`
     select count(*) filter (where ${LANDING})::int as landing,
            count(*) filter (where ${LANDING} and l.status in ('chot', 'len_don'))::int as da_mua,
@@ -81,7 +81,7 @@ async function phieuLead(projectId: number, ky: Pick<Ky, "from" | "to">, user: P
 }
 
 /** Khách mua trong kỳ: mới (chưa từng có đơn thành công trước kỳ) / quay lại — theo SĐT. */
-async function khachMoiCu(projectId: number, ky: Pick<Ky, "from" | "to">, user: Pick<User, "role">) {
+export async function khachMoiCu(projectId: number, ky: Pick<Ky, "from" | "to">, user: Pick<User, "role">) {
   const r = await db.execute<{ moi: number; cu: number }>(sql`
     with ky as (
       select distinct ${sdtSql} as sdt

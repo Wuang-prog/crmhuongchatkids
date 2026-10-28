@@ -12,7 +12,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { jsonError } from "@/lib/api";
 import { dongBoSanPhamNgay } from "@/lib/nhanh-product-sync";
 import { dongBoDiaGioiV2NeuCu } from "@/lib/dia-gioi-v2";
-import { dongBoKhoMoiCuaHang } from "@/lib/kho";
+import { chupTonKhoMoiCuaHang, dongBoKhoMoiCuaHang } from "@/lib/kho";
 
 function secretMatches(given: string, expected: string): boolean {
   const g = Buffer.from(given);
@@ -34,6 +34,8 @@ export async function GET(req: NextRequest) {
   await dongBoDiaGioiV2NeuCu().catch((e) => console.error("[cron] đồng bộ địa giới v2 lỗi:", e));
   // Sổ tồn kho CRM (19/10/2026, lib/kho-crm.ts): ghi đơn mới giao thành công + phiếu Nhanh.
   await dongBoKhoMoiCuaHang().catch((e) => console.error("[cron] đồng bộ sổ kho lỗi:", e));
+  // Ảnh tồn kho hằng ngày (28/10/2026, mục So sánh tháng): ghi đè dòng của ngày.
+  await chupTonKhoMoiCuaHang().catch((e) => console.error("[cron] chụp tồn kho lỗi:", e));
   // Lỗi phía Nhanh KHÔNG trả 500: cron nào cũng gọi bằng `curl -f`, 500 chỉ khiến log
   // đầy chữ "exit 22" mà không nói được lỗi gì. Trả 200 kèm ok:false + lý do nguyên văn.
   await ghiNhipCron("sync-nhanh-products", true);

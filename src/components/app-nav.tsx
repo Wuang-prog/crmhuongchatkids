@@ -50,6 +50,7 @@ import {
   ShieldAlert,
   Warehouse,
   MessageCircleMore,
+  GitCompareArrows,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -138,6 +139,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/reports/overview", label: "Tổng quan", Icon: LayoutGrid },
         // 02/10/2026 — báo cáo cho chủ: doanh thu, chi phí, SP bán chạy/chậm, nhân viên + Excel.
         { href: "/bao-cao-tong-the", label: "Báo cáo tổng thể", Icon: ClipboardList },
+        // 28/10/2026 — tháng này vs cùng kỳ tháng trước + đánh giá (lib/so-sanh-thang*.ts).
+        { href: "/so-sanh-thang", label: "So sánh tháng", Icon: GitCompareArrows },
         { href: "/reports/monthly", label: "Doanh số", Icon: ChartColumn },
         // 05/10/2026 — doanh thu Shopee (đơn sàn kéo từ Nhanh), nguồn tách riêng.
         { href: "/doanh-thu-shopee", label: "Doanh thu Shopee", Icon: Store },
@@ -215,6 +218,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/reports/overview", label: "Tổng quan", Icon: LayoutGrid },
         // 02/10/2026 — báo cáo cho chủ: doanh thu, chi phí, SP bán chạy/chậm, nhân viên + Excel.
         { href: "/bao-cao-tong-the", label: "Báo cáo tổng thể", Icon: ClipboardList },
+        // 28/10/2026 — tháng này vs cùng kỳ tháng trước + đánh giá (lib/so-sanh-thang*.ts).
+        { href: "/so-sanh-thang", label: "So sánh tháng", Icon: GitCompareArrows },
         { href: "/reports/monthly", label: "Doanh số", Icon: ChartColumn },
         // 05/10/2026 — doanh thu Shopee (đơn sàn kéo từ Nhanh), nguồn tách riêng.
         { href: "/doanh-thu-shopee", label: "Doanh thu Shopee", Icon: Store },
