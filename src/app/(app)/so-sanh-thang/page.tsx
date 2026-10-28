@@ -10,6 +10,9 @@ import { PageHeader } from "@/components/page-header";
 import { NoProject } from "@/components/no-project";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { goiYKeHoach, tienDoKeHoach } from "@/lib/ke-hoach-thang";
+import { DatMucTieu } from "./dat-muc-tieu";
+import { TienDoKeHoachKhoi } from "./tien-do-ke-hoach";
 
 export const metadata = { title: "So sánh tháng · HC CRM" };
 
@@ -60,7 +63,13 @@ export default async function SoSanhThangPage({ searchParams }: { searchParams: 
     const d = new Date(Date.UTC(y, m - 1 - i, 1));
     return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
   });
-  const s = await soSanhThang(project.id, thang, user);
+  // Tháng đang chạy: thêm Tiến độ kế hoạch + Đặt mục tiêu tháng tới (28/10/2026, lib/ke-hoach-thang.ts).
+  const laThangNay = thang === hienTai;
+  const [s, tienDo, goiY] = await Promise.all([
+    soSanhThang(project.id, thang, user),
+    laThangNay ? tienDoKeHoach(project.id, user) : Promise.resolve(null),
+    laThangNay ? goiYKeHoach(project.id, user) : Promise.resolve(null),
+  ]);
   const k = s.khoang;
   const nhanNay = `T${Number(thang.slice(5))}/${thang.slice(0, 4)}`;
   const nhanTruoc = `T${Number(k.thangTruoc.slice(5))}/${k.thangTruoc.slice(0, 4)}`;
@@ -145,6 +154,9 @@ export default async function SoSanhThangPage({ searchParams }: { searchParams: 
           </section>
         ))}
       </div>
+
+      {tienDo && <TienDoKeHoachKhoi t={tienDo} />}
+      {goiY && <DatMucTieu g={goiY} projectId={project.id} laAdmin={user.role === "admin"} />}
 
       {/* Bảng đầy đủ */}
       <section className="hc-panel p-3">

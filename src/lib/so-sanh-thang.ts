@@ -40,7 +40,7 @@ async function viecCham(projectId: number, k: Khoang): Promise<{ denHan: number;
   return { denHan: Number(r.rows[0]?.den_han ?? 0), daLam: Number(r.rows[0]?.da_lam ?? 0) };
 }
 
-async function soLieuKhoang(projectId: number, k: Khoang, user: Pick<User, "role">, giaVonPt: number | null, coSan: boolean) {
+export async function soLieuKhoang(projectId: number, k: Khoang, user: Pick<User, "role">, giaVonPt: number | null, coSan: boolean) {
   const n = kyThanhNgay(k.from, k.to);
   const [dt, tt, lead, khach, cp, sl, cham, san] = await Promise.all([
     doanhThuDonNhanh(projectId, k.from, k.to, user),
