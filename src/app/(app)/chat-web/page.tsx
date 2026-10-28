@@ -4,7 +4,7 @@ import { requireUser } from "@/lib/auth";
 import { getSelectedProject, requireRolePage } from "@/lib/scope";
 import { duAnWeb } from "@/lib/web-ket-noi-db";
 import { chatWebSanSang, xemPhienWeb } from "@/lib/web-chat";
-import { danhDauDaDoc, dsPhienDb, luuTin, phienCuaJob, tinCuaPhien } from "@/lib/web-chat-db";
+import { danhDauDaDoc, dsPhienDb, luuTin, phienCuaJob, tinCuaKhoa } from "@/lib/web-chat-db";
 import { laPhien, trangGon } from "@/lib/web-chat-thuan";
 import { formatDateTime } from "@/lib/format";
 import { PageHeader } from "@/components/page-header";
@@ -45,19 +45,20 @@ export default async function ChatWebPage({ searchParams }: { searchParams: Prom
   const ds = await dsPhienDb(duAn.id, q);
   const phien = laPhien(sp.p) ? sp.p : null;
   const chon = phien ? await phienCuaJob(duAn.id, phien) : null;
-  let tin: Awaited<ReturnType<typeof tinCuaPhien>> = [];
+  let tin: Awaited<ReturnType<typeof tinCuaKhoa>> = [];
   let loi: string | null = null;
   if (chon) {
     try {
-      await luuTin(chon.phien, await xemPhienWeb(chon.phien));
-      await danhDauDaDoc(chon.phien);
+      // Gom theo SĐT (28/10/2026): web trả TOÀN BỘ tin mọi phiên cùng SĐT.
+      await luuTin(chon.phienMoiNhat, await xemPhienWeb(chon.phienMoiNhat));
+      await danhDauDaDoc(duAn.id, chon.khoa);
     } catch (e) {
       loi = (e as Error).message.slice(0, 160);
     }
-    tin = await tinCuaPhien(chon.phien);
+    tin = await tinCuaKhoa(duAn.id, chon.khoa);
   }
   const href = (p?: string) => `/chat-web?${new URLSearchParams({ ...(p ? { p } : {}), ...(q ? { q } : {}) })}`;
-  const dongChon = ds.find((d) => d.phien === chon?.phien);
+  const dongChon = ds.find((d) => d.khoa === chon?.khoa);
 
   return (
     <div className="space-y-3">
@@ -74,8 +75,8 @@ export default async function ChatWebPage({ searchParams }: { searchParams: Prom
           <ul className="min-h-0 flex-1 divide-y overflow-y-auto">
             {ds.length === 0 && <li className="text-muted-foreground p-3 text-sm">Chưa có cuộc chat nào.</li>}
             {ds.map((d) => (
-              <li key={d.phien}>
-                <Link href={href(d.phien)} className={cn("block px-3 py-2.5 hover:bg-muted/50", d.phien === chon?.phien && "bg-primary/8")}>
+              <li key={d.khoa}>
+                <Link href={href(d.phien)} className={cn("block px-3 py-2.5 hover:bg-muted/50", d.khoa === chon?.khoa && "bg-primary/8")}>
                   <div className="flex items-center gap-2">
                     <span className={cn("min-w-0 flex-1 truncate text-sm", d.chuaDoc > 0 ? "font-bold" : "font-medium")}>
                       {d.ten || d.tenKhach || "Khách chưa để tên"}
@@ -90,6 +91,7 @@ export default async function ChatWebPage({ searchParams }: { searchParams: Prom
                     {d.sdt && <span className="tabular-nums">{d.sdt}</span>}
                     {d.tinCuoiLuc && <span>{formatDateTime(d.tinCuoiLuc)}</span>}
                     {d.trang && <span className="truncate">· {trangGon(d.trang)}</span>}
+                    {d.soPhien > 1 && <span title="Cùng SĐT chat từ nhiều máy — đã gom 1 ô">· {d.soPhien} máy</span>}
                   </p>
                 </Link>
               </li>
@@ -121,7 +123,7 @@ export default async function ChatWebPage({ searchParams }: { searchParams: Prom
                   <span className="text-muted-foreground text-xs">SĐT chưa có hồ sơ trong CRM</span>
                 ) : null}
               </div>
-              <KhungChat key={chon.phien} phien={chon.phien} tinBanDau={tin} loiBanDau={loi} />
+              <KhungChat key={chon.khoa} phien={chon.phienMoiNhat} tinBanDau={tin} loiBanDau={loi} />
             </>
           )}
         </section>

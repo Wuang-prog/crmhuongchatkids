@@ -52,8 +52,14 @@ export async function luuTin(phien: string, ds: TinWeb[]): Promise<number> {
   return r.rowCount ?? 0;
 }
 
+// GOM THEO SĐT (28/10/2026, migration 0088): mỗi Ô CHAT = một `khoa` ('sdt:<9 số>' hoặc mã phiên khi chưa có
+// SĐT). Danh sách: 1 dòng / khoa, phiên đại diện = phiên khách nhắn gần nhất (web trả lời vào phiên khách đang
+// dùng gần nhất dù gọi bằng phiên nào). Tin của ô = tin MỌI phiên cùng khoa.
 export type DongPhien = {
+  khoa: string;
+  /** Phiên khách nhắn gần nhất của ô — dùng gọi web (xem / trả lời). */
   phien: string;
+  soPhien: number;
   ten: string | null;
   sdt: string | null;
   trang: string | null;
@@ -67,16 +73,34 @@ export type DongPhien = {
 };
 
 export async function dsPhienDb(projectId: number, q = ""): Promise<DongPhien[]> {
-  const tim = q.trim().length >= 2 ? sql`and (p.ten ilike ${`%${q.trim()}%`} or p.sdt ilike ${`%${q.trim()}%`} or p.tin_cuoi ilike ${`%${q.trim()}%`})` : sql``;
+  const t = q.trim();
+  const tim =
+    t.length >= 2
+      ? sql`and exists (select 1 from web_chat_phien y where y.project_id = ${projectId} and y.khoa = m.khoa
+             and (y.ten ilike ${`%${t}%`} or y.sdt ilike ${`%${t}%`} or y.tin_cuoi ilike ${`%${t}%`}))`
+      : sql``;
   const r = await db.execute<{
-    phien: string; ten: string | null; sdt: string | null; trang: string | null; so_tin: number; chua_doc: number;
-    tin_cuoi: string | null; tin_cuoi_tu: string | null; tin_cuoi_luc: string | null; lead_id: number | null; ten_khach: string | null;
+    khoa: string; phien: string; so_phien: number; ten: string | null; sdt: string | null; trang: string | null; so_tin: number;
+    chua_doc: number; tin_cuoi: string | null; tin_cuoi_tu: string | null; tin_cuoi_luc: string | null; lead_id: number | null; ten_khach: string | null;
   }>(sql`
-    select p.*, l.name as ten_khach from web_chat_phien p left join leads l on l.id = p.lead_id
-    where p.project_id = ${projectId} ${tim}
-    order by p.tin_cuoi_luc desc nulls last limit 200`);
+    with m as (
+      select distinct on (khoa) * from web_chat_phien where project_id = ${projectId}
+      order by khoa, tin_cuoi_luc desc nulls last
+    ), g as (
+      select khoa, count(*)::int as so_phien, sum(so_tin)::int as so_tin, sum(chua_doc)::int as chua_doc, max(lead_id) as lead_id,
+             (array_agg(ten order by tin_cuoi_luc desc nulls last) filter (where coalesce(ten, '') <> ''))[1] as ten,
+             (array_agg(sdt order by tin_cuoi_luc desc nulls last) filter (where coalesce(sdt, '') <> ''))[1] as sdt
+      from web_chat_phien where project_id = ${projectId} group by khoa
+    )
+    select m.khoa, m.phien, g.so_phien, coalesce(g.ten, m.ten) as ten, coalesce(g.sdt, m.sdt) as sdt, m.trang, g.so_tin, g.chua_doc,
+           m.tin_cuoi, m.tin_cuoi_tu, m.tin_cuoi_luc, g.lead_id, l.name as ten_khach
+    from m join g on g.khoa = m.khoa left join leads l on l.id = g.lead_id
+    where true ${tim}
+    order by m.tin_cuoi_luc desc nulls last limit 200`);
   return r.rows.map((x) => ({
+    khoa: x.khoa,
     phien: x.phien,
+    soPhien: Number(x.so_phien) || 1,
     ten: x.ten,
     sdt: x.sdt,
     trang: x.trang,
@@ -92,29 +116,49 @@ export async function dsPhienDb(projectId: number, q = ""): Promise<DongPhien[]>
 
 export type DongTin = { ma: string; luc: string; tu: string; noiDung: string; nv: string | null; dk: Record<string, unknown> | null };
 
-export async function tinCuaPhien(phien: string, sauMs = 0): Promise<DongTin[]> {
+/** Tin của CẢ Ô (mọi phiên cùng khoa), bỏ trùng theo mã. */
+export async function tinCuaKhoa(projectId: number, khoa: string, sauMs = 0): Promise<DongTin[]> {
   const r = await db.execute<{ ma: string; luc: string; tu: string; noi_dung: string; nv: string | null; dk: Record<string, unknown> | null }>(sql`
-    select ma, luc, tu, noi_dung, nv, dk from web_chat_tin
-    where phien = ${phien} ${sauMs ? sql`and luc > ${new Date(sauMs).toISOString()}::timestamptz` : sql``}
-    order by luc, created_at limit 1000`);
+    select t.ma, t.luc, t.tu, t.noi_dung, t.nv, t.dk from web_chat_tin t
+    where t.phien in (select phien from web_chat_phien where project_id = ${projectId} and khoa = ${khoa})
+      ${sauMs ? sql`and t.luc > ${new Date(sauMs).toISOString()}::timestamptz` : sql``}
+    order by t.luc, t.created_at limit 2000`);
   return r.rows.map((x) => ({ ma: x.ma, luc: new Date(x.luc).toISOString(), tu: x.tu, noiDung: x.noi_dung, nv: x.nv, dk: x.dk }));
 }
 
-export async function phienCuaJob(projectId: number, phien: string): Promise<{ phien: string; ten: string | null; sdt: string | null; leadId: number | null } | null> {
-  const r = await db.execute<{ phien: string; ten: string | null; sdt: string | null; lead_id: number | null }>(sql`
-    select phien, ten, sdt, lead_id from web_chat_phien where phien = ${phien} and project_id = ${projectId}`);
+/** Phiên thuộc job web → ô của nó (khoa) + phiên khách nhắn gần nhất của ô (để gọi web). */
+export async function phienCuaJob(
+  projectId: number,
+  phien: string,
+): Promise<{ phien: string; phienMoiNhat: string; khoa: string; ten: string | null; sdt: string | null; leadId: number | null } | null> {
+  const r = await db.execute<{ phien: string; khoa: string; ten: string | null; sdt: string | null; lead_id: number | null; moi_nhat: string }>(sql`
+    select p.phien, p.khoa,
+           (select ten from web_chat_phien y where y.project_id = p.project_id and y.khoa = p.khoa and coalesce(y.ten, '') <> '' order by y.tin_cuoi_luc desc nulls last limit 1) as ten,
+           (select sdt from web_chat_phien y where y.project_id = p.project_id and y.khoa = p.khoa and coalesce(y.sdt, '') <> '' order by y.tin_cuoi_luc desc nulls last limit 1) as sdt,
+           (select max(lead_id) from web_chat_phien y where y.project_id = p.project_id and y.khoa = p.khoa) as lead_id,
+           (select phien from web_chat_phien y where y.project_id = p.project_id and y.khoa = p.khoa order by y.tin_cuoi_luc desc nulls last limit 1) as moi_nhat
+    from web_chat_phien p where p.phien = ${phien} and p.project_id = ${projectId}`);
   const x = r.rows[0];
-  return x ? { phien: x.phien, ten: x.ten, sdt: x.sdt, leadId: x.lead_id == null ? null : Number(x.lead_id) } : null;
+  return x
+    ? { phien: x.phien, phienMoiNhat: x.moi_nhat, khoa: x.khoa, ten: x.ten, sdt: x.sdt, leadId: x.lead_id == null ? null : Number(x.lead_id) }
+    : null;
 }
 
-export async function danhDauDaDoc(phien: string): Promise<void> {
-  await db.execute(sql`update web_chat_phien set chua_doc = 0 where phien = ${phien}`);
+/** Đã đọc cả ô (mọi phiên cùng khoa). */
+export async function danhDauDaDoc(projectId: number, khoa: string): Promise<void> {
+  await db.execute(sql`update web_chat_phien set chua_doc = 0 where project_id = ${projectId} and khoa = ${khoa}`);
 }
 
-/** Tổng số cuộc chat còn tin chưa đọc (số đỏ trên menu). */
+/** Số Ô chat còn tin chưa đọc (số đỏ trên menu). */
 export async function demChuaDocWeb(projectId: number): Promise<number> {
-  const r = await db.execute<{ n: number }>(sql`select count(*)::int as n from web_chat_phien where project_id = ${projectId} and chua_doc > 0`);
+  const r = await db.execute<{ n: number }>(sql`select count(distinct khoa)::int as n from web_chat_phien where project_id = ${projectId} and chua_doc > 0`);
   return Number(r.rows[0]?.n ?? 0);
+}
+
+/** Khoá ô của một phiên (webhook — tag báo đẩy theo ô). */
+export async function khoaCuaPhien(phien: string): Promise<string> {
+  const r = await db.execute<{ khoa: string }>(sql`select khoa from web_chat_phien where phien = ${phien}`);
+  return r.rows[0]?.khoa ?? phien;
 }
 
 /** Cộng số tin chưa đọc + số tin, cập nhật tin cuối (webhook). */

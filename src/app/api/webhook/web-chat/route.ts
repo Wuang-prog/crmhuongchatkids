@@ -6,7 +6,7 @@ import { after, NextRequest, NextResponse } from "next/server";
 import { ghiNhipCron } from "@/lib/cron-heartbeat";
 import { duAnWeb } from "@/lib/web-ket-noi-db";
 import { docTin, laPhien, tomTatTin, type TinWeb } from "@/lib/web-chat-thuan";
-import { capNhatSauTin, luuPhien, luuTin, nguoiNhanChatWeb } from "@/lib/web-chat-db";
+import { capNhatSauTin, khoaCuaPhien, luuPhien, luuTin, nguoiNhanChatWeb } from "@/lib/web-chat-db";
 import { guiThongBao } from "@/lib/thong-bao/gui";
 
 const TOI_DA_BYTE = 256 * 1024;
@@ -36,10 +36,12 @@ export async function POST(req: NextRequest) {
 
   const ds: TinWeb[] = [docTin(raw.tin), ...(Array.isArray(raw.tinThem) ? raw.tinThem.map(docTin) : [])].filter((t): t is TinWeb => t != null);
   const khach = (raw.khach ?? {}) as Record<string, unknown>;
+  // Gom theo SĐT (28/10/2026): tin_moi → khach.sdt; tin_nv → trường "sdt" ở gốc. Phiên mới cùng SĐT tự vào ô cũ.
+  const sdtTho = typeof khach.sdt === "string" ? khach.sdt : typeof raw.sdt === "string" ? raw.sdt : "";
   await luuPhien(duAn.id, {
     phien,
     ten: typeof khach.ten === "string" ? khach.ten.trim().slice(0, 120) : "",
-    sdt: typeof khach.sdt === "string" ? khach.sdt.replace(/[^\d+]/g, "").slice(0, 20) : "",
+    sdt: sdtTho.replace(/[^\d+]/g, "").slice(0, 20),
     trang: typeof khach.trang === "string" ? khach.trang.slice(0, 500) : "",
   });
   const moi = await luuTin(phien, ds);
@@ -51,13 +53,14 @@ export async function POST(req: NextRequest) {
   if (tinKhach > 0) {
     const tin = ds.find((t) => t.tu === "khach")!;
     const ten = (typeof khach.ten === "string" && khach.ten.trim()) || "Khách web";
+    const khoa = await khoaCuaPhien(phien);
     after(async () => {
       try {
         const ids = await nguoiNhanChatWeb(duAn.id);
         await guiThongBao(
           ids.map((userId) => ({
             userId,
-            noiDung: { tieuDe: `💬 Chat web · ${ten}`, noiDung: tomTatTin(tin.noiDung, tin.dk).slice(0, 140) || "Tin mới", url: `/chat-web?p=${phien}`, tag: `web-chat-${phien}` },
+            noiDung: { tieuDe: `💬 Chat web · ${ten}`, noiDung: tomTatTin(tin.noiDung, tin.dk).slice(0, 140) || "Tin mới", url: `/chat-web?p=${phien}`, tag: `web-chat-${khoa}` },
           })),
           "tin_moi",
         );

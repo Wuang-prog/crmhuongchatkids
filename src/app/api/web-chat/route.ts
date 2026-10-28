@@ -5,7 +5,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { jsonError, requireApiUser } from "@/lib/api";
 import { duAnWeb } from "@/lib/web-ket-noi-db";
 import { xemPhienWeb } from "@/lib/web-chat";
-import { danhDauDaDoc, luuTin, phienCuaJob, tinCuaPhien } from "@/lib/web-chat-db";
+import { danhDauDaDoc, luuTin, phienCuaJob, tinCuaKhoa } from "@/lib/web-chat-db";
 import { laPhien } from "@/lib/web-chat-thuan";
 
 export async function GET(req: NextRequest) {
@@ -15,13 +15,15 @@ export async function GET(req: NextRequest) {
   const sau = Number(req.nextUrl.searchParams.get("sau")) || 0;
   if (!laPhien(phien)) return jsonError(400, "phien_sai");
   const duAn = await duAnWeb();
-  if (!duAn || !(await phienCuaJob(duAn.id, phien))) return jsonError(404, "khong_thay");
+  const o = duAn ? await phienCuaJob(duAn.id, phien) : null;
+  if (!duAn || !o) return jsonError(404, "khong_thay");
   let loi: string | null = null;
   try {
-    await luuTin(phien, await xemPhienWeb(phien, sau || undefined));
-    await danhDauDaDoc(phien);
+    // Gom theo SĐT (28/10/2026): xem bằng phiên nào cũng trả tin MỌI phiên cùng SĐT.
+    await luuTin(o.phienMoiNhat, await xemPhienWeb(o.phienMoiNhat, sau || undefined));
+    await danhDauDaDoc(duAn.id, o.khoa);
   } catch (e) {
     loi = (e as Error).message.slice(0, 160);
   }
-  return NextResponse.json({ ok: true, tin: await tinCuaPhien(phien, sau), loi });
+  return NextResponse.json({ ok: true, tin: await tinCuaKhoa(duAn.id, o.khoa, sau), loi });
 }
