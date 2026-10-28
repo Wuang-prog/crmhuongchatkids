@@ -1,5 +1,5 @@
 import "server-only";
-import { docPhien, docTin, type PhienWeb, type TinWeb } from "@/lib/web-chat-thuan";
+import { docDanhMucWeb, docPhien, docTin, GOC_WEB, type PhienWeb, type SpWeb, type TinWeb } from "@/lib/web-chat-thuan";
 
 // ════════════════════════════════════════════════════════════════════════════
 // CHAT WEBSITE — GỌI API WEB huongchatkids.vn (28/10/2026, tài liệu shop "Gui nguoi code CRM - chat
@@ -45,4 +45,19 @@ export async function traLoiWeb(phien: string, nv: string, noiDung: string, dinh
 
 export async function dangKyWebhookWeb(url: string): Promise<void> {
   await goi("webhook", { url });
+}
+
+let danhMuc: { at: number; ds: SpWeb[] } | null = null;
+
+/** Danh mục SP web (js/data.js công khai), nhớ 30 phút. Lỗi mạng → dùng bản cũ nếu có. */
+export async function dsSanPhamWeb(): Promise<SpWeb[]> {
+  if (danhMuc && Date.now() - danhMuc.at < 30 * 60_000) return danhMuc.ds;
+  try {
+    const res = await fetch(`${GOC_WEB}/js/data.js`, { cache: "no-store", signal: AbortSignal.timeout(20_000) });
+    const ds = docDanhMucWeb(await res.text());
+    if (ds.length) danhMuc = { at: Date.now(), ds };
+  } catch (e) {
+    console.error("[web-chat] tải danh mục SP web lỗi", (e as Error).message);
+  }
+  return danhMuc?.ds ?? [];
 }

@@ -66,7 +66,8 @@ export function docPhien(raw: unknown): PhienWeb | null {
 
 export type DinhKem =
   | { kieu: "anh" | "video"; url: string }
-  | { kieu: "sp"; id: string }
+  /** Thẻ SP (28/10/2026: web gửi kèm ten / gia / anh — thẻ cũ chỉ có id). link = product.html?id=. */
+  | { kieu: "sp"; id: string; ten: string | null; gia: number | null; anh: string | null; link: string }
   | { kieu: "don"; ma: string; tong: number | null; trangThai: string }
   | { kieu: "khac"; moTa: string };
 
@@ -78,7 +79,20 @@ export function docDinhKem(dk: Record<string, unknown> | null): DinhKem | null {
   const tuyetDoi = (u: string) => (/^https?:\/\//.test(u) ? u : `${GOC_WEB}${u.startsWith("/") ? "" : "/"}${u}`);
   if ((loai === "anh" || loai === "img" || loai === "image") && url) return { kieu: "anh", url: tuyetDoi(url) };
   if (loai === "video" && url) return { kieu: "video", url: tuyetDoi(url) };
-  if (loai === "sp") return { kieu: "sp", id: chuoi(dk.id, 60) };
+  if (loai === "sp") {
+    const id = chuoi(dk.id, 60);
+    const anh = chuoi(dk.anh, 1000).trim();
+    const gia = dk.gia == null || dk.gia === "" ? null : so(dk.gia);
+    return {
+      kieu: "sp",
+      id,
+      ten: chuoi(dk.ten, 200).trim() || null,
+      gia: gia && gia > 0 ? gia : null,
+      // "img/…" → https://huongchatkids.vn/img/… ; link tuyệt đối giữ nguyên.
+      anh: anh ? tuyetDoi(anh) : null,
+      link: `${GOC_WEB}/product.html?id=${encodeURIComponent(id)}`,
+    };
+  }
   if (loai === "don") {
     const tong = dk.tong == null ? null : so(dk.tong);
     return { kieu: "don", ma: chuoi(dk.ma ?? dk.id, 60), tong, trangThai: chuoi(dk.trangThai ?? dk.tt, 60) };
@@ -95,7 +109,7 @@ export function tomTatTin(noiDung: string, dk: Record<string, unknown> | null): 
   if (!d) return "";
   if (d.kieu === "anh") return "📷 Ảnh";
   if (d.kieu === "video") return "🎬 Video";
-  if (d.kieu === "sp") return "🛍️ Thẻ sản phẩm";
+  if (d.kieu === "sp") return d.ten ? `🛍️ ${d.ten}` : "🛍️ Thẻ sản phẩm";
   if (d.kieu === "don") return `🧾 Đơn ${d.ma}`;
   return "📎 Đính kèm";
 }
@@ -111,3 +125,33 @@ export function trangGon(trang: string): string {
 
 /** Vai trò làm chat website (28/10/2026): admin + QL / CSKH / Sale page. */
 export const VAI_TRO_CHAT_WEB = ["admin", "ql", "cskh", "sale_page"];
+
+export type SpWeb = { id: string; ten: string; gia: number | null; anh: string | null };
+
+/**
+ * DANH MỤC SẢN PHẨM WEB (28/10/2026) — đọc `window.PRODUCTS = [...]` (JSON một dòng) trong
+ * https://huongchatkids.vn/js/data.js để nhân viên chọn thẻ sản phẩm gửi khách. Ảnh = thumb (nhẹ) → image.
+ */
+export function docDanhMucWeb(js: string): SpWeb[] {
+  const i = js.indexOf("window.PRODUCTS");
+  if (i < 0) return [];
+  const dau = js.indexOf("[", i);
+  const het = js.indexOf("\n", dau);
+  const doan = js.slice(dau, het < 0 ? undefined : het).trim().replace(/;\s*$/, "");
+  let ds: unknown;
+  try {
+    ds = JSON.parse(doan);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(ds)) return [];
+  return ds
+    .map((p: Record<string, unknown>) => {
+      const id = chuoi(p.id, 60).trim();
+      const ten = (chuoi(p.short, 200) || chuoi(p.name, 200)).trim();
+      const anh = (chuoi(p.thumb, 500) || chuoi(p.image, 500)).trim();
+      const gia = so(p.price);
+      return { id, ten, gia: gia > 0 ? gia : null, anh: anh || null };
+    })
+    .filter((p) => p.id && p.ten);
+}

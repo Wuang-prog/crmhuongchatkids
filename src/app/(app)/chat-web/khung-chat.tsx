@@ -8,9 +8,10 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { formatDateTime, formatMoney } from "@/lib/format";
-import { docDinhKem, GOC_WEB } from "@/lib/web-chat-thuan";
+import { docDinhKem } from "@/lib/web-chat-thuan";
 import type { DongTin } from "@/lib/web-chat-db";
 import { traLoiChatWeb } from "./actions";
+import { ChonTheSp } from "./chon-the-sp";
 
 const NHAN_TU: Record<string, string> = { khach: "Khách", nv: "Nhân viên", "tu-dong": "Trả lời tự động", "he-thong": "Hệ thống" };
 
@@ -99,11 +100,27 @@ export function KhungChat({ phien, tinBanDau, loiBanDau }: { phien: string; tinB
                   </a>
                 )}
                 {dk?.kieu === "video" && <video src={dk.url} controls className="mt-1 max-h-60 rounded-lg" />}
-                {dk?.kieu === "sp" && (
-                  <a href={`${GOC_WEB}/?sp=${encodeURIComponent(dk.id)}`} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1.5 rounded-md border bg-white/10 px-2 py-1 text-xs">
-                    <ShoppingBag className="size-3.5" aria-hidden /> Thẻ sản phẩm · mã {dk.id}
-                  </a>
-                )}
+                {dk?.kieu === "sp" &&
+                  (dk.ten || dk.anh ? (
+                    // Thẻ SP đầy đủ (web gửi ten/gia/anh từ 28/10/2026): ảnh + tên + giá + Xem trên web.
+                    <div className="bg-card text-foreground mt-1 flex w-64 max-w-full gap-2 rounded-xl border p-2">
+                      {dk.anh && (
+                        // eslint-disable-next-line @next/next/no-img-element -- ảnh ngoài (huongchatkids.vn)
+                        <img src={dk.anh} alt="" className="size-16 shrink-0 rounded-lg object-cover" />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p className="line-clamp-2 text-xs font-semibold">{dk.ten ?? `Sản phẩm ${dk.id}`}</p>
+                        {dk.gia != null && <p className="text-primary text-xs font-bold tabular-nums">{formatMoney(dk.gia)}</p>}
+                        <a href={dk.link} target="_blank" rel="noreferrer" className="text-primary mt-1 inline-flex items-center gap-1 text-[11px] font-medium hover:underline">
+                          <ShoppingBag className="size-3" aria-hidden /> Xem trên web
+                        </a>
+                      </div>
+                    </div>
+                  ) : (
+                    <a href={dk.link} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1.5 rounded-md border bg-white/10 px-2 py-1 text-xs">
+                      <ShoppingBag className="size-3.5" aria-hidden /> Sản phẩm {dk.id}
+                    </a>
+                  ))}
                 {dk?.kieu === "don" && (
                   <span className="mt-1 inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs">
                     <Receipt className="size-3.5" aria-hidden /> Đơn {dk.ma}
@@ -145,6 +162,7 @@ export function KhungChat({ phien, tinBanDau, loiBanDau }: { phien: string; tinB
           placeholder="Trả lời khách… (Enter gửi, Shift+Enter xuống dòng)"
           className="min-h-0 flex-1 resize-none"
         />
+        <ChonTheSp phien={phien} daGui={(t) => them([t])} />
         <Button type="submit" disabled={dang || !nd.trim()} className="pointer-coarse:h-11">
           {dang ? <LoaderCircle className="animate-spin" /> : <SendHorizontal className="size-4" />} Gửi
         </Button>

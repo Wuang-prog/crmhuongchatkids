@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { docDinhKem, docPhien, docTin, laPhien, tomTatTin, trangGon } from "@/lib/web-chat-thuan";
+import { docDanhMucWeb, docDinhKem, docPhien, docTin, laPhien, tomTatTin, trangGon } from "@/lib/web-chat-thuan";
 
 describe("chat website — đọc dữ liệu web", () => {
   it("mã phiên đúng khuôn c + 12–40 ký tự", () => {
@@ -12,7 +12,8 @@ describe("chat website — đọc dữ liệu web", () => {
     const t = docTin({ ma: "mmvesauunpd", luc: 1792385924783, tu: "khach", noiDung: "", nv: "", dk: { loai: "sp", id: "26060839019", bt: "", moi: false } });
     expect(t).toMatchObject({ ma: "mmvesauunpd", tu: "khach", noiDung: "", nv: null });
     expect(t?.luc.getTime()).toBe(1792385924783);
-    expect(docDinhKem(t!.dk)).toEqual({ kieu: "sp", id: "26060839019" });
+    // Thẻ cũ (trước 28/10) chỉ có id.
+    expect(docDinhKem(t!.dk)).toEqual({ kieu: "sp", id: "26060839019", ten: null, gia: null, anh: null, link: "https://huongchatkids.vn/product.html?id=26060839019" });
     expect(tomTatTin("", t!.dk)).toBe("🛍️ Thẻ sản phẩm");
     expect(docTin({ ma: "x", luc: 1792385912541, tu: "tu-dong", noiDung: "Dạ…", nv: "Trả lời tự động" })?.nv).toBe("Trả lời tự động");
   });
@@ -29,6 +30,18 @@ describe("chat website — đọc dữ liệu web", () => {
     expect(docDinhKem({ loai: "don", ma: "HCK1", tong: 120000, trangThai: "Đang giao" })).toEqual({ kieu: "don", ma: "HCK1", tong: 120000, trangThai: "Đang giao" });
   });
 
+  it("thẻ sản phẩm mới: ảnh img/… + tên + giá", () => {
+    expect(docDinhKem({ loai: "sp", id: "123", ten: "Váng sữa Calciumore", gia: 2480000, anh: "img/sp/a.jpg" })).toEqual({
+      kieu: "sp",
+      id: "123",
+      ten: "Váng sữa Calciumore",
+      gia: 2480000,
+      anh: "https://huongchatkids.vn/img/sp/a.jpg",
+      link: "https://huongchatkids.vn/product.html?id=123",
+    });
+    expect(docDinhKem({ loai: "sp", id: "9", anh: "https://cdn.x/a.png", gia: "0" })).toMatchObject({ anh: "https://cdn.x/a.png", gia: null });
+  });
+
   it("phiên trong danh sách", () => {
     const p = docPhien({ phien: "cmvq3z2rfvfbyw57b5i", ten: "Sêp Hoàng", sdt: "0983 899 734", trang: "index.html", soTin: 2, chuaDoc: 1, cuoi: "Dạ", cuoiTu: "tu-dong", luc: 1793070658638 });
     expect(p).toMatchObject({ sdt: "0983899734", chuaDoc: 1, soTin: 2 });
@@ -39,5 +52,19 @@ describe("chat website — đọc dữ liệu web", () => {
     expect(trangGon("?fbclid=IwZXh0")).toBe("Trang chủ (từ Facebook)");
     expect(trangGon("account.html")).toBe("account");
     expect(trangGon("")).toBe("");
+  });
+});
+
+describe("danh mục sản phẩm web (js/data.js)", () => {
+  it("đọc window.PRODUCTS một dòng, ưu tiên tên ngắn + ảnh thumb", () => {
+    const js = `window.SITE = {};\n/* ===ADMIN:PRODUCTS=== */\nwindow.PRODUCTS = [{"id":"41002695070","name":"Rong Biển Vụn Ăn Liền Sung Gyung - dài","short":"Rong biển vụn Sung Gyung","price":520000,"image":"/webp/img/a.webp","thumb":"/webp/img/thumb/a.webp"},{"id":"x","name":"Không giá"},{"name":"thiếu id"}];\nwindow.KHAC = 1;`;
+    expect(docDanhMucWeb(js)).toEqual([
+      { id: "41002695070", ten: "Rong biển vụn Sung Gyung", gia: 520000, anh: "/webp/img/thumb/a.webp" },
+      { id: "x", ten: "Không giá", gia: null, anh: null },
+    ]);
+  });
+  it("hỏng / không có → rỗng", () => {
+    expect(docDanhMucWeb("window.PRODUCTS = [hỏng")).toEqual([]);
+    expect(docDanhMucWeb("")).toEqual([]);
   });
 });
