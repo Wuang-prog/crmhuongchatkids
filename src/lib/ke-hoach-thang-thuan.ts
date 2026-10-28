@@ -119,13 +119,17 @@ export function chiaTuan(tong: number, ngayToi: number): { nhan: string; tuNgay:
 }
 
 /**
- * Mục tiêu một nhân viên: trung bình các tháng có số (tháng này đã quy cả tháng + 2 tháng trước) × hệ số
- * mức, làm tròn 5 triệu. null = chưa có số liệu để gợi ý.
+ * Mục tiêu một nhân viên (thang[0] = tháng này đã quy cả tháng, rồi 2 tháng trước): trung bình các tháng có số,
+ * BỎ tháng < 30% tháng cao nhất (mới vào / làm dở vài ngày kéo tụt); không thấp hơn nhịp tháng này. × hệ số mức,
+ * tròn 5 triệu. null = chưa có số liệu để gợi ý.
  */
 export function mucTieuNguoi(thang: (number | null)[], muc: Muc): number | null {
   const co = thang.filter((x): x is number => x != null && x > 0);
   if (!co.length) return null;
-  return lamTron((co.reduce((t, x) => t + x, 0) / co.length) * HE_SO[muc], 5_000_000);
+  const max = Math.max(...co);
+  const dung = co.filter((x) => x >= max * 0.3);
+  const tb = dung.reduce((t, x) => t + x, 0) / dung.length;
+  return lamTron(Math.max(tb, thang[0] ?? 0) * HE_SO[muc], 5_000_000);
 }
 
 /**

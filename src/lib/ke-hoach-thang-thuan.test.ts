@@ -49,8 +49,14 @@ describe("kế hoạch tháng tới", () => {
   });
 
   it("mục tiêu nhân viên: trung bình tháng có số × hệ số; không có số → null", () => {
-    expect(mucTieuNguoi([326_000_000, 300_000_000, null], "phan_dau")).toBe(345_000_000);
+    expect(mucTieuNguoi([326_000_000, 300_000_000, null], "an_toan")).toBe(330_000_000);
     expect(mucTieuNguoi([null, 0], "phan_dau")).toBeNull();
+  });
+  it("bỏ tháng làm dở (< 30% tháng cao nhất); không thấp hơn nhịp tháng này", () => {
+    // Bùi Thương Huyền: 146,4 · 141,4 · 3 (tháng mới vào) → TB 143,9 nhưng nhịp hiện tại 146,4 → ×1,1 = 161 → 165tr.
+    expect(mucTieuNguoi([146_400_000, 141_400_000, 3_000_000], "phan_dau")).toBe(165_000_000);
+    // Vũ Phương Ly đang giảm: 100,5 · 156 · 125,4 → TB 127,3 ×1,1 = 140 → 145tr (kỳ vọng phục hồi).
+    expect(mucTieuNguoi([100_500_000, 156_000_000, 125_400_000], "phan_dau")).toBe(145_000_000);
   });
 
   it("nguồn đang hụt > 20% → kỳ vọng phục hồi một nửa", () => {
