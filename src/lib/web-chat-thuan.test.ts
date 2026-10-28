@@ -1,0 +1,43 @@
+import { describe, expect, it } from "vitest";
+import { docDinhKem, docPhien, docTin, laPhien, tomTatTin, trangGon } from "@/lib/web-chat-thuan";
+
+describe("chat website — đọc dữ liệu web", () => {
+  it("mã phiên đúng khuôn c + 12–40 ký tự", () => {
+    expect(laPhien("cmvesalapa37et6x50u")).toBe(true);
+    expect(laPhien("cABC")).toBe(false);
+    expect(laPhien("xmvesalapa37et6x50u")).toBe(false);
+  });
+
+  it("tin thật (mẫu 28/10): khách gửi thẻ sản phẩm, tin tự động", () => {
+    const t = docTin({ ma: "mmvesauunpd", luc: 1792385924783, tu: "khach", noiDung: "", nv: "", dk: { loai: "sp", id: "26060839019", bt: "", moi: false } });
+    expect(t).toMatchObject({ ma: "mmvesauunpd", tu: "khach", noiDung: "", nv: null });
+    expect(t?.luc.getTime()).toBe(1792385924783);
+    expect(docDinhKem(t!.dk)).toEqual({ kieu: "sp", id: "26060839019" });
+    expect(tomTatTin("", t!.dk)).toBe("🛍️ Thẻ sản phẩm");
+    expect(docTin({ ma: "x", luc: 1792385912541, tu: "tu-dong", noiDung: "Dạ…", nv: "Trả lời tự động" })?.nv).toBe("Trả lời tự động");
+  });
+
+  it("tin thiếu mã / giờ sai bị bỏ; `tu` lạ → he-thong", () => {
+    expect(docTin({ luc: 1792385924783 })).toBeNull();
+    expect(docTin({ ma: "m1", luc: 123 })).toBeNull();
+    expect(docTin({ ma: "m1", luc: 1792385924783, tu: "hacker" })?.tu).toBe("he-thong");
+  });
+
+  it("ảnh: link = huongchatkids.vn + url; thẻ đơn", () => {
+    expect(docDinhKem({ loai: "anh", url: "/uploads/a.jpg" })).toEqual({ kieu: "anh", url: "https://huongchatkids.vn/uploads/a.jpg" });
+    expect(docDinhKem({ loai: "video", url: "v/b.mp4" })).toEqual({ kieu: "video", url: "https://huongchatkids.vn/v/b.mp4" });
+    expect(docDinhKem({ loai: "don", ma: "HCK1", tong: 120000, trangThai: "Đang giao" })).toEqual({ kieu: "don", ma: "HCK1", tong: 120000, trangThai: "Đang giao" });
+  });
+
+  it("phiên trong danh sách", () => {
+    const p = docPhien({ phien: "cmvq3z2rfvfbyw57b5i", ten: "Sêp Hoàng", sdt: "0983 899 734", trang: "index.html", soTin: 2, chuaDoc: 1, cuoi: "Dạ", cuoiTu: "tu-dong", luc: 1793070658638 });
+    expect(p).toMatchObject({ sdt: "0983899734", chuaDoc: 1, soTin: 2 });
+    expect(docPhien({ phien: "sai" })).toBeNull();
+  });
+
+  it("trang gọn", () => {
+    expect(trangGon("?fbclid=IwZXh0")).toBe("Trang chủ (từ Facebook)");
+    expect(trangGon("account.html")).toBe("account");
+    expect(trangGon("")).toBe("");
+  });
+});

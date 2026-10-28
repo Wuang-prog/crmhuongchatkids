@@ -49,6 +49,7 @@ import {
   Banknote,
   ShieldAlert,
   Warehouse,
+  MessageCircleMore,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -103,6 +104,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/don-web", label: "Đơn website", Icon: Globe },
         { href: "/leads", label: "Khách hàng", Icon: TableProperties },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
+        // 28/10/2026 — chat trên huongchatkids.vn (lib/web-chat*.ts).
+        { href: "/chat-web", label: "Chat Website", Icon: MessageCircleMore },
         // 06/10/2026 — tạo đơn cho khách MỚI chưa từng mua (kiểm SĐT trước, rồi mở form lên đơn).
         { href: "/tao-don", label: "Tạo đơn hàng", Icon: FilePlus2 },
         // 08/10/2026 — chiến dịch resale: nhắn / gọi khách cũ, đo khách mua lại.
@@ -186,6 +189,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/don-web", label: "Đơn website", Icon: Globe },
         { href: "/leads", label: "Khách hàng", Icon: TableProperties },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
+        // 28/10/2026 — chat trên huongchatkids.vn (lib/web-chat*.ts).
+        { href: "/chat-web", label: "Chat Website", Icon: MessageCircleMore },
         // 06/10/2026 — tạo đơn cho khách MỚI chưa từng mua (kiểm SĐT trước, rồi mở form lên đơn).
         { href: "/tao-don", label: "Tạo đơn hàng", Icon: FilePlus2 },
         // 08/10/2026 — chiến dịch resale: nhắn / gọi khách cũ, đo khách mua lại.
@@ -276,6 +281,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         // 05/10/2026 — job chăm chung (HC COS): CSKH làm việc D3…D60 + D0.
         { href: "/viec-hom-nay", label: "Việc cần làm hôm nay", Icon: ListChecks },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
+        // 28/10/2026 — chat trên huongchatkids.vn (lib/web-chat*.ts).
+        { href: "/chat-web", label: "Chat Website", Icon: MessageCircleMore },
         // 06/10/2026 — tạo đơn cho khách MỚI chưa từng mua (kiểm SĐT trước, rồi mở form lên đơn).
         { href: "/tao-don", label: "Tạo đơn hàng", Icon: FilePlus2 },
         // 08/10/2026 — chiến dịch resale: nhắn / gọi khách cũ, đo khách mua lại.
@@ -302,6 +309,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
       items: [
         { href: "/sale-page", label: "Dashboard", Icon: Gauge },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
+        // 28/10/2026 — chat trên huongchatkids.vn (lib/web-chat*.ts).
+        { href: "/chat-web", label: "Chat Website", Icon: MessageCircleMore },
         // 06/10/2026 — tạo đơn cho khách MỚI chưa từng mua (kiểm SĐT trước, rồi mở form lên đơn).
         { href: "/tao-don", label: "Tạo đơn hàng", Icon: FilePlus2 },
         // 08/10/2026 — chiến dịch resale: nhắn / gọi khách cũ, đo khách mua lại.

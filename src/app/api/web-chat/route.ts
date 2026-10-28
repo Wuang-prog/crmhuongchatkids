@@ -1,0 +1,27 @@
+// TIN CỦA MỘT CUỘC CHAT WEBSITE (28/10/2026) — khung chat ở /chat-web hỏi 4 giây/lần khi đang mở.
+// Kéo tin mới từ web (`viec=xem&sau=` — web đánh dấu đã đọc, đúng vì nhân viên đang xem), lưu bản sao,
+// trả tin mới hơn `sau` từ CSDL. Webhook đã lưu sẵn thì kéo bù chỉ là lưới an toàn.
+import { NextRequest, NextResponse } from "next/server";
+import { jsonError, requireApiUser } from "@/lib/api";
+import { duAnWeb } from "@/lib/web-ket-noi-db";
+import { xemPhienWeb } from "@/lib/web-chat";
+import { danhDauDaDoc, luuTin, phienCuaJob, tinCuaPhien } from "@/lib/web-chat-db";
+import { laPhien } from "@/lib/web-chat-thuan";
+
+export async function GET(req: NextRequest) {
+  const { error } = await requireApiUser("admin", "ql", "cskh", "sale_page");
+  if (error) return error;
+  const phien = req.nextUrl.searchParams.get("p") ?? "";
+  const sau = Number(req.nextUrl.searchParams.get("sau")) || 0;
+  if (!laPhien(phien)) return jsonError(400, "phien_sai");
+  const duAn = await duAnWeb();
+  if (!duAn || !(await phienCuaJob(duAn.id, phien))) return jsonError(404, "khong_thay");
+  let loi: string | null = null;
+  try {
+    await luuTin(phien, await xemPhienWeb(phien, sau || undefined));
+    await danhDauDaDoc(phien);
+  } catch (e) {
+    loi = (e as Error).message.slice(0, 160);
+  }
+  return NextResponse.json({ ok: true, tin: await tinCuaPhien(phien, sau), loi });
+}
