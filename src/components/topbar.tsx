@@ -38,9 +38,10 @@ export function Topbar({
   const hasRail = navItemCount(user.role) > 1;
 
   // Điện thoại + iPad (<1280px) ở Hộp thư chế độ gọn: ẩn thanh này để khung chat cao hơn — bấm
-  // "Tìm & lọc" trong Hộp thư là hiện lại (xem hop-thu/khung-gon.tsx).
+  // "Tìm & lọc" trong Hộp thư là hiện lại (xem hop-thu/khung-gon.tsx). Điện thoại đang mở 1 cuộc Chat
+  // Website (data-chat-web-gon) cũng ẩn — nút ← trong khung chat quay lại danh sách.
   return (
-    <header className="sticky top-0 z-20 flex h-16 items-center max-xl:[body:has([data-hop-thu-gon])_&]:hidden gap-3 border-b border-white/70 bg-background/72 px-3 shadow-[0_1px_0_oklch(1_0_0/0.86),0_16px_42px_-34px_oklch(0.2_0.04_252/0.45)] backdrop-blur-xl md:px-6">
+    <header className="sticky top-0 z-20 flex h-16 items-center max-xl:[body:has([data-hop-thu-gon])_&]:hidden max-md:[body:has([data-chat-web-gon])_&]:hidden gap-3 border-b border-white/70 bg-background/72 px-3 shadow-[0_1px_0_oklch(1_0_0/0.86),0_16px_42px_-34px_oklch(0.2_0.04_252/0.45)] backdrop-blur-xl md:px-6">
       {hasRail && (
         <Sheet open={open} onOpenChange={setOpen}>
           <SheetTrigger asChild>

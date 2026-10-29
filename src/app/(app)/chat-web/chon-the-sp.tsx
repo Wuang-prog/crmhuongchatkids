@@ -40,7 +40,7 @@ export function ChonTheSp({ phien, daGui }: { phien: string; daGui: (t: DongTin)
       }}
     >
       <DialogTrigger asChild>
-        <Button type="button" variant="outline" className="pointer-coarse:h-11" title="Gửi thẻ sản phẩm">
+        <Button type="button" variant="outline" className="shrink-0 pointer-coarse:h-11 max-sm:w-11 max-sm:px-0" title="Gửi thẻ sản phẩm" aria-label="Gửi thẻ sản phẩm">
           <ShoppingBag className="size-4" /> <span className="max-sm:hidden">Thẻ SP</span>
         </Button>
       </DialogTrigger>

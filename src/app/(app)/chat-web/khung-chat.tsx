@@ -78,7 +78,7 @@ export function KhungChat({ phien, tinBanDau, loiBanDau }: { phien: string; tinB
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {loi && <p className="border-b bg-amber-50 px-3 py-1.5 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">Chưa kéo được tin mới từ web: {loi}</p>}
-      <div ref={day} className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
+      <div ref={day} className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain p-3 max-md:px-2.5">
         {tin.length === 0 && <p className="text-muted-foreground text-center text-sm">Chưa có tin.</p>}
         {tin.map((t) => {
           const phai = t.tu === "nv";
@@ -88,7 +88,7 @@ export function KhungChat({ phien, tinBanDau, loiBanDau }: { phien: string; tinB
             <div key={t.ma} className={cn("flex", phai ? "justify-end" : "justify-start")}>
               <div
                 className={cn(
-                  "max-w-[80%] rounded-2xl px-3 py-2 text-sm shadow-sm",
+                  "max-w-[85%] min-w-0 rounded-2xl px-3 py-2 text-sm shadow-sm md:max-w-[80%]",
                   phai ? "bg-primary text-primary-foreground" : may ? "bg-muted text-foreground border border-dashed" : "bg-card border",
                 )}
               >
@@ -96,10 +96,10 @@ export function KhungChat({ phien, tinBanDau, loiBanDau }: { phien: string; tinB
                 {dk?.kieu === "anh" && (
                   <a href={dk.url} target="_blank" rel="noreferrer">
                     {/* eslint-disable-next-line @next/next/no-img-element -- ảnh ngoài (huongchatkids.vn), app không dùng next/image */}
-                    <img src={dk.url} alt="Ảnh khách gửi" className="mt-1 max-h-60 rounded-lg" />
+                    <img src={dk.url} alt="Ảnh khách gửi" className="mt-1 max-h-60 max-w-full rounded-lg" />
                   </a>
                 )}
-                {dk?.kieu === "video" && <video src={dk.url} controls className="mt-1 max-h-60 rounded-lg" />}
+                {dk?.kieu === "video" && <video src={dk.url} controls className="mt-1 max-h-60 max-w-full rounded-lg" />}
                 {dk?.kieu === "sp" &&
                   (dk.ten || dk.anh ? (
                     // Thẻ SP đầy đủ (web gửi ten/gia/anh từ 28/10/2026): ảnh + tên + giá + Xem trên web.
@@ -142,7 +142,7 @@ export function KhungChat({ phien, tinBanDau, loiBanDau }: { phien: string; tinB
         })}
       </div>
       <form
-        className="flex items-end gap-2 border-t p-2"
+        className="flex items-end gap-1.5 border-t p-2 md:gap-2"
         onSubmit={(e) => {
           e.preventDefault();
           gui();
@@ -159,12 +159,14 @@ export function KhungChat({ phien, tinBanDau, loiBanDau }: { phien: string; tinB
           }}
           rows={2}
           maxLength={2000}
-          placeholder="Trả lời khách… (Enter gửi, Shift+Enter xuống dòng)"
-          className="min-h-0 flex-1 resize-none"
+          placeholder="Trả lời khách…"
+          title="Enter gửi, Shift+Enter xuống dòng"
+          // Điện thoại: chữ 16px để iPhone không tự phóng to khi chạm ô nhập; cao theo nội dung, tối đa ~5 dòng.
+          className="max-h-32 min-h-0 min-w-0 flex-1 resize-none max-md:min-h-11 max-md:text-base max-md:[field-sizing:content]"
         />
         <ChonTheSp phien={phien} daGui={(t) => them([t])} />
-        <Button type="submit" disabled={dang || !nd.trim()} className="pointer-coarse:h-11">
-          {dang ? <LoaderCircle className="animate-spin" /> : <SendHorizontal className="size-4" />} Gửi
+        <Button type="submit" disabled={dang || !nd.trim()} aria-label="Gửi" className="shrink-0 pointer-coarse:h-11 max-md:w-11 max-md:px-0">
+          {dang ? <LoaderCircle className="animate-spin" /> : <SendHorizontal className="size-4" />} <span className="max-md:hidden">Gửi</span>
         </Button>
       </form>
     </div>
