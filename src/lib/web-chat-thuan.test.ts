@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { docDanhMucWeb, docDinhKem, docPhien, docTin, laPhien, tomTatTin, trangGon } from "@/lib/web-chat-thuan";
+import { docDanhMucWeb, docDinhKem, docPhien, docTin, dongNguoiTraLoi, laPhien, TEN_SHOP_CHAT_WEB, tomTatTin, trangGon, trangThaiDonChat } from "@/lib/web-chat-thuan";
 
 describe("chat website — đọc dữ liệu web", () => {
   it("mã phiên đúng khuôn c + 12–40 ký tự", () => {
@@ -66,5 +66,25 @@ describe("danh mục sản phẩm web (js/data.js)", () => {
   it("hỏng / không có → rỗng", () => {
     expect(docDanhMucWeb("window.PRODUCTS = [hỏng")).toEqual([]);
     expect(docDanhMucWeb("")).toEqual([]);
+  });
+});
+
+describe("trạng thái đơn của ô chat + người trả lời (30/10/2026)", () => {
+  it("chưa có SĐT → chưa xác định, không đoán theo tên", () => {
+    expect(trangThaiDonChat(false, { tong: 5, hopLe: 5, dangXuLy: 0 }).loai).toBe("chua_xac_dinh");
+  });
+  it("ưu tiên đang xử lý > đã đặt > huỷ/hoàn > chưa có", () => {
+    expect(trangThaiDonChat(true, { tong: 3, hopLe: 2, dangXuLy: 1 })).toEqual({ loai: "dang_xu_ly", nhan: "Đơn đang xử lý", soDon: 3 });
+    expect(trangThaiDonChat(true, { tong: 2, hopLe: 2, dangXuLy: 0 }).loai).toBe("da_dat");
+    expect(trangThaiDonChat(true, { tong: 1, hopLe: 0, dangXuLy: 0 }).loai).toBe("huy_hoan");
+    expect(trangThaiDonChat(true, { tong: 0, hopLe: 0, dangXuLy: 0 })).toEqual({ loai: "chua_co", nhan: "Chưa có đơn", soDon: 0 });
+  });
+  it("dòng người trả lời: chỉ tin nhân viên; tên lúc gửi; tài khoản nghỉ; tin cũ không có tên", () => {
+    expect(dongNguoiTraLoi({ tu: "khach", nv: "Lan" })).toBeNull();
+    expect(dongNguoiTraLoi({ tu: "tu-dong", nv: null })).toBeNull();
+    expect(dongNguoiTraLoi({ tu: "nv", nv: "Nguyễn Minh Anh" })).toBe("Đã trả lời bởi Nguyễn Minh Anh");
+    expect(dongNguoiTraLoi({ tu: "nv", nv: "Lan", nvNghi: true })).toBe("Đã trả lời bởi Lan (đã ngừng hoạt động)");
+    expect(dongNguoiTraLoi({ tu: "nv", nv: null })).toBe("Đã trả lời bởi nhân viên (chưa ghi nhận tên)");
+    expect(dongNguoiTraLoi({ tu: "nv", nv: TEN_SHOP_CHAT_WEB })).toBe("Đã trả lời bởi nhân viên (chưa ghi nhận tên)");
   });
 });

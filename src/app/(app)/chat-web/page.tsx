@@ -5,7 +5,7 @@ import { getSelectedProject, requireRolePage } from "@/lib/scope";
 import { duAnWeb } from "@/lib/web-ket-noi-db";
 import { chatWebSanSang, xemPhienWeb } from "@/lib/web-chat";
 import { danhDauDaDoc, dsPhienDb, luuTin, phienCuaJob, tinCuaKhoa } from "@/lib/web-chat-db";
-import { laPhien, trangGon } from "@/lib/web-chat-thuan";
+import { laPhien, trangGon, type TrangThaiDonChat } from "@/lib/web-chat-thuan";
 import { formatDateTime } from "@/lib/format";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
@@ -14,8 +14,18 @@ import { Input } from "@/components/ui/input";
 import { UserAvatar } from "@/components/user-avatar";
 import { cn } from "@/lib/utils";
 import { KhungChat } from "./khung-chat";
+import { LichSuDonChat } from "./lich-su-don";
 
 export const metadata = { title: "Chat Website · HC CRM" };
+
+/** Badge trạng thái đơn trong danh sách (30/10/2026) — 2 màu nhấn, còn lại màu phụ cho đỡ rối. */
+const MAU_DON: Record<TrangThaiDonChat["loai"], string> = {
+  da_dat: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200",
+  dang_xu_ly: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200",
+  huy_hoan: "bg-muted text-muted-foreground",
+  chua_co: "bg-muted text-muted-foreground",
+  chua_xac_dinh: "text-muted-foreground border border-dashed",
+};
 
 /**
  * CHAT WEBSITE (28/10/2026 — tài liệu shop "Gui nguoi code CRM - chat web"): khung chat trên
@@ -104,7 +114,11 @@ export default async function ChatWebPage({ searchParams }: { searchParams: Prom
                       </p>
                       {d.chuaDoc > 0 && <span className="bg-primary text-primary-foreground shrink-0 rounded-full px-1.5 text-[11px] font-semibold tabular-nums">{d.chuaDoc}</span>}
                     </div>
-                    <p className="text-muted-foreground mt-0.5 flex min-w-0 gap-x-1.5 text-[11px]">
+                    <p className="text-muted-foreground mt-0.5 flex min-w-0 items-center gap-x-1.5 text-[11px]">
+                      <span className={cn("shrink-0 rounded-full px-1.5 py-px text-[10.5px] leading-4 font-semibold", MAU_DON[d.don.loai])}>
+                        {d.don.nhan}
+                        {d.don.soDon > 0 ? ` · ${d.don.soDon}` : ""}
+                      </span>
                       {d.sdt && <span className="shrink-0 tabular-nums">{d.sdt}</span>}
                       {d.soPhien > 1 && <span className="shrink-0" title="Cùng SĐT chat từ nhiều máy — đã gom 1 ô">· {d.soPhien} máy</span>}
                       {d.trang && <span className="min-w-0 truncate">· {trangGon(d.trang)}</span>}
@@ -138,6 +152,14 @@ export default async function ChatWebPage({ searchParams }: { searchParams: Prom
                     {dongChon?.trang ? ` · đang xem: ${trangGon(dongChon.trang)}` : ""}
                   </p>
                 </div>
+                {chon.khoa.startsWith("sdt:") && (
+                  <LichSuDonChat
+                    phien={chon.phienMoiNhat}
+                    ten={chon.ten || dongChon?.tenKhach || "Khách"}
+                    sdt={chon.sdt}
+                    soDon={dongChon?.don.soDon ?? 0}
+                  />
+                )}
                 {chon.sdt && (
                   <a
                     href={`tel:${chon.sdt}`}

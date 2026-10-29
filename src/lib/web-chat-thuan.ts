@@ -155,3 +155,32 @@ export function docDanhMucWeb(js: string): SpWeb[] {
     })
     .filter((p) => p.id && p.ten);
 }
+
+/**
+ * TÊN GỬI SANG WEB khi nhân viên trả lời (30/10/2026 — chủ: "thông tin người trả lời là dữ liệu nội bộ, khách
+ * không được nhìn thấy, không đưa vào payload public"). Web chỉ nhận tên SHOP; người gửi thật CRM tự ghi
+ * (web_chat_tin.nv_user_id + nv = tên lúc gửi, migration 0091) từ phiên đăng nhập ở máy chủ.
+ */
+export const TEN_SHOP_CHAT_WEB = "Hương Chất Kids";
+
+export type TrangThaiDonChat = { loai: "chua_xac_dinh" | "chua_co" | "huy_hoan" | "dang_xu_ly" | "da_dat"; nhan: string; soDon: number };
+
+/**
+ * TRẠNG THÁI ĐƠN của một ô chat (30/10/2026). Chỉ nhận diện theo SĐT (9 số cuối, cùng job) — KHÔNG theo tên.
+ * Ô chưa có SĐT → "Chưa xác định". Đếm đơn Nhanh thật (bỏ mock / chưa có mã) như lịch sử mua.
+ */
+export function trangThaiDonChat(coSdt: boolean, d: { tong: number; hopLe: number; dangXuLy: number }): TrangThaiDonChat {
+  if (!coSdt) return { loai: "chua_xac_dinh", nhan: "Chưa xác định", soDon: 0 };
+  if (d.dangXuLy > 0) return { loai: "dang_xu_ly", nhan: "Đơn đang xử lý", soDon: d.tong };
+  if (d.hopLe > 0) return { loai: "da_dat", nhan: "Đã đặt đơn", soDon: d.tong };
+  if (d.tong > 0) return { loai: "huy_hoan", nhan: "Đơn huỷ / hoàn", soDon: d.tong };
+  return { loai: "chua_co", nhan: "Chưa có đơn", soDon: 0 };
+}
+
+/** Dòng "Đã trả lời bởi …" dưới tin nhân viên (chỉ CRM). null = không phải tin nhân viên. */
+export function dongNguoiTraLoi(t: { tu: string; nv: string | null; nvNghi?: boolean }): string | null {
+  if (t.tu !== "nv") return null;
+  const ten = (t.nv ?? "").trim();
+  if (!ten || ten === TEN_SHOP_CHAT_WEB) return t.nvNghi ? "Đã trả lời bởi Nhân viên đã ngừng hoạt động" : "Đã trả lời bởi nhân viên (chưa ghi nhận tên)";
+  return `Đã trả lời bởi ${ten}${t.nvNghi ? " (đã ngừng hoạt động)" : ""}`;
+}

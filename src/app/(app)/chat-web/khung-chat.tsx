@@ -2,13 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { LoaderCircle, Package, Receipt, SendHorizontal, ShoppingBag } from "lucide-react";
+import { LoaderCircle, Package, Receipt, SendHorizontal, ShoppingBag, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { formatDateTime, formatMoney } from "@/lib/format";
-import { docDinhKem } from "@/lib/web-chat-thuan";
+import { docDinhKem, dongNguoiTraLoi } from "@/lib/web-chat-thuan";
 import type { DongTin } from "@/lib/web-chat-db";
 import { traLoiChatWeb } from "./actions";
 import { ChonTheSp } from "./chon-the-sp";
@@ -84,8 +84,9 @@ export function KhungChat({ phien, tinBanDau, loiBanDau }: { phien: string; tinB
           const phai = t.tu === "nv";
           const may = t.tu === "tu-dong" || t.tu === "he-thong";
           const dk = docDinhKem(t.dk);
+          const nguoi = dongNguoiTraLoi(t);
           return (
-            <div key={t.ma} className={cn("flex", phai ? "justify-end" : "justify-start")}>
+            <div key={t.ma} className={cn("flex flex-col", phai ? "items-end" : "items-start")}>
               <div
                 className={cn(
                   "max-w-[85%] min-w-0 rounded-2xl px-3 py-2 text-sm shadow-sm md:max-w-[80%]",
@@ -134,9 +135,16 @@ export function KhungChat({ phien, tinBanDau, loiBanDau }: { phien: string; tinB
                   </span>
                 )}
                 <p className={cn("mt-1 text-[10px]", phai ? "text-primary-foreground/75" : "text-muted-foreground")}>
-                  {t.tu === "nv" ? (t.nv ?? "Nhân viên") : (NHAN_TU[t.tu] ?? t.tu)} · {formatDateTime(t.luc)}
+                  {t.tu === "nv" ? formatDateTime(t.luc) : `${NHAN_TU[t.tu] ?? t.tu} · ${formatDateTime(t.luc)}`}
                 </p>
               </div>
+              {/* NGƯỜI TRẢ LỜI (30/10/2026) — nội bộ CRM: tên lúc gửi lưu ở CSDL CRM, web không nhận tên này. */}
+              {nguoi && (
+                <p className="text-muted-foreground mt-0.5 flex max-w-[85%] items-center gap-1 px-1 text-[10.5px] leading-4">
+                  <UserRound className="size-3 shrink-0" aria-hidden />
+                  <span className="truncate">{nguoi}</span>
+                </p>
+              )}
             </div>
           );
         })}
