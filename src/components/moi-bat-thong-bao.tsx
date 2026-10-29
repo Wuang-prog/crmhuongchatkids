@@ -38,7 +38,8 @@ export function MoiBatThongBao() {
 
   if (!hien || pathname === "/thong-bao") return null;
   return (
-    <div className="bg-primary text-primary-foreground mb-2 flex items-center gap-2 rounded-xl px-3 py-2 text-sm shadow-sm">
+    // Điện thoại đang trong 1 cuộc Chat Website: ẩn để khung chat + ô trả lời vừa đúng màn.
+    <div className="bg-primary text-primary-foreground mb-2 flex items-center gap-2 rounded-xl px-3 py-2 text-sm shadow-sm max-md:[body:has([data-chat-web-gon])_&]:hidden">
       <BellRing className="size-4 shrink-0" aria-hidden />
       <span className="min-w-0 flex-1">
         Bật thông báo để nhận tin khách, khách được chia… ngay trên điện thoại như Zalo.
