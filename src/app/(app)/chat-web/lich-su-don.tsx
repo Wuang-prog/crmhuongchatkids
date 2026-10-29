@@ -52,7 +52,7 @@ export function LichSuDonChat({ phien, ten, sdt, soDon }: { phien: string; ten: 
           size="sm"
           title="Xem lịch sử đặt hàng"
           aria-label="Xem lịch sử đặt hàng"
-          className="shrink-0 gap-1.5 max-md:size-10 max-md:rounded-full max-md:border-0 max-md:px-0 max-md:shadow-none"
+          className="shrink-0 gap-1.5 max-md:text-primary max-md:hover:bg-primary/10 max-md:size-10 max-md:rounded-full max-md:border-0 max-md:bg-transparent max-md:px-0 max-md:shadow-none"
         >
           <PackageSearch className="size-4 max-md:size-5" aria-hidden />
           <span className="max-md:hidden">Lịch sử đặt hàng</span>
