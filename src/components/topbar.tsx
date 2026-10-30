@@ -107,8 +107,8 @@ export function Topbar({
         <Input
           type="search"
           name="q"
-          aria-label="Tìm khách theo số điện thoại hoặc tên"
-          placeholder="Tìm SĐT hoặc tên khách…"
+          aria-label="Tìm khách theo số điện thoại, tên khách hoặc tên sản phẩm"
+          placeholder="Tìm SĐT, tên khách hoặc sản phẩm…"
           className="h-10 rounded-2xl border-white/75 bg-white/86 pl-9 pr-16 text-sm shadow-[inset_0_1px_0_rgba(255,255,255,.94),0_14px_36px_-30px_rgba(15,37,75,.45)] transition-colors focus-visible:bg-card pointer-coarse:h-11"
           autoComplete="off"
         />

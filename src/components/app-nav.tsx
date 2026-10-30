@@ -15,6 +15,7 @@ import {
   HandCoins,
   HeartHandshake,
   IdCard,
+  PackageSearch,
   Inbox,
   LayoutDashboard,
   LayoutGrid,
@@ -124,6 +125,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/phat", label: "Phạt", Icon: ShieldAlert },
         // Hồ sơ 360 (chủ đưa mẫu 18/09/2026) — nhìn toàn cảnh một khách trước khi gọi.
         { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
+        // 30/10/2026 — tra khách đã mua một sản phẩm (cũng vào được từ ô tìm trên cùng).
+        { href: "/khach-theo-san-pham", label: "Khách theo sản phẩm", Icon: PackageSearch },
       ],
     },
     {
@@ -210,6 +213,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/thuong", label: "Thưởng", Icon: Gift },
         { href: "/phat", label: "Phạt", Icon: ShieldAlert },
         { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
+        { href: "/khach-theo-san-pham", label: "Khách theo sản phẩm", Icon: PackageSearch },
       ],
     },
     {
@@ -263,6 +267,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         // 28/09/2026: Telesale không vào hộp thư page (lib/pham-vi-don.ts `xemHopThu`).
         // 01/10/2026: tra cứu mọi khách trong job (chỉ đọc — lib/scope.ts traCuuDuocKhach).
         { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
+        { href: "/khach-theo-san-pham", label: "Khách theo sản phẩm", Icon: PackageSearch },
         { href: "/thuong", label: "Thưởng", Icon: Gift },
         { href: "/phat", label: "Phạt", Icon: ShieldAlert },
       ],
@@ -296,6 +301,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/hoan-tien", label: "Hoàn tiền", Icon: Banknote },
         { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
         { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
+        { href: "/khach-theo-san-pham", label: "Khách theo sản phẩm", Icon: PackageSearch },
         {
           href: "/doanh-so-cua-toi",
           label: "Doanh số của tôi",
@@ -325,6 +331,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
         { href: "/doanh-thu-team", label: "Doanh thu team", Icon: UsersRound },
         { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
+        { href: "/khach-theo-san-pham", label: "Khách theo sản phẩm", Icon: PackageSearch },
         { href: "/thuong", label: "Thưởng", Icon: Gift },
         { href: "/phat", label: "Phạt", Icon: ShieldAlert },
       ],
@@ -393,6 +400,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/hoan-tien", label: "Hoàn tiền", Icon: Banknote },
 
         { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
+        { href: "/khach-theo-san-pham", label: "Khách theo sản phẩm", Icon: PackageSearch },
         {
           href: "/doanh-so-cua-toi",
           label: "Doanh số của tôi",

@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
-import { Search, SearchX } from "lucide-react";
+import { ChevronRight, PackageSearch, Search, SearchX } from "lucide-react";
 import { db } from "@/db";
 import { leads } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getMemberProjectIds } from "@/lib/api";
-import { getProjectResaleStaff, getProjectStaff } from "@/lib/scope";
+import { getProjectResaleStaff, getProjectStaff, getSelectedProject } from "@/lib/scope";
+import { timSanPhamCoKhach } from "@/lib/khach-theo-sp";
+import { laVanPhong } from "@/lib/vai-tro";
 import { AssignInline } from "./assign-inline";
 import { AssignResaleInline } from "./assign-resale-inline";
 import { formatDateTime, formatMoney } from "@/lib/format";
@@ -70,6 +72,13 @@ export default async function SearchPage({
     }
   }
 
+  // TÌM THEO SẢN PHẨM (30/10/2026 — chủ: "đánh tên sản phẩm bất kì và hiện ra hết các khách đã mua"): cùng ô
+  // tìm, thêm nhóm "Sản phẩm" (job đang chọn, khớp tên / mã không dấu) → bấm mở danh sách khách đã mua.
+  const sanPham =
+    query.length >= 2 && !laVanPhong(user.role)
+      ? await getSelectedProject(user).then(({ project }) => (project ? timSanPhamCoKhach(project.id, query) : []))
+      : [];
+
   // MỤC 14 — QL/admin chia số NGAY tại kết quả tìm. Nạp nhân sự sale của đúng những
   // project xuất hiện trong kết quả (kết quả có thể trải nhiều job với admin).
   const canAssign = user.role === "admin" || user.role === "ql";
@@ -102,13 +111,40 @@ export default async function SearchPage({
         title={<>Tìm kiếm{query && <> · “{query}”</>}</>}
       />
 
+      {sanPham.length > 0 && (
+        <section className="mb-4">
+          <h2 className="text-muted-foreground mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase">
+            <PackageSearch className="size-3.5" aria-hidden /> Sản phẩm · xem khách đã mua
+          </h2>
+          <ul className="grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(260px,1fr))]">
+            {sanPham.map((p) => (
+              <li key={p.nhanhId}>
+                <Link
+                  href={`/khach-theo-san-pham?sp=${p.nhanhId}`}
+                  className="bg-card border-border hover:bg-muted/50 flex items-center gap-2 rounded-lg border p-2.5 pointer-coarse:min-h-12"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium">{p.ten}</span>
+                    <span className="text-muted-foreground text-xs">
+                      {p.ma && <span className="font-mono">{p.ma} · </span>}
+                      <b className="text-foreground tabular-nums">{p.soKhach.toLocaleString("vi-VN")}</b> khách đã mua
+                    </span>
+                  </span>
+                  <ChevronRight className="text-muted-foreground size-4 shrink-0" aria-hidden />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {query.length < 2 ? (
         <EmptyState
           icon={Search}
           title="Nhập từ khóa để tìm"
-          description="Nhập tối thiểu 2 ký tự (SĐT hoặc tên khách) vào ô tìm trên cùng."
+          description="Nhập tối thiểu 2 ký tự (SĐT, tên khách hoặc tên sản phẩm) vào ô tìm trên cùng."
         />
-      ) : rows.length === 0 ? (
+      ) : rows.length === 0 && sanPham.length > 0 ? null : rows.length === 0 ? (
         <EmptyState
           icon={SearchX}
           title="Không tìm thấy lead nào"
