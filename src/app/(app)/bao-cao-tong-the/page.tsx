@@ -85,7 +85,7 @@ export default async function BaoCaoTongThePage({
           {bc.nhanXet.map((n, i) => (
             <DongNhanXet key={i} n={n} />
           ))}
-          {t.canhBao.map((c) => (
+          {t.canhBao.filter((c) => xemGiaVon(user.role) || !/giá vốn|lợi nhuận/i.test(c)).map((c) => (
             <DongNhanXet key={c} n={{ muc: "chu_y", noiDung: c }} />
           ))}
         </ul>

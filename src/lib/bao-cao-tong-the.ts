@@ -1,4 +1,5 @@
 import "server-only";
+import { xemGiaVon } from "@/lib/quyen-tai-chinh";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import type { User } from "@/db/schema";
@@ -302,8 +303,9 @@ export async function baoCaoTongThe(projectId: number, ky: Ky, user: Pick<User, 
     doanhThuTruoc: dtT.doanhThu,
     soDon: dt.soDon,
     soDonTruoc: dtT.soDon,
-    loiNhuan: giaVonPt == null ? null : taiChinh.loiNhuan,
-    bienLoiNhuan: taiChinh.bienLoiNhuan,
+    // QL (30/10/2026): nhận xét không nói lãi / lỗ (suy ra giá vốn).
+    loiNhuan: giaVonPt == null || !xemGiaVon(user.role) ? null : taiChinh.loiNhuan,
+    bienLoiNhuan: xemGiaVon(user.role) ? taiChinh.bienLoiNhuan : null,
     tiLePr: taiChinh.tiLePr,
     soDonHuyHoan,
     tongDonLen,

@@ -109,7 +109,7 @@ export async function GET(req: NextRequest) {
           [],
           ["NHẬN XÉT"],
           ...bc.nhanXet.map((n) => [n.noiDung]),
-          ...t.canhBao.map((c) => [`⚠ ${c}`]),
+          ...t.canhBao.filter((c) => day || !/giá vốn|lợi nhuận/i.test(c)).map((c) => [`⚠ ${c}`]),
         ],
       },
       {
