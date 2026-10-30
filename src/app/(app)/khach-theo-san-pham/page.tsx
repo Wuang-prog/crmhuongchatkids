@@ -134,7 +134,7 @@ export default async function KhachTheoSanPhamPage({ searchParams }: { searchPar
                     )}
                   </p>
                 </div>
-                <dl className="grid flex-1 grid-cols-4 gap-2 text-xs tabular-nums md:w-[30rem] md:flex-none">
+                <dl className="grid basis-full grid-cols-4 gap-2 text-xs tabular-nums md:w-[30rem] md:flex-none md:basis-auto">
                   <div>
                     <dt className="text-muted-foreground">Lần mua</dt>
                     <dd className="font-semibold">{k.soLan}</dd>
@@ -155,7 +155,7 @@ export default async function KhachTheoSanPhamPage({ searchParams }: { searchPar
                     <dd className="font-semibold">{k.tongMua ? formatMoney(k.tongMua) : "—"}</dd>
                   </div>
                 </dl>
-                <div className="flex shrink-0 items-center gap-1.5">
+                <div className="ml-auto flex shrink-0 items-center gap-1.5">
                   {k.sdt && <CallButton leadId={k.leadId} phone={k.sdt} size="icon" className="size-9 rounded-full pointer-coarse:size-11" />}
                   {k.sdt && <NutZalo phone={k.sdt} />}
                   <GhiChuNhanh leadId={k.leadId} iconOnly className="size-9 rounded-full pointer-coarse:size-11" />
