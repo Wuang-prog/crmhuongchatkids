@@ -6,6 +6,8 @@ import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { projects } from "@/db/schema";
 import { getMemberProjectIds, jsonError, requireApiUser } from "@/lib/api";
+import { laChiPhiPr } from "@/lib/tai-chinh";
+import { xemGiaVon } from "@/lib/quyen-tai-chinh";
 import { docKy } from "@/lib/ky-loc";
 import { baoCaoTongThe, TRANG_THAI_DON } from "@/lib/bao-cao-tong-the";
 import { thayDoi, tiLe } from "@/lib/bao-cao-nhan-xet";
@@ -32,6 +34,8 @@ export async function GET(req: NextRequest) {
     }
     const ky = docKy(sp.get("ky") ?? undefined, sp.get("v") ?? undefined);
     const bc = await baoCaoTongThe(projectId, ky, user);
+    // QL (30/10/2026): file xuất cũng chỉ doanh thu + chi phí PR — không giá vốn / vận hành / lợi nhuận.
+    const day = xemGiaVon(user.role);
 
     const donR = await db.execute<{
       ngay: string;
@@ -92,11 +96,15 @@ export async function GET(req: NextRequest) {
           ["Tỷ lệ chốt lead landing (%)", bc.lead.tiLeChot, bc.leadTruoc.tiLeChot, null, "%"],
           dong("Số mới từ hộp thư page", bc.lead.hopThu, bc.leadTruoc.hopThu, false),
           dong("Chi phí PR / quảng cáo", t.chiPhiPr, tT.chiPhiPr),
-          dong("Chi phí vận hành", t.chiPhiVanHanh, tT.chiPhiVanHanh),
-          dong("Tổng chi phí", t.tongChiPhi, tT.tongChiPhi),
-          dong(`Giá vốn ước (${bc.giaVonPhanTram ?? "chưa khai"}% doanh thu)`, t.giaVon, tT.giaVon),
-          dong(bc.giaVonPhanTram == null ? "Lợi nhuận tạm tính (CHƯA trừ giá vốn)" : "Lợi nhuận tạm tính", t.loiNhuan, tT.loiNhuan),
-          ["Biên lợi nhuận (%)", t.bienLoiNhuan, tT.bienLoiNhuan, null, "%"],
+          ...(day
+            ? [
+                dong("Chi phí vận hành", t.chiPhiVanHanh, tT.chiPhiVanHanh),
+                dong("Tổng chi phí", t.tongChiPhi, tT.tongChiPhi),
+                dong(`Giá vốn ước (${bc.giaVonPhanTram ?? "chưa khai"}% doanh thu)`, t.giaVon, tT.giaVon),
+                dong(bc.giaVonPhanTram == null ? "Lợi nhuận tạm tính (CHƯA trừ giá vốn)" : "Lợi nhuận tạm tính", t.loiNhuan, tT.loiNhuan),
+                ["Biên lợi nhuận (%)", t.bienLoiNhuan, tT.bienLoiNhuan, null, "%"],
+              ]
+            : []),
           ["Chi phí PR / doanh thu (%)", t.tiLePr, tT.tiLePr, null, "%"],
           [],
           ["NHẬN XÉT"],
@@ -199,10 +207,10 @@ export async function GET(req: NextRequest) {
         header: ["Ngày", "Loại", "Nhóm", "Số tiền", "Ghi chú", "Người nhập"],
         kieuCot: ["chu", "chu", "chu", "tien", "chu", "chu"],
         rows: [
-          ...bc.chiPhiTheoLoai.map((c) => ["TỔNG LOẠI", c.nhan, c.nhom, c.soTien, "", ""]),
-          ["TỔNG", "", "", t.tongChiPhi, "", ""],
+          ...bc.chiPhiTheoLoai.filter((c) => day || c.nhom === "pr" || c.nhom === "PR").map((c) => ["TỔNG LOẠI", c.nhan, c.nhom, c.soTien, "", ""]),
+          ["TỔNG", "", "", day ? t.tongChiPhi : t.chiPhiPr, "", ""],
           [],
-          ...bc.soChiPhi.map((c) => [c.ngay, nhanLoaiChiPhi(c.loai), "", c.soTien, c.ghiChu, c.nguoiNhap]),
+          ...bc.soChiPhi.filter((c) => day || laChiPhiPr(c.loai)).map((c) => [c.ngay, nhanLoaiChiPhi(c.loai), "", c.soTien, c.ghiChu, c.nguoiNhap]),
         ],
       },
       {

@@ -1,5 +1,7 @@
 import { Building2, Megaphone, Receipt, Wallet } from "lucide-react";
 import { requireUser } from "@/lib/auth";
+import { suaGiaVon, xemGiaVon } from "@/lib/quyen-tai-chinh";
+import { laChiPhiPr } from "@/lib/tai-chinh";
 import { getSelectedProject, requireRolePage } from "@/lib/scope";
 import { formatMoney, resolvePeriod, vnDateString } from "@/lib/format";
 import {
@@ -15,6 +17,7 @@ import { StatTile } from "@/components/stat-tile";
 import { NoProject } from "@/components/no-project";
 import { ChiPhiForm, GiaVonForm, NutXoaChiPhi } from "./chi-phi-client";
 import { laVanPhong } from "@/lib/vai-tro";
+import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Marketing · chi phí · HC CRM" };
 
@@ -35,6 +38,9 @@ export default async function ChiPhiPage({ searchParams }: { searchParams: Promi
   const laMarketing = user.role === "marketing";
   // Marketing (16/10/2026): nhập chi phí PR (ads/KOL), xoá khoản mình nhập. Kế toán vẫn chỉ xem.
   const chiXem = laVanPhong(user.role) && !laMarketing;
+  // QL / marketing (30/10/2026): chỉ thấy + nhập chi phí PR; vận hành, tổng chi phí, % giá vốn chỉ admin (kế toán xem).
+  const day = xemGiaVon(user.role);
+  const chiNhapPr = !suaGiaVon(user.role);
   const { project } = await getSelectedProject(user);
   if (!project) return <NoProject coTheTao={user.role === "admin"} />;
 
@@ -48,11 +54,13 @@ export default async function ChiPhiPage({ searchParams }: { searchParams: Promi
   ]);
   // Doanh thu 0: trang này chỉ cần phần chi phí của hàm tính (PR / vận hành / tổng).
   const kq = tinhTaiChinh({ doanhThu: 0, giaVonPhanTram: giaVon, chiPhi: tong });
+  const soXem = day ? so : so.filter((r) => laChiPhiPr(r.loai));
+  const tongXem = day ? kq.tongChiPhi : kq.chiPhiPr;
 
   // Chi theo nguồn page (sổ nhập tay; ads Meta tự lấy không chia được theo page).
   const theoPage = [...PAGE_CHI_PHI, null].map((p) => ({
     page: p,
-    so: so.filter((r) => (r.nguonPage ?? null) === p).reduce((t, r) => t + r.soTien, 0),
+    so: soXem.filter((r) => (r.nguonPage ?? null) === p).reduce((t, r) => t + r.soTien, 0),
   }));
   const dongLoai = [
     // Đã nhập tay "Quảng cáo Meta / Facebook" trong kỳ → số tự lấy chỉ để đối chiếu, KHÔNG cộng.
@@ -62,7 +70,7 @@ export default async function ChiPhiPage({ searchParams }: { searchParams: Promi
       nhom: "pr",
       so: tong.adsMeta,
     },
-    ...LOAI_CHI_PHI.map((l) => ({ khoa: l.loai, nhan: l.nhan, nhom: l.nhom, so: tong.theoLoai[l.loai] ?? 0 })),
+    ...LOAI_CHI_PHI.filter((l) => day || l.nhom === "pr").map((l) => ({ khoa: l.loai, nhan: l.nhan, nhom: l.nhom, so: tong.theoLoai[l.loai] ?? 0 })),
   ];
 
   return (
@@ -74,7 +82,8 @@ export default async function ChiPhiPage({ searchParams }: { searchParams: Promi
         actions={<PeriodFilter period={sp.period ?? "month"} from={sp.from} to={sp.to} />}
       />
 
-      <div className="hc-stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className={cn("hc-stagger grid grid-cols-2 gap-3", day ? "lg:grid-cols-4" : "lg:grid-cols-3")}>
+        {day && (
         <StatTile
           icon={Wallet}
           tone="red"
@@ -84,6 +93,7 @@ export default async function ChiPhiPage({ searchParams }: { searchParams: Promi
           countFormat={kq.tongChiPhi >= 100_000_000 ? "moneyCompact" : "money"}
           sub={(tong.theoLoai.ads_meta ?? 0) > 0 ? "gồm ads Meta nhập tay" : meta.ok ? "gồm ads Meta tự lấy" : "CHƯA gồm ads Meta (không lấy được)"}
         />
+        )}
         <StatTile
           icon={Megaphone}
           tone="amber"
@@ -98,6 +108,7 @@ export default async function ChiPhiPage({ searchParams }: { searchParams: Promi
           countFormat="money"
           sub="ads Meta, Shopee, TikTok, Web, khác + KOL"
         />
+        {day && (
         <StatTile
           icon={Building2}
           label="Vận hành"
@@ -105,6 +116,7 @@ export default async function ChiPhiPage({ searchParams }: { searchParams: Promi
           countFormat="money"
           sub="VPP, tiền nhà, điện nước, khác"
         />
+        )}
       </div>
 
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_22rem]">
@@ -124,15 +136,15 @@ export default async function ChiPhiPage({ searchParams }: { searchParams: Promi
                     {d.so == null ? <span className="text-muted-foreground">không lấy được</span> : d.so > 0 ? formatMoney(d.so) : "—"}
                   </td>
                   <td className="text-muted-foreground w-16 py-1.5 text-right text-xs tabular-nums">
-                    {d.so && kq.tongChiPhi > 0 ? `${Math.round((d.so / kq.tongChiPhi) * 100)}%` : ""}
+                    {d.so && tongXem > 0 ? `${Math.round((d.so / tongXem) * 100)}%` : ""}
                   </td>
                 </tr>
               ))}
             </tbody>
             <tfoot>
               <tr className="border-border border-t font-semibold">
-                <td className="py-1.5 pr-2">Tổng</td>
-                <td className="py-1.5 pr-2 text-right tabular-nums">{formatMoney(kq.tongChiPhi)}</td>
+                <td className="py-1.5 pr-2">{day ? "Tổng" : "Tổng chi phí PR"}</td>
+                <td className="py-1.5 pr-2 text-right tabular-nums">{formatMoney(tongXem)}</td>
                 <td />
               </tr>
             </tfoot>
@@ -157,9 +169,9 @@ export default async function ChiPhiPage({ searchParams }: { searchParams: Promi
         <div className="space-y-3">
           <section className="hc-panel p-3">
             <h2 className="font-heading mb-2 text-sm">Nhập chi phí</h2>
-            <ChiPhiForm projectId={project.id} homNay={vnDateString()} chiPr={laMarketing} />
+            <ChiPhiForm projectId={project.id} homNay={vnDateString()} chiPr={laMarketing || chiNhapPr} />
           </section>
-          {!laMarketing && (
+          {!chiNhapPr && (
           <section className="hc-panel p-3">
             <h2 className="font-heading mb-1 text-sm">% giá vốn</h2>
             <p className="text-muted-foreground mb-2 text-xs">
@@ -174,8 +186,8 @@ export default async function ChiPhiPage({ searchParams }: { searchParams: Promi
       </div>
 
       <section className="hc-panel p-3">
-        <h2 className="font-heading mb-2 text-sm">Sổ chi phí trong kỳ ({so.length} khoản)</h2>
-        {so.length === 0 ? (
+        <h2 className="font-heading mb-2 text-sm">{day ? "Sổ chi phí trong kỳ" : "Sổ chi phí PR trong kỳ"} ({soXem.length} khoản)</h2>
+        {soXem.length === 0 ? (
           <p className="text-muted-foreground py-4 text-center text-sm">
             Chưa nhập khoản nào trong kỳ này.
           </p>
@@ -194,7 +206,7 @@ export default async function ChiPhiPage({ searchParams }: { searchParams: Promi
                 </tr>
               </thead>
               <tbody>
-                {so.map((r) => (
+                {soXem.map((r) => (
                   <tr key={r.id} className="border-border/60 border-b last:border-b-0">
                     <td className="py-1.5 pr-2 tabular-nums">{ngayVn(r.ngay)}</td>
                     <td className="py-1.5 pr-2">{LOAI_CHI_PHI.find((l) => l.loai === r.loai)?.nhan ?? r.loai}</td>

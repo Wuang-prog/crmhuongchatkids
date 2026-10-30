@@ -12,6 +12,7 @@ import { formatMoney, vnDateString } from "@/lib/format";
 import { cuoiThangVn, dauThangVn } from "@/lib/thang-vn";
 import { nhanThang } from "@/lib/muc-tieu";
 import { docGiaVonPhanTram, tongChiPhiKy } from "@/lib/chi-phi";
+import { xemGiaVon } from "@/lib/quyen-tai-chinh";
 import { phanTichSanPham } from "@/lib/phan-tich-san-pham-db";
 import {
   kyTruocCungSoNgay,
@@ -65,6 +66,8 @@ export async function TaiChinhPanel({
   const nhanXet = nhanXetSanPham(top, sp.tongDoanhThu);
   const kq = tinhTaiChinh({ doanhThu, giaVonPhanTram: giaVon, chiPhi: tong });
   const lai = kq.loiNhuan >= 0;
+  // QL / marketing (30/10/2026): chỉ doanh thu + chi phí PR — không giá vốn, vận hành, lợi nhuận.
+  const day = xemGiaVon(user.role);
 
   return (
     <section className="hc-panel p-3">
@@ -78,11 +81,11 @@ export async function TaiChinhPanel({
           href="/chi-phi"
           className="text-primary inline-flex items-center gap-1 text-xs font-semibold hover:underline"
         >
-          Nhập chi phí · % giá vốn <ArrowRight className="size-3.5" aria-hidden />
+          {day ? "Nhập chi phí · % giá vốn" : "Chi phí PR"} <ArrowRight className="size-3.5" aria-hidden />
         </Link>
       </div>
 
-      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+      <div className={cn("grid grid-cols-2 gap-2.5", day && "lg:grid-cols-4")}>
         <O nhan="Doanh thu tháng" so={formatMoney(kq.doanhThu)} phu="cùng số thẻ Doanh thu tháng" />
         <O
           nhan="Chi phí PR / doanh thu"
@@ -91,6 +94,8 @@ export async function TaiChinhPanel({
           phu={`${formatMoney(kq.chiPhiPr)} · ads${tong.adsMeta == null ? " (thiếu Meta)" : " Meta"} + KOL`}
           mau={kq.tiLePr != null && kq.tiLePr > 35 ? "do" : undefined}
         />
+        {day && (
+        <>
         <O
           nhan="Giá vốn + vận hành"
           so={formatMoney((kq.giaVon ?? 0) + kq.chiPhiVanHanh)}
@@ -104,9 +109,11 @@ export async function TaiChinhPanel({
           mau={kq.canhBao.length ? "vang" : lai ? "xanh" : "do"}
           noiBat
         />
+        </>
+        )}
       </div>
 
-      {kq.canhBao.length > 0 && (
+      {day && kq.canhBao.length > 0 && (
         <ul className="text-accent-warm mt-2 space-y-0.5 text-xs">
           {kq.canhBao.map((c) => (
             <li key={c} className="flex items-start gap-1">

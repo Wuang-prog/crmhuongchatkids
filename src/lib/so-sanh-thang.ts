@@ -14,6 +14,7 @@ import { tinhTaiChinh } from "@/lib/tai-chinh";
 import { anhTonNgay, tongKhoJob, type TongKho } from "@/lib/kho";
 import { donTinhDoanhThuSql, dongSpSql, slDongSql, tienDongSql } from "@/lib/tien-hang-don";
 import { tiLe } from "@/lib/bao-cao-nhan-xet";
+import { CHI_SO_GIA_VON, xemGiaVon } from "@/lib/quyen-tai-chinh";
 import { danhGiaThang, duBaoCaThang, khoangSoSanh, type ChiSo, type DanhGia, type Khoang, type KhoangSoSanh } from "@/lib/so-sanh-thang-thuan";
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -92,6 +93,8 @@ export type SoSanhThang = {
   spGiam: DongSp[];
   kho: { nay: TongKho | null; truoc: (TongKho & { ngay: string }) | null; ngayCanSo: string };
   danhGia: DanhGia;
+  /** Người xem được giá vốn / lợi nhuận (admin, kế toán) — QL thì các chỉ số đó đã bị bỏ ở máy chủ. */
+  xemGiaVon: boolean;
   giaVonPhanTram: number | null;
 };
 
@@ -183,18 +186,23 @@ export async function soSanhThang(projectId: number, thang: string, user: Pick<U
     them.chuaTot.push(`Kho: ${khoNay.soMaHet} mã hết hàng, ${khoNay.soMaSapHet} mã sắp hết — dễ mất đơn.`);
     them.caiThien.push("Lên kế hoạch nhập hàng cho mã hết / sắp hết bán chạy (xem tab Kho, cột Đủ bán).");
   }
-  if (giaVonPt == null) them.caiThien.push("Khai % giá vốn ở Marketing · chi phí để tính được lợi nhuận tháng.");
+  const day = xemGiaVon(user.role);
+  if (giaVonPt == null && day) them.caiThien.push("Khai % giá vốn ở Marketing · chi phí để tính được lợi nhuận tháng.");
+  // QL (30/10/2026): bỏ tổng chi phí / lợi nhuận / biên khỏi chỉ số VÀ khỏi đánh giá; giá trị tồn = 0 (trang ẩn dòng).
+  const chiSoXem = day ? chiSo : chiSo.filter((c) => !CHI_SO_GIA_VON.has(c.khoa));
+  const anTien = <T extends { giaTriTon: number } | null>(x: T): T => (day || !x ? x : { ...x, giaTriTon: 0 });
 
   return {
     khoang: k,
-    chiSo,
+    chiSo: chiSoXem,
     duBao: k.dangChay ? { doanhThuTong: duBaoCaThang(a.doanhThuTong, k.soNgay, k.soNgayThang), soDon: duBaoCaThang(soDonTong(a), k.soNgay, k.soNgayThang) } : null,
     sale,
     nguon,
     spTang,
     spGiam,
-    kho: { nay: khoNay, truoc: khoTruoc, ngayCanSo: ngayCuoiThangTruoc },
-    danhGia: danhGiaThang(chiSo, them),
-    giaVonPhanTram: giaVonPt,
+    kho: { nay: anTien(khoNay), truoc: anTien(khoTruoc), ngayCanSo: ngayCuoiThangTruoc },
+    danhGia: danhGiaThang(chiSoXem, them),
+    giaVonPhanTram: day ? giaVonPt : null,
+    xemGiaVon: day,
   };
 }

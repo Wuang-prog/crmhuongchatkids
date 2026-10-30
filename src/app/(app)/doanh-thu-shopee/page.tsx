@@ -1,5 +1,6 @@
 import { BadgeDollarSign, CircleCheck, Coins, Info, Megaphone, PackageX, Store, Wallet } from "lucide-react";
 import { requireUser } from "@/lib/auth";
+import { xemGiaVon } from "@/lib/quyen-tai-chinh";
 import { getSelectedProject, requireRolePage } from "@/lib/scope";
 import { docKy } from "@/lib/ky-loc";
 import { baoCaoSan, chiPhiDonSanKy } from "@/lib/doanh-thu-san";
@@ -43,6 +44,8 @@ export default async function DoanhThuShopeePage({
   ]);
   const soHien = docSoHien(sp.n);
   const coQuyenNhap = user.role === "admin" || user.role === "ql";
+  // QL (30/10/2026): không xem giá vốn / tổng chi phí / lợi nhuận Shopee — còn doanh thu, phí sàn, ads.
+  const day = xemGiaVon(user.role);
   const cong = (f: (d: (typeof cp.dong)[number]) => number) => cp.dong.reduce((a, d) => a + f(d), 0);
   const t = bc.tong;
   const tongChiPhi = t.phiSan + cp.adsKy + cp.tongGiaVon;
@@ -106,6 +109,8 @@ export default async function DoanhThuShopeePage({
               : "chưa nhập trong kỳ"
           }
         />
+        {day && (
+        <>
         <TheSo
           Icon={Coins}
           nhan="Giá vốn hàng bán"
@@ -129,6 +134,8 @@ export default async function DoanhThuShopeePage({
           mau={cp.tongLoiNhuan < 0 ? "text-rose-600" : "text-emerald-600"}
           phu={`thực nhận − ads − giá vốn · ${pct(tiLe(cp.tongLoiNhuan, t.doanhThu))} doanh thu`}
         />
+        </>
+        )}
       </div>
       {coQuyenNhap && (
         <section className="hc-panel p-3">
@@ -155,8 +162,8 @@ export default async function DoanhThuShopeePage({
                   <th className="py-1.5 pr-2 font-medium">Phí sàn</th>
                   <th className="py-1.5 pr-2 font-medium">Thực nhận</th>
                   <th className="py-1.5 pr-2 font-medium">Ads phân bổ</th>
-                  <th className="py-1.5 pr-2 font-medium">Giá vốn</th>
-                  <th className="py-1.5 font-medium">Lợi nhuận</th>
+                  {day && <th className="py-1.5 pr-2 font-medium">Giá vốn</th>}
+                  {day && <th className="py-1.5 font-medium">Lợi nhuận</th>}
                 </tr>
               </thead>
               <tbody className="tabular-nums">
@@ -175,14 +182,18 @@ export default async function DoanhThuShopeePage({
                     </td>
                     <td className="py-1.5 pr-2">{formatMoney(d.thucNhanTinh)}</td>
                     <td className="py-1.5 pr-2 text-rose-600">{d.adsPhanBo ? `−${formatMoney(d.adsPhanBo)}` : "—"}</td>
-                    <td className="py-1.5 pr-2 text-rose-600" title={d.thieuGiaVon ? "Có sản phẩm chưa có giá vốn trên Nhanh" : undefined}>
-                      {d.giaVon ? `−${formatMoney(d.giaVon)}` : "—"}
-                      {d.thieuGiaVon && <span className="text-amber-600"> *</span>}
-                    </td>
-                    <td className={cn("py-1.5 font-semibold", d.loiNhuan < 0 ? "text-rose-600" : "text-emerald-700 dark:text-emerald-400")}>
-                      {formatMoney(d.loiNhuan)}
-                      <span className="text-muted-foreground block text-[11px] font-normal">{d.tyLeLoiNhuan == null ? "" : `${d.tyLeLoiNhuan}%`}</span>
-                    </td>
+                    {day && (
+                      <td className="py-1.5 pr-2 text-rose-600" title={d.thieuGiaVon ? "Có sản phẩm chưa có giá vốn trên Nhanh" : undefined}>
+                        {d.giaVon ? `−${formatMoney(d.giaVon)}` : "—"}
+                        {d.thieuGiaVon && <span className="text-amber-600"> *</span>}
+                      </td>
+                    )}
+                    {day && (
+                      <td className={cn("py-1.5 font-semibold", d.loiNhuan < 0 ? "text-rose-600" : "text-emerald-700 dark:text-emerald-400")}>
+                        {formatMoney(d.loiNhuan)}
+                        <span className="text-muted-foreground block text-[11px] font-normal">{d.tyLeLoiNhuan == null ? "" : `${d.tyLeLoiNhuan}%`}</span>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -193,10 +204,12 @@ export default async function DoanhThuShopeePage({
                   <td className="py-1.5 pr-2 text-rose-600">−{formatMoney(cong((d) => d.phiSan + d.phiKhac))}</td>
                   <td className="py-1.5 pr-2">{formatMoney(cong((d) => d.thucNhanTinh))}</td>
                   <td className="py-1.5 pr-2 text-rose-600">−{formatMoney(cp.adsKy)}</td>
-                  <td className="py-1.5 pr-2 text-rose-600">−{formatMoney(cp.tongGiaVon)}</td>
-                  <td className={cn("py-1.5", cp.tongLoiNhuan < 0 ? "text-rose-600" : "text-emerald-700 dark:text-emerald-400")}>
-                    {formatMoney(cp.tongLoiNhuan)}
-                  </td>
+                  {day && <td className="py-1.5 pr-2 text-rose-600">−{formatMoney(cp.tongGiaVon)}</td>}
+                  {day && (
+                    <td className={cn("py-1.5", cp.tongLoiNhuan < 0 ? "text-rose-600" : "text-emerald-700 dark:text-emerald-400")}>
+                      {formatMoney(cp.tongLoiNhuan)}
+                    </td>
+                  )}
                 </tr>
               </tfoot>
             </table>
@@ -209,11 +222,17 @@ export default async function DoanhThuShopeePage({
         />
         <p className="text-muted-foreground mt-2 text-xs">
           Phí sàn = khoản Shopee trừ (hoa hồng + phí dịch vụ + phí thanh toán — Nhanh chỉ trả về một con số tổng). Ads phân bổ =
-          chi phí ads Shopee trong kỳ chia theo tỷ lệ tiền hàng từng đơn. Giá vốn ={" "}
-          {cp.giaVonPhanTram != null
-            ? `tiền hàng × ${cp.giaVonPhanTram}% (% giá vốn khai ở Marketing · chi phí, cùng cách Dashboard)`
-            : `giá vốn bình quân trên Nhanh × số lượng — Nhanh không lưu giá nhập đáng tin (nhiều mã giá vốn gần bằng giá bán), nên khai % giá vốn ở Marketing · chi phí${cp.soThieuGiaVon ? "; * = sản phẩm chưa có giá vốn trên Nhanh" : ""}`}
-          . Không gồm đơn huỷ /
+          chi phí ads Shopee trong kỳ chia theo tỷ lệ tiền hàng từng đơn.{" "}
+          {day && (
+            <>
+              Giá vốn ={" "}
+              {cp.giaVonPhanTram != null
+                ? `tiền hàng × ${cp.giaVonPhanTram}% (% giá vốn khai ở Marketing · chi phí, cùng cách Dashboard)`
+                : `giá vốn bình quân trên Nhanh (hoặc admin sửa ở Kho) × số lượng${cp.soThieuGiaVon ? "; * = sản phẩm chưa có giá vốn" : ""}`}
+              .{" "}
+            </>
+          )}
+          Không gồm đơn huỷ /
           hoàn.
         </p>
       </section>

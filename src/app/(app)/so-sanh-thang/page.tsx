@@ -106,7 +106,7 @@ export default async function SoSanhThangPage({ searchParams }: { searchParams: 
 
       {/* Ô tổng nhanh */}
       <div className="hc-stagger grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
-        {(["doanh_thu_tong", "so_don", "san_luong", "gia_tri_tb", "loi_nhuan", "ty_le_huy"] as const).map((khoa) => {
+        {(["doanh_thu_tong", "so_don", "san_luong", "gia_tri_tb", s.xemGiaVon ? "loi_nhuan" : "chi_phi_pr", "ty_le_huy"] as const).map((khoa) => {
           const c = theo(khoa);
           return (
             <div key={khoa} className="hc-panel p-3">
@@ -198,7 +198,7 @@ export default async function SoSanhThangPage({ searchParams }: { searchParams: 
         </div>
         <p className="text-muted-foreground mt-2 text-xs">
           Xanh = tốt lên, đỏ = xấu đi (đổi trên 5%, hoặc trên 2 điểm với chỉ số dạng %). Doanh thu = tiền hàng đơn lên trong kỳ,
-          trừ huỷ / hoàn. Lợi nhuận tạm tính = doanh thu − giá vốn (% đã khai) − chi phí.
+          trừ huỷ / hoàn.{s.xemGiaVon ? " Lợi nhuận tạm tính = doanh thu − giá vốn (% đã khai) − chi phí." : ""}
         </p>
       </section>
 
@@ -341,7 +341,7 @@ export default async function SoSanhThangPage({ searchParams }: { searchParams: 
                   [
                     ["Tổng tồn (sản phẩm)", s.kho.nay.tongTon, s.kho.truoc?.tongTon, false],
                     ["Có thể bán", s.kho.nay.tongCoTheBan, s.kho.truoc?.tongCoTheBan, false],
-                    ["Giá trị tồn (giá vốn Nhanh)", s.kho.nay.giaTriTon, s.kho.truoc?.giaTriTon, true],
+                    ...(s.xemGiaVon ? ([["Giá trị tồn (giá vốn)", s.kho.nay.giaTriTon, s.kho.truoc?.giaTriTon, true]] as const) : []),
                     ["Số mã hết hàng", s.kho.nay.soMaHet, s.kho.truoc?.soMaHet, false],
                     ["Số mã sắp hết (< 10)", s.kho.nay.soMaSapHet, s.kho.truoc?.soMaSapHet, false],
                   ] as const

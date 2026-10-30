@@ -1,28 +1,31 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { cauHinhTaiChinh, chiPhi } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getProjectRole, QUAN_LY_JOB, vaiTroDat } from "@/lib/scope";
 import { docSoTien } from "@/lib/doc-so-tien";
 import { MAX_MONEY_VND } from "@/lib/money";
-import { canChonPage, laChiPhiPr, laLoaiChiPhi, laPageChiPhi } from "@/lib/tai-chinh";
+import { canChonPage, laChiPhiPr, laLoaiChiPhi, laPageChiPhi, LOAI_CHI_PHI } from "@/lib/tai-chinh";
+import { suaGiaVon } from "@/lib/quyen-tai-chinh";
 
 type KetQua = { ok: true } | { ok: false; error: string };
 
 async function kiemQuyen(
   projectId: number,
   choMarketing = false,
-): Promise<{ userId: number; laMarketing: boolean } | { error: string }> {
+): Promise<{ userId: number; laMarketing: boolean; chiPr: boolean } | { error: string }> {
   const user = await requireUser();
   const vaiTro = await getProjectRole(user, projectId);
   // Tiền nhà, điện nước là số nhạy cảm của công ty — chỉ quản lý job (và admin).
-  if (vaiTroDat(vaiTro, QUAN_LY_JOB)) return { userId: user.id, laMarketing: false };
+  // 30/10/2026 — chủ: "QL và marketing chỉ thấy doanh thu và chi phí PR" → QL chỉ nhập / xoá chi phí PR;
+  // vận hành + % giá vốn chỉ admin.
+  if (vaiTroDat(vaiTro, QUAN_LY_JOB)) return { userId: user.id, laMarketing: false, chiPr: !suaGiaVon(user.role) };
   // 16/10/2026 — chủ: "tài khoản marketing có phần nhập chi ads". Marketing thành viên job
   // nhập được chi phí PR (ads/KOL) và xoá khoản CHÍNH MÌNH nhập; không đụng vận hành, % giá vốn.
-  if (choMarketing && vaiTro === "marketing") return { userId: user.id, laMarketing: true };
+  if (choMarketing && vaiTro === "marketing") return { userId: user.id, laMarketing: true, chiPr: true };
   return { error: "Chỉ quản lý job mới nhập được chi phí." };
 }
 
@@ -47,8 +50,8 @@ export async function themChiPhi(input: {
 
   if (!ngayHopLe(input.ngay)) return { ok: false, error: "Ngày không hợp lệ." };
   if (!laLoaiChiPhi(input.loai)) return { ok: false, error: "Chọn loại chi phí." };
-  if (q.laMarketing && !laChiPhiPr(input.loai))
-    return { ok: false, error: "Marketing chỉ nhập được chi phí quảng cáo / KOL." };
+  if (q.chiPr && !laChiPhiPr(input.loai))
+    return { ok: false, error: "Bạn chỉ nhập được chi phí quảng cáo / KOL (chi phí vận hành: admin)." };
   const nguonPage = (input.nguonPage ?? "").trim();
   if (nguonPage && !laPageChiPhi(nguonPage)) return { ok: false, error: "Nguồn page không hợp lệ." };
   if (!nguonPage && canChonPage(input.loai)) return { ok: false, error: "Chọn nguồn page (Kids - Mommy / Kids by HC)." };
@@ -84,8 +87,9 @@ export async function xoaChiPhi(input: { projectId: number; id: number }): Promi
       and(
         eq(chiPhi.id, Number(input.id)),
         eq(chiPhi.projectId, projectId),
-        // Marketing chỉ xoá khoản chính mình nhập.
+        // Marketing chỉ xoá khoản chính mình nhập; QL chỉ xoá khoản PR (30/10/2026).
         ...(q.laMarketing ? [eq(chiPhi.nguoiNhap, q.userId)] : []),
+        ...(q.chiPr ? [inArray(chiPhi.loai, LOAI_CHI_PHI.filter((l) => l.nhom === "pr").map((l) => l.loai))] : []),
       ),
     )
     .returning({ id: chiPhi.id });
@@ -103,6 +107,7 @@ export async function luuGiaVon(input: {
   const projectId = Number(input.projectId);
   const q = await kiemQuyen(projectId);
   if ("error" in q) return { ok: false, error: q.error };
+  if (q.chiPr) return { ok: false, error: "Chỉ admin được khai % giá vốn." };
   const raw = (input.phanTram ?? "").trim().replace(",", ".").replace(/%$/, "");
   let giaTri: string | null = null;
   if (raw) {

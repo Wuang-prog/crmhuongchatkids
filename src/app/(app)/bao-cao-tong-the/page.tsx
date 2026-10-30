@@ -17,6 +17,7 @@ import {
   UsersRound,
 } from "lucide-react";
 import { requireUser } from "@/lib/auth";
+import { xemGiaVon } from "@/lib/quyen-tai-chinh";
 import { getSelectedProject, requireRolePage } from "@/lib/scope";
 import { docKy } from "@/lib/ky-loc";
 import { baoCaoTongThe } from "@/lib/bao-cao-tong-the";
@@ -107,6 +108,10 @@ export default async function BaoCaoTongThePage({
             </>
           }
         />
+        {/* QL (30/10/2026): không xem lợi nhuận (suy ra giá vốn) → thẻ chi phí PR. */}
+        {!xemGiaVon(user.role) ? (
+          <TheSo Icon={PiggyBank} nhan="Chi phí PR / quảng cáo" giaTri={formatMoneyCompact(t.chiPhiPr)} phu={<SoSanh nay={t.chiPhiPr} truoc={tT.chiPhiPr} />} />
+        ) : (
         <TheSo
           Icon={PiggyBank}
           nhan="Lợi nhuận tạm tính"
@@ -122,6 +127,7 @@ export default async function BaoCaoTongThePage({
             )
           }
         />
+        )}
         <TheSo
           Icon={Percent}
           nhan="Huỷ / hoàn"
@@ -198,10 +204,13 @@ export default async function BaoCaoTongThePage({
       <div className="grid gap-3 lg:grid-cols-2">
         <Bang
           tieuDe="Tài chính"
-          ghiChu={`Giá vốn ước theo ${bc.giaVonPhanTram ?? "—"}% doanh thu (khai ở Marketing · chi phí).`}
+          ghiChu={xemGiaVon(user.role) ? `Giá vốn ước theo ${bc.giaVonPhanTram ?? "—"}% doanh thu (khai ở Marketing · chi phí).` : "Doanh thu và chi phí PR."}
           cot={["Khoản", "Kỳ này", "Kỳ trước", "±"]}
           canPhai={[1, 2, 3]}
-          dong={[
+          dong={!xemGiaVon(user.role) ? [
+            ["Doanh thu", formatMoney(t.doanhThu), formatMoney(tT.doanhThu), <SoSanh key="a" nay={t.doanhThu} truoc={tT.doanhThu} />],
+            ["Chi phí PR / quảng cáo", formatMoney(t.chiPhiPr), formatMoney(tT.chiPhiPr), <SoSanh key="b" nay={t.chiPhiPr} truoc={tT.chiPhiPr} nguoc />],
+          ] : [
             ["Doanh thu", formatMoney(t.doanhThu), formatMoney(tT.doanhThu), <SoSanh key="a" nay={t.doanhThu} truoc={tT.doanhThu} />],
             ["Giá vốn ước", formatMoney(t.giaVon), formatMoney(tT.giaVon), ""],
             ["Chi phí PR / quảng cáo", formatMoney(t.chiPhiPr), formatMoney(tT.chiPhiPr), <SoSanh key="b" nay={t.chiPhiPr} truoc={tT.chiPhiPr} nguoc />],

@@ -10,6 +10,7 @@ import {
 import { db } from "@/db";
 import { leads, nhanhProducts, resaleOrders, shippingOrders } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
+import { xemGiaVon } from "@/lib/quyen-tai-chinh";
 import {
   getSelectedProject,
   requireRolePage,
@@ -56,6 +57,8 @@ export default async function ProductReportPage({
   }
 
   const sp = await searchParams;
+  // QL / marketing (30/10/2026): không xem giá vốn TB / lãi gộp — chỉ số lượng + doanh thu.
+  const day = xemGiaVon(user.role);
   const { from, to, label } = resolvePeriod(sp.period, sp.from, sp.to);
   const pid = project.id;
 
@@ -258,7 +261,7 @@ export default async function ProductReportPage({
       {skuRows.length > 0 && (
         <section className="space-y-2">
           <SectionLabel>Sản phẩm THỰC bán · theo mã kho Nhanh</SectionLabel>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <div className={cn("grid grid-cols-2 gap-3", day && "sm:grid-cols-3")}>
             <StatTile
               icon={Boxes}
               label="Số lượng bán"
@@ -275,6 +278,7 @@ export default async function ProductReportPage({
                 nhưng DOANH THU của mã đó vẫn cộng đủ → lãi gộp hiện ra THẤP HƠN thực tế
                 mà không có dấu hiệu nào. Giữ nguyên cách tính, chỉ ghi rõ còn mấy mã chưa
                 khai giá vốn để người đọc biết con số này là sàn, không phải số thật. */}
+            {day && (
             <StatTile
               icon={TrendingUp}
               tone="green"
@@ -286,6 +290,7 @@ export default async function ProductReportPage({
                   : undefined
               }
             />
+            )}
           </div>
           <div className="border-border overflow-x-auto rounded-lg border">
             <Table className="min-w-[640px]">
@@ -294,9 +299,9 @@ export default async function ProductReportPage({
                   <TableHead className="w-10">#</TableHead>
                   <TableHead>Mã · Tên sản phẩm</TableHead>
                   <TableHead className="text-right">SL bán</TableHead>
-                  <TableHead className="text-right">Giá vốn TB</TableHead>
+                  {day && <TableHead className="text-right">Giá vốn TB</TableHead>}
                   <TableHead className="text-right">Doanh thu</TableHead>
-                  <TableHead className="text-right">Lãi gộp</TableHead>
+                  {day && <TableHead className="text-right">Lãi gộp</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -312,33 +317,39 @@ export default async function ProductReportPage({
                       <span className="ml-2 font-medium">{r.name}</span>
                     </TableCell>
                     <TableCell className="text-right tabular-nums">{r.qty}</TableCell>
-                    <TableCell className="text-muted-foreground text-right tabular-nums">
-                      {r.avgCost != null ? formatMoney(r.avgCost) : "—"}
-                    </TableCell>
+                    {day && (
+                      <TableCell className="text-muted-foreground text-right tabular-nums">
+                        {r.avgCost != null ? formatMoney(r.avgCost) : "—"}
+                      </TableCell>
+                    )}
                     <TableCell className="text-right tabular-nums">
                       {formatMoney(r.revenue)}
                     </TableCell>
-                    <TableCell
-                      className={cn(
-                        "text-right font-medium tabular-nums",
-                        r.profit != null && r.profit < 0 && "text-destructive",
-                      )}
-                    >
-                      {r.profit != null ? formatMoney(r.profit) : "—"}
-                    </TableCell>
+                    {day && (
+                      <TableCell
+                        className={cn(
+                          "text-right font-medium tabular-nums",
+                          r.profit != null && r.profit < 0 && "text-destructive",
+                        )}
+                      >
+                        {r.profit != null ? formatMoney(r.profit) : "—"}
+                      </TableCell>
+                    )}
                   </TableRow>
                 ))}
                 <TableRow className="bg-muted/50 font-semibold">
                   <TableCell />
                   <TableCell>Tổng</TableCell>
                   <TableCell className="text-right tabular-nums">{skuTotal.qty}</TableCell>
-                  <TableCell />
+                  {day && <TableCell />}
                   <TableCell className="text-right tabular-nums">
                     {formatMoney(skuTotal.revenue)}
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {formatMoney(skuTotal.profit)}
-                  </TableCell>
+                  {day && (
+                    <TableCell className="text-right tabular-nums">
+                      {formatMoney(skuTotal.profit)}
+                    </TableCell>
+                  )}
                 </TableRow>
               </TableBody>
             </Table>
@@ -346,8 +357,7 @@ export default async function ProductReportPage({
           <p className="text-muted-foreground text-xs leading-relaxed">
             Lấy từ <b>đơn Nhanh đã đồng bộ</b> trong kỳ (trừ hủy/hoàn), theo mã sản phẩm
             THẬT — đo đúng thứ sale bán ra, không phải sản phẩm khách đăng ký ở landing.
-            Giá vốn = avgCost Nhanh; lãi gộp = doanh thu − giá vốn × số lượng (ước tính,
-            chưa trừ phí ship/CK). Xem <b>tồn kho hiện tại</b> ở khối cuối trang.
+            {day ? "Giá vốn = avgCost Nhanh; lãi gộp = doanh thu − giá vốn × số lượng (ước tính, chưa trừ phí ship/CK). " : ""}Xem <b>tồn kho hiện tại</b> ở khối cuối trang.
           </p>
         </section>
       )}
