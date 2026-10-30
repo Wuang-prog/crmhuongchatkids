@@ -7,6 +7,7 @@ import { getSelectedProject, requireRolePage } from "@/lib/scope";
 import { dongSpSql, slDongSql, tenDongSql } from "@/lib/tien-hang-don";
 import { formatDateTime, formatMoney, vnDateString } from "@/lib/format";
 import { phieuKhoJob, tonKhoJob, type DongTon } from "@/lib/kho";
+import { OGiaVon } from "./gia-von-client";
 import { mucTon, nhanPhieu, soNgayDuBan, type MucTon } from "@/lib/kho-thuan";
 import { PageHeader } from "@/components/page-header";
 import { NoProject } from "@/components/no-project";
@@ -56,7 +57,9 @@ export default async function KhoPage({
   if (!project) return <NoProject coTheTao={user.role === "admin"} />;
   const sp = await searchParams;
   const tab = sp.tab === "don" ? "don" : sp.tab === "phieu" ? "phieu" : "ton";
-  const xemTien = user.role !== "kho";
+  // GIÁ VỐN / GIÁ TRỊ TỒN / TIỀN PHIẾU NHẬP: CHỈ ADMIN (30/10/2026 — chủ: "giá vốn này chỉ tài khoản admin được
+  // thấy còn các tài khoản khác không được nhìn"). Trước: mọi vai trò trừ kho. Ẩn bằng KHÔNG RENDER ở máy chủ.
+  const xemTien = user.role === "admin";
   // Ẩn / hiện (19/10/2026): mặc định 50 dòng, "Hiện thêm" qua ?n= (components/hien-them.tsx).
   const soHien = docSoHien(sp.n);
   const q = (sp.q ?? "").trim();
@@ -310,7 +313,7 @@ async function BangTon({ projectId, q, loc, xep, xemTien, soHien, vaiTro }: { pr
         <StatTile icon={AlertTriangle} tone="amber" label="Sắp hết (< 10)" count={dem.sap_het} sub="theo số có thể bán" />
         <StatTile icon={PackageX} tone="red" label="Hết hàng" count={dem.het + dem.am} sub={dem.am ? `${dem.am} mã tồn âm — ${crm ? "giao nhiều hơn đã nhập, cần nhập kho" : "kiểm lại trên Nhanh"}` : "có thể bán = 0"} />
         {xemTien ? (
-          <StatTile icon={Wallet} tone="green" label="Giá trị tồn (giá vốn)" value={formatMoney(giaTri)} sub="tồn × giá vốn bình quân Nhanh" />
+          <StatTile icon={Wallet} tone="green" label="Giá trị tồn (giá vốn)" value={formatMoney(giaTri)} sub={`tồn × giá vốn (Nhanh, hoặc admin sửa tay${timDuoc.some((r) => r.giaVonSua) ? ` · ${timDuoc.filter((r) => r.giaVonSua).length} mã đã sửa` : ""})`} />
         ) : (
           <StatTile icon={Package} label="Còn hàng" count={dem.con} sub="có thể bán ≥ 10" />
         )}
@@ -402,7 +405,18 @@ async function BangTon({ projectId, q, loc, xep, xemTien, soHien, vaiTro }: { pr
                     <td className={cn("px-2 py-1.5 text-right text-xs whitespace-nowrap", n != null && n < 7 && "font-semibold text-amber-600", r.coTheBan <= 0 && "text-destructive")}>
                       {r.coTheBan <= 0 ? "Hết" : n == null ? "—" : n > 365 ? "> 1 năm" : `${n} ngày`}
                     </td>
-                    {xemTien && <td className="text-muted-foreground px-2 py-1.5 text-right whitespace-nowrap">{r.giaVon ? formatMoney(r.giaVon) : "—"}</td>}
+                    {xemTien && (
+                      <td className="px-2 py-1 text-right whitespace-nowrap">
+                        <OGiaVon
+                          projectId={projectId}
+                          nhanhId={r.nhanhId}
+                          ten={r.name}
+                          giaVon={r.giaVon}
+                          giaVonNhanh={r.giaVonNhanh}
+                          suaTay={r.giaVonSua ? `Sửa tay${r.giaVonSua.boi ? ` bởi ${r.giaVonSua.boi}` : ""} lúc ${formatDateTime(r.giaVonSua.luc)}` : null}
+                        />
+                      </td>
+                    )}
                     {xemTien && <td className="px-2 py-1.5 text-right whitespace-nowrap">{r.giaVon && r.ton > 0 ? formatMoney(r.giaVon * r.ton) : "—"}</td>}
                     <td className="px-3 py-1.5 text-right whitespace-nowrap">{r.giaBan != null ? formatMoney(r.giaBan) : "—"}</td>
                   </tr>

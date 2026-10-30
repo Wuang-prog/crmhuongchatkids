@@ -179,8 +179,12 @@ export async function chiPhiDonSanKy(projectId: number, ky: Ky): Promise<ChiPhiS
     khoa == null
       ? Promise.resolve({ rows: [] as { id: number; gv: string | null }[] })
       : db.execute<{ id: number; gv: string | null }>(sql`
-          select nhanh_id as id, coalesce(nullif(raw->'prices'->>'avgCost', '0'), nullif(raw->'prices'->>'import', '0')) as gv
-          from nhanh_products where business_id = ${khoa}`),
+          select p.nhanh_id as id,
+                 coalesce(g.gia_von::text, nullif(p.raw->'prices'->>'avgCost', '0'), nullif(p.raw->'prices'->>'import', '0')) as gv
+          from nhanh_products p
+          -- Giá vốn admin sửa tay (30/10/2026, migration 0092) thắng giá Nhanh — cùng số với tab Kho.
+          left join gia_von_sua g on g.business_id = p.business_id and g.nhanh_id = p.nhanh_id
+          where p.business_id = ${khoa}`),
   ]);
   const giaVon = new Map(gvR.rows.map((x) => [String(x.id), so(x.gv)]));
   const adsKy = so(adsR.rows[0]?.s);

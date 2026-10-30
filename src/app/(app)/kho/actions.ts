@@ -8,6 +8,7 @@ import { requireUser } from "@/lib/auth";
 import { getProjectsForUser } from "@/lib/scope";
 import { cuaHangCuaJob, jobCungCuaHang } from "@/lib/kho";
 import { layMocKho, resetKho, themNhapTay, xoaNhapTay } from "@/lib/kho-crm";
+import { ghiGiaVonSua } from "@/lib/gia-von";
 
 // ════════════════════════════════════════════════════════════════════════════
 // SỔ TỒN KHO CRM (19/10/2026, lib/kho-crm.ts). Reset về 0: CHỈ admin. Nhập kho tay: admin / QL /
@@ -77,6 +78,36 @@ export async function xoaNhapKhoTay(projectId: number, id: number): Promise<KetQ
     targetType: "project",
     targetId: Number(projectId),
     detail: { cuaHang: q.ch.khoa || "chung", id: Number(id) },
+  });
+  revalidatePath("/kho");
+  return { ok: true };
+}
+
+/**
+ * SỬA GIÁ VỐN (30/10/2026 — chủ: "cho phép tk admin điều chỉnh giá vốn; chỉ admin được thấy"). CHỈ admin.
+ * `giaVon` null = bỏ giá sửa tay, quay về giá vốn Nhanh. Không ghi gì sang Nhanh. Ghi admin_audit giá cũ → mới.
+ */
+export async function suaGiaVon(input: { projectId: number; nhanhId: number; giaVon: number | null }): Promise<KetQua> {
+  const q = await quyen(input.projectId, ["admin"]);
+  if (!q) return { ok: false, loi: "Chỉ admin được sửa giá vốn." };
+  const nhanhId = Math.trunc(Number(input.nhanhId));
+  const sp = await db.query.nhanhProducts.findFirst({
+    where: and(eq(nhanhProducts.businessId, q.ch.khoa), eq(nhanhProducts.nhanhId, nhanhId)),
+    columns: { name: true, code: true },
+  });
+  if (!sp) return { ok: false, loi: "Không thấy sản phẩm trong cửa hàng của job này." };
+  let giaVon: number | null = null;
+  if (input.giaVon != null) {
+    giaVon = Math.round(Number(input.giaVon));
+    if (!Number.isFinite(giaVon) || giaVon < 0 || giaVon > 1_000_000_000) return { ok: false, loi: "Giá vốn phải từ 0 đến 1 tỷ đồng." };
+  }
+  const cu = await ghiGiaVonSua(q.ch.khoa, nhanhId, giaVon, q.u.id);
+  await db.insert(adminAudit).values({
+    actorUserId: q.u.id,
+    action: "sua_gia_von",
+    targetType: "project",
+    targetId: Number(input.projectId),
+    detail: { cuaHang: q.ch.khoa || "chung", nhanhId, ma: sp.code, ten: sp.name, cu, moi: giaVon },
   });
   revalidatePath("/kho");
   return { ok: true };
