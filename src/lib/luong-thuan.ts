@@ -282,3 +282,19 @@ export function kyCuaThang(thang: string): { from: Date; to: Date } | null {
   const to = new Date(new Date(`${ny}-${String(nm).padStart(2, "0")}-01T00:00:00+07:00`).getTime() - 1);
   return { from, to };
 }
+
+/** Công thức cho MỘT NGÀY: lương cứng ÷ số ngày của tháng; phần % / đơn / bài giữ nguyên (tính trên số của ngày). */
+export function congThucTheoNgay(ct: ThanhPhan[], soNgayThang: number): ThanhPhan[] {
+  return ct.map((t) => (t.loai === "co_dinh" ? { ...t, tien: t.tien / soNgayThang } : t));
+}
+
+/** Số nhập tay cả tháng chia đều mỗi ngày (bỏ ghi chú). */
+export function chiaNhapTheoNgay(nhap: Record<string, unknown>, soNgayThang: number): Record<string, number> {
+  const ra: Record<string, number> = {};
+  for (const [k, v] of Object.entries(nhap)) {
+    if (k === "ghiChu" || v === null || v === undefined || v === "") continue;
+    const n = Number(v);
+    if (Number.isFinite(n)) ra[k] = n / soNgayThang;
+  }
+  return ra;
+}

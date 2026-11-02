@@ -69,3 +69,12 @@ describe("docCongThuc / kyCuaThang", () => {
     expect(kyCuaThang("2026-13")).toBeNull();
   });
 });
+
+describe("lương theo ngày", () => {
+  it("lương cứng ÷ số ngày, số nhập tay chia đều", async () => {
+    const { congThucTheoNgay, chiaNhapTheoNgay } = await import("./luong-thuan");
+    const ct: ThanhPhan[] = [{ loai: "co_dinh", tien: 3_100_000 }, { loai: "theo_bai", donGia: 20_000 }];
+    const r = tinhLuong(congThucTheoNgay(ct, 31), {}, chiaNhapTheoNgay({ soBai: 310, ghiChu: "x" }, 31));
+    expect(r.tong).toBe(100_000 + 200_000);
+  });
+});

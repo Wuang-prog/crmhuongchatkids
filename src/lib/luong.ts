@@ -8,7 +8,7 @@ import { docGiaVonPhanTram, kyThanhNgay, tongChiPhiKy } from "@/lib/chi-phi";
 import { NGUON_SQL } from "@/lib/doanh-thu-nguon";
 import { khoaCuaHang } from "@/lib/nhanh-cred";
 import { dongSpSql, maDongSql, slDongSql, tienHangDonSql } from "@/lib/tien-hang-don";
-import { khoaGiaVonNguon, khoaNguon, type ThanhPhan } from "@/lib/luong-thuan";
+import { chiaNhapTheoNgay, congThucTheoNgay, khoaGiaVonNguon, khoaNguon, tinhLuong, type ThanhPhan } from "@/lib/luong-thuan";
 
 // ════════════════════════════════════════════════════════════════════════════
 // BẢNG LƯƠNG — phần CSDL (02/11/2026). Công thức thuần ở lib/luong-thuan.ts. Số tự động lấy CÙNG NGUỒN các
@@ -177,7 +177,7 @@ async function giaVonNguon(projectId: number, from: Date, to: Date, nguon: strin
 export type SoTuDong = { so: Record<string, number>; ghiChu: string[] };
 
 /** Số tự động từng nhân sự trong tháng. */
-export async function soTuDongThang(ds: NhanSuLuong[], from: Date, to: Date): Promise<Map<number, SoTuDong>> {
+export async function soTuDongThang(ds: NhanSuLuong[], from: Date, to: Date, opts: { khongLamTron?: boolean } = {}): Promise<Map<number, SoTuDong>> {
   const lotte = await db.execute<{ nhanh_id: number }>(sql`
     select distinct nhanh_id from nhanh_products where code in (${sql.join(LOTTE_THUNG.map((c) => sql`${c}`), sql`, `)})`);
   const lotteIds = lotte.rows.map((x) => Number(x.nhanh_id));
@@ -198,7 +198,9 @@ export async function soTuDongThang(ds: NhanSuLuong[], from: Date, to: Date): Pr
           continue;
         }
         so.dt = cong((j) => j.dtTaiKhoan.get(n.userId!) ?? 0);
-        so.lieuTrinh = Math.floor(cong((j) => j.lotteTaiKhoan.get(n.userId!) ?? 0) / 3);
+        // Theo ngày: không làm tròn (cộng các ngày lại mới ra số liệu trình của tháng).
+        const thung = cong((j) => j.lotteTaiKhoan.get(n.userId!) ?? 0);
+        so.lieuTrinh = opts.khongLamTron ? thung / 3 : Math.floor(thung / 3);
       } else if (t.loai === "pt_doanh_thu_nguon") {
         so[khoaNguon(t.nguon)] = cong((j) => j.dtNguon.get(khoaNguon(t.nguon)) ?? 0);
       } else if (t.loai === "pt_loi_nhuan_nguon") {
@@ -224,6 +226,46 @@ export async function soTuDongThang(ds: NhanSuLuong[], from: Date, to: Date): Pr
       }
     }
     ra.set(n.id, { so, ghiChu });
+  }
+  return ra;
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// CHI PHÍ LƯƠNG THEO NGÀY (02/11/2026 — chủ: "chi phí lương theo ngày để tính toán được mỗi ngày tôi cần
+// phải trả bao tiền lương"). Mỗi ngày = lương cứng ÷ số ngày của tháng + phần biến đổi tính trên SỐ CỦA
+// CHÍNH NGÀY ĐÓ (doanh thu, đơn đóng gói, ads… cùng nguồn bảng tháng); số nhập tay cả tháng (số bài, chi
+// phí, thưởng / trừ khác, số sửa đè) chia đều theo ngày. Cộng các ngày ≈ lương tháng.
+// ────────────────────────────────────────────────────────────────────────────
+
+export type LuongNgay = { ngay: string; tong: number; theoNguoi: Record<number, number> };
+
+export async function luongTheoNgay(ds: NhanSuLuong[], thang: string, nhap: Map<number, Record<string, unknown>>, denNgay: string): Promise<LuongNgay[]> {
+  const [y, m] = thang.split("-").map(Number);
+  const soNgayThang = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const ngays: string[] = [];
+  for (let d = 1; d <= soNgayThang; d++) {
+    const ngay = `${thang}-${String(d).padStart(2, "0")}`;
+    if (ngay <= denNgay) ngays.push(ngay);
+  }
+  const ra: LuongNgay[] = [];
+  // 3 ngày một lượt — đỡ dồn truy vấn (mỗi ngày ~10 truy vấn / job).
+  for (let i = 0; i < ngays.length; i += 3) {
+    const lo = await Promise.all(
+      ngays.slice(i, i + 3).map(async (ngay) => {
+        const from = new Date(`${ngay}T00:00:00+07:00`);
+        const to = new Date(from.getTime() + 86_400_000 - 1);
+        const td = await soTuDongThang(ds, from, to, { khongLamTron: true });
+        const theoNguoi: Record<number, number> = {};
+        let tong = 0;
+        for (const n of ds) {
+          const kq = tinhLuong(congThucTheoNgay(n.congThuc, soNgayThang), td.get(n.id)?.so ?? {}, chiaNhapTheoNgay(nhap.get(n.id) ?? {}, soNgayThang));
+          theoNguoi[n.id] = kq.tong;
+          tong += kq.tong;
+        }
+        return { ngay, tong, theoNguoi };
+      }),
+    );
+    ra.push(...lo);
   }
   return ra;
 }

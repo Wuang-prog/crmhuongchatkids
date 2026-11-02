@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { sql } from "drizzle-orm";
 import { AlertTriangle, Users, Wallet } from "lucide-react";
@@ -10,21 +12,36 @@ import { StatTile } from "@/components/stat-tile";
 import { dsNhanSuLuong, nhapCuaThang, soTuDongThang } from "@/lib/luong";
 import { chiSoCuaThanhPhan, kyCuaThang, tinhLuong } from "@/lib/luong-thuan";
 import { NhapSoThang, SuaNhanSuLuong } from "./luong-client";
+import { LuongTheoNgay } from "./theo-ngay";
 
 // BẢNG LƯƠNG (02/11/2026) — admin + kế toán. Xem lib/luong.ts (số tự động) + lib/luong-thuan.ts (công thức).
 export const dynamic = "force-dynamic";
+
+function ngayHienTai(): string {
+  return new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+}
 
 function thangHienTai(): string {
   return new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 7);
 }
 
-export default async function LuongPage({ searchParams }: { searchParams: Promise<{ thang?: string }> }) {
+export default async function LuongPage({ searchParams }: { searchParams: Promise<{ thang?: string; xem?: string }> }) {
   const user = await requireUser();
   if (user.role !== "admin" && user.role !== "ke_toan") redirect("/");
   const laAdmin = user.role === "admin";
   const sp = await searchParams;
   const thang = sp.thang && kyCuaThang(sp.thang) ? sp.thang : thangHienTai();
   const ky = kyCuaThang(thang)!;
+  const theoNgay = sp.xem === "ngay";
+  const homNay = ngayHienTai();
+  const tab = (ngay: boolean, nhan: string) => (
+    <Link
+      href={`/luong?thang=${thang}${ngay ? "&xem=ngay" : ""}`}
+      className={cn("rounded-full border px-3 py-1.5 text-xs", theoNgay === ngay ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card")}
+    >
+      {nhan}
+    </Link>
+  );
 
   const [ds, nhap, tk, jobs] = await Promise.all([
     dsNhanSuLuong(),
@@ -35,6 +52,39 @@ export default async function LuongPage({ searchParams }: { searchParams: Promis
     db.execute<{ id: number; name: string }>(sql`select id, name from projects order by id`),
   ]);
   const dangLam = ds.filter((n) => n.active);
+  const taiKhoan = tk.rows.map((x) => ({ id: Number(x.id), ten: x.display_name, role: x.role }));
+  const dsJob = jobs.rows.map((x) => ({ id: Number(x.id), ten: x.name }));
+  const header = (
+    <PageHeader
+      icon={Wallet}
+      title="Bảng lương"
+      description="Lương từng người theo tháng: số CRM tự tính (doanh thu trừ hoàn huỷ, đơn đóng gói, ads…) + số nhập tay."
+      actions={
+        <div className="flex flex-wrap items-center gap-2">
+          {tab(false, "Theo tháng")}
+          {tab(true, "Chi phí theo ngày")}
+          <form method="GET" className="flex items-center gap-2">
+            {theoNgay && <input type="hidden" name="xem" value="ngay" />}
+            <input type="month" name="thang" defaultValue={thang} className="border-input bg-card h-9 rounded-md border px-2 text-sm" />
+            <button type="submit" className="border-input bg-card hover:bg-muted h-9 rounded-md border px-3 text-sm">
+              Xem
+            </button>
+          </form>
+          {laAdmin && !theoNgay && <SuaNhanSuLuong ns={null} taiKhoan={taiKhoan} jobs={dsJob} />}
+        </div>
+      }
+    />
+  );
+  if (theoNgay) {
+    return (
+      <div className="space-y-4">
+        {header}
+        <Suspense fallback={<p className="hc-panel text-muted-foreground p-6 text-center text-sm">Đang tính lương từng ngày…</p>}>
+          <LuongTheoNgay ds={dangLam} thang={thang} nhap={nhap} homNay={homNay} />
+        </Suspense>
+      </div>
+    );
+  }
   const tuDong = await soTuDongThang(dangLam, ky.from, ky.to);
   const bang = dangLam.map((n) => {
     const td = tuDong.get(n.id) ?? { so: {}, ghiChu: [] };
@@ -43,28 +93,11 @@ export default async function LuongPage({ searchParams }: { searchParams: Promis
   });
   const tong = bang.reduce((s, x) => s + x.kq.tong, 0);
   const canNhap = bang.filter((x) => Object.values(x.kq.chiSo).some((c) => c.nguon === "thieu")).length;
-  const taiKhoan = tk.rows.map((x) => ({ id: Number(x.id), ten: x.display_name, role: x.role }));
-  const dsJob = jobs.rows.map((x) => ({ id: Number(x.id), ten: x.name }));
   const nghi = ds.filter((n) => !n.active);
 
   return (
     <div className="space-y-4">
-      <PageHeader
-        icon={Wallet}
-        title="Bảng lương"
-        description="Lương từng người theo tháng: số CRM tự tính (doanh thu trừ hoàn huỷ, đơn đóng gói, ads…) + số nhập tay."
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <form method="GET" className="flex items-center gap-2">
-              <input type="month" name="thang" defaultValue={thang} className="border-input bg-card h-9 rounded-md border px-2 text-sm" />
-              <button type="submit" className="border-input bg-card hover:bg-muted h-9 rounded-md border px-3 text-sm">
-                Xem
-              </button>
-            </form>
-            {laAdmin && <SuaNhanSuLuong ns={null} taiKhoan={taiKhoan} jobs={dsJob} />}
-          </div>
-        }
-      />
+      {header}
 
       <div className="hc-stagger grid grid-cols-2 gap-3 lg:grid-cols-3">
         <StatTile icon={Wallet} tone="primary" accent label={`Tổng lương tháng ${thang.slice(5)}/${thang.slice(0, 4)}`} value={formatMoney(tong)} sub="tạm tính tới hiện tại nếu là tháng này" />
