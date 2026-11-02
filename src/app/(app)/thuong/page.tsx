@@ -36,6 +36,8 @@ import { FormNhiemVu, FormThuong, NutNhiemVu, NutTrao, NutXoaThuong, type NguoiC
 import { cn } from "@/lib/utils";
 import { khoaCuaHang } from "@/lib/nhanh-cred";
 import { getNhanhProductPicks } from "@/lib/nhanh-catalog";
+import { thangHopLe, tongKetThang } from "@/lib/phat";
+import { TongKetThuongPhat } from "@/components/tong-ket-thuong-phat";
 
 /** Mã SP các nhiệm vụ chỉ tiêu 'san_pham' — để đếm số lượng bán trong kỳ. */
 const maSpCua = (ds: NhiemVu[]) =>
@@ -49,7 +51,7 @@ export const metadata = { title: "Thưởng · HC CRM" };
  * đặt nhiệm vụ + điểm thưởng. Tài khoản khác: xem điểm thưởng, nhiệm vụ để nhận thưởng").
  * Admin ghi; QL xem phân tích (không thưởng). Luật ở lib/thuong.ts.
  */
-export default async function ThuongPage({ searchParams }: { searchParams: Promise<{ ngay?: string; thuong?: string }> }) {
+export default async function ThuongPage({ searchParams }: { searchParams: Promise<{ ngay?: string; thuong?: string; thang?: string }> }) {
   const user = await requireUser();
   const { project } = await getSelectedProject(user);
   if (!project) return <NoProject coTheTao={user.role === "admin"} />;
@@ -58,17 +60,20 @@ export default async function ThuongPage({ searchParams }: { searchParams: Promi
   const ngay = sp.ngay && /^\d{4}-\d{2}-\d{2}$/.test(sp.ngay) && sp.ngay <= homNay ? sp.ngay : homNay;
   const dauThang = new Date(`${homNay.slice(0, 7)}-01T00:00:00+07:00`);
   const quanLy = user.role === "admin" || user.role === "ql";
+  const thangNay = homNay.slice(0, 7);
+  const thang = thangHopLe(sp.thang, thangNay);
 
-  if (!quanLy) return <ThuongCuaToi projectId={project.id} tenJob={project.name} user={user} homNay={homNay} dauThang={dauThang} />;
+  if (!quanLy) return <ThuongCuaToi projectId={project.id} tenJob={project.name} user={user} homNay={homNay} dauThang={dauThang} thang={thang} />;
 
   const laAdmin = user.role === "admin";
   const ky = mocKy({ tu: ngay, den: ngay });
-  const [nguoi, soNgay, diem, nhiemVu, lichSu] = await Promise.all([
+  const [nguoi, soNgay, diem, nhiemVu, lichSu, tk] = await Promise.all([
     dsNguoiNhan(project.id),
     soLieuTheoTaiKhoan(project.id, ky.from, ky.to, user),
     diemTheoNguoi(project.id, dauThang),
     dsNhiemVu(project.id, false),
     lichSuThuong(project.id, { limit: 40 }),
+    tongKetThang(project.id, thang),
   ]);
   const rong: SoLieuDayDu = { doanhThu: 0, soDon: 0, nhan: 0, khachLam: 0 };
   // Hiệu quả = đơn ÷ khách tiếp cận (mess nhận / data giao, hoặc khách làm việc trên CRM — lấy
@@ -262,6 +267,16 @@ export default async function ThuongPage({ searchParams }: { searchParams: Promi
         </div>
       </section>
 
+      <TongKetThuongPhat
+        thang={thang}
+        thangNay={thangNay}
+        duongDan="/thuong"
+        giuThem={sp.ngay ? { ngay } : undefined}
+        nguoi={nguoi.map((u) => ({ id: u.id, ten: u.ten, vaiTro: NHAN_VAI_TRO[u.role] ?? u.role, active: u.active }))}
+        theoNguoi={tk.theoNguoi}
+        khoan={tk.khoan}
+      />
+
       <section className="hc-panel overflow-hidden">
         <h2 className="font-heading flex items-center gap-1.5 border-b px-3 py-2 text-sm"><Award className="size-4" aria-hidden /> Lịch sử thưởng gần đây</h2>
         <BangLichSu ds={lichSu} projectId={project.id} xoaDuoc={laAdmin} hienTen />
@@ -298,17 +313,20 @@ async function ThuongCuaToi({
   user,
   homNay,
   dauThang,
+  thang,
 }: {
   projectId: number;
   tenJob: string;
   user: Pick<User, "id" | "role">;
   homNay: string;
   dauThang: Date;
+  thang: string;
 }) {
-  const [diem, nhiemVu, lichSu] = await Promise.all([
+  const [diem, nhiemVu, lichSu, tk] = await Promise.all([
     diemTheoNguoi(projectId, dauThang),
     dsNhiemVu(projectId, true),
     lichSuThuong(projectId, { userId: user.id, limit: 50 }),
+    tongKetThang(projectId, thang, user.id),
   ]);
   const cuaToi: { n: NhiemVu; k: KyCuThe }[] = nhiemVu
     .filter((n) => apDungCho(n, user))
@@ -370,6 +388,16 @@ async function ThuongCuaToi({
           })}
         </div>
       </section>
+
+      <TongKetThuongPhat
+        thang={thang}
+        thangNay={homNay.slice(0, 7)}
+        duongDan="/thuong"
+        nguoi={[{ id: user.id, ten: "Của tôi", vaiTro: "", active: true }]}
+        theoNguoi={tk.theoNguoi}
+        khoan={tk.khoan}
+        hienTen={false}
+      />
 
       <section className="hc-panel overflow-hidden">
         <h2 className="font-heading flex items-center gap-1.5 border-b px-3 py-2 text-sm"><Award className="size-4" aria-hidden /> Điểm thưởng đã nhận</h2>
