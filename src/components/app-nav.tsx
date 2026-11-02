@@ -49,6 +49,7 @@ import {
   FilePlus2,
   Banknote,
   ShieldAlert,
+  Wallet,
   Warehouse,
   MessageCircleMore,
   GitCompareArrows,
@@ -134,7 +135,11 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
       // Khách sỉ nằm lẫn trong nhóm gấp "Thêm", admin phải mở ra mới thấy. Đặt ngay dưới
       // Vận hành: để cuối menu thì laptop 768–900px bị thẻ tài khoản che, phải cuộn.
       title: "Nội bộ",
-      items: [{ href: "/wholesale", label: "Khách sỉ", Icon: Lock }],
+      items: [
+        { href: "/wholesale", label: "Khách sỉ", Icon: Lock },
+        // 02/11/2026 — bảng lương theo tháng (lib/luong.ts).
+        { href: "/luong", label: "Bảng lương", Icon: Wallet },
+      ],
     },
     {
       title: "Báo cáo",
@@ -353,6 +358,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/hoan-tien", label: "Hoàn tiền", Icon: Banknote },
         { href: "/chi-phi", label: "Marketing · chi phí", Icon: Receipt },
         { href: "/thuong", label: "Thưởng", Icon: Gift },
+        { href: "/luong", label: "Bảng lương", Icon: Wallet },
       ],
     },
   ],

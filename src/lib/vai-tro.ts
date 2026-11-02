@@ -68,6 +68,8 @@ export const TRANG_VAN_PHONG: Record<VaiTroVanPhong, string[]> = {
     "/doanh-thu-shopee",
     // 10/10/2026 — hoàn tiền: kế toán xác nhận (lib/hoan-tien.ts).
     "/hoan-tien",
+    // 02/11/2026 — bảng lương (lib/luong.ts).
+    "/luong",
   ],
   // Đơn + tồn kho, không doanh thu.
   // + /hoan-tien (10/10/2026): kho xác nhận đã nhận hàng hoàn.
