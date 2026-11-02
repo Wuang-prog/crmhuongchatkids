@@ -4,8 +4,11 @@ import { db } from "@/db";
 import { soLieuTheoTaiKhoan } from "@/lib/thuong-db";
 import { doanhThuTheoNguon } from "@/lib/doanh-thu-nguon";
 import { tongDoanhThuSan } from "@/lib/doanh-thu-san";
-import { kyThanhNgay, tongChiPhiKy } from "@/lib/chi-phi";
-import { khoaNguon, type ThanhPhan } from "@/lib/luong-thuan";
+import { docGiaVonPhanTram, kyThanhNgay, tongChiPhiKy } from "@/lib/chi-phi";
+import { NGUON_SQL } from "@/lib/doanh-thu-nguon";
+import { khoaCuaHang } from "@/lib/nhanh-cred";
+import { dongSpSql, maDongSql, slDongSql, tienHangDonSql } from "@/lib/tien-hang-don";
+import { khoaGiaVonNguon, khoaNguon, type ThanhPhan } from "@/lib/luong-thuan";
 
 // ════════════════════════════════════════════════════════════════════════════
 // BẢNG LƯƠNG — phần CSDL (02/11/2026). Công thức thuần ở lib/luong-thuan.ts. Số tự động lấy CÙNG NGUỒN các
@@ -17,7 +20,8 @@ import { khoaNguon, type ThanhPhan } from "@/lib/luong-thuan";
 //   · sàn = doanh thu đơn sàn giao thành công (tongDoanhThuSan) − ads Shopee nhập ở Marketing · chi phí;
 //   · ads = Meta (số nhập tay nếu có, không thì số API — chưa thuế) + TikTok + Web + ads khác; KHÔNG gồm ads Shopee, KOL;
 //   · liệu trình = (tổng thùng Lotte TP00017 / -2 / -3 bán có tiền) ÷ 3, làm tròn xuống;
-//   · lợi nhuận nguồn: CRM chưa tính được → nhập tay.
+//   · lợi nhuận nguồn (chủ 02/11/2026) = doanh thu nguồn − giá vốn đơn nguồn đó − lương (các phần lương khác
+//     của chính người này) − chi phí nhập tay nếu có; nhập tay "lợi nhuận" thì đè cả số.
 // Trang /luong: admin + kế toán.
 // ════════════════════════════════════════════════════════════════════════════
 
@@ -140,6 +144,36 @@ async function donVanChuyen(projectIds: number[], from: Date, to: Date): Promise
   return { noi: g.noi ?? 0, tinh: g.tinh ?? 0, chuaRo: g.chua_ro ?? 0, san: Number(b.rows[0]?.n ?? 0) };
 }
 
+/**
+ * Giá vốn các đơn một nguồn trong tháng (cùng luật đơn tính doanh thu: lên trong tháng, trừ huỷ / hoàn).
+ * Cùng cách tab Sàn (doanh-thu-san.ts): job đã khai % giá vốn → tiền hàng × %; không thì Σ SL × giá vốn SP
+ * (giá admin sửa tay thắng giá Nhanh). `thieu` = số đơn có dòng SP chưa có giá vốn.
+ */
+async function giaVonNguon(projectId: number, from: Date, to: Date, nguon: string): Promise<{ giaVon: number; thieu: number }> {
+  const [khoa, phanTram] = await Promise.all([khoaCuaHang(projectId), docGiaVonPhanTram(projectId)]);
+  const dieuKien = sql`s.project_id = ${projectId} and s.nhanh_order_id is not null and s.is_mock = false
+    and s.created_at >= ${from} and s.created_at <= ${to} and s.status::text not in ('huy', 'tra_hang')
+    and lower(${NGUON_SQL}) = ${nguon.trim().toLowerCase()}`;
+  if (phanTram != null) {
+    const r = await db.execute<{ dt: string | null }>(sql`select sum(${tienHangDonSql("s")}) as dt from shipping_orders s where ${dieuKien}`);
+    return { giaVon: Math.round((Number(r.rows[0]?.dt ?? 0) * phanTram) / 100), thieu: 0 };
+  }
+  const r = await db.execute<{ gv: string | null; thieu: number }>(sql`
+    with dong as (
+      select s.id, ${slDongSql("p")} as sl,
+             coalesce(g.gia_von,
+               case when np.raw->'prices'->>'avgCost' ~ '^[0-9]+([.][0-9]+)?$' then nullif((np.raw->'prices'->>'avgCost')::numeric, 0) end,
+               case when np.raw->'prices'->>'import' ~ '^[0-9]+([.][0-9]+)?$' then nullif((np.raw->'prices'->>'import')::numeric, 0) end) as gia
+      from shipping_orders s
+      cross join lateral jsonb_array_elements(${dongSpSql("s")}) p
+      left join nhanh_products np on np.business_id = ${khoa ?? ""} and np.nhanh_id::text = ${maDongSql("p")}
+      left join gia_von_sua g on g.business_id = np.business_id and g.nhanh_id = np.nhanh_id
+      where ${dieuKien}
+    )
+    select sum(sl * coalesce(gia, 0)) as gv, (count(distinct id) filter (where gia is null and sl > 0))::int as thieu from dong`);
+  return { giaVon: Math.round(Number(r.rows[0]?.gv ?? 0)), thieu: Number(r.rows[0]?.thieu ?? 0) };
+}
+
 export type SoTuDong = { so: Record<string, number>; ghiChu: string[] };
 
 /** Số tự động từng nhân sự trong tháng. */
@@ -167,6 +201,12 @@ export async function soTuDongThang(ds: NhanSuLuong[], from: Date, to: Date): Pr
         so.lieuTrinh = Math.floor(cong((j) => j.lotteTaiKhoan.get(n.userId!) ?? 0) / 3);
       } else if (t.loai === "pt_doanh_thu_nguon") {
         so[khoaNguon(t.nguon)] = cong((j) => j.dtNguon.get(khoaNguon(t.nguon)) ?? 0);
+      } else if (t.loai === "pt_loi_nhuan_nguon") {
+        so[khoaNguon(t.nguon)] = cong((j) => j.dtNguon.get(khoaNguon(t.nguon)) ?? 0);
+        const gv = await Promise.all(n.projectIds.map((p) => giaVonNguon(p, from, to, t.nguon)));
+        so[khoaGiaVonNguon(t.nguon)] = gv.reduce((s, x) => s + x.giaVon, 0);
+        const thieu = gv.reduce((s, x) => s + x.thieu, 0);
+        if (thieu) ghiChu.push(`${thieu} đơn nguồn ${t.nguon} có sản phẩm chưa có giá vốn (tính 0) — sửa giá vốn ở tab Kho hoặc nhập đè.`);
       } else if (t.loai === "pt_san") {
         so.dtSan = cong((j) => j.dtSan);
         so.adsSan = cong((j) => j.adsSan);

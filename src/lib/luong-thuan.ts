@@ -56,8 +56,11 @@ export function thanhPhanMoi(loai: LoaiThanhPhan): ThanhPhan {
 /** Khoá chỉ số (dùng cho số tự tính và số nhập tay). */
 export const khoaNguon = (nguon: string) => `dtNguon:${nguon.trim().toLowerCase()}`;
 export const khoaLoiNhuan = (nguon: string) => `lnNguon:${nguon.trim().toLowerCase()}`;
+export const khoaGiaVonNguon = (nguon: string) => `gvNguon:${nguon.trim().toLowerCase()}`;
+export const khoaChiPhiNguon = (nguon: string) => `cpNguon:${nguon.trim().toLowerCase()}`;
 
-export type ChiSo = { khoa: string; nhan: string; tien: boolean };
+/** `tuyChon`: bỏ trống = 0 (chi phí "nếu có") hoặc = không dùng (ô sửa đè cả số) — không tính là "cần nhập". */
+export type ChiSo = { khoa: string; nhan: string; tien: boolean; tuyChon?: "bang0" | "sua_de" };
 
 /** Chỉ số một thành phần cần. */
 export function chiSoCuaThanhPhan(t: ThanhPhan): ChiSo[] {
@@ -84,13 +87,20 @@ export function chiSoCuaThanhPhan(t: ThanhPhan): ChiSo[] {
     case "pt_ads":
       return [{ khoa: "ads", nhan: "Tổng chi phí ads (chưa thuế)", tien: true }];
     case "pt_loi_nhuan_nguon":
-      return [{ khoa: khoaLoiNhuan(t.nguon), nhan: `Lợi nhuận nguồn ${t.nguon}`, tien: true }];
+      // Chủ 02/11/2026: lợi nhuận TLS = doanh thu TLS − giá vốn − lương − chi phí (nhập tay nếu có).
+      return [
+        { khoa: khoaNguon(t.nguon), nhan: `Doanh thu nguồn ${t.nguon}`, tien: true },
+        { khoa: khoaGiaVonNguon(t.nguon), nhan: `Giá vốn đơn nguồn ${t.nguon}`, tien: true },
+        { khoa: khoaChiPhiNguon(t.nguon), nhan: `Chi phí nguồn ${t.nguon} (nếu có)`, tien: true, tuyChon: "bang0" },
+        { khoa: khoaLoiNhuan(t.nguon), nhan: `Lợi nhuận nguồn ${t.nguon} (sửa đè cả số)`, tien: true, tuyChon: "sua_de" },
+      ];
     case "lieu_trinh":
       return [{ khoa: "lieuTrinh", nhan: "Số liệu trình (3 thùng Lotte)", tien: false }];
   }
 }
 
-export type GiaTriChiSo = { so: number; nguon: "nhap" | "tu_dong" | "thieu" };
+/** "bang0" = ô tuỳ chọn bỏ trống, tính 0. */
+export type GiaTriChiSo = { so: number; nguon: "nhap" | "tu_dong" | "thieu" | "bang0" };
 export type DongLuong = { nhan: string; coSo: string; tien: number };
 export type KetQuaLuong = { dong: DongLuong[]; chiSo: Record<string, GiaTriChiSo & { nhan: string; tien: boolean }>; thuongKhac: number; truKhac: number; tong: number };
 
@@ -114,12 +124,19 @@ export function tinhLuong(congThuc: ThanhPhan[], tuDong: Record<string, number |
   const lay = (c: ChiSo): number => {
     const n = soNhap(nhap[c.khoa]);
     const t = tuDong[c.khoa];
-    const v: GiaTriChiSo = n != null ? { so: n, nguon: "nhap" } : t != null && Number.isFinite(t) ? { so: t, nguon: "tu_dong" } : { so: 0, nguon: "thieu" };
+    const v: GiaTriChiSo =
+      n != null
+        ? { so: n, nguon: "nhap" }
+        : t != null && Number.isFinite(t)
+          ? { so: t, nguon: "tu_dong" }
+          : { so: 0, nguon: c.tuyChon === "bang0" ? "bang0" : "thieu" };
     chiSo[c.khoa] = { ...v, nhan: c.nhan, tien: c.tien };
     return v.so;
   };
   const dong: DongLuong[] = [];
-  for (const t of congThuc) {
+  // % lợi nhuận nguồn tính SAU CÙNG: lợi nhuận trừ "lương" = các phần lương khác của chính người này.
+  const thuTu = [...congThuc.filter((t) => t.loai !== "pt_loi_nhuan_nguon"), ...congThuc.filter((t) => t.loai === "pt_loi_nhuan_nguon")];
+  for (const t of thuTu) {
     const cs = chiSoCuaThanhPhan(t);
     switch (t.loai) {
       case "co_dinh":
@@ -158,8 +175,23 @@ export function tinhLuong(congThuc: ThanhPhan[], tuDong: Record<string, number |
         break;
       }
       case "pt_loi_nhuan_nguon": {
-        const ln = lay(cs[0]);
-        dong.push({ nhan: `${pt(t.pt)} lợi nhuận ${t.nguon}`, coSo: `${pt(t.pt)} × ${tien(ln)}`, tien: Math.max(0, ln) * t.pt / 100 });
+        const [cDt, cGv, cCp, cLn] = cs;
+        const suaDe = soNhap(nhap[cLn.khoa]);
+        let ln: number;
+        let coSo: string;
+        if (suaDe != null) {
+          chiSo[cLn.khoa] = { so: suaDe, nguon: "nhap", nhan: cLn.nhan, tien: true };
+          ln = suaDe;
+          coSo = `${pt(t.pt)} × ${tien(ln)} (lợi nhuận nhập tay)`;
+        } else {
+          const dt = lay(cDt);
+          const gv = lay(cGv);
+          const cp = lay(cCp);
+          const luong = dong.reduce((s, d) => s + Math.round(d.tien), 0);
+          ln = dt - gv - luong - cp;
+          coSo = `${pt(t.pt)} × (${tien(dt)} − GV ${tien(gv)} − lương ${tien(luong)} − CP ${tien(cp)})`;
+        }
+        dong.push({ nhan: `${pt(t.pt)} lợi nhuận ${t.nguon}`, coSo, tien: Math.max(0, ln) * t.pt / 100 });
         break;
       }
       case "lieu_trinh": {

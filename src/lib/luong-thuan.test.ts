@@ -28,9 +28,24 @@ describe("tinhLuong", () => {
     expect(r.tong).toBe(0);
   });
 
-  it("% lợi nhuận nguồn dùng khoá theo tên nguồn", () => {
+  it("% lợi nhuận nguồn: nhập tay lợi nhuận thì đè cả số", () => {
     const r = tinhLuong([{ loai: "pt_loi_nhuan_nguon", pt: 20, nguon: "TLsale" }], {}, { "lnNguon:tlsale": 10_000_000 });
     expect(r.tong).toBe(2_000_000);
+  });
+
+  it("lợi nhuận TLS = DT − giá vốn − lương (phần khác của người đó) − chi phí", () => {
+    const ct: ThanhPhan[] = [
+      { loai: "pt_loi_nhuan_nguon", pt: 20, nguon: "TLsale" },
+      { loai: "pt_doanh_thu_nguon", pt: 4, nguon: "TLsale" },
+    ];
+    // lương 4% × 100tr = 4tr; LN = 100 − 40 − 4 − 6 = 50tr → 20% = 10tr.
+    const r = tinhLuong(ct, { "dtNguon:tlsale": 100_000_000, "gvNguon:tlsale": 40_000_000 }, { "cpNguon:tlsale": 6_000_000 });
+    expect(r.tong).toBe(4_000_000 + 10_000_000);
+    // chi phí bỏ trống = 0, không tính "cần nhập"
+    const r2 = tinhLuong(ct, { "dtNguon:tlsale": 100_000_000, "gvNguon:tlsale": 40_000_000 }, {});
+    expect(r2.chiSo["cpNguon:tlsale"].nguon).toBe("bang0");
+    expect(r2.tong).toBe(4_000_000 + 11_200_000);
+    expect(Object.values(r2.chiSo).some((c) => c.nguon === "thieu")).toBe(false);
   });
 });
 

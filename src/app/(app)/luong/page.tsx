@@ -140,9 +140,10 @@ export default async function LuongPage({ searchParams }: { searchParams: Promis
                             c.nguon === "nhap" && "bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-200",
                             c.nguon === "tu_dong" && "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200",
                             c.nguon === "thieu" && "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200",
+                            c.nguon === "bang0" && "bg-muted text-muted-foreground",
                           )}
                         >
-                          {c.nguon === "nhap" ? "nhập tay" : c.nguon === "tu_dong" ? "CRM tự tính" : "cần nhập"}
+                          {c.nguon === "nhap" ? "nhập tay" : c.nguon === "tu_dong" ? "CRM tự tính" : c.nguon === "bang0" ? "chưa nhập (=0)" : "cần nhập"}
                         </span>
                       </li>
                     ))}

@@ -18,7 +18,7 @@ export const CHUA_CHON_NGUON = "Chưa chọn nguồn";
 /** Nguồn không theo dõi riêng (chủ 14/10/2026: "bỏ chị Duyên") — gộp vào "Khác". */
 const NGUON_GOP_KHAC = ["chị duyên"];
 
-const NGUON_SQL = sql`coalesce(
+export const NGUON_SQL = sql`coalesce(
   nullif(btrim(s.raw_response->'channel'->>'trafficSource'), ''),
   nullif(btrim(s.nhanh_traffic_source), ''),
   nullif(btrim(s.raw_response->'channel'->'trafficSource'->>'name'), ''),

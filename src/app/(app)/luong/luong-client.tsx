@@ -223,7 +223,7 @@ export function SuaNhanSuLuong({ ns, taiKhoan, jobs }: { ns: NhanSu | null; taiK
   );
 }
 
-type ChiSoHien = { khoa: string; nhan: string; tien: boolean; tuDong: number | null };
+type ChiSoHien = { khoa: string; nhan: string; tien: boolean; tuDong: number | null; tuyChon?: "bang0" | "sua_de" };
 
 /** NHẬP SỐ THÁNG — admin + kế toán. Ô trống = dùng số CRM tự tính. */
 export function NhapSoThang({ nhanSuId, ten, thang, chiSo, nhap }: { nhanSuId: number; ten: string; thang: string; chiSo: ChiSoHien[]; nhap: Record<string, unknown> }) {
@@ -272,7 +272,7 @@ export function NhapSoThang({ nhanSuId, ten, thang, chiSo, nhap }: { nhanSuId: n
           <DialogDescription>Ô để trống = dùng số CRM tự tính (hiện mờ trong ô). Gõ số để sửa đè.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-2 sm:grid-cols-2">
-          {chiSo.map((c) => o(c.khoa, c.nhan, c.tuDong == null ? "CRM chưa tính — nhập tay" : c.tuDong.toLocaleString("vi-VN")))}
+          {chiSo.map((c) => o(c.khoa, c.nhan, c.tuyChon === "bang0" ? "bỏ trống = 0" : c.tuyChon === "sua_de" ? "bỏ trống = CRM tự tính theo công thức" : c.tuDong == null ? "CRM chưa tính — nhập tay" : c.tuDong.toLocaleString("vi-VN")))}
           {o("thuongKhac", "Thưởng khác (đ)")}
           {o("truKhac", "Trừ khác / tạm ứng (đ)")}
         </div>
