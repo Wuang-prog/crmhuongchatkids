@@ -182,11 +182,12 @@ export async function themNhapLo(
   ds: { pid: number; sl: number; ghiChu: string }[],
   userId: number,
   lo: string,
+  tienTo: "file" | "tay" = "file",
 ): Promise<number> {
   if (!ds.length) return 0;
   const r = await db.execute(sql`
     insert into kho_nhap (khoa, nhanh_product_id, sl, loai, nguon_id, ghi_chu, boi)
-    values ${sql.join(ds.map((d, i) => sql`(${khoa}, ${d.pid}, ${d.sl}, 'tay', ${`file:${lo}:${i}`}, ${d.ghiChu || null}, ${userId})`), sql`, `)}
+    values ${sql.join(ds.map((d, i) => sql`(${khoa}, ${d.pid}, ${d.sl}, 'tay', ${`${tienTo}:${lo}:${i}`},${d.ghiChu || null}, ${userId})`), sql`, `)}
     on conflict (khoa, nguon_id) do nothing`);
   return r.rowCount ?? 0;
 }

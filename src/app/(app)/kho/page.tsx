@@ -19,7 +19,8 @@ import { cn } from "@/lib/utils";
 import { docSoHien, HienThem } from "@/components/hien-them";
 import { cuaHangCuaJob } from "@/lib/kho";
 import { dsButToan, layMocKho } from "@/lib/kho-crm";
-import { NhapKhoForm, NutResetKho, NutXoaNhap } from "./kho-client";
+import { NutResetKho, NutXoaNhap } from "./kho-client";
+import { NhapTayPhieu } from "./nhap-tay-client";
 import { NhapFileKho } from "./nhap-file-client";
 import { NutNhanHoan } from "./nhan-hoan-client";
 import { NutMoThung } from "./mo-thung-client";
@@ -321,10 +322,10 @@ async function BangTon({ projectId, q, loc, xep, xemTien, soHien, vaiTro }: { pr
           )}
         </span>
         {crm && ["admin", "ql", "kho"].includes(vaiTro) && (
-          <NhapKhoForm
+          <NhapTayPhieu
             projectId={projectId}
-            choGiam={vaiTro === "admin"}
-            sanPham={kq.ds.map((r) => ({ nhanhId: r.nhanhId, ten: r.name, ma: r.code })).sort((a, b) => a.ten.localeCompare(b.ten, "vi"))}
+            laAdmin={vaiTro === "admin"}
+            sanPham={kq.ds.map((r) => ({ nhanhId: r.nhanhId, ten: r.name, ma: r.code, ton: r.ton })).sort((a, b) => a.ten.localeCompare(b.ten, "vi"))}
           />
         )}
         {crm && ["admin", "ql", "kho"].includes(vaiTro) && <NhapFileKho projectId={projectId} laAdmin={vaiTro === "admin"} />}
