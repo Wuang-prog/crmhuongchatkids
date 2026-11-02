@@ -1,15 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { adminAudit, nhanhProducts } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getProjectsForUser } from "@/lib/scope";
 import { cuaHangCuaJob, jobCungCuaHang } from "@/lib/kho";
-import { layMocKho, resetKho, themNhapLo, themNhapTay, xoaNhapTay } from "@/lib/kho-crm";
+import { layMocKho, resetKho, themNhapTay, xoaNhapTay } from "@/lib/kho-crm";
 import { ghiGiaVonSua } from "@/lib/gia-von";
-import { LY_DO_NHAP_TAY, type LyDoNhapTay } from "@/lib/kho-ly-do";
 import { ghiNhanHoan } from "@/lib/kho-hoan";
 import { ghiMoThung } from "@/lib/kho-mo-thung";
 
@@ -69,66 +68,6 @@ export async function nhapKhoTay(input: { projectId: number; nhanhId: number; sl
   });
   revalidatePath("/kho");
   return { ok: true };
-}
-
-/**
- * PHIẾU NHẬP TAY NHIỀU DÒNG (02/11/2026 — chủ: "thêm cho tôi phần nhập tay"). Admin / QL / kho; lý do xuất
- * (số âm) chỉ admin. Tối đa 100 dòng, mã trùng gộp lại. Ghi 1 lô kho_nhap loai 'tay' (nguon_id tay:<lô>:<i>) trong
- * một câu lệnh — xoá từng dòng được như nhập tay cũ. Không ghi sang Nhanh. admin_audit ghi cả phiếu.
- */
-export async function nhapKhoTayPhieu(input: {
-  projectId: number;
-  lyDo: LyDoNhapTay;
-  ghiChu: string;
-  dong: { nhanhId: number; sl: number }[];
-}): Promise<{ ok: true; soDong: number; tong: number } | { ok: false; loi: string }> {
-  const q = await quyen(input.projectId, ["admin", "ql", "kho"]);
-  if (!q) return { ok: false, loi: "Bạn không có quyền nhập kho job này." };
-  if (!(await layMocKho(q.ch.khoa))) return { ok: false, loi: "Cửa hàng chưa reset tồn kho — admin bấm “Reset tồn về 0” trước." };
-  if (!Object.hasOwn(LY_DO_NHAP_TAY, input.lyDo)) return { ok: false, loi: "Chọn lý do." };
-  const ld = LY_DO_NHAP_TAY[input.lyDo];
-  if (ld.am && q.u.role !== "admin") return { ok: false, loi: "Chỉ admin được xuất / giảm tồn." };
-  const gop = new Map<number, number>();
-  for (const d of input.dong ?? []) {
-    const pid = Math.trunc(Number(d.nhanhId));
-    const sl = Math.trunc(Number(d.sl));
-    if (!pid || !Number.isFinite(sl) || sl <= 0 || sl > 100_000) return { ok: false, loi: "Số lượng mỗi dòng phải từ 1 đến 100.000." };
-    gop.set(pid, (gop.get(pid) ?? 0) + sl);
-  }
-  if (!gop.size) return { ok: false, loi: "Thêm ít nhất 1 sản phẩm." };
-  if (gop.size > 100) return { ok: false, loi: "Tối đa 100 sản phẩm mỗi phiếu." };
-  const ds = await db.query.nhanhProducts.findMany({
-    where: and(eq(nhanhProducts.businessId, q.ch.khoa), inArray(nhanhProducts.nhanhId, [...gop.keys()])),
-    columns: { nhanhId: true, name: true, code: true },
-  });
-  if (ds.length !== gop.size) return { ok: false, loi: "Có sản phẩm không thuộc danh mục cửa hàng — tải lại trang rồi thử lại." };
-  const gc = (input.ghiChu ?? "").trim().slice(0, 250);
-  const nhan = `${ld.ten}${gc ? ` — ${gc}` : ""}`;
-  const dau = ld.am ? -1 : 1;
-  const lo = crypto.randomUUID();
-  const ghi = await themNhapLo(
-    q.ch.khoa,
-    [...gop].map(([pid, sl]) => ({ pid, sl: dau * sl, ghiChu: nhan })),
-    q.u.id,
-    lo,
-    "tay",
-  );
-  const tong = [...gop.values()].reduce((t, x) => t + x, 0) * dau;
-  await db.insert(adminAudit).values({
-    actorUserId: q.u.id,
-    action: "nhap_kho_tay_phieu",
-    targetType: "project",
-    targetId: Number(input.projectId),
-    detail: {
-      cuaHang: q.ch.khoa || "chung",
-      lo,
-      lyDo: input.lyDo,
-      ghiChu: gc,
-      dong: ds.map((s) => ({ nhanhId: s.nhanhId, ma: s.code, ten: s.name, sl: dau * (gop.get(s.nhanhId) ?? 0) })),
-    },
-  });
-  revalidatePath("/kho");
-  return { ok: true, soDong: ghi, tong };
 }
 
 export async function xoaNhapKhoTay(projectId: number, id: number): Promise<KetQua> {
