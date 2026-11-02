@@ -33,6 +33,7 @@ import {
 import { getNhanhProductPicks } from "@/lib/nhanh-catalog";
 import { nhanhSettings } from "@/db/schema";
 import { docNguonNhanSu } from "@/lib/nhanh-nguon-nhan-su";
+import { GhiChuNoiBoDon } from "./ghi-chu-noi-bo";
 import { ReturningBadge } from "@/app/(app)/queue/queue-client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LeadActions } from "./lead-actions";
@@ -310,6 +311,8 @@ export default async function LeadDetailPage({
   // 13/10/2026 — dòng LÊN ĐƠN LỖI (không có mã Nhanh, không phải đơn thử) chỉ là nhật ký lỗi: trước
   // đây hiện thành thẻ "Chờ xác nhận · COD —" như đơn thật → sale tưởng đơn treo, bấm lại → trùng.
   const shipOrders = (lead.shippingOrders ?? []).filter((o) => o.nhanhOrderId != null || o.isMock);
+  // Đơn Nhanh thật mới nhất chưa huỷ — nơi ô "Ghi chú nội bộ" ghi vào (02/11/2026).
+  const donGhiChu = user.role === "kho" ? undefined : shipOrders.find((o) => o.nhanhOrderId && !o.isMock && o.status !== "huy");
   // Ẩn nút "Lên đơn Nhanh.vn" khi CHƯA cấu hình Nhanh thật (chế độ mock) để
   // không gây rối lúc cutover — chỉ hiện khi đã cắm key thật hoặc đã có đơn.
   // Ẩn nút "Lên đơn" khi CHƯA cắm Nhanh thật (chế độ mock) để sale không tạo đơn thử
@@ -898,6 +901,16 @@ export default async function LeadDetailPage({
                 leadName={lead.name}
                 leadAddress={lead.address ?? ""}
                 afterStatus={shipCta}
+                cuoi={
+                  donGhiChu ? (
+                    <GhiChuNoiBoDon
+                      leadId={lead.id}
+                      orderId={donGhiChu.id}
+                      maNhanh={donGhiChu.nhanhOrderId!}
+                      hienTai={String(((donGhiChu.rawResponse as { info?: { privateDescription?: unknown } } | null)?.info?.privateDescription as string | undefined) ?? "")}
+                    />
+                  ) : null
+                }
               />
             )}
 

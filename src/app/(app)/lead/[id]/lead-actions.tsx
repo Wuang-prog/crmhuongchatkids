@@ -74,6 +74,7 @@ export function LeadActions({
   leadName,
   leadAddress,
   afterStatus,
+  cuoi,
 }: {
   leadId: number;
   phone: string;
@@ -89,6 +90,8 @@ export function LeadActions({
   // Chèn NGAY SAU lưới trạng thái (vd CTA "Lên đơn" cho lead đã chốt → sale thấy
   // ngay, không phải cuộn qua form sửa tên/địa chỉ/giá trị).
   afterStatus?: ReactNode;
+  /** Dưới nút "Lưu thay đổi" (02/11/2026: ô ghi chú nội bộ vào đơn Nhanh). */
+  cuoi?: ReactNode;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -514,6 +517,7 @@ export function LeadActions({
           {pending && <LoaderCircle className="animate-spin" />}
           Lưu thay đổi
         </Button>
+        {cuoi}
       </CardContent>
     </Card>
   );

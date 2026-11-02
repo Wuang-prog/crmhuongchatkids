@@ -712,3 +712,37 @@ export async function editShipOrder(
     };
   }
 }
+
+/**
+ * GHI CHÚ NỘI BỘ đơn Nhanh (02/11/2026 — chủ: thêm ô ghi chú nội bộ dưới "Ghi chú nhanh", ghi vào đơn
+ * Nhanh). `/order/edit` chỉ gửi `info.id` + `info.privateDescription` (cùng kiểu sửa lẻ đã kiểm thật với
+ * tagIds / customerShipFee). Không tin code 1: đọc lại đơn, ghi chú mới phải nằm trong privateDescription.
+ */
+export async function ghiChuNoiBoNhanh(
+  nhanhOrderId: string,
+  noiDungMoi: string,
+  cred: NhanhCred,
+): Promise<{ ok: true; ghiChu: string } | { ok: false; loi: string }> {
+  const id = Number(nhanhOrderId);
+  if (!Number.isFinite(id) || id <= 0) return { ok: false, loi: "Mã đơn Nhanh không hợp lệ." };
+  try {
+    const j = (await postV3("/order/edit", { info: { id, privateDescription: noiDungMoi } }, cred)) as {
+      code?: number;
+      messages?: unknown;
+    } | null;
+    if (j?.code !== 1) {
+      console.error(`[nhanh] ghi chú nội bộ ${id} lỗi: ${JSON.stringify(j)?.slice(0, 500)}`);
+      const m = j?.messages ?? "không rõ nguyên nhân";
+      return { ok: false, loi: `Nhanh từ chối: ${typeof m === "string" ? m : JSON.stringify(m)}` };
+    }
+    const lai = await docDonNhanhTheoId(nhanhOrderId, cred);
+    const info = ((lai?.raw as Record<string, unknown> | undefined)?.info ?? {}) as Record<string, unknown>;
+    const thuc = String(info.privateDescription ?? "");
+    if (thuc.trim() !== noiDungMoi.trim()) {
+      return { ok: false, loi: "Nhanh báo đã nhận nhưng đọc lại đơn chưa thấy ghi chú mới — mở đơn trên Nhanh kiểm tra." };
+    }
+    return { ok: true, ghiChu: thuc };
+  } catch {
+    return { ok: false, loi: "Mất kết nối tới Nhanh — mở đơn trên Nhanh kiểm xem đã có ghi chú chưa rồi thử lại." };
+  }
+}
