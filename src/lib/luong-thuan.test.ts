@@ -22,6 +22,12 @@ describe("tinhLuong", () => {
     expect(r.chiSo.dt.nguon).toBe("nhap");
   });
 
+  it("sàn = 1,5% × (thành công − hoàn huỷ − ads)", () => {
+    const r = tinhLuong([{ loai: "pt_san", pt: 1.5 }], { dtSan: 100_000_000, adsSan: 10_000_000 }, { cpHoanSan: 2_000_000 });
+    expect(r.tong).toBe(1_320_000);
+    expect(tinhLuong([{ loai: "pt_san", pt: 1.5 }], { dtSan: 100_000_000, adsSan: 0 }, {}).chiSo.cpHoanSan.nguon).toBe("bang0");
+  });
+
   it("thiếu số → 0, đánh dấu thiếu; sàn không âm", () => {
     const r = tinhLuong([{ loai: "theo_bai", donGia: 20_000 }, { loai: "pt_san", pt: 1.5 }], { dtSan: 1_000_000, adsSan: 2_000_000 }, {});
     expect(r.chiSo.soBai.nguon).toBe("thieu");

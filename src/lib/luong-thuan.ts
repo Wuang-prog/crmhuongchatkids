@@ -23,7 +23,7 @@ export const NHAN_THANH_PHAN: Record<LoaiThanhPhan, string> = {
   pt_doanh_thu_nguon: "% doanh thu một nguồn đơn (vd Web)",
   don_van_chuyen: "Theo đơn vận chuyển (nội / tỉnh / sàn)",
   theo_bai: "Theo bài viết",
-  pt_san: "% (doanh thu sàn thành công − ads sàn)",
+  pt_san: "% (doanh thu Shopee thành công − chi phí hoàn huỷ − ads sàn)",
   pt_ads: "% tổng chi phí ads (chưa thuế)",
   pt_loi_nhuan_nguon: "% lợi nhuận một nguồn đơn (vd TLsale)",
   lieu_trinh: "Thưởng liệu trình (3 thùng Lotte)",
@@ -82,7 +82,8 @@ export function chiSoCuaThanhPhan(t: ThanhPhan): ChiSo[] {
     case "pt_san":
       return [
         { khoa: "dtSan", nhan: "Doanh thu sàn thành công", tien: true },
-        { khoa: "adsSan", nhan: "Ads sàn", tien: true },
+        { khoa: "cpHoanSan", nhan: "Chi phí hoàn huỷ sàn (nhập tay nếu có)", tien: true, tuyChon: "bang0" },
+        { khoa: "adsSan", nhan: "Chi phí quảng cáo Shopee", tien: true },
       ];
     case "pt_ads":
       return [{ khoa: "ads", nhan: "Tổng chi phí ads (chưa thuế)", tien: true }];
@@ -165,8 +166,13 @@ export function tinhLuong(congThuc: ThanhPhan[], tuDong: Record<string, number |
         break;
       }
       case "pt_san": {
-        const [dt, ads] = cs.map(lay);
-        dong.push({ nhan: `${pt(t.pt)} sàn`, coSo: `${pt(t.pt)} × (${tien(dt)} − ${tien(ads)})`, tien: Math.max(0, dt - ads) * t.pt / 100 });
+        // Chủ 02/11/2026: doanh thu đơn Shopee thành công − chi phí hoàn huỷ − chi phí quảng cáo, × 1,5%.
+        const [dt, hoan, ads] = cs.map(lay);
+        dong.push({
+          nhan: `${pt(t.pt)} sàn`,
+          coSo: `${pt(t.pt)} × (${tien(dt)} − hoàn huỷ ${tien(hoan)} − ads ${tien(ads)})`,
+          tien: (Math.max(0, dt - hoan - ads) * t.pt) / 100,
+        });
         break;
       }
       case "pt_ads": {
