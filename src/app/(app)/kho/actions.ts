@@ -9,6 +9,7 @@ import { getProjectsForUser } from "@/lib/scope";
 import { cuaHangCuaJob, jobCungCuaHang } from "@/lib/kho";
 import { layMocKho, resetKho, themNhapTay, xoaNhapTay } from "@/lib/kho-crm";
 import { ghiGiaVonSua } from "@/lib/gia-von";
+import { ghiNhanHoan } from "@/lib/kho-hoan";
 
 // ════════════════════════════════════════════════════════════════════════════
 // SỔ TỒN KHO CRM (19/10/2026, lib/kho-crm.ts). Reset về 0: CHỈ admin. Nhập kho tay: admin / QL /
@@ -111,4 +112,32 @@ export async function suaGiaVon(input: { projectId: number; nhanhId: number; gia
   });
   revalidatePath("/kho");
   return { ok: true };
+}
+
+/**
+ * NHẬN HÀNG HOÀN (02/11/2026 — chủ duyệt: hàng hoàn về phải được kho xác nhận mới cộng tồn). Admin / QL / kho.
+ * Từng sản phẩm: nhập lại kho (cộng tồn) / lỗi (không cộng) — thiếu = phần còn lại. lib/kho-hoan.ts.
+ */
+export async function nhanHangHoan(input: {
+  projectId: number;
+  nguon: "don" | "san";
+  donId: number;
+  dong: { pid: number; nhap: number; loi: number }[];
+  ghiChu: string;
+}): Promise<{ ok: true; tongNhap: number; tongLoi: number; tongThieu: number } | { ok: false; loi: string }> {
+  const q = await quyen(input.projectId, ["admin", "ql", "kho"]);
+  if (!q) return { ok: false, loi: "Bạn không có quyền nhận hàng hoàn của job này." };
+  if (!(await layMocKho(q.ch.khoa))) return { ok: false, loi: "Cửa hàng chưa reset tồn kho." };
+  const nguon = input.nguon === "san" ? "san" : "don";
+  const r = await ghiNhanHoan(q.ch.khoa, nguon, Math.trunc(Number(input.donId)), Array.isArray(input.dong) ? input.dong.slice(0, 200) : [], String(input.ghiChu ?? ""), q.u.id);
+  if (!r.ok) return r;
+  await db.insert(adminAudit).values({
+    actorUserId: q.u.id,
+    action: "nhan_hang_hoan",
+    targetType: "project",
+    targetId: Number(input.projectId),
+    detail: { cuaHang: q.ch.khoa || "chung", nguon, donId: Number(input.donId), nhap: r.tongNhap, loi: r.tongLoi, thieu: r.tongThieu },
+  });
+  revalidatePath("/kho");
+  return r;
 }

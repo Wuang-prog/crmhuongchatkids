@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { sql } from "drizzle-orm";
-import { AlertTriangle, ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, Boxes, Package, PackageSearch, PackageX, Search, Wallet, Warehouse } from "lucide-react";
+import { AlertTriangle, ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, Boxes, Package, PackageSearch, PackageX, Search, Truck, Undo2, Wallet, Warehouse } from "lucide-react";
 import { db } from "@/db";
 import { requireUser } from "@/lib/auth";
 import { getSelectedProject, requireRolePage } from "@/lib/scope";
@@ -21,6 +21,9 @@ import { cuaHangCuaJob } from "@/lib/kho";
 import { dsButToan, layMocKho } from "@/lib/kho-crm";
 import { NhapKhoForm, NutResetKho, NutXoaNhap } from "./kho-client";
 import { NhapFileKho } from "./nhap-file-client";
+import { NutNhanHoan } from "./nhan-hoan-client";
+import { dsDaNhanHoan, dsDonHoan, type DonHoan } from "@/lib/kho-hoan";
+import { tenTrangThaiNhanh } from "@/lib/nhanh-trang-thai";
 
 export const metadata = { title: "Kho · HC CRM" };
 
@@ -56,7 +59,7 @@ export default async function KhoPage({
   const { project } = await getSelectedProject(user);
   if (!project) return <NoProject coTheTao={user.role === "admin"} />;
   const sp = await searchParams;
-  const tab = sp.tab === "don" ? "don" : sp.tab === "phieu" ? "phieu" : "ton";
+  const tab = sp.tab === "don" ? "don" : sp.tab === "phieu" ? "phieu" : sp.tab === "hoan" ? "hoan" : "ton";
   // GIÁ VỐN / GIÁ TRỊ TỒN / TIỀN PHIẾU NHẬP: CHỈ ADMIN (30/10/2026 — chủ: "giá vốn này chỉ tài khoản admin được
   // thấy còn các tài khoản khác không được nhìn"). Trước: mọi vai trò trừ kho. Ẩn bằng KHÔNG RENDER ở máy chủ.
   const xemTien = user.role === "admin";
@@ -75,6 +78,11 @@ export default async function KhoPage({
     return `/kho?${p}`;
   };
 
+  // HÀNG HOÀN (02/11/2026): số đơn chờ kho nhận — hiện trên tab, đỏ khi có đơn chờ > 3 ngày.
+  const chKho = await cuaHangCuaJob(project.id);
+  const hoan = chKho && (await layMocKho(chKho.khoa)) ? await dsDonHoan(chKho.khoa) : null;
+  const hoanTre = hoan ? hoan.choNhan.filter((d) => d.soNgay > 3).length + hoan.dangVe.filter((d) => d.soNgay > 7).length : 0;
+
   return (
     <div className="space-y-3">
       <PageHeader
@@ -87,6 +95,7 @@ export default async function KhoPage({
           { k: "ton", nhan: "Tồn kho", Icon: PackageSearch },
           { k: "phieu", nhan: "Xuất nhập kho", Icon: ArrowLeftRight },
           { k: "don", nhan: "Xuất bán (đơn hàng)", Icon: Package },
+          ...(hoan ? [{ k: "hoan", nhan: "Hàng hoàn", Icon: Undo2 }] : []),
         ].map(({ k, nhan, Icon }) => (
           <Link
             key={k}
@@ -98,10 +107,17 @@ export default async function KhoPage({
             )}
           >
             <Icon className="size-4" aria-hidden /> {nhan}
+            {k === "hoan" && hoan && hoan.choNhan.length > 0 && (
+              <span className={cn("rounded-full px-1.5 text-[11px] font-bold tabular-nums", hoanTre ? "bg-rose-600 text-white" : tab === k ? "bg-white/25" : "bg-amber-100 text-amber-800")}>
+                {hoan.choNhan.length}
+              </span>
+            )}
           </Link>
         ))}
       </nav>
-      {tab === "don" ? (
+      {tab === "hoan" && hoan && chKho ? (
+        <BangHoan projectId={project.id} khoa={chKho.khoa} hoan={hoan} anKhach={user.role === "kho"} />
+      ) : tab === "don" ? (
         <BangDon projectId={project.id} tu={tu} den={den} tt={tt} q={q} href={href} soHien={soHien} />
       ) : tab === "phieu" ? (
         <BangPhieu projectId={project.id} q={q} loai={sp.loai === "nhap" || sp.loai === "xuat" ? sp.loai : ""} xemTien={xemTien} vaiTro={user.role} />
@@ -602,4 +618,81 @@ function chip(dang: boolean) {
   return `inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium pointer-coarse:min-h-11 ${
     dang ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground hover:text-foreground"
   }`;
+}
+
+/** TAB HÀNG HOÀN (02/11/2026, lib/kho-hoan.ts): chờ nhận (kho kiểm tốt / lỗi / thiếu) · đang hoàn về · đã nhận 30 ngày. */
+async function BangHoan({ projectId, khoa, hoan, anKhach }: { projectId: number; khoa: string; hoan: { choNhan: DonHoan[]; dangVe: DonHoan[] }; anKhach: boolean }) {
+  const daNhan = await dsDaNhanHoan(khoa);
+  const dongDon = (d: DonHoan, nguong: number, nut: boolean) => (
+    <li key={`${d.nguon}:${d.donId}`} className="flex flex-wrap items-start gap-x-3 gap-y-1.5 px-3 py-2.5 sm:flex-nowrap">
+      <div className="min-w-0 flex-1">
+        <p className="flex flex-wrap items-center gap-x-2 text-sm">
+          <b className="font-mono">{d.maDon}</b>
+          <span className="bg-muted rounded px-1.5 text-[11px]">{tenTrangThaiNhanh(d.maTrangThai) ?? "—"}</span>
+          <span className={cn("text-xs tabular-nums", d.soNgay > nguong ? "font-semibold text-rose-600" : "text-muted-foreground")}>
+            {d.soNgay} ngày{d.soNgay > nguong ? " — quá hạn" : ""}
+          </span>
+        </p>
+        {!anKhach && (d.khach || d.sdt) && <p className="text-muted-foreground text-xs">{[d.khach, d.sdt].filter(Boolean).join(" · ")}</p>}
+        <p className="text-xs">{d.dong.map((x) => `${x.ten} ×${x.sl}`).join(" · ") || "—"}</p>
+      </div>
+      {nut && <NutNhanHoan projectId={projectId} nguon={d.nguon} donId={d.donId} maDon={d.maDon} dong={d.dong.map((x) => ({ pid: x.pid, ten: x.ten, sl: x.sl }))} />}
+    </li>
+  );
+  return (
+    <div className="space-y-3">
+      <p className="hc-panel text-muted-foreground p-2.5 text-sm">
+        Hàng đã đóng gói là xuất kho. Huỷ trước khi giao bên vận chuyển → tự cộng lại. Hàng <b>hoàn về</b> (Đã chuyển hoàn,
+        hãng vận chuyển huỷ) → kho kiểm rồi bấm <b>Nhận hàng</b> mới cộng: hàng tốt nhập lại, hàng lỗi không cộng, thiếu ghi để đòi.
+      </p>
+      <section className="hc-panel">
+        <h2 className="font-heading flex items-center gap-1.5 border-b px-3 py-2 text-sm">
+          <Undo2 className="size-4" aria-hidden /> Chờ nhận hàng hoàn <span className="text-muted-foreground font-normal">({hoan.choNhan.length} đơn · nhắc khi quá 3 ngày)</span>
+        </h2>
+        {hoan.choNhan.length ? <ul className="divide-y">{hoan.choNhan.map((d) => dongDon(d, 3, true))}</ul> : <p className="text-muted-foreground p-3 text-sm">Không có đơn nào chờ nhận.</p>}
+      </section>
+      <section className="hc-panel">
+        <h2 className="font-heading flex items-center gap-1.5 border-b px-3 py-2 text-sm">
+          <Truck className="size-4" aria-hidden /> Đang hoàn về <span className="text-muted-foreground font-normal">({hoan.dangVe.length} đơn · vẫn trừ kho · nhắc khi quá 7 ngày — hỏi bên vận chuyển)</span>
+        </h2>
+        {hoan.dangVe.length ? <ul className="divide-y">{hoan.dangVe.map((d) => dongDon(d, 7, false))}</ul> : <p className="text-muted-foreground p-3 text-sm">Không có đơn đang hoàn.</p>}
+      </section>
+      <section className="hc-panel">
+        <h2 className="font-heading border-b px-3 py-2 text-sm">Đã nhận 30 ngày gần đây</h2>
+        {daNhan.length === 0 ? (
+          <p className="text-muted-foreground p-3 text-sm">Chưa nhận đơn hoàn nào.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-sm">
+              <thead className="text-muted-foreground border-b text-left text-xs">
+                <tr>
+                  <th className="px-3 py-1.5 font-medium">Đơn · sản phẩm</th>
+                  <th className="px-2 py-1.5 text-right font-medium">Trên đơn</th>
+                  <th className="px-2 py-1.5 text-right font-medium">Nhập lại</th>
+                  <th className="px-2 py-1.5 text-right font-medium">Lỗi</th>
+                  <th className="px-2 py-1.5 text-right font-medium">Thiếu</th>
+                  <th className="px-3 py-1.5 font-medium">Người nhận · lúc</th>
+                </tr>
+              </thead>
+              <tbody className="tabular-nums">
+                {daNhan.map((x, i) => (
+                  <tr key={i} className="border-border/60 border-b last:border-0">
+                    <td className="px-3 py-1.5">
+                      <span className="font-mono text-xs">{x.maDon}</span> · {x.ten}
+                      {x.ghiChu && <span className="text-muted-foreground block text-xs">{x.ghiChu}</span>}
+                    </td>
+                    <td className="px-2 py-1.5 text-right">{x.slTra}</td>
+                    <td className="px-2 py-1.5 text-right font-semibold text-emerald-700">{x.slNhap}</td>
+                    <td className={cn("px-2 py-1.5 text-right", x.slLoi && "font-semibold text-rose-600")}>{x.slLoi || "—"}</td>
+                    <td className={cn("px-2 py-1.5 text-right", x.slThieu && "font-semibold text-amber-700")}>{x.slThieu || "—"}</td>
+                    <td className="text-muted-foreground px-3 py-1.5 text-xs">{x.boi ?? "—"} · {formatDateTime(x.luc)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </div>
+  );
 }

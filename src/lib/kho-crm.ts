@@ -17,19 +17,25 @@ import { dongSpSql, maDongSql, slDongSql } from "@/lib/tien-hang-don";
 //
 // 02/11/2026 — XUẤT KHO KHI ĐÃ ĐÓNG GÓI (chủ: "khi hàng đã đóng gói là chuyển trạng thái xuất kho luôn",
 // migration 0093): đơn lên mã Nhanh MA_DA_XUAT (Đã đóng gói trở đi) → ghi sổ = trừ ngay, không đợi giao xong.
-// Hàng VỀ LẠI kho (MA_HANG_VE: Đã chuyển hoàn, huỷ sau đóng gói) → thôi trừ (Nhanh gần như không lập phiếu
-// nhập trả hàng nên CRM tự cộng lại). Dòng cho_giao = đơn đã đóng gói TRƯỚC lúc đổi quy tắc → vẫn chỉ trừ
+// Huỷ TRƯỚC khi giao bên vận chuyển (MA_HUY_TRUOC_GIAO) → hàng chưa rời kho: tự thôi trừ. Hàng HOÀN (Đã chuyển
+// hoàn, HVC huỷ) → vẫn trừ tới khi kho bấm "Nhận hàng" ở tab Hàng hoàn (lib/kho-hoan.ts — tách tốt / lỗi / thiếu;
+// Nhanh gần như không lập phiếu nhập trả hàng nên CRM tự ghi). Dòng cho_giao = đơn đã đóng gói TRƯỚC lúc đổi quy tắc → vẫn chỉ trừ
 // khi giao thành công (giữ tồn không tụt; hàng của chúng đã rời kệ trước kiểm kê 28/10).
 // ════════════════════════════════════════════════════════════════════════════
 
 /** Mã Nhanh từ "Đã đóng gói" trở đi khi hàng còn ở ngoài kho: 40 Đã đóng gói, 43 Chờ thu gom, 73 Đổi kho xuất,
  *  59 Đang chuyển, 60 Thành công, 61 Thất bại, 71 Đang chuyển hoàn, 74 Xác nhận hoàn. */
 export const MA_DA_XUAT = [40, 43, 73, 59, 60, 61, 71, 74];
-/** Hàng đã về lại kho: 72 Đã chuyển hoàn; huỷ sau khi đóng gói 58 HVC huỷ, 63 Khách huỷ, 64 Hệ thống huỷ, 68 Hết hàng. */
-export const MA_HANG_VE = [72, 58, 63, 64, 68];
-/** Dòng sổ đang TRỪ kho (alias sổ g, đơn x, cột mã Nhanh / trạng thái CRM của đơn). */
+/** Huỷ sau đóng gói nhưng TRƯỚC khi giao bên vận chuyển (hàng còn trong kho): 63 Khách huỷ, 64 Hệ thống huỷ, 68 Hết hàng. */
+export const MA_HUY_TRUOC_GIAO = [63, 64, 68];
+/** Hàng hoàn về kho, CHỜ KHO NHẬN (kiểm tốt / lỗi / thiếu): 72 Đã chuyển hoàn, 58 Hãng vận chuyển huỷ. */
+export const MA_CHO_NHAN_HOAN = [72, 58];
+/** Đang trên đường hoàn về: 61 Thất bại, 71 Đang chuyển hoàn, 74 Xác nhận hoàn. */
+export const MA_DANG_HOAN = [61, 71, 74];
+/** Dòng sổ đang TRỪ kho (alias sổ g; cột mã Nhanh / trạng thái CRM của đơn). Đơn cũ (cho_giao) chỉ trừ khi giao xong;
+ *  đơn mới trừ từ lúc đóng gói, thôi trừ nếu huỷ trước khi giao HVC. Hàng hoàn: cộng lại qua kho_nhap 'hoan'. */
 const dangTru = (ma: string, tt: string) =>
-  sql.raw(`(not g.cho_giao or ${tt} = 'da_giao') and coalesce(${ma}, 0) not in (${MA_HANG_VE.join(",")})`);
+  sql.raw(`(case when g.cho_giao then ${tt} = 'da_giao' else coalesce(${ma}, 0) not in (${MA_HUY_TRUOC_GIAO.join(",")}) end)`);
 
 export type MocKho = { mocLuc: string; boi: string | null };
 
