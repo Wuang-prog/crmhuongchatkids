@@ -10,6 +10,7 @@ import { cuaHangCuaJob, jobCungCuaHang } from "@/lib/kho";
 import { layMocKho, resetKho, themNhapTay, xoaNhapTay } from "@/lib/kho-crm";
 import { ghiGiaVonSua } from "@/lib/gia-von";
 import { ghiNhanHoan } from "@/lib/kho-hoan";
+import { ghiMoThung } from "@/lib/kho-mo-thung";
 
 // ════════════════════════════════════════════════════════════════════════════
 // SỔ TỒN KHO CRM (19/10/2026, lib/kho-crm.ts). Reset về 0: CHỈ admin. Nhập kho tay: admin / QL /
@@ -140,4 +141,28 @@ export async function nhanHangHoan(input: {
   });
   revalidatePath("/kho");
   return r;
+}
+
+/**
+ * MỞ THÙNG BÁN GÓI LẺ (02/11/2026): −n thùng, +n × số gói (lib/kho-mo-thung.ts). Admin / QL / kho. Cặp chưa cài số
+ * gói / thùng thì người mở nhập; đổi số đã cài chỉ admin. Ghi admin_audit.
+ */
+export async function moThung(input: { projectId: number; thungId: number; soThung: number; soGoi: number | null; ghiChu: string }): Promise<
+  { ok: true; tongGoi: number; goiMa: string } | { ok: false; loi: string }
+> {
+  const q = await quyen(input.projectId, ["admin", "ql", "kho"]);
+  if (!q) return { ok: false, loi: "Bạn không có quyền mở thùng ở job này." };
+  if (!(await layMocKho(q.ch.khoa))) return { ok: false, loi: "Cửa hàng chưa reset tồn kho." };
+  const soGoi = input.soGoi == null || String(input.soGoi) === "" ? null : Number(input.soGoi);
+  const r = await ghiMoThung(q.ch.khoa, Math.trunc(Number(input.thungId)), Number(input.soThung), soGoi, q.u.role === "admin", String(input.ghiChu ?? ""), q.u.id);
+  if (!r.ok) return r;
+  await db.insert(adminAudit).values({
+    actorUserId: q.u.id,
+    action: "mo_thung",
+    targetType: "project",
+    targetId: Number(input.projectId),
+    detail: { cuaHang: q.ch.khoa || "chung", thung: r.cap.thungMa, goi: r.cap.goiMa, soThung: Number(input.soThung), soGoi: r.soGoi, tongGoi: r.tongGoi },
+  });
+  revalidatePath("/kho");
+  return { ok: true, tongGoi: r.tongGoi, goiMa: r.cap.goiMa };
 }

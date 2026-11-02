@@ -22,6 +22,8 @@ import { dsButToan, layMocKho } from "@/lib/kho-crm";
 import { NhapKhoForm, NutResetKho, NutXoaNhap } from "./kho-client";
 import { NhapFileKho } from "./nhap-file-client";
 import { NutNhanHoan } from "./nhan-hoan-client";
+import { NutMoThung } from "./mo-thung-client";
+import { dsCapThung } from "@/lib/kho-mo-thung";
 import { dsDaNhanHoan, dsDonHoan, type DonHoan } from "@/lib/kho-hoan";
 import { tenTrangThaiNhanh } from "@/lib/nhanh-trang-thai";
 
@@ -293,6 +295,9 @@ async function BangTon({ projectId, q, loc, xep, xemTien, soHien, vaiTro }: { pr
   const tongBan = timDuoc.reduce((t, r) => t + r.coTheBan, 0);
   const tonDuong = timDuoc.reduce((t, r) => t + Math.max(0, r.ton), 0);
   const giaTri = timDuoc.reduce((t, r) => t + Math.max(0, r.ton) * r.giaVon, 0);
+  // Mở thùng bán gói lẻ (02/11/2026, lib/kho-mo-thung.ts): cặp thùng / gói của cửa hàng.
+  const chTon = kq.moc ? await cuaHangCuaJob(projectId) : null;
+  const caps = chTon ? await dsCapThung(chTon.khoa) : [];
   // Tồn CRM (19/10/2026, lib/kho-crm.ts): có mốc reset → cột Nhập / Đã xuất / Tồn / Đang xử lý.
   // 02/11/2026: xuất kho khi đơn ĐÃ ĐÓNG GÓI (không đợi giao thành công).
   const crm = kq.moc;
@@ -323,6 +328,7 @@ async function BangTon({ projectId, q, loc, xep, xemTien, soHien, vaiTro }: { pr
           />
         )}
         {crm && ["admin", "ql", "kho"].includes(vaiTro) && <NhapFileKho projectId={projectId} laAdmin={vaiTro === "admin"} />}
+        {crm && ["admin", "ql", "kho"].includes(vaiTro) && <NutMoThung projectId={projectId} caps={caps} laAdmin={vaiTro === "admin"} />}
         {vaiTro === "admin" && <NutResetKho projectId={projectId} daCoMoc={Boolean(crm)} />}
       </div>
       <div className="hc-stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -599,7 +605,7 @@ async function SoNhapCrm({ projectId, laAdmin }: { projectId: number; laAdmin: b
                     {x.sl > 0 ? "+" : ""}
                     {x.sl.toLocaleString("vi-VN")}
                   </td>
-                  <td className="text-muted-foreground py-1.5 pr-2 text-xs">{x.loai === "tay" ? `Nhập tay${x.boi ? ` · ${x.boi}` : ""}` : "Phiếu Nhanh"}</td>
+                  <td className="text-muted-foreground py-1.5 pr-2 text-xs">{x.loai === "tay" ? `Nhập tay${x.boi ? ` · ${x.boi}` : ""}` : x.loai === "mo_thung" ? `Mở thùng${x.boi ? ` · ${x.boi}` : ""}` : x.loai === "hoan" ? `Hàng hoàn${x.boi ? ` · ${x.boi}` : ""}` : "Phiếu Nhanh"}</td>
                   <td className="text-muted-foreground py-1.5 pr-2 text-xs">{x.ghiChu ?? ""}</td>
                   <td className="py-1.5 text-right">
                     {laAdmin && x.loai === "tay" && <NutXoaNhap projectId={projectId} id={x.id} moTa={`${x.sl > 0 ? "+" : ""}${x.sl} ${x.ten ?? ""}`} />}
