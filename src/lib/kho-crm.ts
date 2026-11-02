@@ -14,7 +14,22 @@ import { dongSpSql, maDongSql, slDongSql } from "@/lib/tien-hang-don";
 // shipping_orders KHÔNG có giờ giao thành công → sổ kho_don_giao: lúc reset ghi mọi đơn ĐÃ giao là
 // truoc_moc (không trừ); mỗi lượt đồng bộ (mở tab Kho + cron 15') đơn mới thành công → ghi = trừ.
 // Đơn Shopee (don_san) cũng trừ — hàng ra từ cùng kho.
+//
+// 02/11/2026 — XUẤT KHO KHI ĐÃ ĐÓNG GÓI (chủ: "khi hàng đã đóng gói là chuyển trạng thái xuất kho luôn",
+// migration 0093): đơn lên mã Nhanh MA_DA_XUAT (Đã đóng gói trở đi) → ghi sổ = trừ ngay, không đợi giao xong.
+// Hàng VỀ LẠI kho (MA_HANG_VE: Đã chuyển hoàn, huỷ sau đóng gói) → thôi trừ (Nhanh gần như không lập phiếu
+// nhập trả hàng nên CRM tự cộng lại). Dòng cho_giao = đơn đã đóng gói TRƯỚC lúc đổi quy tắc → vẫn chỉ trừ
+// khi giao thành công (giữ tồn không tụt; hàng của chúng đã rời kệ trước kiểm kê 28/10).
 // ════════════════════════════════════════════════════════════════════════════
+
+/** Mã Nhanh từ "Đã đóng gói" trở đi khi hàng còn ở ngoài kho: 40 Đã đóng gói, 43 Chờ thu gom, 73 Đổi kho xuất,
+ *  59 Đang chuyển, 60 Thành công, 61 Thất bại, 71 Đang chuyển hoàn, 74 Xác nhận hoàn. */
+export const MA_DA_XUAT = [40, 43, 73, 59, 60, 61, 71, 74];
+/** Hàng đã về lại kho: 72 Đã chuyển hoàn; huỷ sau khi đóng gói 58 HVC huỷ, 63 Khách huỷ, 64 Hệ thống huỷ, 68 Hết hàng. */
+export const MA_HANG_VE = [72, 58, 63, 64, 68];
+/** Dòng sổ đang TRỪ kho (alias sổ g, đơn x, cột mã Nhanh / trạng thái CRM của đơn). */
+const dangTru = (ma: string, tt: string) =>
+  sql.raw(`(not g.cho_giao or ${tt} = 'da_giao') and coalesce(${ma}, 0) not in (${MA_HANG_VE.join(",")})`);
 
 export type MocKho = { mocLuc: string; boi: string | null };
 
@@ -27,17 +42,20 @@ export async function layMocKho(khoa: string): Promise<MocKho | null> {
   return x ? { mocLuc: new Date(x.moc_luc).toISOString(), boi: x.boi } : null;
 }
 
-/** Ghi các đơn MỚI giao thành công (chưa có trong sổ). Gọi được nhiều lần, không ghi trùng. */
+/** Điều kiện đơn ĐÃ XUẤT KHO: lên mã Nhanh từ Đã đóng gói trở đi, hoặc CRM ghi đã giao (đơn cũ không mã). */
+const daXuat = (ma: string, tt: string) => sql.raw(`(${ma} in (${MA_DA_XUAT.join(",")}) or ${tt} = 'da_giao')`);
+
+/** Ghi các đơn MỚI xuất kho (đã đóng gói trở đi, chưa có trong sổ). Gọi được nhiều lần, không ghi trùng. */
 export async function ghiDonGiaoMoi(khoa: string, jobIds: number[], truocMoc = false): Promise<number> {
   const a = await db.execute(sql`
     insert into kho_don_giao (khoa, nguon, don_id, truoc_moc)
     select ${khoa}, 'don', s.id, ${truocMoc} from shipping_orders s
-    where s.project_id in ${dsId(jobIds)} and s.is_mock = false and s.status = 'da_giao'
+    where s.project_id in ${dsId(jobIds)} and s.is_mock = false and ${daXuat("s.nhanh_trang_thai", "s.status")}
     on conflict do nothing`);
   const b = await db.execute(sql`
     insert into kho_don_giao (khoa, nguon, don_id, truoc_moc)
     select ${khoa}, 'san', d.id, ${truocMoc} from don_san d
-    where d.project_id in ${dsId(jobIds)} and d.trang_thai = 'da_giao'
+    where d.project_id in ${dsId(jobIds)} and ${daXuat("d.trang_thai_nhanh", "d.trang_thai")}
     on conflict do nothing`);
   return (a.rowCount ?? 0) + (b.rowCount ?? 0);
 }
@@ -46,7 +64,7 @@ export type PhieuGhiSo = { id: number; luc: string | null; ngay: string; type: n
 
 /**
  * Ghi phiếu Nhanh lập SAU mốc vào sổ: phiếu NHẬP cộng; phiếu XUẤT làm tay (không gắn đơn) trừ.
- * Phiếu xuất theo đơn (orderId ≠ 0) bỏ qua — đơn đã trừ khi giao thành công.
+ * Phiếu xuất theo đơn (orderId ≠ 0) bỏ qua — đơn đã trừ khi đóng gói (sổ kho_don_giao).
  */
 export async function ghiPhieuVaoSo(khoa: string, mocLuc: string, ds: PhieuGhiSo[]): Promise<number> {
   const moc = Date.parse(mocLuc);
@@ -80,11 +98,11 @@ export async function soLieuKhoCrm(khoa: string, jobIds: number[], mocLuc: strin
       select id, sum(sl) as sl from (
         select ${maDongSql("p")} as id, ${slDongSql("p")} as sl
         from kho_don_giao g join shipping_orders s on g.nguon = 'don' and s.id = g.don_id, jsonb_array_elements(${dongSpSql("s")}) p
-        where g.khoa = ${khoa} and g.truoc_moc = false
+        where g.khoa = ${khoa} and g.truoc_moc = false and ${dangTru("s.nhanh_trang_thai", "s.status")}
         union all
         select p->>'id', coalesce((p->>'sl')::numeric, 0)
         from kho_don_giao g join don_san d on g.nguon = 'san' and d.id = g.don_id, jsonb_array_elements(d.san_pham) p
-        where g.khoa = ${khoa} and g.truoc_moc = false
+        where g.khoa = ${khoa} and g.truoc_moc = false and ${dangTru("d.trang_thai_nhanh", "d.trang_thai")}
       ) x where id is not null group by id
     ), dang as (
       select id, sum(sl) as sl from (
@@ -92,11 +110,14 @@ export async function soLieuKhoCrm(khoa: string, jobIds: number[], mocLuc: strin
         from shipping_orders s, jsonb_array_elements(${dongSpSql("s")}) p
         where s.project_id in ${dsId(jobIds)} and s.is_mock = false and s.nhanh_order_id is not null
           and s.status in ('cho_xac_nhan', 'da_xac_nhan', 'dang_giao') and s.created_at >= now() - interval '60 days'
+          -- Đã ghi sổ xuất kho (đóng gói) → đã trừ ở tồn, không giữ chỗ lần nữa.
+          and not exists (select 1 from kho_don_giao g where g.khoa = ${khoa} and g.nguon = 'don' and g.don_id = s.id and not g.cho_giao)
         union all
         select p->>'id', coalesce((p->>'sl')::numeric, 0)
         from don_san d, jsonb_array_elements(d.san_pham) p
         where d.project_id in ${dsId(jobIds)}
           and d.trang_thai in ('cho_xac_nhan', 'da_xac_nhan', 'dang_giao') and d.tao_luc >= now() - interval '60 days'
+          and not exists (select 1 from kho_don_giao g where g.khoa = ${khoa} and g.nguon = 'san' and g.don_id = d.id and not g.cho_giao)
       ) x where id is not null group by id
     )
     select coalesce(n.id, g.id, d.id) as id, coalesce(n.sl, 0) as nhap, coalesce(g.sl, 0) as da_giao, coalesce(d.sl, 0) as dang
@@ -104,7 +125,7 @@ export async function soLieuKhoCrm(khoa: string, jobIds: number[], mocLuc: strin
   return new Map(r.rows.map((x) => [String(x.id), { nhap: Number(x.nhap) || 0, daGiao: Number(x.da_giao) || 0, dangXuLy: Number(x.dang) || 0 }]));
 }
 
-/** RESET TỒN VỀ 0: mốc = bây giờ; đơn đã giao trước đó ghi "trước mốc" (không trừ). */
+/** RESET TỒN VỀ 0: mốc = bây giờ; đơn đã xuất kho (đóng gói trở đi) trước đó ghi "trước mốc" (không trừ). */
 export async function resetKho(khoa: string, jobIds: number[], userId: number): Promise<void> {
   await db.transaction(async (tx) => {
     await tx.execute(sql`delete from kho_don_giao where khoa = ${khoa}`);
@@ -114,12 +135,12 @@ export async function resetKho(khoa: string, jobIds: number[], userId: number): 
     await tx.execute(sql`
       insert into kho_don_giao (khoa, nguon, don_id, truoc_moc)
       select ${khoa}, 'don', s.id, true from shipping_orders s
-      where s.project_id in ${dsId(jobIds)} and s.is_mock = false and s.status = 'da_giao'
+      where s.project_id in ${dsId(jobIds)} and s.is_mock = false and ${daXuat("s.nhanh_trang_thai", "s.status")}
       on conflict do nothing`);
     await tx.execute(sql`
       insert into kho_don_giao (khoa, nguon, don_id, truoc_moc)
       select ${khoa}, 'san', d.id, true from don_san d
-      where d.project_id in ${dsId(jobIds)} and d.trang_thai = 'da_giao'
+      where d.project_id in ${dsId(jobIds)} and ${daXuat("d.trang_thai_nhanh", "d.trang_thai")}
       on conflict do nothing`);
   });
 }

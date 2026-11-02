@@ -277,7 +277,8 @@ async function BangTon({ projectId, q, loc, xep, xemTien, soHien, vaiTro }: { pr
   const tongBan = timDuoc.reduce((t, r) => t + r.coTheBan, 0);
   const tonDuong = timDuoc.reduce((t, r) => t + Math.max(0, r.ton), 0);
   const giaTri = timDuoc.reduce((t, r) => t + Math.max(0, r.ton) * r.giaVon, 0);
-  // Tồn CRM (19/10/2026, lib/kho-crm.ts): có mốc reset → cột Nhập / Đã giao / Tồn / Đang xử lý.
+  // Tồn CRM (19/10/2026, lib/kho-crm.ts): có mốc reset → cột Nhập / Đã xuất / Tồn / Đang xử lý.
+  // 02/11/2026: xuất kho khi đơn ĐÃ ĐÓNG GÓI (không đợi giao thành công).
   const crm = kq.moc;
   const href = (o: Record<string, string>) => {
     const p = new URLSearchParams({ tab: "ton", ...(q ? { q } : {}), ...(locHop ? { loc: locHop } : {}), ...(xep ? { xep } : {}), ...o });
@@ -292,7 +293,7 @@ async function BangTon({ projectId, q, loc, xep, xemTien, soHien, vaiTro }: { pr
           {crm ? (
             <>
               <b>Tồn tính trong CRM</b> từ mốc reset {formatDateTime(crm.mocLuc)}
-              {crm.boi ? ` (${crm.boi})` : ""}: + phiếu nhập Nhanh + nhập tay − đơn giao thành công.
+              {crm.boi ? ` (${crm.boi})` : ""}: + phiếu nhập Nhanh + nhập tay − đơn đã đóng gói (xuất kho); đơn hoàn về kho được cộng lại.
             </>
           ) : (
             <span className="text-muted-foreground">Đang hiện số tồn của Nhanh. Admin bấm “Reset tồn về 0” để CRM tự tính tồn từ 0.</span>
@@ -353,11 +354,11 @@ async function BangTon({ projectId, q, loc, xep, xemTien, soHien, vaiTro }: { pr
                 {crm ? (
                   <>
                     <th className="px-2 py-2 text-right font-medium">Nhập</th>
-                    <th className="px-2 py-2 text-right font-medium">Đã giao</th>
+                    <th className="px-2 py-2 text-right font-medium" title="Đơn đã đóng gói trở đi (xuất kho), trừ đơn đã hoàn về kho">Đã xuất</th>
                   </>
                 ) : null}
                 <th className="px-2 py-2 text-right font-medium">Tồn</th>
-                <th className="px-2 py-2 text-right font-medium" title={crm ? "Đơn chờ xác nhận / đã xác nhận / đang giao — chưa trừ kho" : undefined}>
+                <th className="px-2 py-2 text-right font-medium" title={crm ? "Đơn đang xử lý CHƯA trừ kho: chưa đóng gói (hoặc đóng gói trước 02/11, trừ khi giao xong)" : undefined}>
                   {crm ? "Đang xử lý" : "Đang giao"}
                 </th>
                 {!crm && (
@@ -429,7 +430,7 @@ async function BangTon({ projectId, q, loc, xep, xemTien, soHien, vaiTro }: { pr
       <HienThem dangHien={soHien} tong={ds.length} href={(n) => href({ n: String(n) })} />
       <p className="text-muted-foreground text-xs">
         {crm
-          ? "Tồn CRM cập nhật mỗi lần mở trang và 15 phút/lần (đơn mới giao thành công, phiếu Nhanh mới). Có thể bán = tồn − đơn đang xử lý."
+          ? "Tồn CRM cập nhật mỗi lần mở trang và 15 phút/lần (đơn mới đóng gói = xuất kho, đơn hoàn về, phiếu Nhanh mới). Có thể bán = tồn − đơn đang xử lý chưa đóng gói."
           : `Số tồn theo kho ${kq.depotId ?? "mặc định"} của cửa hàng Nhanh, đồng bộ 15 phút/lần${kq.capNhat ? ` (lần cuối ${formatDateTime(kq.capNhat)})` : ""}.`}{" "}
         Đủ bán = có thể bán ÷ tốc độ bán 30 ngày.
       </p>
