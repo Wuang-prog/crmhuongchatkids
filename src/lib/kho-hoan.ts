@@ -13,7 +13,8 @@ import { MA_CHO_NHAN_HOAN, MA_DANG_HOAN, MA_HUY_TRUOC_GIAO } from "@/lib/kho-crm
 //     tách nhập lại (cộng tồn, kho_nhap loai 'hoan') / lỗi (không cộng) / thiếu. Nhắc > 3 ngày.
 //   · Đơn đóng gói TRƯỚC 02/11 (cho_giao, chưa từng trừ): huỷ hay hoàn đều vào "Chờ nhận" — hàng của chúng đã
 //     rời kệ trước kiểm kê, về lại thì cộng khi kho xác nhận.
-// Chỉ đơn có trong sổ xuất kho (không "trước mốc") → đơn hoàn từ trước khi bật sổ không bị cộng lần hai.
+// Chỉ đơn có trong sổ xuất kho (không "trước mốc") VÀ tạo sau mốc reset → đơn hoàn từ trước khi bật sổ không bị
+// cộng lần hai (89 đơn Shopee tháng 7–8 kẹt "Đang chuyển hoàn" trên Nhanh — hàng thật đã nằm trong kiểm kê 28/10).
 // ════════════════════════════════════════════════════════════════════════════
 
 export type DongHoan = { pid: number; ten: string; ma: string | null; sl: number };
@@ -54,12 +55,12 @@ export async function dsDonHoan(khoa: string): Promise<{ choNhan: DonHoan[]; dan
       select 'don'::text as nguon, s.id as don_id, s.nhanh_order_id as ma_don, s.customer_name as khach, s.customer_mobile as sdt,
              s.nhanh_trang_thai as ma_tt, s.updated_at as doi_luc, g.cho_giao
       from kho_don_giao g join shipping_orders s on g.nguon = 'don' and s.id = g.don_id
-      where g.khoa = ${khoa} and not g.truoc_moc
+      where g.khoa = ${khoa} and not g.truoc_moc and s.created_at >= (select moc_luc from kho_moc where khoa = ${khoa})
         and (s.nhanh_trang_thai in ${ds([...MA_CHO_NHAN_HOAN, ...MA_DANG_HOAN])} or (g.cho_giao and s.nhanh_trang_thai in ${ds(MA_HUY_TRUOC_GIAO)}))
       union all
       select 'san', d.id, coalesce(d.ma_san, d.nhanh_order_id::text), 'Shopee', null, d.trang_thai_nhanh, d.updated_at, g.cho_giao
       from kho_don_giao g join don_san d on g.nguon = 'san' and d.id = g.don_id
-      where g.khoa = ${khoa} and not g.truoc_moc
+      where g.khoa = ${khoa} and not g.truoc_moc and d.tao_luc >= (select moc_luc from kho_moc where khoa = ${khoa})
         and (d.trang_thai_nhanh in ${ds([...MA_CHO_NHAN_HOAN, ...MA_DANG_HOAN])} or (g.cho_giao and d.trang_thai_nhanh in ${ds(MA_HUY_TRUOC_GIAO)}))
     ), chua as (
       select * from don x
