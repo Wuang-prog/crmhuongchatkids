@@ -97,6 +97,8 @@ export async function docNhatKy(
   user: Pick<User, "id" | "role">,
   loc: LocNhatKy,
   gioiHan = 500,
+  /** Bỏ qua N dòng đầu — phân trang (03/11/2026: trang 500 dòng nặng 3,9 MB, tải 2–9 giây). */
+  boQua = 0,
 ): Promise<DongNhatKy[]> {
   const r = await db.execute<{
     id: number;
@@ -125,8 +127,8 @@ export async function docNhatKy(
       where ${dieuKien(projectId, user, loc)}
       order by ${loc.ganNhat ? sql`a.lead_id` : sql`a.id`}, a.created_at desc
     ) x
-    order by created_at desc
-    limit ${gioiHan}`);
+    order by created_at desc, id desc
+    limit ${gioiHan} offset ${Math.max(0, Math.trunc(boQua))}`);
   const xemHet = xemToanBoDon(user);
   return r.rows.map((x) => ({
     id: x.id,

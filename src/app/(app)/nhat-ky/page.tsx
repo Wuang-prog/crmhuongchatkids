@@ -74,11 +74,18 @@ export default async function NhatKyPage({
   const sp = await searchParams;
   const loc = docLoc(sp);
   const xemHet = xemToanBoDon(user);
-  const [ds, tong, doi] = await Promise.all([
-    docNhatKy(project.id, user, loc),
+  // PHÂN TRANG (03/11/2026 — chủ: "nhật ký xem theo ngày theo tháng đang hơi đơ"): trước vẽ 500 dòng
+  // HAI LẦN (bảng máy tính + thẻ điện thoại) → 30 ngày nặng 3,9 MB, 2–9 giây. Nay 100 dòng / trang, vẽ một lần.
+  const MOI_TRANG = 100;
+  const trang = Math.max(1, Math.min(500, Math.trunc(Number(sp.trang)) || 1));
+  const [dsThem, tong, doi] = await Promise.all([
+    docNhatKy(project.id, user, loc, MOI_TRANG + 1, (trang - 1) * MOI_TRANG),
     tongTheoNhanVien(project.id, user, loc),
     xemHet ? getProjectTeam(project.id) : Promise.resolve([]),
   ]);
+  const conNua = dsThem.length > MOI_TRANG;
+  const ds = dsThem.slice(0, MOI_TRANG);
+  const tongDong = loc.ganNhat ? tong.reduce((s, t) => s + t.soKhach, 0) : null;
   const homNay = vnDateString();
   const homQua = ngayCong(homNay, -1);
   const nhanKhoang = loc.tu === loc.den ? loc.tu.split("-").reverse().join("/") : `${loc.tu.split("-").reverse().join("/")} – ${loc.den.split("-").reverse().join("/")}`;
@@ -226,87 +233,59 @@ export default async function NhatKyPage({
       {/* DANH SÁCH */}
       <section className="hc-panel overflow-hidden">
         <p className="text-muted-foreground border-border/60 border-b px-3 py-2 text-xs">
-          {ds.length.toLocaleString("vi-VN")} {loc.ganNhat ? "khách (ghi chú gần nhất mỗi khách)" : "ghi chú"}
-          {ds.length >= 500 ? " — hiện 500 dòng mới nhất, thu hẹp bộ lọc hoặc tải Excel để xem đủ" : ""}
+          Dòng {((trang - 1) * MOI_TRANG + (ds.length ? 1 : 0)).toLocaleString("vi-VN")}–{((trang - 1) * MOI_TRANG + ds.length).toLocaleString("vi-VN")}
+          {loc.ganNhat ? " · ghi chú gần nhất mỗi khách" : " · mọi ghi chú"}
+          {tongDong != null && !loc.nhanVien ? ` · khoảng ${tongDong.toLocaleString("vi-VN")} khách` : ""} · mới nhất trước
         </p>
         {ds.length === 0 ? (
           <p className="text-muted-foreground px-3 py-4 text-sm">Không có ghi chú nào.</p>
         ) : (
-          <>
-            {/* Máy tính: bảng như CRM cũ */}
-            <table className="hidden w-full text-sm lg:table">
-              <thead className="text-muted-foreground bg-muted/40 text-xs">
-                <tr className="text-left">
-                  <th className="px-3 py-2 font-medium">Khách</th>
-                  <th className="px-2 py-2 font-medium">Thẻ</th>
-                  <th className="px-2 py-2 font-medium">Nhân viên</th>
-                  <th className="px-2 py-2 font-medium">Ngày giao</th>
-                  <th className="px-2 py-2 font-medium">Loại</th>
-                  <th className="px-2 py-2 font-medium">Trạng thái</th>
-                  <th className="px-2 py-2 font-medium">Ghi chú</th>
-                  <th className="px-3 py-2 font-medium">Lúc ghi</th>
-                </tr>
-              </thead>
-              <tbody>
-                {ds.map((d) => (
-                  <tr key={d.id} className="border-border/60 hover:bg-muted/40 border-t align-top">
-                    <td className="px-3 py-2">
-                      <Link href={`/lead/${d.leadId}`} className="font-medium hover:underline">
-                        {d.ten}
-                      </Link>
-                      <p className="text-muted-foreground font-mono text-[11px]">{d.sdt}</p>
-                    </td>
-                    <td className="px-2 py-2">
-                      <div className="flex max-w-40 flex-wrap gap-1">
-                        {d.nhan.slice(0, 3).map((n) => (
-                          <span key={n} className="bg-primary/10 text-primary rounded-full px-1.5 py-px text-[10px] font-semibold">
-                            {n}
-                          </span>
-                        ))}
-                      </div>
-                    </td>
-                    <td className="px-2 py-2">{d.nhanVien}</td>
-                    <td className="text-muted-foreground px-2 py-2 text-xs tabular-nums">{d.ngayGiao ? formatDateTime(d.ngayGiao) : "—"}</td>
-                    <td className="px-2 py-2 text-xs">{d.laChamSoc ? "Resale" : "Telesale"}</td>
-                    <td className="px-2 py-2">
-                      <StatusBadge status={d.trangThai as LeadStatusValue} />
-                    </td>
-                    <td className="max-w-md px-2 py-2">
-                      <span className={cn("mr-1.5 rounded px-1.5 py-px text-[10px] font-semibold", MAU_LOAI[d.loai])}>
-                        {TEN_LOAI[d.loai] ?? d.loai}
-                      </span>
-                      <span className="whitespace-pre-wrap break-words">{dichNoiDungNhatKy(d.loai, d.noiDung)}</span>
-                    </td>
-                    <td className="text-muted-foreground px-3 py-2 text-xs whitespace-nowrap tabular-nums">{formatDateTime(d.luc)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {/* Điện thoại: thẻ */}
-            <ul className="lg:hidden">
-              {ds.map((d) => (
-                <li key={d.id} className="border-border/60 border-t p-3 first:border-t-0">
+          <ul className="divide-border/60 divide-y">
+            {ds.map((d) => (
+              <li key={d.id} className="grid gap-x-3 gap-y-1 px-3 py-2 text-sm lg:grid-cols-[13rem_9rem_minmax(0,1fr)_7rem]">
+                <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <Link href={`/lead/${d.leadId}`} className="font-medium hover:underline">
+                    <Link href={`/lead/${d.leadId}`} prefetch={false} className="font-medium hover:underline">
                       {d.ten}
                     </Link>
                     <StatusBadge status={d.trangThai as LeadStatusValue} />
-                    <span className="text-muted-foreground text-[11px]">{d.laChamSoc ? "Resale" : "Telesale"}</span>
                   </div>
-                  <p className="text-muted-foreground mt-0.5 text-[11px]">
-                    {d.nhanVien} · {formatDateTime(d.luc)}
-                    {d.ngayGiao ? ` · giao ${formatDateTime(d.ngayGiao)}` : ""}
+                  <p className="text-muted-foreground font-mono text-[11px]">
+                    {d.sdt} · {d.laChamSoc ? "Resale" : "Telesale"}
                   </p>
-                  <p className="mt-1 text-sm">
-                    <span className={cn("mr-1.5 rounded px-1.5 py-px text-[10px] font-semibold", MAU_LOAI[d.loai])}>
-                      {TEN_LOAI[d.loai] ?? d.loai}
-                    </span>
-                    <span className="whitespace-pre-wrap break-words">{dichNoiDungNhatKy(d.loai, d.noiDung)}</span>
-                  </p>
-                </li>
-              ))}
-            </ul>
-          </>
+                  {d.nhan.length > 0 && <p className="text-primary text-[10px] font-semibold">{d.nhan.slice(0, 3).join(" · ")}</p>}
+                </div>
+                <div className="text-xs">
+                  <p>{d.nhanVien}</p>
+                  {d.ngayGiao && <p className="text-muted-foreground tabular-nums">giao {formatDateTime(d.ngayGiao)}</p>}
+                </div>
+                <p className="min-w-0">
+                  <span className={cn("mr-1.5 rounded px-1.5 py-px text-[10px] font-semibold", MAU_LOAI[d.loai])}>{TEN_LOAI[d.loai] ?? d.loai}</span>
+                  <span className="break-words whitespace-pre-wrap">{dichNoiDungNhatKy(d.loai, d.noiDung)}</span>
+                </p>
+                <p className="text-muted-foreground text-xs whitespace-nowrap tabular-nums lg:text-right">{formatDateTime(d.luc)}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+        {(trang > 1 || conNua) && (
+          <div className="border-border/60 flex items-center justify-between gap-2 border-t px-3 py-2 text-sm">
+            {trang > 1 ? (
+              <Link href={`?${qs(loc, { trang: String(trang - 1) })}`} className={chip(false)}>
+                ← Trang trước
+              </Link>
+            ) : (
+              <span />
+            )}
+            <span className="text-muted-foreground text-xs">Trang {trang}</span>
+            {conNua ? (
+              <Link href={`?${qs(loc, { trang: String(trang + 1) })}`} className={chip(false)}>
+                Trang sau →
+              </Link>
+            ) : (
+              <span />
+            )}
+          </div>
         )}
       </section>
     </div>
