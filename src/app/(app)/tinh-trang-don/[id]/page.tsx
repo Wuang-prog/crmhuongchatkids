@@ -14,6 +14,8 @@ import { formatDateTime, formatMoney } from "@/lib/format";
 import { PageHeader } from "@/components/page-header";
 import { cn } from "@/lib/utils";
 import { NutCapNhatNhanh } from "./nut-cap-nhat";
+import { Suspense } from "react";
+import { HanhTrinhDonNhanh } from "./hanh-trinh";
 
 export const metadata = { title: "Chi tiết đơn · HC CRM" };
 
@@ -258,6 +260,10 @@ export default async function ChiTietDonPage({ params }: { params: Promise<{ id:
           </ul>
         </section>
       </div>
+
+      <Suspense fallback={<p className="hc-panel text-muted-foreground p-3 text-sm">Đang lấy hành trình đơn từ Nhanh…</p>}>
+        <HanhTrinhDonNhanh projectId={projectId} maNhanh={r.ma} />
+      </Suspense>
     </div>
   );
 }
