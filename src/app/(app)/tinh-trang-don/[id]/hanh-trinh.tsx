@@ -40,7 +40,7 @@ export async function HanhTrinhDonNhanh({ projectId, maNhanh }: { projectId: num
               <span className="text-muted-foreground w-28 shrink-0 text-xs tabular-nums">{formatDateTime(t.luc)}</span>
               <span className="min-w-0 flex-1">
                 <span className="font-medium">{t.buoc}</span>
-                {(t.tu || t.den) && (
+                {t.den && (
                   <span className="text-muted-foreground">
                     {" "}· {t.tu ?? "—"} → <b className="text-foreground">{t.den ?? "—"}</b>
                   </span>
