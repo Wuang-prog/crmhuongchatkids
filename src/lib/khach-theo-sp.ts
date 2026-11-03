@@ -20,7 +20,10 @@ export type PhamVi = { tatCa: boolean; user: Pick<User, "id" | "role"> };
 
 /** Vai trò xem toàn bộ khách của job ở tính năng này. */
 export function laXemTatCa(user: Pick<User, "role">): boolean {
-  return user.role === "admin" || user.role === "ql";
+  // 03/11/2026 — chủ: "tài khoản Quỳnh HC COS phần khách theo sản phẩm không dùng được như tài khoản Tâm".
+  // CSKH chăm cả tệp khách của job (HC COS không giao khách theo người → trước đây trang luôn trống),
+  // và trang Thông tin khách hàng vốn đã cho CSKH xem mọi khách của job.
+  return user.role === "admin" || user.role === "ql" || user.role === "cskh";
 }
 
 /** Danh mục SP của cửa hàng Nhanh mà job dùng (gồm cả mã đã ngừng — khách cũ vẫn đã mua). */
