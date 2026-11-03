@@ -239,7 +239,9 @@ export async function getProjectResaleStaff(
         eq(projectMembers.projectId, projectId),
         // vai trò TRONG JOB (23/08/2026) — người làm resale ở job này nhưng vai trò
         // toàn cục khác sẽ mất khỏi dropdown chia chăm sóc nếu lọc theo users.role
-        inArray(projectMembers.role, ["project_admin", "ql", "sale", "resale"]),
+        // + cskh (03/11/2026 — chủ: "muốn chia số cho Thủy Tiên nhưng trong tài khoản quản lý không thấy tên"):
+        // CSKH page cũng nhận chăm sóc sau bán; trang Việc cần làm hôm nay vốn đã cho CSKH theo resale_user_id.
+        inArray(projectMembers.role, ["project_admin", "ql", "sale", "resale", "cskh"]),
         eq(users.active, true),
       ),
     )
@@ -294,7 +296,9 @@ export function canViewLead(
   // Pancake. Không thấy khách telesale/resale đang giữ mà chưa từng nhắn page.
   // Marketing làm hộp thư như CSKH page (02/10/2026) — cùng phạm vi khách đã nhắn page.
   // + khách GÁN CHO CHÍNH HỌ (06/10/2026 — khách đội page tự tạo ở "Tạo đơn hàng", chưa nhắn page).
-  if (lamHopThu(vaiTro)) return lead.khachNhanPage === true || lead.assignedTo === user.id;
+  // + khách QL GIAO CHĂM cho chính họ (resale_user_id — 03/11/2026, CSKH nhận chia số chăm sóc).
+  if (lamHopThu(vaiTro))
+    return lead.khachNhanPage === true || lead.assignedTo === user.id || lead.resaleUserId === user.id;
   // Văn phòng (kế toán/kho/marketing) không mở hồ sơ khách.
   if (laVanPhong(vaiTro)) return false;
   // sale: thấy lead mình gọi (assigned_to) HOẶC lead mình chăm (resale_user_id legacy)

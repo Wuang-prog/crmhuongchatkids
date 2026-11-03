@@ -45,7 +45,7 @@ export default async function DashboardCskh({
   const ky = docKy(sp.ky, sp.v);
   const quanLy = user.role === "admin" || user.role === "ql";
 
-  const doi = quanLy ? (await getProjectResaleStaff(project.id)).filter((u) => u.role === "resale") : [];
+  const doi = quanLy ? (await getProjectResaleStaff(project.id)).filter((u) => u.role === "resale" || u.role === "cskh") : [];
   const uid = quanLy ? (doi.find((u) => u.id === Number(sp.u))?.id ?? doi[0]?.id ?? null) : user.id;
   const tenXem = quanLy ? (doi.find((u) => u.id === uid)?.displayName ?? "—") : user.displayName;
 

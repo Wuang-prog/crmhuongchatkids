@@ -65,7 +65,8 @@ export async function POST(req: NextRequest) {
     });
     // KIÊM NHIỆM: 1 tài khoản làm nhiều việc (vd telesale kiêm resale) → nhận cả sale/ql,
     // không chỉ 'resale'. VẪN chặn admin (tài khoản quản trị không ôm data chăm sóc).
-    const CARE_ROLES = ["resale", "sale", "ql"] as const;
+    // + cskh (03/11/2026): CSKH page nhận chia số chăm sóc (chủ chia khách cho Thủy Tiên).
+    const CARE_ROLES = ["resale", "sale", "ql", "cskh"] as const;
     if (
       !resaleUser ||
       !(CARE_ROLES as readonly string[]).includes(resaleUser.role) ||
