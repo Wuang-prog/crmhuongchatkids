@@ -97,20 +97,26 @@ export async function khachDaMuaSp(projectId: number, b: BoLocKhachSp, pv: PhamV
       select khoa, count(distinct don_id)::int as so_lan, sum(sl) as so_luong, max(created_at) as gan_nhat, min(created_at) as dau_tien
       from mua group by khoa
       ${b.lau ? sql`having max(created_at) <= now() - make_interval(days => ${b.lau})` : sql``}
+    ), hs as (
+      -- Hồ sơ đại diện của khách: hồ sơ mới nhất cùng SĐT mà người xem ĐƯỢC THẤY (phạm vi + ẩn + sỉ).
+      -- 03/11/2026: trước là LATERAL quét lại mọi hồ sơ của job cho TỪNG khách (320 khách × 11k hồ sơ, mỗi lần
+      -- regexp SĐT) → 9–12 giây, bấm lọc tưởng không ăn. Nay chuẩn hoá SĐT MỘT lượt rồi ghép theo khoá.
+      select distinct on (x.k) x.*
+      from (
+        select ${khoa} as k, l.id, l.name, l.phone, l.tong_mua, l.assigned_to, l.resale_user_id, l.created_at
+        from leads l
+        where l.project_id = ${projectId}
+          and l.an_luc is null
+          ${canSeeWholesale(pv.user) ? sql`` : sql`and l.wholesale = false`}
+          ${pv.tatCa ? sql`` : sql`and (l.assigned_to = ${pv.user.id} or l.resale_user_id = ${pv.user.id})`}
+      ) x
+      where x.k in (select khoa from g)
+      order by x.k, x.created_at desc
     )
     select h.id as lead_id, h.name as ten, h.phone as sdt, g.so_lan, g.so_luong, g.gan_nhat, g.dau_tien,
            h.tong_mua, ug.display_name as nguoi_goi, uc.display_name as nguoi_cham
     from g
-    -- Hồ sơ đại diện của khách: hồ sơ mới nhất cùng SĐT mà người xem ĐƯỢC THẤY (phạm vi + ẩn + sỉ).
-    cross join lateral (
-      select l.* from leads l
-      where l.project_id = ${projectId}
-        and (case when g.khoa like 'sdt:%' then ${sdt9("l")} = substr(g.khoa, 5) else l.id::text = substr(g.khoa, 4) end)
-        and l.an_luc is null
-        ${canSeeWholesale(pv.user) ? sql`` : sql`and l.wholesale = false`}
-        ${pv.tatCa ? sql`` : sql`and (l.assigned_to = ${pv.user.id} or l.resale_user_id = ${pv.user.id})`}
-      order by l.created_at desc limit 1
-    ) h
+    join hs h on h.k = g.khoa
     left join users ug on ug.id = h.assigned_to
     left join users uc on uc.id = h.resale_user_id
     where true
