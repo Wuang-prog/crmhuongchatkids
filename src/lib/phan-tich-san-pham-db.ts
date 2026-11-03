@@ -74,12 +74,15 @@ async function phanTichSanPhamGoc(
     don_huy: string | null;
     tong: string | null;
   }>(sql`
+    -- 03/11/2026 (chủ: "tăng tốc độ tải trang"): trước mỗi cột là một truy vấn con quét lại "dong" / "ky" cho
+    -- TỪNG sản phẩm (So sánh tháng gọi 300 SP → 3,6 giây mỗi lần mở). Nay gom nhóm một lượt, cùng định nghĩa.
+    -- Mã rỗng → '' (trước so bằng "is not distinct from" để gộp dòng không mã) — cùng cách gộp.
     with dong as (
       select s.id as don_id,
              s.status::text as st,
              s.created_at as luc,
              nullif(regexp_replace(coalesce(l.phone, ''), '[^0-9]', '', 'g'), '') as sdt,
-             ${maDongSql("p")} as ma,
+             coalesce(${maDongSql("p")}, '') as ma,
              ${tenDongSql("p")} as ten_don,
              ${slDongSql("p")} as sl,
              ${tienDongSql("s", "p")} as tien
@@ -99,31 +102,48 @@ async function phanTichSanPhamGoc(
       select ma, sum(tien) as tien
       from ky group by ma having sum(tien) > 0
       order by sum(tien) desc limit ${soDong}
+    ),
+    a as (
+      select ma, max(ten_don) as ten_don,
+             sum(sl) filter (where tien > 0) as sl,
+             sum(sl) filter (where tien <= 0) as sl_tang,
+             count(distinct don_id) as don,
+             count(distinct sdt) as khach
+      from ky where ma in (select ma from dau) group by ma
+    ),
+    truoc as (
+      select ma, sum(tien) as tien_truoc from dong
+      where ma in (select ma from dau) and st not in ('huy', 'tra_hang') and luc >= ${tuTruoc} and luc <= ${denTruoc}
+      group by ma
+    ),
+    huy as (
+      select ma, count(distinct don_id) as don_huy from dong
+      where ma in (select ma from dau) and st in ('huy', 'tra_hang') and luc >= ${tu} and luc <= ${den}
+      group by ma
+    ),
+    cu as (
+      select distinct ma, sdt from dong
+      where ma in (select ma from dau) and sdt is not null and luc < ${tu} and st not in ('huy', 'tra_hang')
+    ),
+    kc as (
+      select k.ma, count(distinct k.sdt) as khach_cu
+      from ky k join cu on cu.ma = k.ma and cu.sdt = k.sdt
+      group by k.ma
+    ),
+    np as (
+      select nhanh_id::text as ma, name from nhanh_products
+      where business_id = (select coalesce((select nullif(ns.nhanh_business_id, '') from nhanh_settings ns where ns.project_id = ${projectId}), ''))
     )
-    select t.ma,
-           -- Tên theo ĐÚNG cửa hàng của job (03/10/2026): trước "limit 1" không lọc cửa hàng →
-           -- Canxi Hàn (HCMAB 186) hiện thành "Chăn xanh" (HC COS 186). Xem chi-phi.ts.
-           coalesce((select np.name from nhanh_products np
-                      where np.nhanh_id::text = t.ma and np.business_id = (select coalesce((select nullif(ns.nhanh_business_id, '') from nhanh_settings ns where ns.project_id = ${projectId}), ''))),
-                    (select max(k.ten_don) from ky k where k.ma is not distinct from t.ma)) as ten,
-           (select sum(k.sl) filter (where k.tien > 0) from ky k where k.ma is not distinct from t.ma) as sl,
-           (select sum(k.sl) filter (where k.tien <= 0) from ky k where k.ma is not distinct from t.ma) as sl_tang,
-           t.tien,
-           (select sum(d.tien) from dong d
-             where d.ma is not distinct from t.ma and d.st not in ('huy', 'tra_hang')
-               and d.luc >= ${tuTruoc} and d.luc <= ${denTruoc}) as tien_truoc,
-           (select count(distinct k.don_id) from ky k where k.ma is not distinct from t.ma) as don,
-           (select count(distinct k.sdt) from ky k where k.ma is not distinct from t.ma) as khach,
-           (select count(distinct k.sdt) from ky k
-             where k.ma is not distinct from t.ma and k.sdt is not null
-               and exists (select 1 from dong c
-                            where c.sdt = k.sdt and c.ma is not distinct from t.ma
-                              and c.luc < ${tu} and c.st not in ('huy', 'tra_hang'))) as khach_cu,
-           (select count(distinct d.don_id) from dong d
-             where d.ma is not distinct from t.ma and d.st in ('huy', 'tra_hang')
-               and d.luc >= ${tu} and d.luc <= ${den}) as don_huy,
+    select nullif(t.ma, '') as ma,
+           -- Tên theo ĐÚNG cửa hàng của job (03/10/2026): Canxi Hàn (HCMAB 186) ≠ Chăn xanh (HC COS 186).
+           coalesce((select max(np.name) from np where np.ma = t.ma), a.ten_don) as ten,
+           a.sl, a.sl_tang, t.tien, tr.tien_truoc, a.don, a.khach, kc.khach_cu, h.don_huy,
            (select sum(k.tien) from ky k) as tong
     from dau t
+    left join a on a.ma = t.ma
+    left join truoc tr on tr.ma = t.ma
+    left join huy h on h.ma = t.ma
+    left join kc on kc.ma = t.ma
     order by t.tien desc`);
   const ds = r.rows.map((x) => ({
     nhanhId: x.ma && /^\d+$/.test(x.ma) ? Number(x.ma) : null,
