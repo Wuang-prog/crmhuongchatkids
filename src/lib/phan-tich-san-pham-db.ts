@@ -34,7 +34,9 @@ export async function phanTichSanPham(
   const khoa = [
     projectId,
     tu.getTime(),
-    den.getTime(),
+    // 03/11/2026: tháng đang chạy có `den` = bây giờ (đổi từng mili giây) → trước đây KHÔNG BAO GIỜ trúng nhớ tạm.
+    // Làm tròn theo khung 5 phút như denTruoc — số cũ tối đa 5 phút, đúng ý "nhớ tạm 5 phút" ở trên.
+    Math.floor(den.getTime() / NHO_MS),
     tuTruoc.getTime(),
     Math.floor(denTruoc.getTime() / NHO_MS),
     canSeeWholesale(user) ? "si" : "le",
