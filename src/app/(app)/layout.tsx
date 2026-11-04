@@ -11,6 +11,8 @@ import { PageTransition } from "@/components/page-transition";
 import { requireUser } from "@/lib/auth";
 import { cssGiaoDien, giaoDienHtml } from "@/lib/giao-dien";
 import { ApDungGiaoDien } from "@/components/giao-dien-dialog";
+import { HoiAiNut } from "@/components/hoi-ai-nut";
+import { cauHinhHoiAi, duocHoiAi } from "@/lib/ai/hoi-ai";
 import { xemHopThu } from "@/lib/pham-vi-don";
 import { getMemberProjectIds } from "@/lib/api";
 import { getSelectedProject } from "@/lib/scope";
@@ -30,10 +32,12 @@ export default async function AppLayout({
   const { projects, project } = await getSelectedProject(user);
 
   // Đội TLsale (Telesale + resale không khai nguồn CSKH) không vào hộp thư page.
-  const [anHopThu, dsHangTv] = await Promise.all([
+  const [anHopThu, dsHangTv, chAi] = await Promise.all([
     xemHopThu(user).then((x) => !x),
     layDsHangTv(),
+    cauHinhHoiAi(),
   ]);
+  const hienHoiAi = duocHoiAi(user, chAi.nguoi) && project != null;
   const sidebarUser = { displayName: user.displayName, role: user.role, anHopThu };
   const sidebarProjects = projects.map((p) => ({ id: p.id, name: p.name }));
   const selectedProjectId = project?.id ?? null;
@@ -121,6 +125,7 @@ export default async function AppLayout({
       {/* Thanh tab dưới — chỉ mobile. `pb-24` ở <main> chừa chỗ để dòng cuối không bị
           thanh tab che. */}
       <MobileTabbar role={user.role} badges={badges} anHopThu={anHopThu} />
+      {hienHoiAi && <HoiAiNut />}
       {/* Số đỏ trên biểu tượng app — chỉ người vào được hộp thư. */}
       {!anHopThu && <HuyHieuApp />}
     </div>

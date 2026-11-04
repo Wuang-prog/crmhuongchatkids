@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   BadgeDollarSign,
+  BookOpenCheck,
   Bot,
   CalendarClock,
   ChartColumn,
@@ -163,6 +164,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/reports/speed", label: "Tốc độ gọi", Icon: Timer },
         // 28/09/2026 — đọc hội thoại, phân tích cách trả lời, gợi ý trả lời (lib/ai).
         { href: "/ai-tro-ly", label: "Trợ lý AI", Icon: Bot },
+        { href: "/kho-kien-thuc", label: "Kho kiến thức AI", Icon: BookOpenCheck },
       ],
     },
     {
@@ -241,6 +243,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/reports/funnel", label: "Phễu", Icon: Filter },
         { href: "/reports/speed", label: "Tốc độ gọi", Icon: Timer },
         { href: "/ai-tro-ly", label: "Trợ lý AI", Icon: Bot },
+        { href: "/kho-kien-thuc", label: "Kho kiến thức AI", Icon: BookOpenCheck },
       ],
     },
     {

@@ -1492,9 +1492,51 @@ export const aiCauHinh = pgTable("ai_cau_hinh", {
   id: integer("id").primaryKey().default(1),
   keyCipher: text("key_cipher"),
   giongDieu: text("giong_dieu"),
+  /** Hỏi AI (05/11/2026): tài khoản trong thử nghiệm + model đang dùng. */
+  hoiAiNguoi: integer("hoi_ai_nguoi").array().notNull().default(sql`'{}'`),
+  hoiAiModel: text("hoi_ai_model"),
   capNhatBoi: integer("cap_nhat_boi").references(() => users.id),
   capNhatLuc: timestamp("cap_nhat_luc", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** Kho kiến thức cho Hỏi AI (05/11/2026): AI chỉ dùng nội dung trạng thái da_duyet. */
+export const khoKienThuc = pgTable(
+  "kho_kien_thuc",
+  {
+    id: serial("id").primaryKey(),
+    projectId: integer("project_id").notNull().references(() => projects.id),
+    maWeb: text("ma_web"),
+    ten: text("ten").notNull(),
+    urlNguon: text("url_nguon"),
+    noiDung: text("noi_dung").notNull().default(""),
+    noiDungWeb: text("noi_dung_web"),
+    webDaDoi: boolean("web_da_doi").notNull().default(false),
+    trangThai: text("trang_thai").notNull().default("nhap"),
+    duyetBoi: integer("duyet_boi").references(() => users.id),
+    duyetLuc: timestamp("duyet_luc", { withTimezone: true }),
+    capNhatLuc: timestamp("cap_nhat_luc", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("kho_kien_thuc_web_uniq").on(t.projectId, t.maWeb), index("kho_kien_thuc_tt_idx").on(t.projectId, t.trangThai)],
+);
+
+/** Nhật ký Hỏi AI: để tính chi phí, giới hạn lượt và xem câu trả lời bị đánh dấu sai. */
+export const hoiAiNhatKy = pgTable(
+  "hoi_ai_nhat_ky",
+  {
+    id: serial("id").primaryKey(),
+    projectId: integer("project_id").notNull().references(() => projects.id),
+    userId: integer("user_id").notNull().references(() => users.id),
+    cauHoi: text("cau_hoi").notNull(),
+    traLoi: text("tra_loi").notNull().default(""),
+    model: text("model").notNull(),
+    tokenVao: bigint("token_vao", { mode: "number" }).notNull().default(0),
+    tokenRa: bigint("token_ra", { mode: "number" }).notNull().default(0),
+    chiPhiUsd: numeric("chi_phi_usd", { precision: 10, scale: 4 }).notNull().default("0"),
+    danhGia: integer("danh_gia"),
+    taoLuc: timestamp("tao_luc", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("hoi_ai_nhat_ky_nguoi_idx").on(t.userId, t.taoLuc), index("hoi_ai_nhat_ky_job_idx").on(t.projectId, t.taoLuc)],
+);
 
 /** Một đợt phân tích hội thoại (Batches API) — trạng thái: cho → dang_chay → tong_hop → xong | loi. */
 export const aiPhanTich = pgTable(

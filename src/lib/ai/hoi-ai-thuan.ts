@@ -1,0 +1,147 @@
+// ════════════════════════════════════════════════════════════════════════════
+// HỎI AI — phần THUẦN (05/11/2026, test ở hoi-ai-thuan.test.ts): chọn model, tính chi phí, tìm trong kho kiến thức,
+// đọc danh sách sản phẩm từ file dữ liệu website. Kho chỉ gồm nội dung người có trách nhiệm đã duyệt.
+// ════════════════════════════════════════════════════════════════════════════
+
+/** Ba model để thử trên câu hỏi thật rồi chủ chọn. Giá USD / 1 triệu token (bảng giá Anthropic, 10/2026). */
+export const MODEL_HOI_AI = [
+  { id: "claude-opus-5-5", ten: "Claude Opus 5.5", vao: 4, ra: 20 },
+  { id: "claude-sonnet-5-5", ten: "Claude Sonnet 5.5", vao: 2, ra: 10 },
+  { id: "claude-haiku-5-5", ten: "Claude Haiku 5.5", vao: 0.1, ra: 0.5 },
+] as const;
+export const MODEL_MAC_DINH = "claude-opus-5-5";
+
+export function chonModel(v: string | null | undefined): string {
+  return MODEL_HOI_AI.some((m) => m.id === v) ? (v as string) : MODEL_MAC_DINH;
+}
+
+/** Đọc cache tính 0,1 lần, ghi cache 1,25 lần giá vào. */
+export function chiPhiHoiAi(
+  model: string,
+  u: { vao: number; ra: number; docCache: number; ghiCache: number },
+): number {
+  const g = MODEL_HOI_AI.find((m) => m.id === model) ?? MODEL_HOI_AI[0];
+  return (u.vao * g.vao + u.docCache * g.vao * 0.1 + u.ghiCache * g.vao * 1.25 + u.ra * g.ra) / 1_000_000;
+}
+
+export function boDau(s: string): string {
+  return s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/gi, "d")
+    .toLowerCase();
+}
+
+const TU_BO = new Set(["san", "pham", "cho", "be", "con", "gia", "bao", "nhieu", "con", "hang", "khong", "co", "la", "gi", "va", "cua", "loai", "dung", "the", "nao", "mua", "ban"]);
+
+export function tuKhoa(q: string): string[] {
+  const ds = boDau(q).split(/[^a-z0-9]+/).filter((t) => t.length >= 2);
+  const loc = ds.filter((t) => !TU_BO.has(t));
+  return [...new Set(loc.length ? loc : ds)];
+}
+
+/** Điểm khớp: từ khoá trong tên nặng gấp 4 lần trong nội dung. */
+export function diemKhop(tuKhoaTim: string[], ten: string, noiDung = ""): number {
+  const a = boDau(ten);
+  const b = boDau(noiDung);
+  let diem = 0;
+  for (const t of tuKhoaTim) {
+    if (a.includes(t)) diem += 4;
+    else if (b.includes(t)) diem += 1;
+  }
+  return diem;
+}
+
+export function dauTienTheoDiem<T>(ds: T[], diem: (x: T) => number, soLuong: number): T[] {
+  return ds
+    .map((x) => ({ x, d: diem(x) }))
+    .filter((y) => y.d > 0)
+    .sort((p, q) => q.d - p.d)
+    .slice(0, soLuong)
+    .map((y) => y.x);
+}
+
+export type SpWeb = {
+  id: string;
+  name: string;
+  short?: string;
+  origin?: string;
+  weight?: string;
+  ages?: string[];
+  cosmetic?: boolean;
+  variants?: { label?: string; price?: number }[];
+  desc?: string;
+  highlights?: string[];
+  usage?: string;
+};
+
+/**
+ * Lấy mảng `window.PRODUCTS` từ file js/data.js của website. CHỈ đọc như dữ liệu (JSON.parse), không chạy file —
+ * đây là mã từ ngoài CRM. Trả null khi cấu trúc đổi để báo lỗi thay vì ghi rác.
+ */
+export function tachSanPhamWeb(js: string): SpWeb[] | null {
+  const dau = js.indexOf("window.PRODUCTS");
+  if (dau < 0) return null;
+  const a = js.indexOf("[", dau);
+  if (a < 0) return null;
+  let sau = 0;
+  let chuoi: string | null = null;
+  let thoat = false;
+  for (let i = a; i < js.length; i++) {
+    const c = js[i];
+    if (chuoi) {
+      if (thoat) thoat = false;
+      else if (c === "\\") thoat = true;
+      else if (c === chuoi) chuoi = null;
+      continue;
+    }
+    if (c === '"' || c === "'" || c === "`") {
+      chuoi = c;
+      continue;
+    }
+    if (c === "[" || c === "{") sau++;
+    else if (c === "]" || c === "}") {
+      sau--;
+      if (sau === 0) {
+        try {
+          const ds = JSON.parse(js.slice(a, i + 1));
+          if (!Array.isArray(ds)) return null;
+          return ds.filter((p) => p && typeof p.id === "string" && typeof p.name === "string");
+        } catch {
+          return null;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+const TUOI: Record<string, string> = {
+  "0-6m": "0–6 tháng",
+  "6-12m": "6–12 tháng",
+  "1-3y": "1–3 tuổi",
+  "3-6y": "3–6 tuổi",
+  "6-12y": "6–12 tuổi",
+};
+
+/** Nội dung nháp để người duyệt đọc và sửa — chỉ gồm những gì website đang đăng. */
+export function noiDungTuWeb(p: SpWeb): string {
+  const dong: string[] = [`Tên đầy đủ: ${p.name}`];
+  if (p.weight) dong.push(`Quy cách: ${p.weight}`);
+  if (p.origin) dong.push(`Xuất xứ: ${p.origin}`);
+  if (p.ages?.length) dong.push(`Độ tuổi website gợi ý: ${p.ages.map((a) => TUOI[a] ?? a).join(", ")}`);
+  if (p.desc) dong.push(`Mô tả: ${p.desc}`);
+  if (p.highlights?.length) dong.push(`Điểm nổi bật:\n${p.highlights.map((h) => `- ${h}`).join("\n")}`);
+  if (p.usage) dong.push(`Cách dùng: ${p.usage}`);
+  return dong.join("\n");
+}
+
+export const TRANG_THAI_KHO = ["nhap", "da_duyet", "an"] as const;
+export type TrangThaiKho = (typeof TRANG_THAI_KHO)[number];
+
+/** Tồn kho nói thế nào: số âm là sổ đang lệch, không được báo "còn hàng / hết hàng" theo số đó. */
+export function moTaTon(remain: number | null): string {
+  if (remain == null) return "chưa có số tồn — kiểm tra với kho";
+  if (remain < 0) return "số tồn đang lệch (âm) — phải kiểm tra với kho, không báo khách còn hay hết hàng";
+  return `tồn theo Nhanh: ${remain} — xác nhận với kho nếu khách mua số lượng lớn`;
+}
