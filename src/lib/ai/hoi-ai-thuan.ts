@@ -122,6 +122,7 @@ const TUOI: Record<string, string> = {
   "1-3y": "1–3 tuổi",
   "3-6y": "3–6 tuổi",
   "6-12y": "6–12 tuổi",
+  "12-18y": "12–18 tuổi",
 };
 
 /** Nội dung nháp để người duyệt đọc và sửa — chỉ gồm những gì website đang đăng. */
