@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BadgeDollarSign, ClipboardList, Download, Globe, Headset, Layers, MessagesSquare, Percent, PhoneCall, ShoppingBag, Shuffle, Store, UsersRound, type LucideIcon } from "lucide-react";
+import { BadgeDollarSign, ClipboardList, Download, Globe, Headset, MessagesSquare, Percent, PhoneCall, ShoppingBag, Shuffle, Store, UsersRound, type LucideIcon } from "lucide-react";
 import type { User } from "@/db/schema";
 import type { Ky } from "@/lib/ky-loc";
 import { soLieuKyNhanh } from "@/lib/bao-cao-tong-the";
@@ -31,9 +31,17 @@ export async function BaoCaoKy({ projectId, ky, user }: { projectId: number; ky:
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <TheSo
           Icon={BadgeDollarSign}
-          nhan={s.san ? `Doanh thu đội bán · ${ky.nhan}` : `Doanh thu ${ky.nhan}`}
-          giaTri={formatMoneyCompact(s.doanhThu.doanhThu)}
-          phu={<SoKyTruoc nay={s.doanhThu.doanhThu} truoc={s.doanhThuTruoc.doanhThu} nhan={s.kyTruoc.nhan} />}
+          nhan={`Tổng doanh số · ${ky.nhan}`}
+          giaTri={formatMoneyCompact(nhom.tong)}
+          mau="text-primary"
+          phu={
+            <span className="flex flex-col gap-0.5">
+              <span className="tabular-nums">
+                {formatMoney(nhom.tong)} · {nhom.tongDon.toLocaleString("vi-VN")} đơn
+              </span>
+              <SoKyTruoc nay={nhom.tong} truoc={nhom.tongTruoc} nhan={s.kyTruoc.nhan} />
+            </span>
+          }
         />
         <TheSo
           Icon={ShoppingBag}
@@ -58,20 +66,6 @@ export async function BaoCaoKy({ projectId, ky, user }: { projectId: number; ky:
       {/* DOANH SỐ THEO NGUỒN (04/11/2026 — chủ: tách Website, Resale, CSKH, Sale Page, Shopee + tổng; thay hàng
           "Shopee / tổng 2 nguồn / tỷ trọng" cũ). Gom từ nguồn Nhanh: lib/nhom-nguon-don.ts. */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <TheSo
-          Icon={Layers}
-          nhan={`Tổng doanh số · ${ky.nhan}`}
-          giaTri={formatMoneyCompact(nhom.tong)}
-          mau="text-primary"
-          phu={
-            <span className="flex flex-col gap-0.5">
-              <span className="tabular-nums">
-                {formatMoney(nhom.tong)} · {nhom.tongDon.toLocaleString("vi-VN")} đơn
-              </span>
-              <SoKyTruoc nay={nhom.tong} truoc={nhom.tongTruoc} nhan={s.kyTruoc.nhan} />
-            </span>
-          }
-        />
         {nhom.dong.map((d) => {
           const the = (
             <TheNhom
