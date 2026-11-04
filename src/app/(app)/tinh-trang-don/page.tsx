@@ -70,12 +70,18 @@ export default async function TinhTrangDonPage({
   // hoặc của người đang chọn.
   const cuaAi = quanLy && !dong ? sql`true` : dkDonCuaNguoi(dong ? [dong] : [], "s", quanLy ? undefined : user.id);
   const anSi = canSeeWholesale(user) ? sql`` : sql`and coalesce(l.wholesale, false) = false`;
-  const tim =
-    q.length >= 2
-      ? sql`and (s.nhanh_order_id ilike ${`%${q}%`} or s.customer_mobile ilike ${`%${q}%`} or s.customer_name ilike ${`%${q}%`})`
-      : sql``;
+  // 04/11/2026 — chủ: "bản mobile không thấy công cụ tìm kiếm theo SĐT hoặc mã đơn".
+  // Gõ đúng như đang thấy trên màn hình vẫn phải ra: "#877825068", "0358 447 544", "+84358447544".
+  const timSo = q.replace(/[\s.\-#()]/g, "").replace(/^\+?84(?=\d{9}$)/, "0");
+  const timTheo = /^\d+$/.test(timSo) ? timSo : q;
+  const dangTim = timTheo.length >= 2;
+  const tim = dangTim
+    ? sql`and (s.nhanh_order_id ilike ${`%${timTheo}%`} or s.customer_mobile ilike ${`%${timTheo}%`} or s.customer_name ilike ${`%${timTheo}%`})`
+    : sql``;
+  // Đang tìm thì tìm MỌI THỜI GIAN: tra đơn tháng trước mà vẫn đang chọn tháng này thì trước đây ra 0 đơn, tưởng không có.
+  const khoang = dangTim ? sql`` : sql`and s.created_at >= ${ky.from} and s.created_at <= ${ky.to}`;
   const pham = sql`s.project_id = ${project.id} and s.is_mock = false and s.nhanh_order_id is not null
-    and s.created_at >= ${ky.from} and s.created_at <= ${ky.to} and ${cuaAi} ${anSi} ${tim}`;
+    ${khoang} and ${cuaAi} ${anSi} ${tim}`;
 
   const [dem, rows] = await Promise.all([
     db.execute<{ ma: number | null; status: string; n: number }>(sql`
@@ -132,7 +138,7 @@ export default async function TinhTrangDonPage({
       <PageHeader
         icon={Truck}
         title="Tình trạng đơn"
-        description={`${project.name} · ${quanLy ? (dong?.ten ?? "mọi người") : "đơn của bạn"} · ${ky.nhan} · trạng thái Nhanh gửi về`}
+        description={`${project.name} · ${quanLy ? (dong?.ten ?? "mọi người") : "đơn của bạn"} · ${dangTim ? `tìm “${q}” trong mọi thời gian` : ky.nhan} · trạng thái Nhanh gửi về`}
       />
       <KyLocForm kieu={ky.kieu} giaTri={ky.giaTri} />
       <form method="GET" className="flex flex-wrap gap-2">
@@ -140,13 +146,25 @@ export default async function TinhTrangDonPage({
         <input type="hidden" name="v" value={ky.giaTri} />
         {tt && <input type="hidden" name="tt" value={tt} />}
         {ma != null && <input type="hidden" name="ma" value={ma} />}
-        <Input name="q" defaultValue={q} placeholder="Mã đơn / tên / SĐT khách…" className="h-9 min-w-0 flex-1 pointer-coarse:h-11" />
+        {/* Ô tìm + nút Tìm chiếm cả hàng đầu trên điện thoại; ô nhân viên + Excel xuống hàng dưới. */}
+        <Input
+          type="search"
+          enterKeyHint="search"
+          name="q"
+          defaultValue={q}
+          aria-label="Tìm đơn theo mã đơn, tên hoặc SĐT khách"
+          placeholder="Mã đơn / tên / SĐT khách…"
+          className="h-9 min-w-[60%] flex-1 pointer-coarse:h-11"
+        />
+        <Button type="submit" size="sm" variant="outline" className="pointer-coarse:h-11">
+          <Search className="size-4" /> Tìm
+        </Button>
         {quanLy && (
           <select
             name="ns"
             defaultValue={dong ? String(dong.id) : ""}
             aria-label="Lọc theo nhân viên"
-            className="border-input bg-card h-9 min-w-40 rounded-lg border px-2 text-sm pointer-coarse:h-11"
+            className="border-input bg-card h-9 min-w-40 flex-1 rounded-lg border px-2 text-sm sm:flex-none pointer-coarse:h-11"
           >
             <option value="">Mọi nhân viên</option>
             {ds
@@ -158,9 +176,11 @@ export default async function TinhTrangDonPage({
               ))}
           </select>
         )}
-        <Button type="submit" size="sm" variant="outline" className="pointer-coarse:h-11">
-          <Search className="size-4" /> {quanLy ? "Lọc" : "Tìm"}
-        </Button>
+        {quanLy && (
+          <Button type="submit" size="sm" variant="outline" className="pointer-coarse:h-11">
+            Lọc
+          </Button>
+        )}
         {quanLy && (
           <a
             href={`/api/export/don-hang?project=${project.id}&period=custom&from=${vnDateString(ky.from)}&to=${vnDateString(ky.to)}`}
