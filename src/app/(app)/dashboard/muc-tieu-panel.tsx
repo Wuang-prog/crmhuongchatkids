@@ -74,7 +74,7 @@ export function MucTieuPanel({
         {/* 4 số chính */}
         <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
           <O
-            nhan={tk.san.n > 0 ? "Doanh số tháng (gồm Shopee)" : "Doanh số tháng"}
+            nhan="Doanh số tháng"
             gia={formatMoneyCompact(td.daDat)}
             phu={`${formatMoney(td.daDat)} · ${tk.donNhanh.n} đơn Nhanh${tk.san.n > 0 ? ` + ${tk.san.n} Shopee` : ""}`}
             mau="var(--status-chot)"

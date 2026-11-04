@@ -894,7 +894,6 @@ export default async function DashboardPage({
     tongDoanhThuSan(project.id, dayStart, endToday),
     doanhThuSanTheoNgay(project.id, d30, endToday),
   ]);
-  const coSan = sanThang.soDon > 0 || sanTheoNgay.size > 0;
   const moTaDon = (nhanh: number, san: number) => (san > 0 ? `${nhanh} đơn Nhanh + ${san} Shopee` : `${nhanh} đơn`);
   const todayN = Number(todayR[0]?.landing ?? 0);
   const todayImported = Number(todayR[0]?.imported ?? 0);
@@ -1026,7 +1025,7 @@ export default async function DashboardPage({
             icon={Wallet}
             tone="amber"
             accent
-            label={coSan ? "Doanh số hôm nay (gồm Shopee)" : "Doanh số hôm nay"}
+            label="Doanh số hôm nay"
             count={todayRevenue}
             countFormat="moneyCompact"
             sub={
@@ -1040,7 +1039,7 @@ export default async function DashboardPage({
           <StatTile
             icon={Wallet}
             tone="red"
-            label={coSan ? "Doanh số tháng này (gồm Shopee)" : "Doanh số tháng này"}
+            label="Doanh số tháng này"
             count={totalRevenue}
             countFormat="moneyCompact"
             sub={`${formatMoney(totalRevenue)} · ${moTaDon(donThang.soDon, sanThang.soDon)} · ${shippedN} đã giao`}
@@ -1076,7 +1075,7 @@ export default async function DashboardPage({
           <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="font-heading flex items-center gap-2 text-base">
               <Wallet className="size-5 text-primary" aria-hidden />
-              {coSan ? "Doanh số 30 ngày (gồm Shopee)" : "Doanh số 30 ngày"}
+              Doanh số 30 ngày
             </CardTitle>
             <Link
               href="/reports/overview"
