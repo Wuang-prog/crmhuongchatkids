@@ -51,7 +51,7 @@ export function NhanhRiengPanel({ projectId, ch }: { projectId: number; ch: CuaH
   if (ch.loai === "chung") {
     return (
       <p className="border-border/70 bg-muted/30 text-muted-foreground rounded-lg border p-2.5 text-xs">
-        Job này dùng <b>cửa hàng Nhanh chung</b> (HCMAB). Muốn tách cửa hàng riêng, báo kỹ
+        Job này dùng <b>cửa hàng Nhanh chung</b> (HC Kids). Muốn tách cửa hàng riêng, báo kỹ
         thuật gỡ cờ dùng chung trước.
       </p>
     );
@@ -74,7 +74,7 @@ export function NhanhRiengPanel({ projectId, ch }: { projectId: number; ch: CuaH
         <AppRiengForm projectId={projectId} app={ch.app} mo />
         <p className="text-muted-foreground text-xs">
           {ch.app.coSecret ? "Bước 2: " : ""}Bấm kết nối, đăng nhập bằng tài khoản{" "}
-          <b>Giám đốc của cửa hàng Nhanh của job này</b> (KHÔNG dùng tài khoản HCMAB), chọn đủ quyền.
+          <b>Giám đốc của cửa hàng Nhanh của job này</b> (KHÔNG dùng tài khoản HC Kids), chọn đủ quyền.
         </p>
         {ketNoi}
       </div>

@@ -32,7 +32,7 @@ const MAX_LUOT = 40;
 
 const LOI_VIET = {
   nhanh_not_configured: "Chưa cấu hình API Nhanh.",
-  wrong_project: "Đơn Nhanh chỉ đổ vào job HCMAB — hãy chuyển sang job đó rồi bấm lại.",
+  wrong_project: "Đơn Nhanh chỉ đổ vào job HC Kids — hãy chuyển sang job đó rồi bấm lại.",
   forbidden: "Chỉ quản lý/admin mới import được.",
 } as Record<string, string>;
 

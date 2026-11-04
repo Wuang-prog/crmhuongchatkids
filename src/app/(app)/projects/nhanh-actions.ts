@@ -252,7 +252,7 @@ export async function luuAppNhanhRieng(input: {
   const secret = input.secretKey.trim();
   const webhook = input.webhookToken.trim();
   const cu = await db.query.nhanhSettings.findFirst({ where: eq(nhanhSettings.projectId, projectId) });
-  if (cu?.nhanhDungChung) return { ok: false, error: "Job này đang dùng chung cửa hàng HCMAB." };
+  if (cu?.nhanhDungChung) return { ok: false, error: "Job này đang dùng chung cửa hàng HC Kids." };
   if (!secret && !cu?.nhanhAppSecretCipher) return { ok: false, error: "Nhập Secret key của app." };
   const doiApp = !!cu?.nhanhAppId && cu.nhanhAppId !== appId;
   const giaTri = {
