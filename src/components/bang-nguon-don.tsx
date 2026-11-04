@@ -1,5 +1,5 @@
 import type { User } from "@/db/schema";
-import { CHUA_CHON_NGUON, doanhThuTheoNguon } from "@/lib/doanh-thu-nguon";
+import { CHUA_CHON_NGUON, doanhThuTheoNguon, type DongNguon } from "@/lib/doanh-thu-nguon";
 import { thayDoi, tiLe } from "@/lib/bao-cao-nhan-xet";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -15,6 +15,7 @@ export async function BangNguonDon({
   nhanKy,
   nhanKyTruoc,
   user,
+  duLieu,
 }: {
   projectId: number;
   ky: { from: Date; to: Date };
@@ -22,8 +23,10 @@ export async function BangNguonDon({
   nhanKy: string;
   nhanKyTruoc: string;
   user: Pick<User, "role">;
+  /** Đã đọc sẵn ở chỗ gọi thì truyền vào, khỏi truy vấn lần hai. */
+  duLieu?: DongNguon[];
 }) {
-  const ds = await doanhThuTheoNguon(projectId, ky, kyTruoc, user);
+  const ds = duLieu ?? (await doanhThuTheoNguon(projectId, ky, kyTruoc, user));
   if (ds.length === 0) return null;
   const tong = ds.reduce((t, x) => t + x.doanhThu, 0);
   const tongDon = ds.reduce((t, x) => t + x.soDon, 0);

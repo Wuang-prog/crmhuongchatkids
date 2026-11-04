@@ -1,10 +1,12 @@
 import Link from "next/link";
-import { BadgeDollarSign, ClipboardList, Download, Layers, Percent, ShoppingBag, Store, UsersRound } from "lucide-react";
+import { BadgeDollarSign, ClipboardList, Download, Globe, Headset, Layers, MessagesSquare, Percent, PhoneCall, ShoppingBag, Shuffle, Store, UsersRound, type LucideIcon } from "lucide-react";
 import type { User } from "@/db/schema";
 import type { Ky } from "@/lib/ky-loc";
 import { soLieuKyNhanh } from "@/lib/bao-cao-tong-the";
 import { thayDoi, tiLe } from "@/lib/bao-cao-nhan-xet";
-import { formatMoneyCompact } from "@/lib/format";
+import { formatMoney, formatMoneyCompact } from "@/lib/format";
+import { doanhThuTheoNguon } from "@/lib/doanh-thu-nguon";
+import { gomNhomNguon, type DongNhom, type NhomNguon } from "@/lib/nhom-nguon-don";
 import { pct, TheSo } from "@/components/sale-page-ui";
 import { cn } from "@/lib/utils";
 import { BangNguonDon } from "@/components/bang-nguon-don";
@@ -19,6 +21,11 @@ export async function BaoCaoKy({ projectId, ky, user }: { projectId: number; ky:
   const s = await soLieuKyNhanh(projectId, ky, user);
   const huy = tiLe(s.soDonHuyHoan, s.tongDonLen);
   const q = `ky=${ky.kieu}&v=${encodeURIComponent(ky.giaTri)}`;
+  const dsNguon = await doanhThuTheoNguon(projectId, ky, s.kyTruoc, user);
+  const nhom = gomNhomNguon(
+    dsNguon,
+    s.san ? { soDon: s.san.nay.soDon, doanhThu: s.san.nay.doanhThu, doanhThuTruoc: s.san.truoc.doanhThu } : null,
+  );
   return (
     <div className="space-y-2">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -48,47 +55,43 @@ export async function BaoCaoKy({ projectId, ky, user }: { projectId: number; ky:
           phu={`đã mua ${s.lead.daMua} · chốt ${pct(s.lead.tiLeChot)}`}
         />
       </div>
-      {/* DOANH THU THEO NGUỒN (05/10/2026): Shopee đứng riêng + tổng hai nguồn. Thẻ trên
-          vẫn là doanh thu đội bán (đơn CRM/Nhanh) — Shopee không gắn khách/nhân viên. */}
-      {s.san && (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Link href={`/doanh-thu-shopee?${q}`} className="block">
-            <TheSo
-              Icon={Store}
-              nhan={`Doanh thu Shopee · ${ky.nhan}`}
-              giaTri={formatMoneyCompact(s.san.nay.doanhThu)}
-              mau="text-orange-600 dark:text-orange-400"
-              phu={<SoKyTruoc nay={s.san.nay.doanhThu} truoc={s.san.truoc.doanhThu} nhan={s.kyTruoc.nhan} />}
+      {/* DOANH SỐ THEO NGUỒN (04/11/2026 — chủ: tách Website, Resale, CSKH, Sale Page, Shopee + tổng; thay hàng
+          "Shopee / tổng 2 nguồn / tỷ trọng" cũ). Gom từ nguồn Nhanh: lib/nhom-nguon-don.ts. */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <TheSo
+          Icon={Layers}
+          nhan={`Tổng doanh số · ${ky.nhan}`}
+          giaTri={formatMoneyCompact(nhom.tong)}
+          mau="text-primary"
+          phu={
+            <span className="flex flex-col gap-0.5">
+              <span className="tabular-nums">
+                {formatMoney(nhom.tong)} · {nhom.tongDon.toLocaleString("vi-VN")} đơn
+              </span>
+              <SoKyTruoc nay={nhom.tong} truoc={nhom.tongTruoc} nhan={s.kyTruoc.nhan} />
+            </span>
+          }
+        />
+        {nhom.dong.map((d) => {
+          const the = (
+            <TheNhom
+              d={d}
+              tong={nhom.tong}
+              nhanKyTruoc={s.kyTruoc.nhan}
+              them={d.nhom === "shopee" && s.san ? `thực nhận ${formatMoneyCompact(s.san.nay.thucNhan)} · huỷ/hoàn ${s.san.nay.huyHoan}` : undefined}
             />
-          </Link>
-          <TheSo
-            Icon={ShoppingBag}
-            nhan="Đơn Shopee"
-            giaTri={s.san.nay.soDon.toLocaleString("vi-VN")}
-            phu={`thực nhận ${formatMoneyCompact(s.san.nay.thucNhan)} · huỷ/hoàn ${s.san.nay.huyHoan}`}
-          />
-          <TheSo
-            Icon={Layers}
-            nhan="Tổng doanh thu (2 nguồn)"
-            giaTri={formatMoneyCompact(s.doanhThu.doanhThu + s.san.nay.doanhThu)}
-            phu={
-              <SoKyTruoc
-                nay={s.doanhThu.doanhThu + s.san.nay.doanhThu}
-                truoc={s.doanhThuTruoc.doanhThu + s.san.truoc.doanhThu}
-                nhan={s.kyTruoc.nhan}
-              />
-            }
-          />
-          <TheSo
-            Icon={Percent}
-            nhan="Tỷ trọng nguồn"
-            giaTri={pct(tiLe(s.san.nay.doanhThu, s.doanhThu.doanhThu + s.san.nay.doanhThu))}
-            phu={`Shopee · đội bán ${pct(tiLe(s.doanhThu.doanhThu, s.doanhThu.doanhThu + s.san.nay.doanhThu))}`}
-          />
-        </div>
-      )}
+          );
+          return d.nhom === "shopee" ? (
+            <Link key={d.nhom} href={`/doanh-thu-shopee?${q}`} className="block">
+              {the}
+            </Link>
+          ) : (
+            <div key={d.nhom}>{the}</div>
+          );
+        })}
+      </div>
       {/* 14/10/2026 — doanh thu chia theo NGUỒN ĐƠN Nhanh (lib/doanh-thu-nguon.ts). */}
-      <BangNguonDon projectId={projectId} ky={ky} kyTruoc={s.kyTruoc} nhanKy={ky.nhan} nhanKyTruoc={s.kyTruoc.nhan} user={user} />
+      <BangNguonDon projectId={projectId} ky={ky} kyTruoc={s.kyTruoc} nhanKy={ky.nhan} nhanKyTruoc={s.kyTruoc.nhan} user={user} duLieu={dsNguon} />
       <div className="flex flex-wrap gap-2">
         <Link
           href={`/bao-cao-tong-the?${q}`}
@@ -104,6 +107,36 @@ export async function BaoCaoKy({ projectId, ky, user }: { projectId: number; ky:
         </a>
       </div>
     </div>
+  );
+}
+
+const ICON_NHOM: Record<NhomNguon, LucideIcon> = {
+  web: Globe,
+  resale: PhoneCall,
+  cskh: Headset,
+  sale_page: MessagesSquare,
+  shopee: Store,
+  khac: Shuffle,
+};
+
+function TheNhom({ d, tong, nhanKyTruoc, them }: { d: DongNhom; tong: number; nhanKyTruoc: string; them?: string }) {
+  return (
+    <TheSo
+      Icon={ICON_NHOM[d.nhom]}
+      nhan={d.ten}
+      giaTri={formatMoneyCompact(d.doanhThu)}
+      mau={d.nhom === "shopee" ? "text-orange-600 dark:text-orange-400" : undefined}
+      phu={
+        <span className="flex flex-col gap-0.5">
+          <span className="tabular-nums">
+            {formatMoney(d.doanhThu)} · {d.soDon.toLocaleString("vi-VN")} đơn · {pct(tiLe(d.doanhThu, tong))}
+          </span>
+          <SoKyTruoc nay={d.doanhThu} truoc={d.doanhThuTruoc} nhan={nhanKyTruoc} />
+          {them && <span>{them}</span>}
+          {d.nhom === "khac" && d.gom.length > 0 && <span>gồm: {d.gom.join(", ")}</span>}
+        </span>
+      }
+    />
   );
 }
 
