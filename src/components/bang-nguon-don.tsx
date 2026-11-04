@@ -35,7 +35,7 @@ export async function BangNguonDon({
   const max = Math.max(...ds.map((x) => x.doanhThu), 1);
   return (
     <section className="hc-panel p-3">
-      <h2 className="font-heading mb-2 text-sm font-semibold">Doanh thu theo nguồn đơn · {nhanKy}</h2>
+      <h2 className="font-heading mb-2 text-sm font-semibold">Chi tiết từng nguồn trên Nhanh (chưa gồm đơn sàn Shopee) · {nhanKy}</h2>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="text-muted-foreground text-xs">
@@ -77,7 +77,7 @@ export async function BangNguonDon({
               );
             })}
             <tr className="font-semibold">
-              <td className="py-1.5">Tổng</td>
+              <td className="py-1.5">Tổng đơn Nhanh</td>
               <td className="py-1.5 text-right">{tongDon.toLocaleString("vi-VN")}</td>
               <td className="py-1.5 text-right">{formatMoney(tong)}</td>
               <td className="py-1.5 pl-3 text-xs">100%</td>

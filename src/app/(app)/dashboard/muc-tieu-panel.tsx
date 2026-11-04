@@ -74,7 +74,7 @@ export function MucTieuPanel({
         {/* 4 số chính */}
         <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
           <O
-            nhan="Doanh thu tháng"
+            nhan="Doanh số đơn Nhanh tháng"
             gia={formatMoneyCompact(td.daDat)}
             phu={`${formatMoney(td.daDat)} · ${tk.donNhanh.n} đơn Nhanh`}
             mau="var(--status-chot)"
@@ -261,7 +261,7 @@ export function MucTieuPanel({
           </table>
         </div>
         <p className="text-muted-foreground text-[11px]">
-          Doanh thu tháng = tiền hàng mọi đơn Nhanh lên trong tháng (sau chiết khấu, không gồm
+          Doanh số đơn Nhanh tháng = tiền hàng mọi đơn Nhanh lên trong tháng (sau chiết khấu, không gồm
           phí ship), trừ đơn huỷ/hoàn — cùng cách tính với{" "}
           <Link href="/sale" className="text-primary hover:underline">
             Sale &amp; CSKH

@@ -48,13 +48,13 @@ export async function BaoCaoKy({ projectId, ky, user }: { projectId: number; ky:
         />
         <TheSo
           Icon={ShoppingBag}
-          nhan="Đơn thành công"
+          nhan="Đơn thành công (tất cả nguồn)"
           giaTri={nhom.tongDon.toLocaleString("vi-VN")}
           phu={`TB ${formatMoneyCompact(nhom.tongDon ? Math.round(nhom.tong / nhom.tongDon) : 0)}/đơn`}
         />
         <TheSo
           Icon={Percent}
-          nhan="Huỷ / hoàn"
+          nhan="Huỷ / hoàn (tất cả nguồn)"
           giaTri={pct(huy)}
           mau={huy != null && huy >= 15 ? "text-rose-600" : undefined}
           phu={`${huyTong}/${lenTong} đơn lên`}
@@ -122,7 +122,7 @@ function TheNhom({ d, tong, nhanKyTruoc, them }: { d: DongNhom; tong: number; nh
   return (
     <TheSo
       Icon={ICON_NHOM[d.nhom]}
-      nhan={d.ten}
+      nhan={`Doanh số ${d.ten}`}
       giaTri={formatMoneyCompact(d.doanhThu)}
       mau={d.nhom === "shopee" ? "text-orange-600 dark:text-orange-400" : undefined}
       phu={

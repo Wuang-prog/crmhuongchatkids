@@ -981,7 +981,7 @@ export default async function DashboardPage({
         <Link href="/leads">
           <StatTile
             icon={CalendarDays}
-            label="Lead hôm nay"
+            label="Lead landing hôm nay"
             count={todayN}
             sub={
               todayImported > 0
@@ -994,7 +994,7 @@ export default async function DashboardPage({
           <StatTile
             icon={Inbox}
             tone="green"
-            label="Khách hàng mới"
+            label="Lead landing tháng này"
             count={monthN}
             sub={
               monthImported > 0
@@ -1007,7 +1007,7 @@ export default async function DashboardPage({
           <StatTile
             icon={BadgeCheck}
             tone="primary"
-            label="Đơn chốt tháng"
+            label="Đơn chốt tháng này"
             count={monthClosed}
             sub={`${monthClosedLanding} lead landing · ${shippedN} đơn giao`}
           />
@@ -1017,7 +1017,7 @@ export default async function DashboardPage({
             icon={Wallet}
             tone="amber"
             accent
-            label="Doanh số hôm nay"
+            label="Đơn Nhanh hôm nay (chưa gồm Shopee)"
             count={todayRevenue}
             countFormat="moneyCompact"
             sub={
@@ -1031,7 +1031,7 @@ export default async function DashboardPage({
           <StatTile
             icon={Wallet}
             tone="red"
-            label="Doanh thu tháng"
+            label="Đơn Nhanh tháng này (chưa gồm Shopee)"
             count={totalRevenue}
             countFormat="moneyCompact"
             sub={`${formatMoney(totalRevenue)} · ${donThang.soDon} đơn Nhanh · ${shippedN} đã giao`}
@@ -1067,7 +1067,7 @@ export default async function DashboardPage({
           <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="font-heading flex items-center gap-2 text-base">
               <Wallet className="size-5 text-primary" aria-hidden />
-              Doanh thu 30 ngày
+              Doanh số đơn Nhanh 30 ngày (chưa gồm Shopee)
             </CardTitle>
             <Link
               href="/reports/overview"

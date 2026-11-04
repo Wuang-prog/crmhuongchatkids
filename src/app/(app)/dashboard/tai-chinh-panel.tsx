@@ -86,7 +86,7 @@ export async function TaiChinhPanel({
       </div>
 
       <div className={cn("grid grid-cols-2 gap-2.5", day && "lg:grid-cols-4")}>
-        <O nhan="Doanh thu tháng" so={formatMoney(kq.doanhThu)} phu="cùng số thẻ Doanh thu tháng" />
+        <O nhan="Doanh số đơn Nhanh" so={formatMoney(kq.doanhThu)} phu="chưa gồm Shopee" />
         <O
           nhan="Chi phí PR / doanh thu"
           // Không lấy được Meta mà cũng chưa nhập PR nào → "chưa biết", KHÔNG phải 0%.
