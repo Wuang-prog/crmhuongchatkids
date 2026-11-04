@@ -1,7 +1,28 @@
 import { describe, expect, it } from "vitest";
-import { docGhiChuDonWeb, tinhTongDonWeb } from "@/lib/don-web-thuan";
+import { docGhiChuDonWeb, tinhTongDonWeb, vanBanCopyDonWeb } from "@/lib/don-web-thuan";
 
 const goc = { ma: "HCK1", ten: "A", sdt: "0900000000", diaChi: "", loai: "quick", luc: "" };
+
+describe("copy chi tiết đơn web", () => {
+  const don = { ma: "HCK9", sdt: "0981684404", tong: 225000 };
+  it("tách STT khỏi tên, gộp sản phẩm + quà, tổng thu", () => {
+    expect(
+      vanBanCopyDonWeb({
+        ...don,
+        ten: "WEB2026/000044 Nguyễn anh huy",
+        chiTiet: { sanPham: [{ ten: "Hexacare", sl: 1, gia: 195000 }, { ten: "D3K2", sl: 2, gia: 1 }], qua: "Bình", thanhToan: "cod" },
+      }),
+    ).toBe(
+      "STT đơn: WEB2026/000044\nKhách hàng: Nguyễn anh huy\nSĐT: 0981684404\nNội dung đơn: Hexacare × 1; D3K2 × 2; quà: Bình\nTổng thu: 225.000 đ",
+    );
+  });
+  it("tên không có tiền tố → STT là mã HCK; chuyển khoản ghi rõ; không đọc được SP → dùng ghi chú", () => {
+    const t = vanBanCopyDonWeb({ ...don, ten: "Lan", ghiChu: "🌐 ĐƠN WEB", chiTiet: { sanPham: [], qua: "", thanhToan: "bank" } });
+    expect(t).toContain("STT đơn: HCK9\nKhách hàng: Lan");
+    expect(t).toContain("Nội dung đơn: ĐƠN WEB");
+    expect(t).toContain("(khách chọn chuyển khoản)");
+  });
+});
 
 describe("đọc ngược ghi chú đơn web", () => {
   it("đơn đủ: SP có dấu · trong tên, giảm theo hạng, quà, địa chỉ", () => {

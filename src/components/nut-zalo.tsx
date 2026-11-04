@@ -10,7 +10,7 @@ export function NutZalo({ phone, className }: { phone: string; className?: strin
   if (!isValidVnPhone(phone)) return null;
   return (
     <a
-      href={`https://zalo.me/${phone.replace(/D/g, "")}`}
+      href={`https://zalo.me/${phone.replace(/\D/g, "")}`}
       target="_blank"
       rel="noreferrer"
       title={`Nhắn Zalo ${phone} (mở app Zalo)`}

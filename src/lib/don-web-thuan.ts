@@ -60,6 +60,36 @@ export function docGhiChuDonWeb(
   return d;
 }
 
+/**
+ * VĂN BẢN COPY MỘT ĐƠN WEB (04/11/2026 — chủ: "copy chi tiết đơn bao gồm: STT đơn, tên khách hàng, số điện
+ * thoại, nội dung đơn, tổng thu bao nhiêu"). STT nằm ở đầu tên hồ sơ ("WEB2026/000044 Nguyễn anh huy");
+ * hồ sơ không có tiền tố đó thì dùng mã HCK. Đơn cũ không đọc được sản phẩm → dùng nguyên ghi chú.
+ */
+export function vanBanCopyDonWeb(d: {
+  ma: string;
+  ten: string;
+  sdt: string;
+  tong: number;
+  ghiChu?: string | null;
+  chiTiet: Pick<DonWeb, "sanPham" | "qua" | "thanhToan"> | null;
+}): string {
+  const m = d.ten.trim().match(/^(WEB\d+\/\d+)\s+(.*)$/i);
+  const stt = m ? m[1] : d.ma || "—";
+  const ten = m ? m[2] : d.ten.trim();
+  const sp = d.chiTiet?.sanPham ?? [];
+  const noiDung = sp.length ? sp.map((x) => `${x.ten} × ${x.sl}`) : [(d.ghiChu ?? "").replace(/^🌐\s*/, "").trim() || "—"];
+  const qua = d.chiTiet?.qua?.trim();
+  // Khách chọn chuyển khoản thì số này không phải COD shipper thu — ghi rõ để khỏi hiểu nhầm.
+  const ck = d.chiTiet?.thanhToan === "bank" ? " (khách chọn chuyển khoản)" : "";
+  return [
+    `STT đơn: ${stt}`,
+    `Khách hàng: ${ten}`,
+    `SĐT: ${d.sdt}`,
+    `Nội dung đơn: ${noiDung.join("; ")}${qua ? `; quà: ${qua}` : ""}`,
+    `Tổng thu: ${d.tong.toLocaleString("vi-VN")} đ${ck}`,
+  ].join("\n");
+}
+
 /** Tổng đơn = Σ (giá × SL) − giảm + ship, không âm. */
 export function tinhTongDonWeb(d: Pick<DonWeb, "sanPham" | "giam" | "phiShip">): { tamTinh: number; tong: number } {
   const tamTinh = d.sanPham.reduce((t, x) => t + Math.max(0, x.gia) * Math.max(0, x.sl), 0);

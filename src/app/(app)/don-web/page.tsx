@@ -11,7 +11,10 @@ import { NoProject } from "@/components/no-project";
 import { StatTile } from "@/components/stat-tile";
 import { EmptyState } from "@/components/empty-state";
 import { cn } from "@/lib/utils";
+import { NutZalo } from "@/components/nut-zalo";
+import { vanBanCopyDonWeb } from "@/lib/don-web-thuan";
 import { SuaXoaDonWeb } from "./sua-xoa-don-web";
+import { NutCopyDon } from "./nut-copy-don";
 
 export const metadata = { title: "Đơn website · HC CRM" };
 
@@ -149,6 +152,11 @@ function TheDonWeb({ d, laAdmin }: { d: DongDonWeb; laAdmin: boolean }) {
             #{x.ma} · {tenTrangThaiNhanh(x.maTt) ?? x.trangThai} · {formatMoney(x.tien)}
           </Link>
         ))}
+      </div>
+      {/* 04/11/2026 — chủ: thêm nút Zalo nhắn trực tiếp cho khách + copy chi tiết đơn. */}
+      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+        <NutZalo phone={d.sdt} className="size-auto h-7 rounded-md px-2.5 text-xs pointer-coarse:size-auto pointer-coarse:h-9" />
+        {!goiLai(d) && <NutCopyDon noiDung={vanBanCopyDonWeb(d)} />}
         {laAdmin && d.chiTiet && (
           <SuaXoaDonWeb leadId={d.leadId} don={d.chiTiet} coDon={d.donNhanh.length > 0 || d.trangThaiKhach === "chot" || d.trangThaiKhach === "len_don"} />
         )}
