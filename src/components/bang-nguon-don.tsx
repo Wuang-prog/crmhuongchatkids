@@ -1,5 +1,6 @@
 import type { User } from "@/db/schema";
 import { CHUA_CHON_NGUON, doanhThuTheoNguon, type DongNguon } from "@/lib/doanh-thu-nguon";
+import type { TongSan } from "@/lib/doanh-thu-san";
 import { thayDoi, tiLe } from "@/lib/bao-cao-nhan-xet";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -16,6 +17,7 @@ export async function BangNguonDon({
   nhanKyTruoc,
   user,
   duLieu,
+  san,
 }: {
   projectId: number;
   ky: { from: Date; to: Date };
@@ -25,8 +27,24 @@ export async function BangNguonDon({
   user: Pick<User, "role">;
   /** Đã đọc sẵn ở chỗ gọi thì truyền vào, khỏi truy vấn lần hai. */
   duLieu?: DongNguon[];
+  /** Đơn sàn Shopee (04/11/2026): không nằm trong nguồn Nhanh → thêm một dòng để tổng khớp Tổng doanh số. */
+  san?: { nay: TongSan; truoc: TongSan } | null;
 }) {
-  const ds = duLieu ?? (await doanhThuTheoNguon(projectId, ky, kyTruoc, user));
+  const dsNhanh = duLieu ?? (await doanhThuTheoNguon(projectId, ky, kyTruoc, user));
+  const coSan = san != null && (san.nay.soDon > 0 || san.nay.huyHoan > 0 || san.truoc.soDon > 0);
+  const ds: DongNguon[] = coSan
+    ? [
+        ...dsNhanh,
+        {
+          nguon: "Shopee (đơn sàn)",
+          soDon: san.nay.soDon,
+          doanhThu: san.nay.doanhThu,
+          soDonTruoc: san.truoc.soDon,
+          doanhThuTruoc: san.truoc.doanhThu,
+          huyHoan: san.nay.huyHoan,
+        },
+      ].sort((a, b) => (a.nguon === CHUA_CHON_NGUON ? 1 : 0) - (b.nguon === CHUA_CHON_NGUON ? 1 : 0) || b.doanhThu - a.doanhThu)
+    : dsNhanh;
   if (ds.length === 0) return null;
   const tong = ds.reduce((t, x) => t + x.doanhThu, 0);
   const tongDon = ds.reduce((t, x) => t + x.soDon, 0);
@@ -35,12 +53,12 @@ export async function BangNguonDon({
   const max = Math.max(...ds.map((x) => x.doanhThu), 1);
   return (
     <section className="hc-panel p-3">
-      <h2 className="font-heading mb-2 text-sm font-semibold">Chi tiết từng nguồn trên Nhanh (chưa gồm đơn sàn Shopee) · {nhanKy}</h2>
+      <h2 className="font-heading mb-2 text-sm font-semibold">Chi tiết từng nguồn · {nhanKy}</h2>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="text-muted-foreground text-xs">
             <tr className="border-b text-left">
-              <th className="py-1.5 font-medium">Nguồn (Nhanh)</th>
+              <th className="py-1.5 font-medium">Nguồn</th>
               <th className="py-1.5 text-right font-medium">Số đơn</th>
               <th className="py-1.5 text-right font-medium">Doanh thu</th>
               <th className="py-1.5 pl-3 font-medium">Tỷ trọng</th>
@@ -77,7 +95,7 @@ export async function BangNguonDon({
               );
             })}
             <tr className="font-semibold">
-              <td className="py-1.5">Tổng đơn Nhanh</td>
+              <td className="py-1.5">{coSan ? "Tổng doanh số" : "Tổng"}</td>
               <td className="py-1.5 text-right">{tongDon.toLocaleString("vi-VN")}</td>
               <td className="py-1.5 text-right">{formatMoney(tong)}</td>
               <td className="py-1.5 pl-3 text-xs">100%</td>
@@ -92,7 +110,7 @@ export async function BangNguonDon({
         </table>
       </div>
       <p className="text-muted-foreground mt-2 text-xs">
-        Doanh thu = tiền hàng đơn lên trong kỳ, trừ huỷ / hoàn / thất bại. Nguồn lấy đúng theo ô “Nguồn đơn hàng” trên Nhanh.
+        Doanh thu = tiền hàng đơn lên trong kỳ, trừ huỷ / hoàn / thất bại. Nguồn lấy đúng theo ô “Nguồn đơn hàng” trên Nhanh{coSan ? "; Shopee lấy từ đơn sàn" : ""}.
       </p>
     </section>
   );

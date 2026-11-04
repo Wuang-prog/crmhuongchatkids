@@ -77,6 +77,7 @@ export type KetQuaTaiChinh = {
   doanhThu: number;
   chiPhiPr: number;
   chiPhiVanHanh: number;
+  phiSan: number;
   tongChiPhi: number;
   /** null khi chưa khai % giá vốn. */
   giaVon: number | null;
@@ -96,6 +97,8 @@ export function tinhTaiChinh(v: {
   doanhThu: number;
   giaVonPhanTram: number | null;
   chiPhi: TongChiPhi;
+  /** Phí sàn của đơn Shopee đã tính trong doanh thu (04/11/2026) — doanh thu gồm Shopee thì phải trừ. */
+  phiSan?: number;
 }): KetQuaTaiChinh {
   // META: nhập tay ở sổ (ads_meta) thì DÙNG SỐ NHẬP TAY, bỏ số tự lấy qua API — cùng một
   // khoản tiền, cộng cả hai là chi phí gấp đôi (02/10/2026).
@@ -110,7 +113,8 @@ export function tinhTaiChinh(v: {
   const giaVon =
     v.giaVonPhanTram == null ? null : Math.round((v.doanhThu * v.giaVonPhanTram) / 100);
   const tong = pr + vanHanh;
-  const loiNhuan = v.doanhThu - (giaVon ?? 0) - tong;
+  const phiSan = Math.max(0, v.phiSan ?? 0);
+  const loiNhuan = v.doanhThu - (giaVon ?? 0) - tong - phiSan;
 
   const canhBao: string[] = [];
   if (v.giaVonPhanTram == null)
@@ -122,6 +126,7 @@ export function tinhTaiChinh(v: {
     doanhThu: v.doanhThu,
     chiPhiPr: pr,
     chiPhiVanHanh: vanHanh,
+    phiSan,
     tongChiPhi: tong,
     giaVon,
     loiNhuan,

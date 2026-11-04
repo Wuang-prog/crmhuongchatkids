@@ -6,6 +6,7 @@ import { soLieuBanHang } from "@/lib/so-lieu-ban-hang";
 import { phanTram } from "@/lib/nhan-su-ban-hang";
 import { cuoiThangVn, dauThangVn } from "@/lib/thang-vn";
 import { tinhTienDoThang, type TienDoThang } from "@/lib/muc-tieu";
+import { tongDoanhThuSan } from "@/lib/doanh-thu-san";
 
 // ════════════════════════════════════════════════════════════════════════════
 // MỤC TIÊU THÁNG + BẢNG SALE trên dashboard (18/09/2026, chủ yêu cầu 7 mục).
@@ -37,6 +38,8 @@ export type TongKetThang = {
   tienDo: TienDoThang;
   /** Tổng đơn Nhanh của tháng + tách theo đội để giải thích con số tổng. */
   donNhanh: { n: number; rev: number };
+  /** Đơn sàn Shopee của tháng — cộng vào tiến độ (04/11/2026), không gắn cho sale nào. */
+  san: { n: number; rev: number };
   chuaGan: { n: number; rev: number };
   sale: DongSale[];
   saleDoanhSoCaoNhat: DongSale | null;
@@ -88,13 +91,16 @@ export async function tongKetThang(
   const to = cuoiThangVn(thang);
   if (!from || !to) return null;
 
-  const [so, mucTieu] = await Promise.all([
+  const [so, mucTieu, tongSan] = await Promise.all([
     soLieuBanHang(projectId, from, to, user),
     docMucTieu(projectId, thang),
+    tongDoanhThuSan(projectId, from, to),
   ]);
 
   const donNhanh = { n: so.tongDon.soDon, rev: so.tongDon.doanhThu };
-  const daDat = donNhanh.rev;
+  const san = { n: tongSan.soDon, rev: tongSan.doanhThu };
+  // 04/11/2026 — chủ: "chỗ nào chưa gồm shopee thì thêm shopee vào".
+  const daDat = donNhanh.rev + san.rev;
 
   const sale: DongSale[] = [
     ...so.sale.map((r) => ({
@@ -147,6 +153,7 @@ export async function tongKetThang(
   }
 
   return {
+    san,
     tienDo: tinhTienDoThang({ thang, daDat, mucTieu: mucTieu?.doanhThu ?? null, now }),
     donNhanh,
     chuaGan,

@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest";
 import { laLoaiChiPhi, tinhTaiChinh } from "./tai-chinh";
 
 describe("tinhTaiChinh", () => {
+  it("doanh thu gồm Shopee: lợi nhuận trừ thêm phí sàn", () => {
+    const kq = tinhTaiChinh({ doanhThu: 1000, giaVonPhanTram: 50, chiPhi: { adsMeta: 100, theoLoai: {} }, phiSan: 200 });
+    expect(kq.phiSan).toBe(200);
+    expect(kq.loiNhuan).toBe(200);
+  });
   it("lợi nhuận = doanh thu − giá vốn − chi phí PR − chi phí vận hành", () => {
     const r = tinhTaiChinh({
       doanhThu: 500_000_000,

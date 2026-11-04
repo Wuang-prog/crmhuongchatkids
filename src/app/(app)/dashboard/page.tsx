@@ -54,6 +54,7 @@ import { doanhThuDonNhanh, doanhThuDonTheoNgay } from "@/lib/doanh-thu-don";
 import { Suspense } from "react";
 import { danhSachThang, laThangHopLe } from "@/lib/muc-tieu";
 import { tongKetThang } from "@/lib/muc-tieu-thang";
+import { doanhThuSanTheoNgay, tongDoanhThuSan } from "@/lib/doanh-thu-san";
 import { donLechNguon } from "@/lib/nhanh-nguon-nhan-su";
 import { getProjectRole } from "@/lib/scope";
 import { docKy, homNayVn } from "@/lib/ky-loc";
@@ -887,13 +888,21 @@ export default async function DashboardPage({
       .sort((a, b) => b.tong - a.tong);
   }
 
+  // 04/11/2026 — chủ: "chỗ nào chưa gồm shopee thì thêm shopee vào". Đơn sàn nằm bảng riêng, không gắn khách.
+  const [sanThang, sanHomNay, sanTheoNgay] = await Promise.all([
+    tongDoanhThuSan(project.id, monthStart, endToday),
+    tongDoanhThuSan(project.id, dayStart, endToday),
+    doanhThuSanTheoNgay(project.id, d30, endToday),
+  ]);
+  const coSan = sanThang.soDon > 0 || sanTheoNgay.size > 0;
+  const moTaDon = (nhanh: number, san: number) => (san > 0 ? `${nhanh} đơn Nhanh + ${san} Shopee` : `${nhanh} đơn`);
   const todayN = Number(todayR[0]?.landing ?? 0);
   const todayImported = Number(todayR[0]?.imported ?? 0);
   const monthN = Number(monthR[0]?.landing ?? 0);
   const monthImported = Number(monthR[0]?.imported ?? 0);
   const monthClosed = Number(monthClosedR[0]?.n ?? 0);
-  const totalRevenue = donThang.doanhThu;
-  const todayRevenue = donHomNay.doanhThu;
+  const totalRevenue = donThang.doanhThu + sanThang.doanhThu;
+  const todayRevenue = donHomNay.doanhThu + sanHomNay.doanhThu;
   // Tỉ lệ chốt chỉ trên lead LANDING ở CẢ tử lẫn mẫu — nếu không, tháng chạy import
   // Nhanh sẽ thấy tỉ lệ nhảy vọt mà chẳng ai gọi thêm cuộc nào.
   const monthClosedLanding = Number(monthClosedR[0]?.landing ?? 0);
@@ -910,7 +919,7 @@ export default async function DashboardPage({
   };
   const closeRate =
     monthN > 0 ? Math.round((phanBo.daMua / monthN) * 100) : null;
-  const shippedN = Number(shippedR[0]?.n ?? 0);
+  const shippedN = Number(shippedR[0]?.n ?? 0) + sanThang.thanhCong;
   const sourceBaseRows = sourceRows.length > 0 ? sourceRows : sourceRowsAll;
   const sourceChartRows = sourceBaseRows.map((r, i) => ({
     name: r.source || "Website",
@@ -931,7 +940,7 @@ export default async function DashboardPage({
     const key = vnDateString(d);
     revenueDays.push({
       label: `${key.slice(8, 10)}/${key.slice(5, 7)}`,
-      revenue: donTheoNgay30.get(key)?.doanhThu ?? 0,
+      revenue: (donTheoNgay30.get(key)?.doanhThu ?? 0) + (sanTheoNgay.get(key) ?? 0),
     });
   }
 
@@ -1017,13 +1026,13 @@ export default async function DashboardPage({
             icon={Wallet}
             tone="amber"
             accent
-            label="Đơn Nhanh hôm nay (chưa gồm Shopee)"
+            label={coSan ? "Doanh số hôm nay (gồm Shopee)" : "Doanh số hôm nay"}
             count={todayRevenue}
             countFormat="moneyCompact"
             sub={
               todayRevenue > 0
-                ? `${formatMoney(todayRevenue)} · ${donHomNay.soDon} đơn Nhanh`
-                : "chưa có đơn Nhanh hôm nay"
+                ? `${formatMoney(todayRevenue)} · ${moTaDon(donHomNay.soDon, sanHomNay.soDon)}`
+                : "chưa có đơn hôm nay"
             }
           />
         </Link>
@@ -1031,10 +1040,10 @@ export default async function DashboardPage({
           <StatTile
             icon={Wallet}
             tone="red"
-            label="Đơn Nhanh tháng này (chưa gồm Shopee)"
+            label={coSan ? "Doanh số tháng này (gồm Shopee)" : "Doanh số tháng này"}
             count={totalRevenue}
             countFormat="moneyCompact"
-            sub={`${formatMoney(totalRevenue)} · ${donThang.soDon} đơn Nhanh · ${shippedN} đã giao`}
+            sub={`${formatMoney(totalRevenue)} · ${moTaDon(donThang.soDon, sanThang.soDon)} · ${shippedN} đã giao`}
           />
         </Link>
       </div>
@@ -1067,7 +1076,7 @@ export default async function DashboardPage({
           <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="font-heading flex items-center gap-2 text-base">
               <Wallet className="size-5 text-primary" aria-hidden />
-              Doanh số đơn Nhanh 30 ngày (chưa gồm Shopee)
+              {coSan ? "Doanh số 30 ngày (gồm Shopee)" : "Doanh số 30 ngày"}
             </CardTitle>
             <Link
               href="/reports/overview"

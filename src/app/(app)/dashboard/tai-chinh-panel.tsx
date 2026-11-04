@@ -14,6 +14,7 @@ import { nhanThang } from "@/lib/muc-tieu";
 import { docGiaVonPhanTram, tongChiPhiKy } from "@/lib/chi-phi";
 import { xemGiaVon } from "@/lib/quyen-tai-chinh";
 import { phanTichSanPham } from "@/lib/phan-tich-san-pham-db";
+import { tongDoanhThuSan } from "@/lib/doanh-thu-san";
 import {
   kyTruocCungSoNgay,
   nhanXetSanPham,
@@ -57,14 +58,16 @@ export async function TaiChinhPanel({
   // So với CÙNG KỲ tháng trước (cùng số ngày từ đầu tháng).
   const kyTruoc = kyTruocCungSoNgay(thang, from, to) ?? { tuTruoc: from, denTruoc: from };
 
-  const [{ tong }, giaVon, sp] = await Promise.all([
+  const [{ tong }, giaVon, sp, san] = await Promise.all([
     tongChiPhiKy(projectId, tu, den),
     docGiaVonPhanTram(projectId),
     phanTichSanPham(projectId, from, to, kyTruoc.tuTruoc, kyTruoc.denTruoc, user, 5),
+    tongDoanhThuSan(projectId, from, to),
   ]);
   const top = sp.ds;
   const nhanXet = nhanXetSanPham(top, sp.tongDoanhThu);
-  const kq = tinhTaiChinh({ doanhThu, giaVonPhanTram: giaVon, chiPhi: tong });
+  // Doanh thu truyền vào đã gồm Shopee (04/11/2026) → trừ cả phí sàn, không thì lợi nhuận cao hơn thật.
+  const kq = tinhTaiChinh({ doanhThu, giaVonPhanTram: giaVon, chiPhi: tong, phiSan: san.phiSan });
   const lai = kq.loiNhuan >= 0;
   // QL / marketing (30/10/2026): chỉ doanh thu + chi phí PR — không giá vốn, vận hành, lợi nhuận.
   const day = xemGiaVon(user.role);
@@ -86,7 +89,7 @@ export async function TaiChinhPanel({
       </div>
 
       <div className={cn("grid grid-cols-2 gap-2.5", day && "lg:grid-cols-4")}>
-        <O nhan="Doanh số đơn Nhanh" so={formatMoney(kq.doanhThu)} phu="chưa gồm Shopee" />
+        <O nhan={san.soDon > 0 ? "Doanh số tháng (gồm Shopee)" : "Doanh số tháng"} so={formatMoney(kq.doanhThu)} phu={san.soDon > 0 ? `Shopee ${formatMoney(san.doanhThu)}` : "cùng số khối Mục tiêu"} />
         <O
           nhan="Chi phí PR / doanh thu"
           // Không lấy được Meta mà cũng chưa nhập PR nào → "chưa biết", KHÔNG phải 0%.
@@ -97,9 +100,9 @@ export async function TaiChinhPanel({
         {day && (
         <>
         <O
-          nhan="Giá vốn + vận hành"
-          so={formatMoney((kq.giaVon ?? 0) + kq.chiPhiVanHanh)}
-          phu={`giá vốn ${giaVon == null ? "chưa khai" : `${giaVon.toLocaleString("vi-VN")}%`} · vận hành ${formatMoney(kq.chiPhiVanHanh)}`}
+          nhan={kq.phiSan > 0 ? "Giá vốn + vận hành + phí sàn" : "Giá vốn + vận hành"}
+          so={formatMoney((kq.giaVon ?? 0) + kq.chiPhiVanHanh + kq.phiSan)}
+          phu={`giá vốn ${giaVon == null ? "chưa khai" : `${giaVon.toLocaleString("vi-VN")}%`} · vận hành ${formatMoney(kq.chiPhiVanHanh)}${kq.phiSan > 0 ? ` · phí sàn ${formatMoney(kq.phiSan)}` : ""}`}
         />
         <O
           nhan="Lợi nhuận tạm tính"
@@ -128,7 +131,7 @@ export async function TaiChinhPanel({
         <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-muted-foreground flex items-center gap-1.5 text-xs font-semibold uppercase">
             <Package className="size-3.5" aria-hidden />
-            Top 5 sản phẩm bán chạy · phân tích
+            Top 5 sản phẩm bán chạy (đơn Nhanh) · phân tích
           </h3>
           <Link
             href="/reports/product"

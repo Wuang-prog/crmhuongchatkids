@@ -74,9 +74,9 @@ export function MucTieuPanel({
         {/* 4 số chính */}
         <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
           <O
-            nhan="Doanh số đơn Nhanh tháng"
+            nhan={tk.san.n > 0 ? "Doanh số tháng (gồm Shopee)" : "Doanh số tháng"}
             gia={formatMoneyCompact(td.daDat)}
-            phu={`${formatMoney(td.daDat)} · ${tk.donNhanh.n} đơn Nhanh`}
+            phu={`${formatMoney(td.daDat)} · ${tk.donNhanh.n} đơn Nhanh${tk.san.n > 0 ? ` + ${tk.san.n} Shopee` : ""}`}
             mau="var(--status-chot)"
           />
           <O
@@ -261,12 +261,18 @@ export function MucTieuPanel({
           </table>
         </div>
         <p className="text-muted-foreground text-[11px]">
-          Doanh số đơn Nhanh tháng = tiền hàng mọi đơn Nhanh lên trong tháng (sau chiết khấu, không gồm
+          Doanh số tháng = tiền hàng mọi đơn Nhanh lên trong tháng (sau chiết khấu, không gồm
           phí ship), trừ đơn huỷ/hoàn — cùng cách tính với{" "}
           <Link href="/sale" className="text-primary hover:underline">
             Sale &amp; CSKH
           </Link>
           .
+          {tk.san.n > 0 && (
+            <>
+              {" "}
+              Cộng thêm {tk.san.n} đơn Shopee ({formatMoney(tk.san.rev)}) — đơn sàn không gắn cho sale nên không có trong bảng trên.
+            </>
+          )}
           {tk.chuaGan.n > 0 && (
             <>
               {" "}

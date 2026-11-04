@@ -62,6 +62,17 @@ export async function tongDoanhThuSan(projectId: number, from: Date, to: Date): 
   };
 }
 
+/** Doanh thu đơn sàn theo NGÀY VN (khoá YYYY-MM-DD) — biểu đồ 30 ngày trên Dashboard. */
+export async function doanhThuSanTheoNgay(projectId: number, from: Date, to: Date): Promise<Map<string, number>> {
+  const r = await db.execute<{ ngay: string; tien: string | null }>(sql`
+    select to_char(tao_luc at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') as ngay, sum(tien_hang) as tien
+    from don_san
+    where project_id = ${projectId} and tao_luc >= ${from.toISOString()}::timestamptz and tao_luc <= ${to.toISOString()}::timestamptz
+      and trang_thai not in ${HUY}
+    group by 1`);
+  return new Map(r.rows.map((x) => [x.ngay, so(x.tien)]));
+}
+
 /** Job có đơn sàn nào chưa (ẩn khối Shopee ở job không bán sàn). */
 export async function coDonSan(projectId: number): Promise<boolean> {
   const r = await db.execute<{ c: boolean }>(sql`select exists (select 1 from don_san where project_id = ${projectId}) as c`);
