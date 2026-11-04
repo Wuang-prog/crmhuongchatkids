@@ -219,8 +219,8 @@ function DashboardHero({
   // đồng hồ chết ở "13:17" lúc 15h trông như hệ thống treo. Ngày thì ổn định trong ngày.
 
   return (
-    <section className="relative min-h-[6rem] overflow-hidden rounded-[1.15rem] border border-white/70 bg-[linear-gradient(135deg,rgba(255,255,255,.93),rgba(232,244,255,.82))] px-4 py-2 shadow-[0_18px_52px_-42px_rgba(15,37,75,.42),inset_0_1px_0_rgba(255,255,255,.9)] md:px-5">
-      <div className="pointer-events-none absolute inset-y-0 right-0 w-[42%] bg-[radial-gradient(circle_at_58%_44%,rgba(40,132,255,.2),transparent_30%),linear-gradient(90deg,transparent,rgba(183,222,255,.62))]" />
+    <section className="relative min-h-[6rem] overflow-hidden rounded-[1.15rem] border border-white/70 bg-[linear-gradient(135deg,rgba(255,255,255,.93),color-mix(in_oklab,var(--primary)_9%,white))] px-4 py-2 shadow-[0_18px_52px_-42px_rgba(15,37,75,.42),inset_0_1px_0_rgba(255,255,255,.9)] md:px-5">
+      <div className="pointer-events-none absolute inset-y-0 right-0 w-[42%] bg-[radial-gradient(circle_at_58%_44%,color-mix(in_oklab,var(--primary)_20%,transparent),transparent_30%),linear-gradient(90deg,transparent,color-mix(in_oklab,var(--primary)_24%,transparent))]" />
       <div className="relative z-10 grid gap-4 lg:grid-cols-[1fr_auto_17rem] lg:items-center">
         <div className="min-w-0">
           <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-primary/12 bg-primary/7 px-3 py-1 text-xs font-bold text-primary">
