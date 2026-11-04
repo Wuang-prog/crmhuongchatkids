@@ -67,8 +67,10 @@ const LANDING = sql.raw(
   `((coalesce(l.source_meta->>'imported','') <> 'true' or l.source_meta->>'import_source' = 'sheet') and coalesce(l.source_meta->>'tu_hop_thu','') <> 'true')`,
 );
 export async function phieuLead(projectId: number, ky: Pick<Ky, "from" | "to">, user: Pick<User, "role">) {
-  const r = await db.execute<{ landing: number; da_mua: number; tu_choi: number; hop_thu: number }>(sql`
-    select count(*) filter (where ${LANDING})::int as landing,
+  const r = await db.execute<{ landing: number; da_mua: number; tu_choi: number; hop_thu: number; tat_ca: number; tat_ca_mua: number }>(sql`
+    select count(*)::int as tat_ca,
+           count(*) filter (where l.status in ('chot', 'len_don'))::int as tat_ca_mua,
+           count(*) filter (where ${LANDING})::int as landing,
            count(*) filter (where ${LANDING} and l.status in ('chot', 'len_don'))::int as da_mua,
            count(*) filter (where ${LANDING} and l.status = 'bo')::int as tu_choi,
            count(*) filter (where coalesce(l.source_meta->>'tu_hop_thu','') = 'true')::int as hop_thu
@@ -78,7 +80,10 @@ export async function phieuLead(projectId: number, ky: Pick<Ky, "from" | "to">, 
   const x = r.rows[0];
   const landing = Number(x?.landing ?? 0);
   const daMua = Number(x?.da_mua ?? 0);
-  return { landing, daMua, tuChoi: Number(x?.tu_choi ?? 0), hopThu: Number(x?.hop_thu ?? 0), tiLeChot: tiLe(daMua, landing) };
+  // tatCa / tatCaMua (04/11/2026 — chủ: thẻ lead trên Dashboard tính tất cả): mọi hồ sơ khách tạo trong kỳ, không riêng landing.
+  const tatCa = Number(x?.tat_ca ?? 0);
+  const tatCaMua = Number(x?.tat_ca_mua ?? 0);
+  return { landing, daMua, tuChoi: Number(x?.tu_choi ?? 0), hopThu: Number(x?.hop_thu ?? 0), tiLeChot: tiLe(daMua, landing), tatCa, tatCaMua, tiLeChotTatCa: tiLe(tatCaMua, tatCa) };
 }
 
 /** Khách mua trong kỳ: mới (chưa từng có đơn thành công trước kỳ) / quay lại — theo SĐT. */

@@ -19,8 +19,11 @@ import { BangNguonDon } from "@/components/bang-nguon-don";
  */
 export async function BaoCaoKy({ projectId, ky, user }: { projectId: number; ky: Ky; user: Pick<User, "role"> }) {
   const s = await soLieuKyNhanh(projectId, ky, user);
-  const huy = tiLe(s.soDonHuyHoan, s.tongDonLen);
-  const q = `ky=${ky.kieu}&v=${encodeURIComponent(ky.giaTri)}`;
+  // 04/11/2026 — chủ: đơn thành công, % huỷ/hoàn, lead tính theo TẤT CẢ nguồn (gồm Shopee), khớp thẻ Tổng doanh số.
+  const huyTong = s.soDonHuyHoan + (s.san?.nay.huyHoan ?? 0);
+  const lenTong = s.tongDonLen + (s.san ? s.san.nay.soDon + s.san.nay.huyHoan : 0);
+  const huy = tiLe(huyTong, lenTong);
+  const q =`ky=${ky.kieu}&v=${encodeURIComponent(ky.giaTri)}`;
   const dsNguon = await doanhThuTheoNguon(projectId, ky, s.kyTruoc, user);
   const nhom = gomNhomNguon(
     dsNguon,
@@ -46,21 +49,21 @@ export async function BaoCaoKy({ projectId, ky, user }: { projectId: number; ky:
         <TheSo
           Icon={ShoppingBag}
           nhan="Đơn thành công"
-          giaTri={s.doanhThu.soDon.toLocaleString("vi-VN")}
-          phu={`TB ${formatMoneyCompact(s.doanhThu.giaTriTb)}/đơn`}
+          giaTri={nhom.tongDon.toLocaleString("vi-VN")}
+          phu={`TB ${formatMoneyCompact(nhom.tongDon ? Math.round(nhom.tong / nhom.tongDon) : 0)}/đơn`}
         />
         <TheSo
           Icon={Percent}
           nhan="Huỷ / hoàn"
           giaTri={pct(huy)}
           mau={huy != null && huy >= 15 ? "text-rose-600" : undefined}
-          phu={`${s.soDonHuyHoan}/${s.tongDonLen} đơn lên`}
+          phu={`${huyTong}/${lenTong} đơn lên`}
         />
         <TheSo
           Icon={UsersRound}
-          nhan="Lead landing mới"
-          giaTri={s.lead.landing.toLocaleString("vi-VN")}
-          phu={`đã mua ${s.lead.daMua} · chốt ${pct(s.lead.tiLeChot)}`}
+          nhan="Lead mới (tất cả)"
+          giaTri={s.lead.tatCa.toLocaleString("vi-VN")}
+          phu={`đã mua ${s.lead.tatCaMua.toLocaleString("vi-VN")} · chốt ${pct(s.lead.tiLeChotTatCa)} · landing ${s.lead.landing.toLocaleString("vi-VN")} · hộp thư ${s.lead.hopThu.toLocaleString("vi-VN")}`}
         />
       </div>
       {/* DOANH SỐ THEO NGUỒN (04/11/2026 — chủ: tách Website, Resale, CSKH, Sale Page, Shopee + tổng; thay hàng
