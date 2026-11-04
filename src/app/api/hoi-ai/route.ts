@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { jsonError, requireApiUser } from "@/lib/api";
 import { ChuaCoKeyAi } from "@/lib/ai/claude";
 import { cauHinhHoiAi, duocHoiAi, GIOI_HAN_NGAY, soCauHomNay, traLoiHoiAi, type LuotHoi } from "@/lib/ai/hoi-ai";
+import { loiAnh } from "@/lib/ai/hoi-ai-thuan";
 import { getSelectedProject } from "@/lib/scope";
 
 const CAU_HOI_TOI_DA = 1000;
@@ -24,7 +25,12 @@ export async function POST(req: NextRequest) {
 
   const body = await req.json().catch(() => null);
   const cauHoi = typeof body?.cauHoi === "string" ? body.cauHoi.trim() : "";
-  if (!cauHoi) return jsonError(400, "thieu_cau_hoi", "Hãy nhập câu hỏi.");
+  const anh = body?.anh == null ? undefined : body.anh;
+  if (anh !== undefined) {
+    const loi = loiAnh(anh);
+    if (loi) return jsonError(400, "anh_loi", loi);
+  }
+  if (!cauHoi && !anh) return jsonError(400, "thieu_cau_hoi", "Hãy nhập câu hỏi hoặc gửi ảnh.");
   if (cauHoi.length > CAU_HOI_TOI_DA) return jsonError(400, "cau_hoi_dai", "Câu hỏi quá dài, hãy viết ngắn hơn.");
 
   const { project } = await getSelectedProject(user);
@@ -39,6 +45,7 @@ export async function POST(req: NextRequest) {
       projectId: project.id,
       tenJob: project.name,
       cauHoi,
+      anh,
       lichSu: docLichSu(body?.lichSu),
       model: ch.model,
     });

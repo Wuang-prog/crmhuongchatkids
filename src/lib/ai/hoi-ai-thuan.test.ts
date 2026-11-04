@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boDau, chiPhiHoiAi, chonModel, dauTienTheoDiem, diemKhop, moTaTon, noiDungTuWeb, tachSanPhamWeb, tuKhoa } from "@/lib/ai/hoi-ai-thuan";
+import { ANH_BYTE_TOI_DA, boDau, chiPhiHoiAi, chonModel, dauTienTheoDiem, diemKhop, kichThuocThuNho, loiAnh, moTaTon, noiDungTuWeb, tachSanPhamWeb, tuKhoa } from "@/lib/ai/hoi-ai-thuan";
 
 describe("hỏi AI — phần thuần", () => {
   it("model lạ về mặc định", () => {
@@ -36,6 +36,20 @@ describe("hỏi AI — phần thuần", () => {
     expect(t).toContain("0–6 tháng");
     expect(t).toContain("- H1");
     expect(t).not.toContain("Xuất xứ");
+  });
+  it("thu nhỏ giữ tỉ lệ, ảnh nhỏ giữ nguyên", () => {
+    expect(kichThuocThuNho(4000, 2000)).toEqual({ rong: 1280, cao: 640 });
+    expect(kichThuocThuNho(1500, 3000)).toEqual({ rong: 640, cao: 1280 });
+    expect(kichThuocThuNho(800, 600)).toEqual({ rong: 800, cao: 600 });
+  });
+  it("máy chủ chỉ nhận JPEG thật, không quá dung lượng", () => {
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2]).toString("base64");
+    expect(loiAnh(jpeg)).toBeNull();
+    expect(loiAnh(Buffer.from("<svg></svg>").toString("base64"))).not.toBeNull();
+    expect(loiAnh(Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2]).toString("base64"))).not.toBeNull();
+    expect(loiAnh("/9j/ khong hop le!")).not.toBeNull();
+    expect(loiAnh(null)).not.toBeNull();
+    expect(loiAnh("/9j/" + "A".repeat(Math.ceil((ANH_BYTE_TOI_DA / 3) * 4) + 4))).not.toBeNull();
   });
   it("tồn âm không được báo còn / hết hàng", () => {
     expect(moTaTon(-3)).toContain("kiểm tra với kho");

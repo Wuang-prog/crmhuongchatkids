@@ -137,6 +137,26 @@ export function noiDungTuWeb(p: SpWeb): string {
   return dong.join("\n");
 }
 
+/** Ảnh gửi cho AI: thu nhỏ ở trình duyệt thành JPEG. Máy chủ web mặc định chặn yêu cầu trên 1 MB nên giữ dưới mức đó. */
+export const ANH_CANH_TOI_DA = 1280;
+export const ANH_BYTE_TOI_DA = 600_000;
+
+export function kichThuocThuNho(rong: number, cao: number, canhToiDa = ANH_CANH_TOI_DA): { rong: number; cao: number } {
+  const lon = Math.max(rong, cao);
+  if (lon <= canhToiDa) return { rong, cao };
+  const tiLe = canhToiDa / lon;
+  return { rong: Math.max(1, Math.round(rong * tiLe)), cao: Math.max(1, Math.round(cao * tiLe)) };
+}
+
+/** Kiểm ảnh ở máy chủ: đúng base64, đúng JPEG (đọc byte đầu, không tin khai báo), không quá dung lượng. */
+export function loiAnh(base64: unknown): string | null {
+  if (typeof base64 !== "string" || !base64) return "Ảnh không hợp lệ.";
+  if (base64.length > Math.ceil(ANH_BYTE_TOI_DA / 3) * 4) return "Ảnh quá lớn, hãy chụp lại gần hơn.";
+  if (base64.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) return "Ảnh không hợp lệ.";
+  if (!base64.startsWith("/9j/")) return "Ảnh không hợp lệ.";
+  return null;
+}
+
 export const TRANG_THAI_KHO = ["nhap", "da_duyet", "an"] as const;
 export type TrangThaiKho = (typeof TRANG_THAI_KHO)[number];
 

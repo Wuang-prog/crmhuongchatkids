@@ -1,12 +1,43 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { LoaderCircle, Send, Sparkles, ThumbsDown, ThumbsUp, X } from "lucide-react";
+import { ImagePlus, LoaderCircle, Send, Sparkles, ThumbsDown, ThumbsUp, X } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { ANH_BYTE_TOI_DA, kichThuocThuNho } from "@/lib/ai/hoi-ai-thuan";
 import { cn } from "@/lib/utils";
 
-type Luot = { hoi: string; dap: string; id?: number; loi?: boolean; danhGia?: 1 | -1 };
+type Luot = { hoi: string; dap: string; id?: number; loi?: boolean; danhGia?: 1 | -1; anh?: string };
+
+/** Thu nhỏ thành JPEG ngay trên máy: nhẹ mạng, đỡ chi phí, và iPhone chụp HEIC cũng gửi được. */
+async function thuNhoAnh(tep: File): Promise<string> {
+  const url = URL.createObjectURL(tep);
+  try {
+    const img = new Image();
+    await new Promise((ok, loi) => {
+      img.onload = ok;
+      img.onerror = loi;
+      img.src = url;
+    });
+    const canvas = document.createElement("canvas");
+    for (const [canh, chatLuong] of [[1280, 0.82], [1280, 0.68], [1024, 0.68], [800, 0.6]] as const) {
+      const c = kichThuocThuNho(img.naturalWidth, img.naturalHeight, canh);
+      canvas.width = c.rong;
+      canvas.height = c.cao;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) break;
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, c.rong, c.cao);
+      ctx.drawImage(img, 0, 0, c.rong, c.cao);
+      const data = canvas.toDataURL("image/jpeg", chatLuong);
+      if (((data.length - 23) / 4) * 3 <= ANH_BYTE_TOI_DA) return data;
+    }
+    throw new Error("qua_lon");
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 
 const GOI_Y = ["Vitamin D3K2 dùng cho bé mấy tuổi, giá bao nhiêu?", "Khách chê đắt thì trả lời thế nào?", "Lên đơn Nhanh ở đâu?"];
 
@@ -20,6 +51,21 @@ export function HoiAiNut() {
   const [cau, setCau] = useState("");
   const [dang, setDang] = useState(false);
   const cuoi = useRef<HTMLDivElement>(null);
+  const chonTep = useRef<HTMLInputElement>(null);
+  const [anh, setAnh] = useState<string | null>(null);
+
+  async function nhanAnh(tep: File | null | undefined) {
+    if (!tep) return;
+    if (!tep.type.startsWith("image/")) {
+      toast.error("Chỉ gửi được tệp ảnh.");
+      return;
+    }
+    try {
+      setAnh(await thuNhoAnh(tep));
+    } catch {
+      toast.error("Không đọc được ảnh này, hãy thử ảnh khác.");
+    }
+  }
 
   useEffect(() => {
     cuoi.current?.scrollIntoView({ block: "end" });
@@ -27,21 +73,24 @@ export function HoiAiNut() {
 
   async function gui(noiDung: string) {
     const q = noiDung.trim();
-    if (!q || dang) return;
+    const anhGui = anh;
+    if ((!q && !anhGui) || dang) return;
     setCau("");
+    setAnh(null);
     setDang(true);
-    const lichSu = ds.filter((x) => !x.loi).map((x) => ({ hoi: x.hoi, dap: x.dap }));
+    const lichSu = ds.filter((x) => !x.loi).map((x) => ({ hoi: x.anh ? `[Có gửi ảnh] ${x.hoi}` : x.hoi, dap: x.dap }));
+    const hienHoi = q || "Đây là sản phẩm gì?";
     try {
       const r = await fetch("/api/hoi-ai", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ cauHoi: q, lichSu }),
+        body: JSON.stringify({ cauHoi: q, lichSu, ...(anhGui ? { anh: anhGui.slice(anhGui.indexOf(",") + 1) } : {}) }),
       });
       const j = await r.json().catch(() => null);
-      if (r.ok && j?.ok) setDs((d) => [...d, { hoi: q, dap: j.traLoi, id: j.id }]);
-      else setDs((d) => [...d, { hoi: q, dap: j?.message ?? j?.error ?? "AI đang lỗi, thử lại sau ít phút.", loi: true }]);
+      if (r.ok && j?.ok) setDs((d) => [...d, { hoi: hienHoi, dap: j.traLoi, id: j.id, anh: anhGui ?? undefined }]);
+      else setDs((d) => [...d, { hoi: hienHoi, dap: j?.message ?? j?.error ?? "AI đang lỗi, thử lại sau ít phút.", loi: true, anh: anhGui ?? undefined }]);
     } catch {
-      setDs((d) => [...d, { hoi: q, dap: "Không kết nối được, kiểm tra mạng rồi thử lại.", loi: true }]);
+      setDs((d) => [...d, { hoi: hienHoi, dap: "Không kết nối được, kiểm tra mạng rồi thử lại.", loi: true, anh: anhGui ?? undefined }]);
     }
     setDang(false);
   }
@@ -85,7 +134,7 @@ export function HoiAiNut() {
             {ds.length === 0 && (
               <div className="space-y-2">
                 <p className="text-muted-foreground text-xs leading-relaxed">
-                  Hỏi về sản phẩm, cách tư vấn hoặc cách dùng CRM. Không nhập SĐT, CCCD hay thông tin riêng của khách vào đây.
+                  Hỏi về sản phẩm, cách tư vấn, cách dùng CRM, hoặc gửi ảnh sản phẩm. Không nhập SĐT, CCCD của khách, không gửi ảnh có thông tin cá nhân hay ảnh sức khoẻ của bé.
                 </p>
                 {GOI_Y.map((g) => (
                   <button key={g} type="button" onClick={() => gui(g)} className="hover:bg-muted block w-full rounded-lg border px-2.5 py-1.5 text-left text-xs">
@@ -96,6 +145,10 @@ export function HoiAiNut() {
             )}
             {ds.map((l, i) => (
               <div key={i} className="space-y-1.5">
+                {l.anh && (
+                  // eslint-disable-next-line @next/next/no-img-element -- ảnh tạm trong trình duyệt, không qua máy chủ
+                  <img src={l.anh} alt="Ảnh đã gửi" className="ml-auto max-h-32 rounded-lg border object-contain" />
+                )}
                 <p className="bg-primary/10 ml-6 rounded-lg px-2.5 py-1.5 whitespace-pre-wrap">{l.hoi}</p>
                 <p className={cn("rounded-lg px-1 whitespace-pre-wrap", l.loi && "text-destructive")}>{l.dap}</p>
                 {l.id && (
@@ -120,12 +173,42 @@ export function HoiAiNut() {
           </div>
           <form
             className="border-t p-2"
+            onPaste={(e) => {
+              const tep = [...e.clipboardData.files].find((f) => f.type.startsWith("image/"));
+              if (tep) {
+                e.preventDefault();
+                void nhanAnh(tep);
+              }
+            }}
             onSubmit={(e) => {
               e.preventDefault();
               void gui(cau);
             }}
           >
+            {anh && (
+              <div className="relative mb-1.5 inline-block">
+                {/* eslint-disable-next-line @next/next/no-img-element -- ảnh tạm trong trình duyệt, không qua máy chủ */}
+                <img src={anh} alt="Ảnh sắp gửi" className="max-h-24 rounded-lg border object-contain" />
+                <button type="button" onClick={() => setAnh(null)} aria-label="Bỏ ảnh" className="bg-foreground text-background absolute -top-1.5 -right-1.5 rounded-full p-0.5">
+                  <X className="size-3" aria-hidden />
+                </button>
+              </div>
+            )}
+            <input
+              ref={chonTep}
+              type="file"
+              accept="image/*"
+              hidden
+              aria-label="Chọn ảnh sản phẩm"
+              onChange={(e) => {
+                void nhanAnh(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
             <div className="flex items-end gap-1.5">
+              <Button type="button" size="icon" variant="outline" onClick={() => chonTep.current?.click()} disabled={dang} aria-label="Gửi ảnh sản phẩm" title="Chụp hoặc chọn ảnh sản phẩm">
+                <ImagePlus className="size-4" aria-hidden />
+              </Button>
               <Textarea
                 value={cau}
                 onChange={(e) => setCau(e.target.value)}
@@ -137,11 +220,11 @@ export function HoiAiNut() {
                 }}
                 rows={1}
                 maxLength={1000}
-                placeholder="Nhập câu hỏi…"
+                placeholder={anh ? "Hỏi gì về ảnh này? (có thể bỏ trống)" : "Nhập câu hỏi…"}
                 aria-label="Câu hỏi cho AI"
                 className="max-h-24 min-h-10 resize-none text-sm"
               />
-              <Button type="submit" size="icon" disabled={dang || !cau.trim()} aria-label="Gửi câu hỏi">
+              <Button type="submit" size="icon" disabled={dang || (!cau.trim() && !anh)} aria-label="Gửi câu hỏi">
                 <Send className="size-4" aria-hidden />
               </Button>
             </div>
