@@ -98,7 +98,7 @@ export function LoginForm({ next }: { next: string }) {
               </p>
             </div>
           </div>
-          <div className="mr-[15vw] mt-2 flex gap-[2.7vw] text-[clamp(0.82rem,0.95vw,1rem)] font-semibold text-white/86">
+          <div className="mr-[15vw] mt-2 hidden gap-[2.7vw] text-[clamp(0.82rem,0.95vw,1rem)] font-semibold text-white/86 min-[1700px]:flex">
             <span>Hiệu quả</span>
             <span>Đơn giản</span>
             <span>Tăng trưởng</span>
