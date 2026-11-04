@@ -82,11 +82,13 @@ export async function BaoCaoKy({ projectId, ky, user }: { projectId: number; ky:
             />
           );
           return d.nhom === "shopee" ? (
-            <Link key={d.nhom} href={`/doanh-thu-shopee?${q}`} className="block">
+            <Link key={d.nhom} href={`/doanh-thu-shopee?${q}`} className="block [&>div]:h-full">
               {the}
             </Link>
           ) : (
-            <div key={d.nhom}>{the}</div>
+            <div key={d.nhom} className="[&>div]:h-full">
+              {the}
+            </div>
           );
         })}
       </div>
