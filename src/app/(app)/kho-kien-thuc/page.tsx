@@ -16,7 +16,7 @@ import { KhoClient, ThuNghiemForm } from "./kho-client";
 export const metadata = { title: "Kho kiến thức AI · Hương Chất Kids - CRM" };
 
 /**
- * KHO KIẾN THỨC AI (05/11/2026). Hỏi AI CHỈ được nói công dụng / cách dùng từ nội dung ĐÃ DUYỆT ở đây. Duyệt từng mục,
+ * KHO KIẾN THỨC AI (05/11/2026). SIMI AI CHỈ được nói công dụng / cách dùng từ nội dung ĐÃ DUYỆT ở đây. Duyệt từng mục,
  * cố ý không có nút duyệt tất cả: đây là sản phẩm cho trẻ em, người duyệt phải đọc. Câu trả lời bị đánh dấu sai hiện ở
  * cuối trang để biết tài liệu thiếu gì.
  */
@@ -78,13 +78,13 @@ export default async function KhoKienThucPage() {
       <PageHeader
         icon={BookOpenCheck}
         title="Kho kiến thức AI"
-        description={`${project.name} · AI chỉ được nói công dụng, cách dùng từ nội dung đã duyệt ở đây`}
+        description={`${project.name} · SIMI AI chỉ được nói công dụng, cách dùng từ nội dung đã duyệt ở đây`}
       />
 
       {!ch.coKey && (
         <p className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
           <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden />
-          Chưa cài khoá API Anthropic nên Hỏi AI chưa trả lời được. Admin vào trang Trợ lý AI để dán khoá.
+          Chưa cài khoá API Anthropic nên SIMI AI chưa trả lời được. Admin vào trang Trợ lý AI để dán khoá.
         </p>
       )}
 

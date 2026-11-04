@@ -99,7 +99,7 @@ export async function themMucKho(projectId: number, ten: string, noiDung: string
   return { ok: true };
 }
 
-/** Người được dùng Hỏi AI + model: cấu hình chung, là chi phí công ty nên giữ ở admin / quản lý. */
+/** Người được dùng SIMI AI + model: cấu hình chung, là chi phí công ty nên giữ ở admin / quản lý. */
 export async function luuThuNghiem(projectId: number, nguoi: number[], model: string): Promise<KetQua> {
   const user = await quanLyJob(projectId);
   const ds = [...new Set(nguoi.filter((x) => Number.isInteger(x) && x > 0))].slice(0, 200);

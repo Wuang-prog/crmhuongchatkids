@@ -21,7 +21,7 @@ export async function POST(req: NextRequest) {
   const { user, error } = await requireApiUser();
   if (error) return error;
   const ch = await cauHinhHoiAi();
-  if (!duocHoiAi(user, ch.nguoi)) return jsonError(403, "khong_du_quyen", "Tài khoản chưa được mở Hỏi AI.");
+  if (!duocHoiAi(user, ch.nguoi)) return jsonError(403, "khong_du_quyen", "Tài khoản chưa được mở SIMI AI.");
 
   const body = await req.json().catch(() => null);
   const cauHoi = typeof body?.cauHoi === "string" ? body.cauHoi.trim() : "";
@@ -51,10 +51,10 @@ export async function POST(req: NextRequest) {
     });
     return NextResponse.json({ ok: true, ...kq });
   } catch (e) {
-    if (e instanceof ChuaCoKeyAi) return jsonError(503, "chua_co_key_ai", "Hỏi AI chưa được cài khoá API. Báo admin giúp.");
-    if (e instanceof Anthropic.RateLimitError) return jsonError(429, "ai_ban", "AI đang quá tải, thử lại sau ít phút.");
+    if (e instanceof ChuaCoKeyAi) return jsonError(503, "chua_co_key_ai", "SIMI AI chưa được cài khoá API. Báo admin giúp.");
+    if (e instanceof Anthropic.RateLimitError) return jsonError(429, "ai_ban", "SIMI AI đang quá tải, thử lại sau ít phút.");
     if (e instanceof Anthropic.AuthenticationError) return jsonError(503, "key_loi", "Khoá API không còn dùng được. Báo admin giúp.");
     console.error("hoi-ai error:", e);
-    return jsonError(502, "ai_loi", "AI đang lỗi, thử lại sau ít phút.");
+    return jsonError(502, "ai_loi", "SIMI AI đang lỗi, thử lại sau ít phút.");
   }
 }

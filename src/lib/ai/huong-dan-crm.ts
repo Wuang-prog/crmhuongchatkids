@@ -1,5 +1,5 @@
 /**
- * HƯỚNG DẪN CRM cho Hỏi AI (05/11/2026) — bản chữ của trang /huong-dan + các tính năng đã làm sau đó. Sửa ở đây khi
+ * HƯỚNG DẪN CRM cho SIMI AI (05/11/2026) — bản chữ của trang /huong-dan + các tính năng đã làm sau đó. Sửa ở đây khi
  * đổi cách dùng. Viết việc người dùng LÀM. Menu mỗi vai trò khác nhau, nên phần Quản lý có ghi rõ.
  */
 export const HUONG_DAN_CRM = `
@@ -30,7 +30,7 @@ export const HUONG_DAN_CRM = `
 - Khách theo sản phẩm: lọc khách đã mua một sản phẩm theo khoảng thời gian.
 - Tình trạng đơn: lọc theo ngày/tháng/năm, nhân viên, trạng thái Nhanh. Ô tìm nhận mã đơn, tên, SĐT và tìm trong mọi thời gian. Bấm chi tiết để xem hành trình đơn và lịch sử thao tác trên Nhanh.
 - Đơn website: mọi đơn từ huongchatkids.vn. Có nút Zalo nhắn khách, nút Copy đơn (STT, tên, SĐT, địa chỉ, sản phẩm, đơn giá, phí ship, tổng thu). Chỉ quản lý thấy.
-- Hỏi AI: nút góc dưới bên phải, hỏi bằng chữ hoặc gửi ảnh sản phẩm (nút ảnh, hoặc dán ảnh vào ô nhập). Có thể sai nên phải kiểm tra lại trước khi tư vấn.
+- SIMI AI: nút góc dưới bên phải, hỏi bằng chữ hoặc gửi ảnh sản phẩm (nút ảnh, hoặc dán ảnh vào ô nhập). Có thể sai nên phải kiểm tra lại trước khi tư vấn.
 - Thẻ khách: bấm thẻ để dán, bấm lại để gỡ. Lọc theo thẻ ở trang Lead.
 
 # TÀI KHOẢN
@@ -47,5 +47,5 @@ export const HUONG_DAN_CRM = `
 - COD: lọc đơn theo ngày tạo / xác nhận / nhận.
 - Lương, Thưởng, Phạt: quản lý nhập và xem theo tháng.
 - Nối page chat: Kênh chat, Nối qua Pancake, dán token cá nhân, Lấy danh sách page, tick page, Nối. Page báo đỏ thường do khoá hết hạn: nối lại.
-- Kho kiến thức AI: duyệt nội dung sản phẩm, chọn người được dùng Hỏi AI, xem câu trả lời bị đánh dấu sai.
+- Kho kiến thức AI: duyệt nội dung sản phẩm, chọn người được dùng SIMI AI, xem câu trả lời bị đánh dấu sai.
 `.trim();

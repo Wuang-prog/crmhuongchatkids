@@ -88,7 +88,7 @@ export function HoiAiNut() {
       });
       const j = await r.json().catch(() => null);
       if (r.ok && j?.ok) setDs((d) => [...d, { hoi: hienHoi, dap: j.traLoi, id: j.id, anh: anhGui ?? undefined }]);
-      else setDs((d) => [...d, { hoi: hienHoi, dap: j?.message ?? j?.error ?? "AI đang lỗi, thử lại sau ít phút.", loi: true, anh: anhGui ?? undefined }]);
+      else setDs((d) => [...d, { hoi: hienHoi, dap: j?.message ?? j?.error ?? "SIMI AI đang lỗi, thử lại sau ít phút.", loi: true, anh: anhGui ?? undefined }]);
     } catch {
       setDs((d) => [...d, { hoi: hienHoi, dap: "Không kết nối được, kiểm tra mạng rồi thử lại.", loi: true, anh: anhGui ?? undefined }]);
     }
@@ -114,19 +114,19 @@ export function HoiAiNut() {
           onClick={() => setMo(true)}
           className="bg-primary text-primary-foreground hc-press fixed right-3 bottom-[5.5rem] z-40 flex h-11 items-center gap-1.5 rounded-full px-4 text-sm font-semibold shadow-lg md:right-5 md:bottom-5"
         >
-          <Sparkles className="size-4" aria-hidden /> Hỏi AI
+          <Sparkles className="size-4" aria-hidden /> SIMI AI
         </button>
       )}
       {mo && (
         <section
-          aria-label="Hỏi AI"
+          aria-label="SIMI AI"
           className="bg-card fixed right-2 bottom-[5rem] z-50 flex h-[min(72dvh,600px)] w-[min(26rem,calc(100vw-1rem))] flex-col overflow-hidden rounded-2xl border shadow-2xl md:right-5 md:bottom-5"
         >
           <header className="bg-primary text-primary-foreground flex items-center justify-between gap-2 px-3 py-2">
             <p className="flex items-center gap-1.5 text-sm font-semibold">
-              <Sparkles className="size-4" aria-hidden /> Hỏi AI
+              <Sparkles className="size-4" aria-hidden /> SIMI AI
             </p>
-            <button type="button" onClick={() => setMo(false)} aria-label="Đóng Hỏi AI" className="rounded p-1 hover:bg-white/15">
+            <button type="button" onClick={() => setMo(false)} aria-label="Đóng SIMI AI" className="rounded p-1 hover:bg-white/15">
               <X className="size-4" aria-hidden />
             </button>
           </header>
@@ -166,7 +166,7 @@ export function HoiAiNut() {
             ))}
             {dang && (
               <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
-                <LoaderCircle className="size-3.5 animate-spin" aria-hidden /> AI đang tra cứu…
+                <LoaderCircle className="size-3.5 animate-spin" aria-hidden /> SIMI AI đang tra cứu…
               </p>
             )}
             <div ref={cuoi} />
@@ -221,14 +221,14 @@ export function HoiAiNut() {
                 rows={1}
                 maxLength={1000}
                 placeholder={anh ? "Hỏi gì về ảnh này? (có thể bỏ trống)" : "Nhập câu hỏi…"}
-                aria-label="Câu hỏi cho AI"
+                aria-label="Câu hỏi cho SIMI AI"
                 className="max-h-24 min-h-10 resize-none text-sm"
               />
               <Button type="submit" size="icon" disabled={dang || (!cau.trim() && !anh)} aria-label="Gửi câu hỏi">
                 <Send className="size-4" aria-hidden />
               </Button>
             </div>
-            <p className="text-muted-foreground mt-1 text-[10px]">AI có thể sai. Kiểm tra lại trước khi tư vấn cho khách.</p>
+            <p className="text-muted-foreground mt-1 text-[10px]">SIMI AI có thể sai. Kiểm tra lại trước khi tư vấn cho khách.</p>
           </form>
         </section>
       )}

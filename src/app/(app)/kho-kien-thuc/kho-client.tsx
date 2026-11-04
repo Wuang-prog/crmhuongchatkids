@@ -198,12 +198,12 @@ export function ThuNghiemForm({
   const luu = () =>
     start(async () => {
       const r = await luuThuNghiem(projectId, [...chon], mh);
-      if (r.ok) toast.success("Đã lưu. Người được chọn tải lại trang sẽ thấy nút Hỏi AI.");
+      if (r.ok) toast.success("Đã lưu. Người được chọn tải lại trang sẽ thấy nút SIMI AI.");
       else toast.error(r.error);
     });
   return (
     <section className="hc-panel space-y-2 p-3">
-      <h2 className="font-heading text-sm font-semibold">Thử nghiệm Hỏi AI</h2>
+      <h2 className="font-heading text-sm font-semibold">Thử nghiệm SIMI AI</h2>
       <label className="flex flex-wrap items-center gap-2 text-sm">
         Model
         <select value={mh} onChange={(e) => setMh(e.target.value)} className="border-input bg-card h-9 min-w-0 rounded-lg border px-2 text-sm">
@@ -214,7 +214,7 @@ export function ThuNghiemForm({
           ))}
         </select>
       </label>
-      <p className="text-muted-foreground text-xs">Chọn 3–5 người dùng thử. Tài khoản admin luôn thấy nút Hỏi AI để kiểm tra.</p>
+      <p className="text-muted-foreground text-xs">Chọn 3–5 người dùng thử. Tài khoản admin luôn thấy nút SIMI AI để kiểm tra.</p>
       <div className="grid gap-1 sm:grid-cols-2 lg:grid-cols-3">
         {dsNguoi.map((n) => (
           <label key={n.id} className="hover:bg-muted/50 flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-sm">

@@ -25,7 +25,7 @@ import { cuaHangCuaJob } from "@/lib/kho";
 export const GIOI_HAN_NGAY = 60;
 const VONG_TOI_DA = 4;
 
-const LOI_DAN = `Bạn là trợ lý nội bộ của Hương Chất Kids, giúp nhân viên bán hàng tra cứu sản phẩm, gợi ý cách tư vấn và hướng dẫn dùng phần mềm CRM. Người đọc là nhân viên công ty, không phải khách hàng.
+const LOI_DAN = `Tên của bạn là SIMI AI, trợ lý nội bộ của Hương Chất Kids. Bạn giúp nhân viên bán hàng tra cứu sản phẩm, gợi ý cách tư vấn và hướng dẫn dùng phần mềm CRM. Người đọc là nhân viên công ty, không phải khách hàng.
 
 NGUYÊN TẮC VỀ SẢN PHẨM
 - Hỏi về sản phẩm thì luôn gọi công cụ tim_san_pham trước, không trả lời theo trí nhớ.
@@ -191,7 +191,7 @@ export async function traLoiHoiAi(v: {
     dem.ghiCache += m.usage.cache_creation_input_tokens ?? 0;
 
     if (m.stop_reason === "refusal") {
-      traLoi = "AI không trả lời được câu này. Anh/chị hỏi quản lý giúp nhé.";
+      traLoi = "SIMI AI không trả lời được câu này. Anh/chị hỏi quản lý giúp nhé.";
       break;
     }
     if (m.stop_reason === "tool_use") {
@@ -210,11 +210,12 @@ export async function traLoiHoiAi(v: {
       messages.push({ role: "user", content: ketQua });
       continue;
     }
-    traLoi = chuCua(m.content).trim();
+    // Khung chat hiện chữ thường: bỏ dấu in đậm kiểu markdown nếu model vẫn dùng dù đã dặn.
+    traLoi = chuCua(m.content).replaceAll("**", "").trim();
     if (m.stop_reason === "max_tokens") traLoi = traLoi ? `${traLoi}\n\n(Câu trả lời bị cắt do quá dài, hãy hỏi hẹp hơn.)` : "";
     break;
   }
-  if (!traLoi) traLoi = "AI chưa trả lời được câu này. Anh/chị thử hỏi cụ thể hơn hoặc hỏi quản lý.";
+  if (!traLoi) traLoi = "SIMI AI chưa trả lời được câu này. Anh/chị thử hỏi cụ thể hơn hoặc hỏi quản lý.";
 
   const [dong] = await db
     .insert(hoiAiNhatKy)
