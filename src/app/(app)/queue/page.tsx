@@ -19,7 +19,7 @@ import { xemToanBoDon } from "@/lib/pham-vi-don";
 import { locKhachLamViec } from "@/lib/khach-an";
 import { tomTatMuaTheoSdt } from "@/lib/lich-su-mua";
 
-export const metadata = { title: "Hàng chờ chưa chia · HC CRM" };
+export const metadata = { title: "Hàng chờ chưa chia · Hương Chất Kids - CRM" };
 
 const PAGE_SIZE = 24;
 

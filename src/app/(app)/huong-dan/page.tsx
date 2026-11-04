@@ -16,7 +16,7 @@ import { NHAN_SAN } from "@/lib/nhan-khach";
 import { PageHeader } from "@/components/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
-export const metadata: Metadata = { title: "Hướng dẫn sử dụng · HC CRM" };
+export const metadata: Metadata = { title: "Hướng dẫn sử dụng · Hương Chất Kids - CRM" };
 
 /**
  * HƯỚNG DẪN SỬ DỤNG — theo vai trò, viết cho người mới vào job đọc trong 5 phút.

@@ -18,7 +18,7 @@ import { MonthlyRevenueChart } from "@/components/charts-lazy";
 import { pct, TheSo } from "@/components/sale-page-ui";
 import { cn } from "@/lib/utils";
 
-export const metadata = { title: "Doanh thu Shopee · HC CRM" };
+export const metadata = { title: "Doanh thu Shopee · Hương Chất Kids - CRM" };
 
 /**
  * DOANH THU SHOPEE (05/10/2026 — chủ: "thêm phần doanh thu bên shopee vào CRM. Doanh thu

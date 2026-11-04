@@ -59,7 +59,7 @@ import { KhachDangAn, SuaXoaKhach } from "./sua-xoa-khach";
 import { coDauVetTien } from "@/lib/khach-an-db";
 import { lamHopThu } from "@/lib/vai-tro";
 
-export const metadata = { title: "Thông tin khách hàng · HC CRM" };
+export const metadata = { title: "Thông tin khách hàng · Hương Chất Kids - CRM" };
 
 /**
  * TRANG THÔNG TIN KHÁCH HÀNG — hồ sơ 360 (chủ đưa mẫu 18/09/2026).

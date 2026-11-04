@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils";
 import { docSoHien, HienThem } from "@/components/hien-them";
 import { tenTrangThaiNhanh, THU_TU_TRANG_THAI_NHANH } from "@/lib/nhanh-trang-thai";
 
-export const metadata = { title: "Tình trạng đơn · HC CRM" };
+export const metadata = { title: "Tình trạng đơn · Hương Chất Kids - CRM" };
 
 /**
  * TÌNH TRẠNG ĐƠN (01/10/2026 — chủ: "Sale xem được các đơn hàng của mình đang ở tình trạng

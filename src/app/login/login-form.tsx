@@ -91,10 +91,10 @@ export function LoginForm({ next }: { next: string }) {
             </span>
             <div>
               <p className="font-heading whitespace-nowrap text-[clamp(1.55rem,1.9vw,1.95rem)] font-black leading-none tracking-tight">
-                HC CRM
+                Hương Chất Kids - CRM
               </p>
               <p className="mt-2 whitespace-nowrap text-[clamp(0.78rem,0.9vw,0.92rem)] font-medium text-white/74">
-                Telesale · Khách hàng · Doanh số
+                Phần mềm quản lý khách hàng chuyên nghiệp
               </p>
             </div>
           </div>
@@ -159,7 +159,7 @@ export function LoginForm({ next }: { next: string }) {
               </p>
             ),
           )}
-          <p>Cùng HC CRM!</p>
+          <p>Cùng Hương Chất Kids - CRM!</p>
         </div>
 
         <div className="absolute bottom-[4.6rem] left-[3.15vw] right-[3.15vw] z-10 grid grid-cols-4 gap-[1vw]">
@@ -199,7 +199,7 @@ export function LoginForm({ next }: { next: string }) {
               <Phone className="size-8" aria-hidden />
             </span>
             <h2 className="font-heading mt-4 text-[2.25rem] font-black leading-none tracking-tight text-[#071a44]">
-              HC CRM
+              Hương Chất Kids - CRM
             </h2>
             <p className="font-heading mt-4 text-[1.35rem] font-black tracking-tight text-[#071a44]">
               Đăng nhập vào hệ thống
@@ -295,7 +295,7 @@ export function LoginForm({ next }: { next: string }) {
                 Kỷ luật trong từng cuộc gọi, thành công trong từng cơ hội.
               </p>
               <p className="mt-2 text-xs font-semibold text-[#64748b]">
-                — HC CRM
+                — Hương Chất Kids - CRM
               </p>
             </div>
             <img

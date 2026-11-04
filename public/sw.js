@@ -1,4 +1,4 @@
-/* HC CRM — service worker (28/09/2026): CHỈ để nhận thông báo đẩy. Không cache trang
+/* Hương Chất Kids - CRM — service worker (28/09/2026): CHỈ để nhận thông báo đẩy. Không cache trang
  * (CRM luôn cần số liệu mới) — mọi request vẫn đi thẳng lên máy chủ như cũ. */
 
 self.addEventListener("install", () => self.skipWaiting());
@@ -9,7 +9,7 @@ self.addEventListener("push", (e) => {
   try {
     d = e.data ? e.data.json() : {};
   } catch {
-    d = { tieuDe: "HC CRM", noiDung: e.data ? e.data.text() : "" };
+    d = { tieuDe: "Hương Chất Kids - CRM", noiDung: e.data ? e.data.text() : "" };
   }
   // SỐ ĐỎ TRÊN BIỂU TƯỢNG APP (như Zalo) — máy chủ gửi kèm số hội thoại đang chờ mình.
   const huyHieu =
@@ -21,7 +21,7 @@ self.addEventListener("push", (e) => {
   e.waitUntil(
     Promise.all([
       huyHieu.catch(() => {}),
-      self.registration.showNotification(d.tieuDe || "HC CRM", {
+      self.registration.showNotification(d.tieuDe || "Hương Chất Kids - CRM", {
         body: d.noiDung || "",
         tag: d.tag || undefined,
         // Cùng tag (tin tiếp của cùng khách) → thay thông báo cũ nhưng vẫn kêu/rung lại.

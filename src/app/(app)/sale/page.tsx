@@ -18,7 +18,7 @@ import { StatTile } from "@/components/stat-tile";
 import { NoProject } from "@/components/no-project";
 import { NhanSuEditor } from "./nhan-su-editor";
 
-export const metadata = { title: "Sale & CSKH · HC CRM" };
+export const metadata = { title: "Sale & CSKH · Hương Chất Kids - CRM" };
 
 type SP = { period?: string; from?: string; to?: string };
 

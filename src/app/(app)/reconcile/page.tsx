@@ -19,7 +19,7 @@ import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { laVanPhong } from "@/lib/vai-tro";
 
-export const metadata = { title: "Đối soát COD · HC CRM" };
+export const metadata = { title: "Đối soát COD · Hương Chất Kids - CRM" };
 
 type SP = {
   period?: string;

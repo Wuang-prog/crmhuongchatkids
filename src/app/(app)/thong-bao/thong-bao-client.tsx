@@ -188,7 +188,7 @@ export function ThongBaoClient({
                 <b className="text-foreground">Thêm vào Màn hình chính</b> → <b className="text-foreground">Thêm</b>.
               </li>
               <li>
-                Mở CRM từ biểu tượng <b className="text-foreground">HC CRM</b> vừa thêm, vào lại trang
+                Mở CRM từ biểu tượng <b className="text-foreground">Hương Chất Kids - CRM</b> vừa thêm, vào lại trang
                 này (menu tài khoản → Thông báo) và bấm <b className="text-foreground">Bật thông báo</b>.
               </li>
             </ol>
@@ -206,7 +206,7 @@ export function ThongBaoClient({
           <p className="text-sm">
             <BellOff className="mr-1 inline size-4 text-rose-600" aria-hidden />
             Máy này đang <b>chặn</b> thông báo của CRM. Mở <b>Cài đặt</b> điện thoại →{" "}
-            <b>Thông báo</b> → <b>HC CRM</b> → bật <b>Cho phép thông báo</b> (máy tính: bấm biểu
+            <b>Thông báo</b> → <b>Hương Chất Kids - CRM</b> → bật <b>Cho phép thông báo</b> (máy tính: bấm biểu
             tượng ổ khoá cạnh địa chỉ web → Thông báo → Cho phép), rồi tải lại trang.
           </p>
         )}

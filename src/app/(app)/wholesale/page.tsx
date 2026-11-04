@@ -34,7 +34,7 @@ import {
   type KhachSiRow,
 } from "./wholesale-client";
 
-export const metadata = { title: "Khách sỉ · HC CRM" };
+export const metadata = { title: "Khách sỉ · Hương Chất Kids - CRM" };
 
 /** Quá số ngày này chưa lấy đơn nào thì tô "lâu chưa mua". */
 const LAU_CHUA_MUA_NGAY = 45;

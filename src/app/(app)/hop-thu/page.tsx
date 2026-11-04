@@ -49,7 +49,7 @@ import { docNguonNhanSu } from "@/lib/nhanh-nguon-nhan-su";
 import { layCauHinhNhanh } from "@/lib/nhanh-cred";
 import { nguonHopThuCuaKhach } from "@/lib/nguon-page-db";
 
-export const metadata = { title: "Hộp thư · HC CRM" };
+export const metadata = { title: "Hộp thư · Hương Chất Kids - CRM" };
 
 /** Số tin nhắn MỚI NHẤT nạp cho một hội thoại. Đủ cho ngữ cảnh trả lời, không kéo cả
  *  lịch sử vài trăm tin của khách quen xuống điện thoại. */

@@ -9,6 +9,8 @@ import { HuyHieuApp } from "@/components/huy-hieu-app";
 import { MoiBatThongBao } from "@/components/moi-bat-thong-bao";
 import { PageTransition } from "@/components/page-transition";
 import { requireUser } from "@/lib/auth";
+import { cssGiaoDien, giaoDienHtml } from "@/lib/giao-dien";
+import { ApDungGiaoDien } from "@/components/giao-dien-dialog";
 import { xemHopThu } from "@/lib/pham-vi-don";
 import { getMemberProjectIds } from "@/lib/api";
 import { getSelectedProject } from "@/lib/scope";
@@ -24,6 +26,7 @@ export default async function AppLayout({
   children: React.ReactNode;
 }) {
   const user = await requireUser();
+  const giaoDien = giaoDienHtml(user.giaoDien);
   const { projects, project } = await getSelectedProject(user);
 
   // Đội TLsale (Telesale + resale không khai nguồn CSKH) không vào hộp thư page.
@@ -90,6 +93,11 @@ export default async function AppLayout({
   return (
     <HangTvProvider ds={dsHangTv}>
     <div className="hc-app-bg flex h-dvh overflow-hidden">
+      {/* Giao diện cá nhân: đặt lên <html> (dialog, menu nổi nằm ngoài khung này) trước khi vẽ để không nháy màu.
+          Giá trị đã qua danh sách trắng giaoDienHtml. */}
+      <style dangerouslySetInnerHTML={{ __html: cssGiaoDien() }} />
+      {giaoDien && <script dangerouslySetInnerHTML={{ __html: `document.documentElement.dataset.giaoDien=${JSON.stringify(giaoDien)}` }} />}
+      <ApDungGiaoDien id={giaoDien} />
       <AppSidebar
         user={sidebarUser}
         projects={sidebarProjects}

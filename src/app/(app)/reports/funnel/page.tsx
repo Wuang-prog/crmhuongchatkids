@@ -37,7 +37,7 @@ import {
 } from "@/components/ui/table";
 import { NoProject } from "@/components/no-project";
 
-export const metadata = { title: "Phễu chuyển đổi landing · HC CRM" };
+export const metadata = { title: "Phễu chuyển đổi landing · Hương Chất Kids - CRM" };
 
 type SP = { period?: string; from?: string; to?: string };
 

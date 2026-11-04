@@ -30,7 +30,7 @@ import { NoProject } from "@/components/no-project";
 // mà sếp giữ riêng. Hàm trả undefined với admin nên admin vẫn thấy đủ.
 import { hideWholesaleByLeadCond, hideWholesaleCond } from "@/lib/wholesale";
 
-export const metadata = { title: "Tổng quan job · HC CRM" };
+export const metadata = { title: "Tổng quan job · Hương Chất Kids - CRM" };
 
 function Stat({
   label,

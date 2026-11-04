@@ -7,7 +7,7 @@ import { PageHeader } from "@/components/page-header";
 import { layDsHangTv } from "@/lib/hang-thanh-vien-db";
 import { SuaHangTv } from "./sua-hang-tv";
 
-export const metadata = { title: "Hạng thành viên · HC CRM" };
+export const metadata = { title: "Hạng thành viên · Hương Chất Kids - CRM" };
 
 /**
  * HẠNG THÀNH VIÊN DO ADMIN TỰ CHỈNH (30/09/2026 — chủ: "1 chức năng tài khoản admin có thể

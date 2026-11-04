@@ -6,7 +6,7 @@ import { NoProject } from "@/components/no-project";
 import { TaoDonClient } from "./tao-don-client";
 import { VAI_TRO_TAO_DON } from "./vai-tro";
 
-export const metadata = { title: "Tạo đơn hàng · HC CRM" };
+export const metadata = { title: "Tạo đơn hàng · Hương Chất Kids - CRM" };
 
 /** TẠO ĐƠN CHO KHÁCH MỚI CHƯA TỪNG MUA (06/10/2026) — xem actions.ts. */
 export default async function TaoDonPage() {

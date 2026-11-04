@@ -61,7 +61,7 @@ import { docKy, homNayVn } from "@/lib/ky-loc";
 import { KyLocForm } from "@/components/ky-loc-form";
 import { BaoCaoKy, BaoCaoKyCho } from "./bao-cao-ky";
 
-export const metadata = { title: "Dashboard · HC CRM" };
+export const metadata = { title: "Dashboard · Hương Chất Kids - CRM" };
 
 function ActionCard({
   href,
@@ -227,7 +227,7 @@ function DashboardHero({
             <Sparkles className="size-3.5" aria-hidden />
             Trung tâm vận hành · {projectName}
           </div>
-          <h1 className="font-heading text-xl font-black tracking-tight text-[#071a44]">
+          <h1 className="font-heading text-xl font-black tracking-tight text-foreground">
             Xin chào, {userName}
           </h1>
           <p className="mt-1 max-w-2xl text-xs font-semibold leading-5 text-slate-600">
@@ -238,7 +238,7 @@ function DashboardHero({
         <div className="grid min-w-[16rem] grid-cols-2 overflow-hidden rounded-2xl border border-white/80 bg-white/76 shadow-[inset_0_1px_0_rgba(255,255,255,.9)]">
           <div className="border-r border-slate-200/70 p-3">
             <p className="text-xs font-bold text-slate-500 capitalize">{thu}</p>
-            <p className="font-heading mt-1 text-lg font-black text-[#071a44]">
+            <p className="font-heading mt-1 text-lg font-black text-foreground">
               {ngay}
             </p>
           </div>

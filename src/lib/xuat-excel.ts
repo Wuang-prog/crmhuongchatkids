@@ -52,7 +52,7 @@ export async function taoExcel(
     useStyles: true,
     useSharedStrings: false,
   });
-  wb.creator = "HC CRM";
+  wb.creator = "Hương Chất Kids - CRM";
   const ws = wb.addWorksheet(tenSheet.slice(0, 31) || "Du lieu", {
     views: [{ state: "frozen", ySplit: 1 }],
   });
@@ -150,7 +150,7 @@ export async function taoExcelNhieuSheet(sheets: SheetExcel[]): Promise<Buffer> 
     dich.on("error", loi);
   });
   const wb = new ExcelJS.stream.xlsx.WorkbookWriter({ stream: dich, useStyles: true, useSharedStrings: false });
-  wb.creator = "HC CRM";
+  wb.creator = "Hương Chất Kids - CRM";
   const daDung = new Set<string>();
   for (const sh of sheets) {
     let ten = sh.ten.replace(/[\/?*[\]:]/g, " ").slice(0, 31) || "Sheet";

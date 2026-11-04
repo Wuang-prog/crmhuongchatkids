@@ -15,7 +15,7 @@ import { MOC_CHAM } from "@/lib/viec-cham";
 import { docD0 } from "@/lib/viec-d0";
 import { KhoiD0 } from "./d0-client";
 
-export const metadata = { title: "Việc cần làm hôm nay · HC CRM" };
+export const metadata = { title: "Việc cần làm hôm nay · Hương Chất Kids - CRM" };
 
 /**
  * VIỆC CẦN LÀM HÔM NAY (28/09/2026 — chủ đặc tả; 29/09 đổi mốc D3/D7/D15/D30/D45/D60): chăm sóc sau giao theo

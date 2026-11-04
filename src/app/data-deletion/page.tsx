@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 // Meta có ô "URL hướng dẫn xoá dữ liệu" riêng — trỏ về đây cho hợp lệ.
 export const metadata: Metadata = {
-  title: "Hướng dẫn xoá dữ liệu · HC CRM",
+  title: "Hướng dẫn xoá dữ liệu · Hương Chất Kids - CRM",
   robots: { index: false },
 };
 

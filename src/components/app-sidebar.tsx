@@ -52,11 +52,11 @@ export function SidebarContent({
             <Phone className="size-6" aria-hidden />
           </div>
           <div className={cn("min-w-0", rail && "max-xl:hidden")}>
-            <p className="font-heading text-sidebar-foreground text-2xl leading-none font-black tracking-tight">
-              HC CRM
+            <p className="font-heading text-sidebar-foreground text-[1.05rem] leading-tight font-black tracking-tight">
+              Hương Chất Kids - CRM
             </p>
-            <p className="mt-1.5 text-xs font-semibold text-sidebar-foreground/72">
-              Telesale · Khách hàng
+            <p className="mt-1 text-[11px] leading-snug font-medium text-sidebar-foreground/72">
+              Phần mềm quản lý khách hàng chuyên nghiệp
             </p>
           </div>
         </div>

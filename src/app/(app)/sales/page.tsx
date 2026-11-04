@@ -34,7 +34,7 @@ import { GanNvInline } from "./gan-nv-inline";
 import { getProjectTeam } from "@/lib/scope";
 import { laVanPhong } from "@/lib/vai-tro";
 
-export const metadata = { title: "Bán hàng · HC CRM" };
+export const metadata = { title: "Bán hàng · Hương Chất Kids - CRM" };
 
 const LIMIT = 400;
 

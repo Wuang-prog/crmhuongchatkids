@@ -31,7 +31,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { DonKhongTinh } from "@/components/don-khong-tinh";
 
-export const metadata = { title: "Hồ sơ nhân viên · HC CRM" };
+export const metadata = { title: "Hồ sơ nhân viên · Hương Chất Kids - CRM" };
 
 const TEN_VIEC: Record<string, { ten: string; mau: string }> = {
   goi: { ten: "Gọi", mau: "bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-200" },

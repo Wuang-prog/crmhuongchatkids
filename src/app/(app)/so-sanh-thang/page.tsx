@@ -14,7 +14,7 @@ import { goiYKeHoach, tienDoKeHoach } from "@/lib/ke-hoach-thang";
 import { DatMucTieu } from "./dat-muc-tieu";
 import { TienDoKeHoachKhoi } from "./tien-do-ke-hoach";
 
-export const metadata = { title: "So sánh tháng · HC CRM" };
+export const metadata = { title: "So sánh tháng · Hương Chất Kids - CRM" };
 
 const giaTri = (v: number | null, donVi: ChiSo["donVi"], ghiChu?: string) =>
   v == null

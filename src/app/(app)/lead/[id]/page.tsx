@@ -77,7 +77,7 @@ import { HangThanhVienBadge } from "@/components/hang-thanh-vien-badge";
 import { layCauHinhNhanh } from "@/lib/nhanh-cred";
 import { lamHopThu } from "@/lib/vai-tro";
 
-export const metadata = { title: "Chi tiết lead · HC CRM" };
+export const metadata = { title: "Chi tiết lead · Hương Chất Kids - CRM" };
 
 export default async function LeadDetailPage({
   params,

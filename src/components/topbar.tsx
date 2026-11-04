@@ -73,13 +73,13 @@ export function Topbar({
         <Link
           href="/"
           className="flex shrink-0 items-center gap-2"
-          aria-label="HC CRM"
+          aria-label="Hương Chất Kids - CRM"
         >
           <span className="bg-primary text-primary-foreground flex size-8 items-center justify-center rounded-xl shadow-[inset_0_1px_0_oklch(1_0_0/0.28),0_2px_8px_-1px_color-mix(in_oklab,var(--primary)_50%,transparent)] ring-1 ring-inset ring-white/10">
             <Phone className="size-3.5" aria-hidden />
           </span>
           <span className="font-heading hidden font-semibold tracking-tight sm:inline">
-            HC CRM
+            Hương Chất Kids - CRM
           </span>
         </Link>
       )}

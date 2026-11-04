@@ -19,7 +19,7 @@ import {
 import { NoProject } from "@/components/no-project";
 import { canSeeWholesale } from "@/lib/wholesale";
 
-export const metadata = { title: "Báo cáo cuộc gọi · HC CRM" };
+export const metadata = { title: "Báo cáo cuộc gọi · Hương Chất Kids - CRM" };
 
 type Filters = { from?: string; to?: string };
 

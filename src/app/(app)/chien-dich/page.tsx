@@ -10,7 +10,7 @@ import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
 import { VAI_TRO_CD } from "./vai-tro";
 
-export const metadata = { title: "Chiến dịch Resale · HC CRM" };
+export const metadata = { title: "Chiến dịch Resale · Hương Chất Kids - CRM" };
 
 /** CHIẾN DỊCH RESALE (08/10/2026) — danh sách + kết quả từng chiến dịch. Xem lib/chien-dich-resale.ts. */
 export default async function ChienDichPage() {

@@ -14,7 +14,7 @@ import { NoProject } from "@/components/no-project";
 // ĐÃ GỠ (23/07/2026): agent tự tối ưu, panel CPL, nút tắt/scale tay và mọi đường GHI
 // Meta. Không còn route ghi (/api/ads/action, /api/ads/agent/*) trong repo.
 
-export const metadata = { title: "Quảng cáo · HC CRM" };
+export const metadata = { title: "Quảng cáo · Hương Chất Kids - CRM" };
 
 export default async function AdsPage() {
   const user = await requireUser();

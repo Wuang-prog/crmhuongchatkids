@@ -12,7 +12,7 @@ import { NoProject } from "@/components/no-project";
 import { formatDateTime } from "@/lib/format";
 import { GiongDieuForm, KeyForm, NutPhanTich, NutThemTinNhanh } from "./ai-client";
 
-export const metadata = { title: "Trợ lý AI · HC CRM" };
+export const metadata = { title: "Trợ lý AI · Hương Chất Kids - CRM" };
 
 const TRANG_THAI: Record<string, string> = {
   cho: "Đang xếp hàng gửi AI",

@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/page-header";
 import { LOAI_THONG_BAO } from "@/lib/thong-bao/noi-dung";
 import { ThongBaoClient } from "./thong-bao-client";
 
-export const metadata = { title: "Thông báo · HC CRM" };
+export const metadata = { title: "Thông báo · Hương Chất Kids - CRM" };
 
 /**
  * THÔNG BÁO ĐẨY (28/09/2026) — mỗi người tự bật trên TỪNG MÁY (điện thoại, máy tính) và

@@ -31,7 +31,7 @@ import { pct, TheSo, ThanhDat } from "@/components/sale-page-ui";
 import { cn } from "@/lib/utils";
 import { BangNguonDon } from "@/components/bang-nguon-don";
 
-export const metadata = { title: "Báo cáo tổng thể · HC CRM" };
+export const metadata = { title: "Báo cáo tổng thể · Hương Chất Kids - CRM" };
 
 /**
  * BÁO CÁO TỔNG THỂ CHO CHỦ (02/10/2026 — chủ: "làm cho tôi 1 báo cáo tổng thể cho chủ

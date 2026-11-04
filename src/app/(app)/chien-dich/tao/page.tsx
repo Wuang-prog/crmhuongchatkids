@@ -9,7 +9,7 @@ import { PageHeader } from "@/components/page-header";
 import { NoProject } from "@/components/no-project";
 import { TaoChienDichClient } from "./tao-client";
 
-export const metadata = { title: "Tạo chiến dịch Resale · HC CRM" };
+export const metadata = { title: "Tạo chiến dịch Resale · Hương Chất Kids - CRM" };
 
 export default async function TaoChienDichPage() {
   const user = await requireUser();

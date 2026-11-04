@@ -20,7 +20,7 @@ import { xemTienLead } from "@/lib/pham-vi-don";
 import { laDoiPage } from "@/lib/vai-tro";
 import { locKhachLamViec } from "@/lib/khach-an";
 
-export const metadata = { title: "Tìm kiếm · HC CRM" };
+export const metadata = { title: "Tìm kiếm · Hương Chất Kids - CRM" };
 
 export default async function SearchPage({
   searchParams,

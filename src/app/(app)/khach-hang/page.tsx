@@ -29,7 +29,7 @@ import { cn } from "@/lib/utils";
 import { laDoiBan } from "@/lib/vai-tro";
 import { locKhachLamViec } from "@/lib/khach-an";
 
-export const metadata = { title: "Thông tin khách hàng · HC CRM" };
+export const metadata = { title: "Thông tin khách hàng · Hương Chất Kids - CRM" };
 
 const PAGE_SIZE = 30;
 

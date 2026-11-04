@@ -14,7 +14,7 @@ import { ProjectsClient } from "./projects-client";
 import type { AdConfigView } from "./ad-config-form";
 import type { NhanhConfigView } from "./nhanh-config-form";
 
-export const metadata = { title: "Project & webhook · HC CRM" };
+export const metadata = { title: "Project & webhook · Hương Chất Kids - CRM" };
 
 /** Số ngày còn lại tới hạn token Nhanh (ngoài render — luật purity). */
 function soNgayCon(han: Date | null): number | null {

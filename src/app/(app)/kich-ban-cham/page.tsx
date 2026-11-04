@@ -10,7 +10,7 @@ import { NoProject } from "@/components/no-project";
 import type { NoiDungMoc } from "@/lib/kich-ban-cham";
 import { KichBanClient } from "./kich-ban-client";
 
-export const metadata = { title: "Kịch bản chăm sau giao · HC CRM" };
+export const metadata = { title: "Kịch bản chăm sau giao · Hương Chất Kids - CRM" };
 
 /** Kịch bản câu hỏi theo sản phẩm × mốc D3/D7/D15/D30/D45/D60 (28/09/2026) — QL/admin; admin duyệt. */
 export default async function KichBanChamPage() {

@@ -78,7 +78,7 @@ import { thongKeMuaTheoLead } from "@/lib/ho-so-khach";
 import { CareTab, type CareLead, type TomTatDonCard } from "./care-tab";
 import { locKhachLamViec } from "@/lib/khach-an";
 
-export const metadata = { title: "Lead của tôi · HC CRM" };
+export const metadata = { title: "Lead của tôi · Hương Chất Kids - CRM" };
 
 function LeadCard({
   lead,

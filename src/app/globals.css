@@ -190,7 +190,7 @@
     background:
       radial-gradient(circle at 17% -4%, color-mix(in oklab, var(--primary) 16%, transparent), transparent 32rem),
       radial-gradient(circle at 88% 0%, color-mix(in oklab, var(--chart-2) 14%, transparent), transparent 28rem),
-      linear-gradient(135deg, oklch(0.99 0.018 238), oklch(0.958 0.024 242) 48%, var(--background));
+      linear-gradient(135deg, var(--nen-tren), var(--nen-giua) 48%, var(--background));
   }
   .hc-app-bg::before {
     content: "";
@@ -206,10 +206,29 @@
     mask-image: linear-gradient(180deg, black, transparent 58%);
   }
 
+  /* Hoạ tiết thiên nhiên rải rất nhạt ở góc trên nền — chỉ khi chọn giao diện cá nhân. */
+  :root[data-giao-dien] .hc-app-bg::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-color: var(--primary);
+    opacity: 0.09;
+    -webkit-mask-image: var(--hoa-tiet), linear-gradient(205deg, #000, transparent 46%);
+    mask-image: var(--hoa-tiet), linear-gradient(205deg, #000, transparent 46%);
+    -webkit-mask-size: 92px 92px, 100% 100%;
+    mask-size: 92px 92px, 100% 100%;
+    -webkit-mask-repeat: repeat, no-repeat;
+    mask-repeat: repeat, no-repeat;
+    -webkit-mask-composite: source-in;
+    mask-composite: intersect;
+  }
+
   .hc-brand-surface {
     background:
       radial-gradient(circle at 28% 0%, color-mix(in oklab, var(--primary) 48%, transparent), transparent 16rem),
-      radial-gradient(circle at 110% 38%, oklch(0.42 0.16 220 / 0.34), transparent 15rem),
+      radial-gradient(circle at 110% 38%, var(--brand-glow), transparent 15rem),
       linear-gradient(180deg, color-mix(in oklab, var(--sidebar) 78%, var(--primary) 22%), var(--sidebar) 58%),
       var(--sidebar);
   }

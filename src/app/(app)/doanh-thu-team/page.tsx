@@ -17,7 +17,7 @@ import { pct, TheSo, ThanhDat } from "@/components/sale-page-ui";
 import { cn } from "@/lib/utils";
 import { QuanLyTeam } from "./quan-ly-team";
 
-export const metadata = { title: "Doanh thu team · HC CRM" };
+export const metadata = { title: "Doanh thu team · Hương Chất Kids - CRM" };
 
 /**
  * DOANH THU TEAM (01/10/2026). Sale page: tổng doanh thu team MÌNH + từng người trong

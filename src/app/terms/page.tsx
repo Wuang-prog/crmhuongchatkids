@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 // Trang CÔNG KHAI — điều khoản dịch vụ cho ứng dụng Facebook. URL cũ
 // app.daiquanmedia.com/terms.html trả 404 nên Meta báo thiếu chi tiết khi lên Live.
 export const metadata: Metadata = {
-  title: "Điều khoản dịch vụ · HC CRM",
+  title: "Điều khoản dịch vụ · Hương Chất Kids - CRM",
   robots: { index: false },
 };
 

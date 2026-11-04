@@ -5,7 +5,7 @@ import { requireUser } from "@/lib/auth";
 import { getProjectsForUser, requireRolePage } from "@/lib/scope";
 import { UsersClient } from "./users-client";
 
-export const metadata = { title: "Người dùng · HC CRM" };
+export const metadata = { title: "Người dùng · Hương Chất Kids - CRM" };
 
 export default async function UsersPage() {
   const actor = await requireUser();

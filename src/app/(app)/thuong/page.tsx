@@ -43,7 +43,7 @@ import { TongKetThuongPhat } from "@/components/tong-ket-thuong-phat";
 const maSpCua = (ds: NhiemVu[]) =>
   ds.filter((n) => n.chiTieu === "san_pham" && n.sanPhamId).map((n) => n.sanPhamId!);
 
-export const metadata = { title: "Thưởng · HC CRM" };
+export const metadata = { title: "Thưởng · Hương Chất Kids - CRM" };
 
 /**
  * TAB THƯỞNG (04/10/2026 — chủ: "thưởng cho từng sale nếu làm tốt, quy ra điểm 100k = 100

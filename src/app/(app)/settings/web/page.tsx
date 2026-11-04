@@ -6,7 +6,7 @@ import { duAnWeb } from "@/lib/web-ket-noi-db";
 import { docNhipCron } from "@/lib/cron-heartbeat";
 import { formatDateTime } from "@/lib/format";
 
-export const metadata = { title: "Kết nối web · HC CRM" };
+export const metadata = { title: "Kết nối web · Hương Chất Kids - CRM" };
 
 const CRM = (process.env.APP_URL || "https://crm.huongchatkids.com").replace(/\/$/, "");
 

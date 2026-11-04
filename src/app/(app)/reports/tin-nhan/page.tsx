@@ -22,7 +22,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
-export const metadata = { title: "Phễu tin nhắn · HC CRM" };
+export const metadata = { title: "Phễu tin nhắn · Hương Chất Kids - CRM" };
 
 // ════════════════════════════════════════════════════════════════════════════
 // PHỄU TIN NHẮN — tiền quảng cáo → hội thoại → khách để lại SĐT → lead → chốt → tiền.

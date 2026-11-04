@@ -24,7 +24,7 @@ import { NoProject } from "@/components/no-project";
 import { KyLocForm } from "@/components/ky-loc-form";
 import { BangSanPham, pct, TheSo } from "@/components/sale-page-ui";
 
-export const metadata = { title: "Dashboard CSKH · HC CRM" };
+export const metadata = { title: "Dashboard CSKH · Hương Chất Kids - CRM" };
 
 /**
  * DASHBOARD CSKH (02/10/2026 — chủ: "Đối với tài khoản CSKH: Dashboard doanh thu theo ngày,

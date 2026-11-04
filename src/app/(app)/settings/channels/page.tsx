@@ -29,7 +29,7 @@ import { Button } from "@/components/ui/button";
 import { SectionLabel } from "@/components/section-label";
 import { NoProject } from "@/components/no-project";
 
-export const metadata = { title: "Kênh chat · HC CRM" };
+export const metadata = { title: "Kênh chat · Hương Chất Kids - CRM" };
 
 const LOI: Record<string, string> = {
   chua_cau_hinh_zalo:

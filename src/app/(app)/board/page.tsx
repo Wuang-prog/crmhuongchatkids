@@ -13,7 +13,7 @@ import { BoardClient, type BoardLead } from "./board-client";
 import { NoProject } from "@/components/no-project";
 import { locKhachLamViec } from "@/lib/khach-an";
 
-export const metadata = { title: "Kanban · HC CRM" };
+export const metadata = { title: "Kanban · Hương Chất Kids - CRM" };
 
 const BOARD_LIMIT = 300;
 

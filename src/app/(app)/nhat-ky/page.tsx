@@ -19,7 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
-export const metadata = { title: "Nhật ký làm việc · HC CRM" };
+export const metadata = { title: "Nhật ký làm việc · Hương Chất Kids - CRM" };
 
 const TEN_LOAI: Record<string, string> = {
   note: "Ghi chú",

@@ -7,7 +7,7 @@ import { PageHeader } from "@/components/page-header";
 import { NoProject } from "@/components/no-project";
 import { HoanTienClient } from "./hoan-tien-client";
 
-export const metadata = { title: "Hoàn tiền · HC CRM" };
+export const metadata = { title: "Hoàn tiền · Hương Chất Kids - CRM" };
 
 /**
  * HOÀN TIỀN (10/10/2026) — Sale gửi → Kho nhận hàng hoàn (bỏ qua khi chỉ hoàn tiền) → Kế toán

@@ -8,7 +8,7 @@ import { PageHeader } from "@/components/page-header";
 import { VAI_TRO_CD } from "../vai-tro";
 import { KhachChienDichClient } from "./khach-client";
 
-export const metadata = { title: "Chiến dịch Resale · HC CRM" };
+export const metadata = { title: "Chiến dịch Resale · Hương Chất Kids - CRM" };
 
 export default async function ChiTietChienDichPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();

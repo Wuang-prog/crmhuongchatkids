@@ -83,6 +83,8 @@ export const users = pgTable("users", {
   username: text("username").notNull().unique(),
   passwordHash: text("password_hash").notNull(),
   displayName: text("display_name").notNull(),
+  /** Giao diện cá nhân (lib/giao-dien.ts); null = Mặc định. */
+  giaoDien: text("giao_dien"),
   role: userRole("role").notNull().default("sale"),
   active: boolean("active").notNull().default(true),
   // THU HỒI PHIÊN: token mang theo epoch lúc đăng nhập; đổi mật khẩu → tăng số này →

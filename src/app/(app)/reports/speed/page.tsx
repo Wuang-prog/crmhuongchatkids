@@ -33,7 +33,7 @@ import {
 } from "@/components/ui/table";
 import { NoProject } from "@/components/no-project";
 
-export const metadata = { title: "Tốc độ gọi lead · HC CRM" };
+export const metadata = { title: "Tốc độ gọi lead · Hương Chất Kids - CRM" };
 
 type SP = { period?: string; from?: string; to?: string };
 

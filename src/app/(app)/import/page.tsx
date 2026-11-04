@@ -4,7 +4,7 @@ import { getProjectsForUser, requireRolePage } from "@/lib/scope";
 import { PageHeader } from "@/components/page-header";
 import { ImportClient } from "./import-client";
 
-export const metadata = { title: "Import CSV · HC CRM" };
+export const metadata = { title: "Import CSV · Hương Chất Kids - CRM" };
 
 export default async function ImportPage() {
   const user = await requireUser();

@@ -12,7 +12,7 @@ import { NoProject } from "@/components/no-project";
 import { StatTile } from "@/components/stat-tile";
 import { PhatClient, XoaPhatNut } from "./phat-client";
 
-export const metadata = { title: "Phạt · HC CRM" };
+export const metadata = { title: "Phạt · Hương Chất Kids - CRM" };
 
 /**
  * PHẠT (14/10/2026 — chủ: "tab Phạt trong phần vận hành để tôi có thể trừ điểm nhân sự nếu làm

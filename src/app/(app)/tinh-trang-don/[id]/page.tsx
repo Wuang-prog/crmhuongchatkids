@@ -17,7 +17,7 @@ import { NutCapNhatNhanh } from "./nut-cap-nhat";
 import { Suspense } from "react";
 import { HanhTrinhDonNhanh } from "./hanh-trinh";
 
-export const metadata = { title: "Chi tiết đơn · HC CRM" };
+export const metadata = { title: "Chi tiết đơn · Hương Chất Kids - CRM" };
 
 const MAU: Record<string, string> = {
   cho_xac_nhan: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200",

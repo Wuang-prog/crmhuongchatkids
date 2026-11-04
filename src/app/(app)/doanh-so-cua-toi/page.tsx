@@ -29,7 +29,7 @@ import { Button } from "@/components/ui/button";
 import { vnDateString } from "@/lib/format";
 import { laDoiPage } from "@/lib/vai-tro";
 
-export const metadata = { title: "Doanh số của tôi · HC CRM" };
+export const metadata = { title: "Doanh số của tôi · Hương Chất Kids - CRM" };
 
 /**
  * DOANH SỐ BẢN THÂN cho CSKH/sale (21/09/2026 — chủ: tài khoản CSKH cần "hiển thị …

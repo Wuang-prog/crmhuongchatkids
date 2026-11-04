@@ -34,7 +34,7 @@ import {
 } from "@/components/ui/table";
 import { NoProject } from "@/components/no-project";
 
-export const metadata = { title: "Thưởng resale · HC CRM" };
+export const metadata = { title: "Thưởng resale · Hương Chất Kids - CRM" };
 
 type Filters = { from?: string; to?: string };
 

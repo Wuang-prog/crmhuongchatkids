@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { BellRing, ChevronDown, IdCard, KeyRound, LogOut } from "lucide-react";
+import { BellRing, ChevronDown, IdCard, KeyRound, LogOut, Palette } from "lucide-react";
 import { logout } from "@/app/login/actions";
 import { ChangePasswordDialog } from "@/components/change-password-dialog";
 import { HoSoCaNhanDialog } from "@/components/ho-so-ca-nhan-dialog";
+import { GiaoDienDialog } from "@/components/giao-dien-dialog";
 import { UserAvatar } from "@/components/user-avatar";
 import {
   DropdownMenu,
@@ -26,6 +27,7 @@ export function AccountMenu({
 }) {
   const [pwOpen, setPwOpen] = useState(false);
   const [hsOpen, setHsOpen] = useState(false);
+  const [gdOpen, setGdOpen] = useState(false);
 
   return (
     <>
@@ -68,6 +70,16 @@ export function AccountMenu({
             <IdCard />
             Hồ sơ cá nhân
           </DropdownMenuItem>
+          {/* Giao diện cá nhân (05/11/2026) — chủ đề thiên nhiên, lưu theo tài khoản. */}
+          <DropdownMenuItem
+            onSelect={(e: Event) => {
+              e.preventDefault();
+              setGdOpen(true);
+            }}
+          >
+            <Palette />
+            Đổi giao diện
+          </DropdownMenuItem>
           <DropdownMenuItem
             onSelect={(e: Event) => {
               e.preventDefault();
@@ -92,6 +104,7 @@ export function AccountMenu({
 
       <ChangePasswordDialog open={pwOpen} onOpenChange={setPwOpen} hideTrigger />
       <HoSoCaNhanDialog open={hsOpen} onOpenChange={setHsOpen} />
+      <GiaoDienDialog open={gdOpen} onOpenChange={setGdOpen} />
     </>
   );
 }

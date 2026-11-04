@@ -12,7 +12,7 @@ export async function POST() {
       {
         userId: user.id,
         noiDung: {
-          tieuDe: "🔔 HC CRM — thông báo thử",
+          tieuDe: "🔔 Hương Chất Kids - CRM — thông báo thử",
           noiDung: `Chào ${user.displayName}, máy này đã nhận được thông báo.`,
           url: "/thong-bao",
           tag: "thu",

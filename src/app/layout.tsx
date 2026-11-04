@@ -22,8 +22,8 @@ const mono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "HC CRM",
-  description: "CRM quản lý lead telesale",
+  title: "Hương Chất Kids - CRM",
+  description: "Phần mềm quản lý khách hàng chuyên nghiệp",
   icons: {
     icon: "/icons/icon-192.png",
     apple: "/icons/apple-touch-icon.png",

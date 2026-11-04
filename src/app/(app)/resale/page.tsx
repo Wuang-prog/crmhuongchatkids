@@ -80,7 +80,7 @@ import { NoProject } from "@/components/no-project";
 import { HangThanhVienBadge } from "@/components/hang-thanh-vien-badge";
 import { locKhachLamViec } from "@/lib/khach-an";
 
-export const metadata = { title: "Chăm sóc sau bán · HC CRM" };
+export const metadata = { title: "Chăm sóc sau bán · Hương Chất Kids - CRM" };
 
 type Filters = {
   from?: string;

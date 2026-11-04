@@ -43,7 +43,7 @@ import {
 } from "@/components/ui/table";
 import { NoProject } from "@/components/no-project";
 
-export const metadata = { title: "Báo cáo tháng · HC CRM" };
+export const metadata = { title: "Báo cáo tháng · Hương Chất Kids - CRM" };
 
 const MONTHS = 12;
 

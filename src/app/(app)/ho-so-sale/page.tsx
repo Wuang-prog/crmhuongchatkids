@@ -12,7 +12,7 @@ import { KyLocForm } from "@/components/ky-loc-form";
 import { pct } from "@/components/sale-page-ui";
 import { cn } from "@/lib/utils";
 
-export const metadata = { title: "Hồ sơ Sale · HC CRM" };
+export const metadata = { title: "Hồ sơ Sale · Hương Chất Kids - CRM" };
 
 /**
  * TAB SALE — HỒ SƠ NHÂN VIÊN (02/10/2026 — chủ: "Đối với tài khoản admin: tạo 1 tab Sale, mỗi

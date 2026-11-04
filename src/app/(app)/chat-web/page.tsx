@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 import { KhungChat } from "./khung-chat";
 import { LichSuDonChat } from "./lich-su-don";
 
-export const metadata = { title: "Chat Website · HC CRM" };
+export const metadata = { title: "Chat Website · Hương Chất Kids - CRM" };
 
 /** Badge trạng thái đơn trong danh sách (30/10/2026) — 2 màu nhấn, còn lại màu phụ cho đỡ rối. */
 const MAU_DON: Record<TrangThaiDonChat["loai"], string> = {

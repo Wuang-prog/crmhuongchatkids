@@ -14,7 +14,7 @@ import { KyLocForm } from "@/components/ky-loc-form";
 import { BangSanPham, pct, TheSo, ThanhDat } from "@/components/sale-page-ui";
 import { DonKhongTinh } from "@/components/don-khong-tinh";
 
-export const metadata = { title: "Dashboard Sale · HC CRM" };
+export const metadata = { title: "Dashboard Sale · Hương Chất Kids - CRM" };
 
 /**
  * DASHBOARD SALE PAGE (01/10/2026 — chủ: "Doanh thu, Mục tiêu, Đạt (%), Số tin nhắn nhận,

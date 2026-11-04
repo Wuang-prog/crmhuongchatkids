@@ -19,7 +19,7 @@ import {
 import { NoProject } from "@/components/no-project";
 import { hideWholesaleCond } from "@/lib/wholesale";
 
-export const metadata = { title: "Data theo tháng gốc · HC CRM" };
+export const metadata = { title: "Data theo tháng gốc · Hương Chất Kids - CRM" };
 
 type Xem = "data" | "chot" | "ds" | "tile";
 const CHE_DO: { key: Xem; nhan: string }[] = [

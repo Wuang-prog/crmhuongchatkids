@@ -7,6 +7,7 @@ import { hashPassword, requireUser, verifyPassword } from "@/lib/auth";
 import { clearFails, isRateLimited, recordFail } from "@/lib/rate-limit";
 import { decryptSecret, encryptSecret, isAdsCryptoReady } from "@/lib/crypto";
 import { kiemHoSo } from "@/lib/ho-so-ca-nhan";
+import { GIAO_DIEN_MAC_DINH, laGiaoDien } from "@/lib/giao-dien";
 import { cookies } from "next/headers";
 import {
   SESSION_COOKIE,
@@ -115,6 +116,17 @@ export async function luuHoSoCuaToi(input: { ngaySinh: string; diaChi: string; c
       cccdCipher: kq.hoSo.cccd ? encryptSecret(kq.hoSo.cccd) : null,
       hoSoLuc: new Date(),
     })
+    .where(eq(users.id, u.id));
+  return { ok: true };
+}
+
+/** Lưu giao diện cá nhân (05/11/2026) — chỉ của chính mình; mọi vai trò đều đổi được. */
+export async function luuGiaoDien(id: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const u = await requireUser();
+  if (!laGiaoDien(id)) return { ok: false, error: "Giao diện không hợp lệ." };
+  await db
+    .update(users)
+    .set({ giaoDien: id === GIAO_DIEN_MAC_DINH ? null : id })
     .where(eq(users.id, u.id));
   return { ok: true };
 }

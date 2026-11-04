@@ -37,7 +37,7 @@ import { HANG_KHACH_LOC } from "@/lib/hang-khach";
 import { thongKeMuaTheoLead } from "@/lib/ho-so-khach";
 import { xemTienLead, xemToanBoDon } from "@/lib/pham-vi-don";
 
-export const metadata = { title: "Danh sách lead · HC CRM" };
+export const metadata = { title: "Danh sách lead · Hương Chất Kids - CRM" };
 
 const PAGE_SIZE = 20;
 

@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 // ứng dụng Facebook lên chế độ Chính thức — Meta tự tải trang này về kiểm; URL cũ
 // app.daiquanmedia.com/privacy.html trả 404 nên Meta báo "URL không hợp lệ".
 export const metadata: Metadata = {
-  title: "Chính sách quyền riêng tư · HC CRM",
+  title: "Chính sách quyền riêng tư · Hương Chất Kids - CRM",
   robots: { index: false },
 };
 

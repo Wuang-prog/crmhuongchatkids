@@ -13,7 +13,7 @@ import { RecallClient } from "./recall-client";
 import { NoProject } from "@/components/no-project";
 import { locKhachLamViec } from "@/lib/khach-an";
 
-export const metadata = { title: "Thu hồi & chia lại · HC CRM" };
+export const metadata = { title: "Thu hồi & chia lại · Hương Chất Kids - CRM" };
 
 export default async function RecallPage() {
   const user = await requireUser();

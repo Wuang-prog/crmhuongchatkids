@@ -15,7 +15,7 @@ import { GhiChuNhanh } from "@/components/ghi-chu-nhanh";
 import { cn } from "@/lib/utils";
 import { ChonSanPham } from "./chon-san-pham";
 
-export const metadata = { title: "Khách theo sản phẩm · HC CRM" };
+export const metadata = { title: "Khách theo sản phẩm · Hương Chất Kids - CRM" };
 
 const ngay = (iso: string) => new Date(iso).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Asia/Ho_Chi_Minh" });
 const soNgay = (iso: string) => Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 86_400_000));

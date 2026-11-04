@@ -2,9 +2,10 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "HC CRM",
-    short_name: "HC CRM",
-    description: "CRM quản lý lead telesale",
+    name: "Hương Chất Kids - CRM",
+    // Tên dưới biểu tượng điện thoại: hiện được khoảng 12 ký tự.
+    short_name: "HC Kids CRM",
+    description: "Phần mềm quản lý khách hàng chuyên nghiệp",
     start_url: "/",
     display: "standalone",
     background_color: "#f8fafd",

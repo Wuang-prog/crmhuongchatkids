@@ -23,7 +23,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { NoProject } from "@/components/no-project";
 
-export const metadata = { title: "Bảng xếp hạng · HC CRM" };
+export const metadata = { title: "Bảng xếp hạng · Hương Chất Kids - CRM" };
 
 const TOP = 10;
 

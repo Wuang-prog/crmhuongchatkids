@@ -27,7 +27,7 @@ import { dsCapThung } from "@/lib/kho-mo-thung";
 import { dsDaNhanHoan, dsDonHoan, type DonHoan } from "@/lib/kho-hoan";
 import { tenTrangThaiNhanh } from "@/lib/nhanh-trang-thai";
 
-export const metadata = { title: "Kho · HC CRM" };
+export const metadata = { title: "Kho · Hương Chất Kids - CRM" };
 
 /**
  * KHO TỔNG (01/10/2026 — vai trò `kho`, chủ chọn "Đơn + tồn kho, không doanh thu").

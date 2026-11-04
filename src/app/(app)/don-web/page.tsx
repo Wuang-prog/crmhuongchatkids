@@ -16,7 +16,7 @@ import { vanBanCopyDonWeb } from "@/lib/don-web-thuan";
 import { SuaXoaDonWeb } from "./sua-xoa-don-web";
 import { NutCopyDon } from "./nut-copy-don";
 
-export const metadata = { title: "Đơn website · HC CRM" };
+export const metadata = { title: "Đơn website · Hương Chất Kids - CRM" };
 
 type Loc = "tat_ca" | "chua" | "da_len" | "goi_lai";
 

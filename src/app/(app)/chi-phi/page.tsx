@@ -19,7 +19,7 @@ import { ChiPhiForm, GiaVonForm, NutXoaChiPhi } from "./chi-phi-client";
 import { laVanPhong } from "@/lib/vai-tro";
 import { cn } from "@/lib/utils";
 
-export const metadata = { title: "Marketing · chi phí · HC CRM" };
+export const metadata = { title: "Marketing · chi phí · Hương Chất Kids - CRM" };
 
 type SP = { period?: string; from?: string; to?: string };
 

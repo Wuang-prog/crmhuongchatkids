@@ -36,7 +36,7 @@ import { NoProject } from "@/components/no-project";
 import { canSeeWholesale, hideWholesaleCond } from "@/lib/wholesale";
 import { khoaCuaHang } from "@/lib/nhanh-cred";
 
-export const metadata = { title: "Báo cáo sản phẩm · HC CRM" };
+export const metadata = { title: "Báo cáo sản phẩm · Hương Chất Kids - CRM" };
 
 type SP = { period?: string; from?: string; to?: string };
 
