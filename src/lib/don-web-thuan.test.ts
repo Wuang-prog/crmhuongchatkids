@@ -5,22 +5,48 @@ const goc = { ma: "HCK1", ten: "A", sdt: "0900000000", diaChi: "", loai: "quick"
 
 describe("copy chi tiết đơn web", () => {
   const don = { ma: "HCK9", sdt: "0981684404", tong: 225000 };
-  it("tách STT khỏi tên, gộp sản phẩm + quà, tổng thu", () => {
+  const ctGoc = { qua: "", thanhToan: "cod", diaChi: "", phiShip: 0, giam: 0 };
+  it("đủ STT, tên, SĐT, địa chỉ, đơn giá từng SP, quà, giảm, ship, tổng thu", () => {
     expect(
       vanBanCopyDonWeb({
         ...don,
         ten: "WEB2026/000044 Nguyễn anh huy",
-        chiTiet: { sanPham: [{ ten: "Hexacare", sl: 1, gia: 195000 }, { ten: "D3K2", sl: 2, gia: 1 }], qua: "Bình", thanhToan: "cod" },
+        chiTiet: {
+          sanPham: [{ ten: "Hexacare", sl: 1, gia: 195000 }, { ten: "D3K2", sl: 2, gia: 1000 }],
+          qua: "Bình",
+          thanhToan: "cod",
+          diaChi: "Số 141 Bắc Ninh",
+          phiShip: 30000,
+          giam: 2000,
+        },
       }),
     ).toBe(
-      "STT đơn: WEB2026/000044\nKhách hàng: Nguyễn anh huy\nSĐT: 0981684404\nNội dung đơn: Hexacare × 1; D3K2 × 2; quà: Bình\nTổng thu: 225.000 đ",
+      [
+        "STT đơn: WEB2026/000044",
+        "Khách hàng: Nguyễn anh huy",
+        "SĐT: 0981684404",
+        "Địa chỉ: Số 141 Bắc Ninh",
+        "Nội dung đơn:",
+        "- Hexacare × 1 | đơn giá 195.000 đ",
+        "- D3K2 × 2 | đơn giá 1.000 đ",
+        "- Quà: Bình",
+        "Giảm giá: 2.000 đ",
+        "Phí ship: 30.000 đ",
+        "Tổng thu: 225.000 đ",
+      ].join("\n"),
     );
   });
-  it("tên không có tiền tố → STT là mã HCK; chuyển khoản ghi rõ; không đọc được SP → dùng ghi chú", () => {
-    const t = vanBanCopyDonWeb({ ...don, ten: "Lan", ghiChu: "🌐 ĐƠN WEB", chiTiet: { sanPham: [], qua: "", thanhToan: "bank" } });
+  it("không có phí ship → ghi Miễn phí; địa chỉ lấy từ hồ sơ khi đơn không có", () => {
+    const t = vanBanCopyDonWeb({ ...don, ten: "Lan", diaChi: "Hà Nội", chiTiet: { ...ctGoc, sanPham: [{ ten: "A", sl: 1, gia: 5 }] } });
+    expect(t).toContain("Phí ship: Miễn phí");
+    expect(t).toContain("Địa chỉ: Hà Nội");
+  });
+  it("tên không có tiền tố → STT là mã HCK; chuyển khoản ghi rõ; không đọc được SP → dùng ghi chú, không khẳng định miễn ship", () => {
+    const t = vanBanCopyDonWeb({ ...don, ten: "Lan", ghiChu: "🌐 ĐƠN WEB", chiTiet: { ...ctGoc, sanPham: [], thanhToan: "bank" } });
     expect(t).toContain("STT đơn: HCK9\nKhách hàng: Lan");
-    expect(t).toContain("Nội dung đơn: ĐƠN WEB");
+    expect(t).toContain("Nội dung đơn:\nĐƠN WEB");
     expect(t).toContain("(khách chọn chuyển khoản)");
+    expect(t).not.toContain("Phí ship");
   });
 });
 

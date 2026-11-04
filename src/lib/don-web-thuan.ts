@@ -64,29 +64,42 @@ export function docGhiChuDonWeb(
  * VĂN BẢN COPY MỘT ĐƠN WEB (04/11/2026 — chủ: "copy chi tiết đơn bao gồm: STT đơn, tên khách hàng, số điện
  * thoại, nội dung đơn, tổng thu bao nhiêu"). STT nằm ở đầu tên hồ sơ ("WEB2026/000044 Nguyễn anh huy");
  * hồ sơ không có tiền tố đó thì dùng mã HCK. Đơn cũ không đọc được sản phẩm → dùng nguyên ghi chú.
+ * + địa chỉ, đơn giá từng SP, phí ship (chủ bổ sung cùng ngày); có giảm giá thì ghi để cộng khớp tổng thu.
  */
 export function vanBanCopyDonWeb(d: {
   ma: string;
   ten: string;
   sdt: string;
+  diaChi?: string | null;
   tong: number;
   ghiChu?: string | null;
-  chiTiet: Pick<DonWeb, "sanPham" | "qua" | "thanhToan"> | null;
+  chiTiet: Pick<DonWeb, "sanPham" | "qua" | "thanhToan" | "diaChi" | "phiShip" | "giam"> | null;
 }): string {
+  const tien = (n: number) => `${n.toLocaleString("vi-VN")} đ`;
   const m = d.ten.trim().match(/^(WEB\d+\/\d+)\s+(.*)$/i);
   const stt = m ? m[1] : d.ma || "—";
   const ten = m ? m[2] : d.ten.trim();
-  const sp = d.chiTiet?.sanPham ?? [];
-  const noiDung = sp.length ? sp.map((x) => `${x.ten} × ${x.sl}`) : [(d.ghiChu ?? "").replace(/^🌐\s*/, "").trim() || "—"];
-  const qua = d.chiTiet?.qua?.trim();
+  const ct = d.chiTiet;
+  const sp = ct?.sanPham ?? [];
+  const noiDung = sp.length
+    ? sp.map((x) => `- ${x.ten} × ${x.sl}${x.gia ? ` | đơn giá ${tien(x.gia)}` : ""}`)
+    : [(d.ghiChu ?? "").replace(/^🌐\s*/, "").trim() || "—"];
+  const qua = ct?.qua?.trim();
+  const diaChi = ct?.diaChi?.trim() || d.diaChi?.trim() || "—";
   // Khách chọn chuyển khoản thì số này không phải COD shipper thu — ghi rõ để khỏi hiểu nhầm.
-  const ck = d.chiTiet?.thanhToan === "bank" ? " (khách chọn chuyển khoản)" : "";
+  const ck = ct?.thanhToan === "bank" ? " (khách chọn chuyển khoản)" : "";
   return [
     `STT đơn: ${stt}`,
     `Khách hàng: ${ten}`,
     `SĐT: ${d.sdt}`,
-    `Nội dung đơn: ${noiDung.join("; ")}${qua ? `; quà: ${qua}` : ""}`,
-    `Tổng thu: ${d.tong.toLocaleString("vi-VN")} đ${ck}`,
+    `Địa chỉ: ${diaChi}`,
+    "Nội dung đơn:",
+    ...noiDung,
+    ...(qua ? [`- Quà: ${qua}`] : []),
+    ...(ct?.giam ? [`Giảm giá: ${tien(ct.giam)}`] : []),
+    // Chỉ khi đọc được sản phẩm: đơn cũ không đọc được thì phí ship = 0 không có nghĩa là miễn ship.
+    ...(sp.length ? [`Phí ship: ${ct?.phiShip ? tien(ct.phiShip) : "Miễn phí"}`] : []),
+    `Tổng thu: ${tien(d.tong)}${ck}`,
   ].join("\n");
 }
 
