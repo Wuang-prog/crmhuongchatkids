@@ -98,18 +98,29 @@ export type SoLieuCrm = { nhap: number; daGiao: number; dangXuLy: number };
 /** Số liệu tồn CRM theo id SP Nhanh (chuỗi). */
 export async function soLieuKhoCrm(khoa: string, jobIds: number[], mocLuc: string): Promise<Map<string, SoLieuCrm>> {
   const r = await db.execute<{ id: string; nhap: string; da_giao: string; dang: string }>(sql`
-    with nhap as (
-      select nhanh_product_id::text as id, sum(sl) as sl from kho_nhap where khoa = ${khoa} and luc >= ${mocLuc}::timestamptz group by 1
+    with td as (
+      -- TỒN ĐẦU THEO NGÀY (05/11/2026, lib/kho-nhap-dau.ts): mã có tồn đầu chỉ tính nhập / xuất TỪ 0h ngày đó (giờ VN).
+      select nhanh_product_id::text as id, sl, (ngay::timestamp at time zone 'Asia/Ho_Chi_Minh') as tu from kho_ton_dau where khoa = ${khoa}
+    ), nhap as (
+      select k.nhanh_product_id::text as id, sum(k.sl) as sl
+      from kho_nhap k left join td on td.id = k.nhanh_product_id::text
+      where k.khoa = ${khoa} and k.luc >= ${mocLuc}::timestamptz and (td.tu is null or k.luc >= td.tu)
+      group by 1
     ), giao as (
-      select id, sum(sl) as sl from (
-        select ${maDongSql("p")} as id, ${slDongSql("p")} as sl
+      select x.id, sum(x.sl) as sl from (
+        -- lúc xuất: dòng thường = lúc ghi sổ (khi đóng gói). Dòng cho_giao đều ghi cùng ngày 02/11 nên lấy giờ đóng gói trên đơn.
+        select ${maDongSql("p")} as id, ${slDongSql("p")} as sl,
+               case when g.cho_giao then coalesce(to_timestamp(nullif(nullif(s.raw_response->'info'->>'packedAt', ''), '0')::bigint), s.created_at) else g.luc end as luc
         from kho_don_giao g join shipping_orders s on g.nguon = 'don' and s.id = g.don_id, jsonb_array_elements(${dongSpSql("s")}) p
         where g.khoa = ${khoa} and g.truoc_moc = false and ${dangTru("s.nhanh_trang_thai", "s.status")}
         union all
-        select p->>'id', coalesce((p->>'sl')::numeric, 0)
+        select p->>'id', coalesce((p->>'sl')::numeric, 0),
+               case when g.cho_giao then d.tao_luc else g.luc end
         from kho_don_giao g join don_san d on g.nguon = 'san' and d.id = g.don_id, jsonb_array_elements(d.san_pham) p
         where g.khoa = ${khoa} and g.truoc_moc = false and ${dangTru("d.trang_thai_nhanh", "d.trang_thai")}
-      ) x where id is not null group by id
+      ) x left join td on td.id = x.id
+      where x.id is not null and (td.tu is null or x.luc >= td.tu)
+      group by x.id
     ), dang as (
       select id, sum(sl) as sl from (
         select ${maDongSql("p")} as id, ${slDongSql("p")} as sl
@@ -126,8 +137,9 @@ export async function soLieuKhoCrm(khoa: string, jobIds: number[], mocLuc: strin
           and not exists (select 1 from kho_don_giao g where g.khoa = ${khoa} and g.nguon = 'san' and g.don_id = d.id and not g.cho_giao)
       ) x where id is not null group by id
     )
-    select coalesce(n.id, g.id, d.id) as id, coalesce(n.sl, 0) as nhap, coalesce(g.sl, 0) as da_giao, coalesce(d.sl, 0) as dang
-    from nhap n full join giao g on g.id = n.id full join dang d on d.id = coalesce(n.id, g.id)`);
+    select coalesce(n.id, g.id, d.id, t.id) as id, coalesce(n.sl, 0) + coalesce(t.sl, 0) as nhap, coalesce(g.sl, 0) as da_giao, coalesce(d.sl, 0) as dang
+    from nhap n full join giao g on g.id = n.id full join dang d on d.id = coalesce(n.id, g.id)
+    full join td t on t.id = coalesce(n.id, g.id, d.id)`);
   return new Map(r.rows.map((x) => [String(x.id), { nhap: Number(x.nhap) || 0, daGiao: Number(x.da_giao) || 0, dangXuLy: Number(x.dang) || 0 }]));
 }
 
@@ -135,6 +147,7 @@ export async function soLieuKhoCrm(khoa: string, jobIds: number[], mocLuc: strin
 export async function resetKho(khoa: string, jobIds: number[], userId: number): Promise<void> {
   await db.transaction(async (tx) => {
     await tx.execute(sql`delete from kho_don_giao where khoa = ${khoa}`);
+    await tx.execute(sql`delete from kho_ton_dau where khoa = ${khoa}`);
     await tx.execute(sql`
       insert into kho_moc (khoa, moc_luc, boi) values (${khoa}, now(), ${userId})
       on conflict (khoa) do update set moc_luc = excluded.moc_luc, boi = excluded.boi`);

@@ -33,6 +33,9 @@ export const HUONG_DAN_CRM = `
 - SIMI AI: nút góc dưới bên phải, hỏi bằng chữ hoặc gửi ảnh sản phẩm (nút ảnh, hoặc dán ảnh vào ô nhập). Có thể sai nên phải kiểm tra lại trước khi tư vấn.
 - Thẻ khách: bấm thẻ để dán, bấm lại để gỡ. Lọc theo thẻ ở trang Lead.
 
+# KHO
+- Tồn đầu & phiếu nhập: Kho, tab Tồn đầu & phiếu nhập (admin, quản lý, kho). Nhập tồn đầu từng mã hoặc từ Excel, chọn được ngày trước đó; tồn tính từ ngày tồn đầu. Hàng đã có phiếu nhập trên Nhanh thì không lập lại phiếu trong CRM.
+
 # TÀI KHOẢN
 - Bấm tên tài khoản góc trên: Thông báo trên điện thoại, Hồ sơ cá nhân, Đổi giao diện (chọn màu theo chủ đề thiên nhiên), Đổi mật khẩu, Đăng xuất.
 - Quên mật khẩu: nhờ quản lý đặt lại ở mục Người dùng.

@@ -11,6 +11,9 @@ import { getProjectsForUser } from "@/lib/scope";
 import { cuaHangCuaJob, jobCungCuaHang } from "@/lib/kho";
 import { layMocKho, soLieuKhoCrm, themNhapLo } from "@/lib/kho-crm";
 import { docBangNhapKho, type DongFile, type SpDanhMuc } from "@/lib/kho-nhap-file";
+import { ghiTonDau } from "@/lib/kho-nhap-dau";
+import { loiNgayKho } from "@/lib/kho-nhap-dau-thuan";
+import { vnDateString } from "@/lib/format";
 
 // ════════════════════════════════════════════════════════════════════════════
 // NHẬP KHO BẰNG FILE EXCEL (19/10/2026 — chủ: "cho phép nhập kho tồn bằng file excel"). Admin / QL /
@@ -21,7 +24,7 @@ import { docBangNhapKho, type DongFile, type SpDanhMuc } from "@/lib/kho-nhap-fi
 // Phần chênh âm (giảm tồn) chỉ admin. Không ghi gì sang Nhanh. admin_audit ghi tên file + số dòng.
 // ════════════════════════════════════════════════════════════════════════════
 
-export type CheDoNhap = "cong" | "dat";
+export type CheDoNhap = "cong" | "dat" | "ton_dau";
 export type DongXemTruoc = DongFile & { tonHienTai: number; ghi: number };
 type KetQuaXem = { ok: true; dong: DongXemTruoc[]; tenFile: string } | { ok: false; loi: string };
 
@@ -93,6 +96,7 @@ async function tinhGhi(
     if (d.loi || d.sl == null) return { ...d, tonHienTai, ghi: 0 };
     const ghi = cheDo === "dat" ? d.sl - tonHienTai : d.sl;
     let loi: string | null = null;
+    if (cheDo === "ton_dau") return { ...d, tonHienTai, ghi: d.sl < 0 ? 0 : d.sl, loi: d.sl < 0 ? "Tồn đầu không được âm" : null };
     if (cheDo === "cong" && d.sl <= 0) loi = "Cộng thêm phải là số dương";
     else if (ghi < 0 && !laAdmin) loi = "Giảm tồn — chỉ admin được làm";
     return { ...d, tonHienTai, ghi: loi ? 0 : ghi, loi };
@@ -101,7 +105,8 @@ async function tinhGhi(
 
 export async function xemTruocNhapFile(fd: FormData): Promise<KetQuaXem> {
   const projectId = Number(fd.get("projectId"));
-  const cheDo: CheDoNhap = fd.get("cheDo") === "dat" ? "dat" : "cong";
+  const cheDoGui = fd.get("cheDo");
+  const cheDo: CheDoNhap = cheDoGui === "dat" || cheDoGui === "ton_dau" ? cheDoGui : "cong";
   const file = fd.get("file");
   const q = await quyen(projectId);
   if (!q) return { ok: false, loi: "Bạn không có quyền nhập kho job này." };
@@ -126,6 +131,8 @@ export async function xemTruocNhapFile(fd: FormData): Promise<KetQuaXem> {
 export async function xacNhanNhapFile(input: {
   projectId: number;
   cheDo: CheDoNhap;
+  /** Chỉ dùng khi cheDo = ton_dau. */
+  ngay?: string;
   tenFile: string;
   dong: { dong: number; nhanhId: number; sl: number; ghiChu: string }[];
 }): Promise<{ ok: true; soDong: number } | { ok: false; loi: string }> {
@@ -133,7 +140,7 @@ export async function xacNhanNhapFile(input: {
   if (!q) return { ok: false, loi: "Bạn không có quyền nhập kho job này." };
   const moc = await layMocKho(q.ch.khoa);
   if (!moc) return { ok: false, loi: "Cửa hàng chưa reset tồn kho." };
-  const cheDo: CheDoNhap = input.cheDo === "dat" ? "dat" : "cong";
+  const cheDo: CheDoNhap = input.cheDo === "dat" || input.cheDo === "ton_dau" ? input.cheDo : "cong";
   // Khớp lại với danh mục ở máy chủ — không tin dữ liệu trình duyệt gửi lên.
   const dm = new Map((await danhMuc(q.ch.khoa)).map((s) => [s.nhanhId, s]));
   const dong: DongFile[] = (input.dong ?? []).slice(0, 2000).map((d) => {
@@ -151,6 +158,24 @@ export async function xacNhanNhapFile(input: {
     };
   });
   const tinh = await tinhGhi(q.ch.khoa, moc.mocLuc, await jobCungCuaHang(q.ch.khoa), dong, cheDo, q.u.role === "admin");
+  if (cheDo === "ton_dau") {
+    const ngay = String(input.ngay ?? "");
+    const loiNgay = loiNgayKho(ngay, vnDateString(new Date(moc.mocLuc)), vnDateString());
+    if (loiNgay) return { ok: false, loi: loiNgay };
+    const hop = tinh.filter((d) => !d.loi && d.nhanhId && d.sl != null);
+    if (!hop.length) return { ok: false, loi: "Không có dòng hợp lệ." };
+    const tepTen = String(input.tenFile ?? "").slice(0, 120);
+    const soDong = await ghiTonDau(q.ch.khoa, hop.map((d) => ({ pid: d.nhanhId!, ngay, sl: d.sl!, giaTri: null, ghiChu: `Từ file ${tepTen}${d.ghiChu ? ` — ${d.ghiChu}` : ""}` })), q.u.id);
+    await db.insert(adminAudit).values({
+      actorUserId: q.u.id,
+      action: "ton_dau_file",
+      targetType: "project",
+      targetId: Number(input.projectId),
+      detail: { cuaHang: q.ch.khoa || "chung", tenFile: tepTen, ngay, soDong },
+    });
+    revalidatePath("/kho");
+    return { ok: true, soDong };
+  }
   const ghi = tinh.filter((d) => !d.loi && d.ghi !== 0 && d.nhanhId);
   if (!ghi.length) return { ok: false, loi: "Không có dòng nào cần ghi (đã đúng tồn hoặc đều lỗi)." };
   const tenFile = String(input.tenFile ?? "").slice(0, 120);

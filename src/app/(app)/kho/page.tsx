@@ -20,6 +20,11 @@ import { docSoHien, HienThem } from "@/components/hien-them";
 import { cuaHangCuaJob } from "@/lib/kho";
 import { dsButToan, layMocKho } from "@/lib/kho-crm";
 import { NhapKhoForm, NutResetKho, NutXoaNhap } from "./kho-client";
+import { dsPhieuNhap, dsTonDau } from "@/lib/kho-nhap-dau";
+import { PhieuNhapPanel, TonDauPanel } from "./nhap-dau-client";
+import { ClipboardPen } from "lucide-react";
+import { nhanhProducts } from "@/db/schema";
+import { and, asc, eq } from "drizzle-orm";
 import { NhapFileKho } from "./nhap-file-client";
 import { NutNhanHoan } from "./nhan-hoan-client";
 import { NutMoThung } from "./mo-thung-client";
@@ -61,7 +66,7 @@ export default async function KhoPage({
   const { project } = await getSelectedProject(user);
   if (!project) return <NoProject coTheTao={user.role === "admin"} />;
   const sp = await searchParams;
-  const tab = sp.tab === "don" ? "don" : sp.tab === "phieu" ? "phieu" : sp.tab === "hoan" ? "hoan" : "ton";
+  const tab = sp.tab === "don" ? "don" : sp.tab === "phieu" ? "phieu" : sp.tab === "hoan" ? "hoan" : sp.tab === "nhap" ? "nhap" : "ton";
   // GIÁ VỐN / GIÁ TRỊ TỒN / TIỀN PHIẾU NHẬP: CHỈ ADMIN (30/10/2026 — chủ: "giá vốn này chỉ tài khoản admin được
   // thấy còn các tài khoản khác không được nhìn"). Trước: mọi vai trò trừ kho. Ẩn bằng KHÔNG RENDER ở máy chủ.
   const xemTien = user.role === "admin";
@@ -95,6 +100,7 @@ export default async function KhoPage({
       <nav className="flex flex-wrap gap-1.5" aria-label="Chọn bảng">
         {[
           { k: "ton", nhan: "Tồn kho", Icon: PackageSearch },
+          { k: "nhap", nhan: "Tồn đầu & phiếu nhập", Icon: ClipboardPen },
           { k: "phieu", nhan: "Xuất nhập kho", Icon: ArrowLeftRight },
           { k: "don", nhan: "Xuất bán (đơn hàng)", Icon: Package },
           ...(hoan ? [{ k: "hoan", nhan: "Hàng hoàn", Icon: Undo2 }] : []),
@@ -117,7 +123,9 @@ export default async function KhoPage({
           </Link>
         ))}
       </nav>
-      {tab === "hoan" && hoan && chKho ? (
+      {tab === "nhap" ? (
+        <BangNhapDau projectId={project.id} xemTien={xemTien} laAdmin={user.role === "admin"} />
+      ) : tab === "hoan" && hoan && chKho ? (
         <BangHoan projectId={project.id} khoa={chKho.khoa} hoan={hoan} anKhach={user.role === "kho"} />
       ) : tab === "don" ? (
         <BangDon projectId={project.id} tu={tu} den={den} tt={tt} q={q} href={href} soHien={soHien} />
@@ -570,6 +578,47 @@ async function BangPhieu({ projectId, q, loai, xemTien, vaiTro }: { projectId: n
 }
 
 /** Sổ nhập / điều chỉnh tồn CRM từ mốc reset (phiếu Nhanh đã cộng + nhập tay). */
+/** TỒN ĐẦU + PHIẾU NHẬP (05/11/2026, lib/kho-nhap-dau.ts). */
+async function BangNhapDau({ projectId, xemTien, laAdmin }: { projectId: number; xemTien: boolean; laAdmin: boolean }) {
+  const ch = await cuaHangCuaJob(projectId);
+  const moc = ch ? await layMocKho(ch.khoa) : null;
+  if (!ch || !moc) {
+    return <EmptyState icon={PackageSearch} title="Cửa hàng chưa có mốc tồn kho" description="Admin bấm Reset tồn về 0 ở tab Tồn kho trước khi nhập tồn đầu." />;
+  }
+  const [tonDau, phieu, sp] = await Promise.all([
+    dsTonDau(ch.khoa),
+    dsPhieuNhap(ch.khoa),
+    db
+      .select({ nhanhId: nhanhProducts.nhanhId, ten: nhanhProducts.name, ma: nhanhProducts.code })
+      .from(nhanhProducts)
+      .where(and(eq(nhanhProducts.businessId, ch.khoa), eq(nhanhProducts.active, true)))
+      .orderBy(asc(nhanhProducts.name)),
+  ]);
+  const mocNgay = vnDateString(new Date(moc.mocLuc));
+  const homNay = vnDateString();
+  return (
+    <>
+      <div className="hc-panel flex flex-wrap items-center gap-2 p-2.5 text-sm">
+        <span className="min-w-0 flex-1">
+          <b>Tồn đầu theo ngày:</b> chọn được ngày trước, ví dụ tồn ngày 1/11 mà 5/11 mới nhập. Tồn = số tồn đầu + nhập từ ngày đó − đơn đóng gói từ ngày đó. Mã chưa nhập vẫn tính như hiện tại.
+        </span>
+        <NhapFileKho projectId={projectId} laAdmin={laAdmin} cheDoCo="ton_dau" mocNgay={mocNgay} homNay={homNay} />
+      </div>
+      <TonDauPanel projectId={projectId} ds={tonDau.map((d) => ({ ...d, giaTri: xemTien ? d.giaTri : 0 }))} sanPham={sp} xemTien={xemTien} laAdmin={laAdmin} mocNgay={mocNgay} homNay={homNay} />
+      <PhieuNhapPanel
+        projectId={projectId}
+        // Ẩn bằng KHÔNG gửi xuống trình duyệt: số tiền chỉ admin thấy.
+        ds={phieu.map((p) => (xemTien ? p : { ...p, tongTien: 0, tienCk: 0, giaTri: 0, dong: p.dong.map((d) => ({ ...d, donGia: 0, tyLeCk: 0, tienCk: 0, giaTri: 0 })) }))}
+        sanPham={sp}
+        xemTien={xemTien}
+        laAdmin={laAdmin}
+        mocNgay={mocNgay}
+        homNay={homNay}
+      />
+    </>
+  );
+}
+
 async function SoNhapCrm({ projectId, laAdmin }: { projectId: number; laAdmin: boolean }) {
   const ch = await cuaHangCuaJob(projectId);
   const moc = ch ? await layMocKho(ch.khoa) : null;
@@ -605,7 +654,7 @@ async function SoNhapCrm({ projectId, laAdmin }: { projectId: number; laAdmin: b
                     {x.sl > 0 ? "+" : ""}
                     {x.sl.toLocaleString("vi-VN")}
                   </td>
-                  <td className="text-muted-foreground py-1.5 pr-2 text-xs">{x.loai === "tay" ? `Nhập tay${x.boi ? ` · ${x.boi}` : ""}` : x.loai === "mo_thung" ? `Mở thùng${x.boi ? ` · ${x.boi}` : ""}` : x.loai === "hoan" ? `Hàng hoàn${x.boi ? ` · ${x.boi}` : ""}` : "Phiếu Nhanh"}</td>
+                  <td className="text-muted-foreground py-1.5 pr-2 text-xs">{x.loai === "phieu_crm" ? `Phiếu nhập CRM${x.boi ? ` · ${x.boi}` : ""}` : x.loai === "tay" ? `Nhập tay${x.boi ? ` · ${x.boi}` : ""}` : x.loai === "mo_thung" ? `Mở thùng${x.boi ? ` · ${x.boi}` : ""}` : x.loai === "hoan" ? `Hàng hoàn${x.boi ? ` · ${x.boi}` : ""}` : "Phiếu Nhanh"}</td>
                   <td className="text-muted-foreground py-1.5 pr-2 text-xs">{x.ghiChu ?? ""}</td>
                   <td className="py-1.5 text-right">
                     {laAdmin && x.loai === "tay" && <NutXoaNhap projectId={projectId} id={x.id} moTa={`${x.sl > 0 ? "+" : ""}${x.sl} ${x.ten ?? ""}`} />}

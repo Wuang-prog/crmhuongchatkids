@@ -15,22 +15,39 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { DateField } from "@/components/date-field";
+import { Label } from "@/components/ui/label";
 import { xacNhanNhapFile, xemTruocNhapFile, type CheDoNhap, type DongXemTruoc } from "./nhap-file-actions";
 
 /**
  * NHẬP KHO TỪ FILE EXCEL (19/10/2026). Tải mẫu → điền "Số lượng" → tải lên → xem trước từng dòng
  * (khớp mã, lỗi) → xác nhận. Xem nhap-file-actions.ts.
  */
-export function NhapFileKho({ projectId, laAdmin }: { projectId: number; laAdmin: boolean }) {
+export function NhapFileKho({
+  projectId,
+  laAdmin,
+  cheDoCo = "cong",
+  mocNgay,
+  homNay,
+}: {
+  projectId: number;
+  laAdmin: boolean;
+  /** Mở từ phần Tồn đầu: chỉ hiện đúng cách nhập tồn đầu, kèm chọn ngày. */
+  cheDoCo?: CheDoNhap;
+  mocNgay?: string;
+  homNay?: string;
+}) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [cheDo, setCheDo] = useState<CheDoNhap>("cong");
+  const [cheDo, setCheDo] = useState<CheDoNhap>(cheDoCo);
+  const [ngay, setNgay] = useState(homNay ?? "");
+  const laTonDau = cheDoCo === "ton_dau";
   const [file, setFile] = useState<File | null>(null);
   const [xem, setXem] = useState<{ dong: DongXemTruoc[]; tenFile: string } | null>(null);
   const [dang, start] = useTransition();
-  const hopLe = xem ? xem.dong.filter((d) => !d.loi && d.ghi !== 0) : [];
+  const hopLe = xem ? xem.dong.filter((d) => !d.loi && (laTonDau || d.ghi !== 0)) : [];
   const loi = xem ? xem.dong.filter((d) => d.loi) : [];
-  const giuNguyen = xem ? xem.dong.filter((d) => !d.loi && d.ghi === 0).length : 0;
+  const giuNguyen = xem && !laTonDau ? xem.dong.filter((d) => !d.loi && d.ghi === 0).length : 0;
   const tongCong = hopLe.filter((d) => d.ghi > 0).reduce((t, d) => t + d.ghi, 0);
   const tongGiam = hopLe.filter((d) => d.ghi < 0).reduce((t, d) => t + d.ghi, 0);
 
@@ -42,18 +59,19 @@ export function NhapFileKho({ projectId, laAdmin }: { projectId: number; laAdmin
         if (o) {
           setFile(null);
           setXem(null);
-          setCheDo("cong");
+          setCheDo(cheDoCo);
+          setNgay(homNay ?? "");
         }
       }}
     >
       <DialogTrigger asChild>
         <Button size="sm" variant="outline" className="pointer-coarse:h-11">
-          <FileSpreadsheet className="size-4" /> Nhập từ Excel
+          <FileSpreadsheet className="size-4" /> {laTonDau ? "Nhập tồn đầu từ Excel" : "Nhập từ Excel"}
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle className="font-heading">Nhập kho từ file Excel</DialogTitle>
+          <DialogTitle className="font-heading">{laTonDau ? "Nhập tồn đầu từ file Excel" : "Nhập kho từ file Excel"}</DialogTitle>
           <DialogDescription>
             1) Tải file mẫu (đủ mã sản phẩm + tồn hiện tại) · 2) điền cột <b>Số lượng</b> · 3) tải lên, xem trước rồi xác
             nhận. Nhận file .xlsx hoặc .csv có cột “Mã sản phẩm” và “Số lượng”.
@@ -62,6 +80,14 @@ export function NhapFileKho({ projectId, laAdmin }: { projectId: number; laAdmin
         <a href={`/api/kho/mau-nhap?project=${projectId}`} className="text-primary inline-flex items-center gap-1.5 text-sm font-medium hover:underline">
           <Download className="size-4" aria-hidden /> Tải file mẫu
         </a>
+        {laTonDau && (
+          <div className="space-y-1.5">
+            <Label htmlFor="file-ngay">Ngày tồn đầu áp dụng cho cả file</Label>
+            <DateField id="file-ngay" value={ngay} onChange={setNgay} min={mocNgay} max={homNay} className="max-w-48" />
+            <p className="text-muted-foreground text-xs">Mã đã có tồn đầu sẽ được thay bằng số trong file. Ô số lượng để trống thì bỏ qua mã đó.</p>
+          </div>
+        )}
+        {!laTonDau && (
         <fieldset className="space-y-1.5 text-sm">
           <legend className="mb-1 font-medium">Cách nhập</legend>
           {(
@@ -87,6 +113,7 @@ export function NhapFileKho({ projectId, laAdmin }: { projectId: number; laAdmin
             </label>
           ))}
         </fieldset>
+        )}
         <div className="flex flex-wrap items-center gap-2">
           <Input
             type="file"
@@ -166,18 +193,19 @@ export function NhapFileKho({ projectId, laAdmin }: { projectId: number; laAdmin
             Thôi
           </Button>
           <Button
-            disabled={!xem || hopLe.length === 0 || dang}
+            disabled={!xem || hopLe.length === 0 || dang || (laTonDau && !ngay)}
             onClick={() =>
               start(async () => {
                 if (!xem) return;
                 const r = await xacNhanNhapFile({
                   projectId,
                   cheDo,
+                  ngay,
                   tenFile: xem.tenFile,
                   dong: hopLe.map((d) => ({ dong: d.dong, nhanhId: d.nhanhId ?? 0, sl: d.sl ?? 0, ghiChu: d.ghiChu })),
                 });
                 if (!r.ok) return void toast.error(r.loi);
-                toast.success(`Đã nhập ${r.soDong} dòng vào kho`);
+                toast.success(laTonDau ? `Đã lưu tồn đầu ${r.soDong} mã` : `Đã nhập ${r.soDong} dòng vào kho`);
                 setOpen(false);
                 router.refresh();
               })

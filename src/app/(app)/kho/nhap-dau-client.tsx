@@ -1,0 +1,493 @@
+"use client";
+
+import { useMemo, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { LoaderCircle, PackagePlus, Pencil, Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { DateField } from "@/components/date-field";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { formatMoney } from "@/lib/format";
+import { boDau } from "@/lib/ai/hoi-ai-thuan";
+import { tinhDongPhieu } from "@/lib/kho-nhap-dau-thuan";
+import { boPhieuNhap, boTonDau, lapPhieuNhap, luuTonDau } from "./nhap-dau-actions";
+
+export type SpKho = { nhanhId: number; ten: string; ma: string | null };
+type DongTon = { pid: number; ten: string | null; ma: string | null; ngay: string; sl: number; giaTri: number; ghiChu: string | null; boi: string | null };
+type Phieu = {
+  id: number;
+  soPhieu: string;
+  ngay: string;
+  ncc: string | null;
+  nguoiGiao: string | null;
+  nvMua: string | null;
+  dienGiai: string | null;
+  tongTien: number;
+  tienCk: number;
+  giaTri: number;
+  boi: string | null;
+  dong: { pid: number; ten: string | null; ma: string | null; sl: number; donGia: number; tyLeCk: number; tienCk: number; giaTri: number }[];
+};
+
+const ngayVn = (iso: string) => iso.split("-").reverse().join("/");
+const chiSo = (s: string) => s.replace(/[^\d]/g, "");
+const soNhom = (s: string) => (s ? Number(s).toLocaleString("vi-VN") : "");
+
+/** Ô chọn sản phẩm: gõ tên hoặc mã, không dấu cũng tìm được. */
+function ChonSp({ ds, chon, onChon, id }: { ds: SpKho[]; chon: SpKho | null; onChon: (s: SpKho | null) => void; id: string }) {
+  const [tim, setTim] = useState("");
+  const goiY = useMemo(() => {
+    const t = boDau(tim.trim());
+    if (!t) return [];
+    return ds.filter((s) => boDau(s.ten).includes(t) || boDau(s.ma ?? "").includes(t)).slice(0, 8);
+  }, [tim, ds]);
+  if (chon) {
+    return (
+      <div className="flex items-center justify-between gap-2 rounded-md border px-2.5 py-1 text-sm">
+        <span className="min-w-0">
+          {chon.ten}
+          {chon.ma && <span className="text-muted-foreground ml-1.5 font-mono text-xs">{chon.ma}</span>}
+        </span>
+        <Button type="button" variant="ghost" size="sm" onClick={() => { setTim(""); onChon(null); }}>
+          Đổi
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <div>
+      <Input id={id} value={tim} onChange={(e) => setTim(e.target.value)} placeholder="Gõ tên hoặc mã sản phẩm…" autoComplete="off" />
+      {goiY.length > 0 && (
+        <ul className="mt-1 max-h-48 overflow-y-auto rounded-md border text-sm">
+          {goiY.map((s) => (
+            <li key={s.nhanhId}>
+              <button type="button" className="hover:bg-muted w-full px-2.5 py-1.5 text-left" onClick={() => onChon(s)}>
+                {s.ten}
+                {s.ma && <span className="text-muted-foreground ml-1.5 font-mono text-xs">{s.ma}</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function FormTonDau({
+  projectId,
+  sanPham,
+  xemTien,
+  mocNgay,
+  homNay,
+  sua,
+  open,
+  onOpenChange,
+}: {
+  projectId: number;
+  sanPham: SpKho[];
+  xemTien: boolean;
+  mocNgay: string;
+  homNay: string;
+  sua: DongTon | null;
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+}) {
+  const router = useRouter();
+  const [chon, setChon] = useState<SpKho | null>(sua ? { nhanhId: sua.pid, ten: sua.ten ?? `SP #${sua.pid}`, ma: sua.ma } : null);
+  const [ngay, setNgay] = useState(sua?.ngay ?? homNay);
+  const [sl, setSl] = useState(sua ? String(sua.sl) : "");
+  const [giaTri, setGiaTri] = useState(sua?.giaTri ? String(sua.giaTri) : "");
+  const [ghiChu, setGhiChu] = useState(sua?.ghiChu ?? "");
+  const [dang, start] = useTransition();
+  // Cất và Thêm: giữ nguyên ngày, xoá phần còn lại để nhập mã tiếp theo.
+  const luu = (themTiep: boolean) => {
+    if (!chon) return void toast.error("Chọn hàng hoá.");
+    if (sl === "") return void toast.error("Nhập số lượng tồn (hết hàng thì nhập 0).");
+    if (!ngay) return void toast.error("Chọn ngày tồn đầu.");
+    start(async () => {
+      const r = await luuTonDau({ projectId, nhanhId: chon.nhanhId, ngay, sl: Number(sl), giaTri: Number(giaTri || 0), ghiChu });
+      if (!r.ok) return void toast.error(r.loi);
+      toast.success(`Đã lưu tồn đầu ${ngayVn(ngay)}: ${chon.ten}`);
+      router.refresh();
+      if (themTiep) {
+        setChon(null);
+        setSl("");
+        setGiaTri("");
+        setGhiChu("");
+      } else onOpenChange(false);
+    });
+  };
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="font-heading">Nhập chi tiết tồn đầu</DialogTitle>
+          <DialogDescription>
+            Tồn được tính từ <b>ngày tồn đầu</b>, không phải ngày nhập phiếu: nhập xuất từ ngày đó đến nay được tính tiếp. Mỗi mã có một dòng, nhập lại sẽ thay dòng cũ.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <div className="space-y-1.5">
+            <Label htmlFor="td-sp">Hàng hoá</Label>
+            {sua ? <p className="rounded-md border px-2.5 py-1.5 text-sm">{chon?.ten}</p> : <ChonSp id="td-sp" ds={sanPham} chon={chon} onChon={setChon} />}
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="td-ngay">Ngày tồn đầu</Label>
+              <DateField id="td-ngay" value={ngay} onChange={setNgay} min={mocNgay} max={homNay} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="td-sl">Số lượng tồn</Label>
+              <Input id="td-sl" inputMode="numeric" value={soNhom(sl)} onChange={(e) => setSl(chiSo(e.target.value))} placeholder="0" />
+            </div>
+            {xemTien && (
+              <div className="space-y-1.5">
+                <Label htmlFor="td-gt">Giá trị tồn</Label>
+                <Input id="td-gt" inputMode="numeric" value={soNhom(giaTri)} onChange={(e) => setGiaTri(chiSo(e.target.value))} placeholder="0" />
+              </div>
+            )}
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="td-gc">Ghi chú</Label>
+            <Input id="td-gc" value={ghiChu} onChange={(e) => setGhiChu(e.target.value)} maxLength={300} placeholder="vd kiểm kho đầu tháng 11" />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Đóng
+          </Button>
+          <Button variant="outline" disabled={dang} onClick={() => luu(false)}>
+            Cất
+          </Button>
+          {!sua && (
+            <Button disabled={dang} onClick={() => luu(true)}>
+              {dang && <LoaderCircle className="animate-spin" />} Cất và Thêm
+            </Button>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function TonDauPanel({
+  projectId,
+  ds,
+  sanPham,
+  xemTien,
+  laAdmin,
+  mocNgay,
+  homNay,
+}: {
+  projectId: number;
+  ds: DongTon[];
+  sanPham: SpKho[];
+  xemTien: boolean;
+  laAdmin: boolean;
+  mocNgay: string;
+  homNay: string;
+}) {
+  const router = useRouter();
+  const [mo, setMo] = useState<{ khoa: string; sua: DongTon | null } | null>(null);
+  const [tim, setTim] = useState("");
+  const [dang, start] = useTransition();
+  const hien = useMemo(() => {
+    const t = boDau(tim.trim());
+    return t ? ds.filter((d) => boDau(d.ten ?? "").includes(t) || boDau(d.ma ?? "").includes(t)) : ds;
+  }, [ds, tim]);
+  return (
+    <section className="hc-panel space-y-2 p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="font-heading mr-auto text-sm font-semibold">Tồn đầu ({ds.length} mã)</h2>
+        <Input value={tim} onChange={(e) => setTim(e.target.value)} placeholder="Tìm kiếm" aria-label="Tìm trong tồn đầu" className="h-9 w-44 pointer-coarse:h-11" />
+        <Button size="sm" className="pointer-coarse:h-11" onClick={() => setMo({ khoa: `moi-${Date.now()}`, sua: null })}>
+          <PackagePlus className="size-4" /> Nhập tồn đầu
+        </Button>
+      </div>
+      {hien.length === 0 ? (
+        <p className="text-muted-foreground py-4 text-center text-sm">{ds.length ? "Không có mã nào khớp." : "Chưa có tồn đầu. Mã chưa nhập vẫn tính tồn như hiện tại."}</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="text-muted-foreground border-b text-left text-xs">
+              <tr>
+                <th className="py-1.5 pr-2 font-medium">Mã hàng</th>
+                <th className="py-1.5 pr-2 font-medium">Tên hàng</th>
+                <th className="py-1.5 pr-2 font-medium">Ngày tồn đầu</th>
+                <th className="py-1.5 pr-2 text-right font-medium">Số lượng tồn</th>
+                {xemTien && <th className="py-1.5 pr-2 text-right font-medium">Giá trị tồn</th>}
+                <th className="py-1.5 pr-2 font-medium max-sm:hidden">Người nhập</th>
+                <th className="py-1.5 text-right font-medium">Chức năng</th>
+              </tr>
+            </thead>
+            <tbody className="tabular-nums">
+              {hien.map((d) => (
+                <tr key={d.pid} className="border-border/60 border-b last:border-0">
+                  <td className="py-1.5 pr-2 font-mono text-xs">{d.ma ?? "—"}</td>
+                  <td className="py-1.5 pr-2">
+                    {d.ten ?? `SP #${d.pid}`}
+                    {d.ghiChu && <span className="text-muted-foreground block text-xs">{d.ghiChu}</span>}
+                  </td>
+                  <td className="py-1.5 pr-2 whitespace-nowrap">{ngayVn(d.ngay)}</td>
+                  <td className="py-1.5 pr-2 text-right font-semibold">{d.sl.toLocaleString("vi-VN")}</td>
+                  {xemTien && <td className="py-1.5 pr-2 text-right">{formatMoney(d.giaTri)}</td>}
+                  <td className="text-muted-foreground py-1.5 pr-2 text-xs max-sm:hidden">{d.boi ?? "—"}</td>
+                  <td className="py-1.5 text-right whitespace-nowrap">
+                    <Button size="icon" variant="ghost" aria-label={`Sửa tồn đầu ${d.ten ?? ""}`} onClick={() => setMo({ khoa: `sua-${d.pid}-${Date.now()}`, sua: d })}>
+                      <Pencil className="size-4" />
+                    </Button>
+                    {laAdmin && (
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        disabled={dang}
+                        aria-label={`Xoá tồn đầu ${d.ten ?? ""}`}
+                        className="text-destructive"
+                        onClick={() => {
+                          if (!window.confirm(`Xoá tồn đầu của ${d.ten ?? "mã này"}? Tồn của mã sẽ tính lại như chưa nhập tồn đầu.`)) return;
+                          start(async () => {
+                            const r = await boTonDau(projectId, d.pid);
+                            if (!r.ok) return void toast.error(r.loi);
+                            toast.success("Đã xoá tồn đầu");
+                            router.refresh();
+                          });
+                        }}
+                      >
+                        <Trash2 className="size-4" />
+                      </Button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {mo && <FormTonDau key={mo.khoa} open projectId={projectId} sanPham={sanPham} xemTien={xemTien} mocNgay={mocNgay} homNay={homNay} sua={mo.sua} onOpenChange={(o) => !o && setMo(null)} />}
+    </section>
+  );
+}
+
+type DongNhap = { k: number; sp: SpKho | null; sl: string; donGia: string; ck: string };
+
+function FormPhieu({ projectId, sanPham, xemTien, mocNgay, homNay, onDong }: { projectId: number; sanPham: SpKho[]; xemTien: boolean; mocNgay: string; homNay: string; onDong: () => void }) {
+  const router = useRouter();
+  const [ngay, setNgay] = useState(homNay);
+  const [ncc, setNcc] = useState("");
+  const [nguoiGiao, setNguoiGiao] = useState("");
+  const [nvMua, setNvMua] = useState("");
+  const [dienGiai, setDienGiai] = useState("Mua hàng");
+  const [dong, setDong] = useState<DongNhap[]>([{ k: 1, sp: null, sl: "", donGia: "", ck: "" }]);
+  const [dang, start] = useTransition();
+  const doi = (k: number, o: Partial<DongNhap>) => setDong((d) => d.map((x) => (x.k === k ? { ...x, ...o } : x)));
+  const tinh = dong.map((d) => tinhDongPhieu(Number(d.sl || 0), Number(d.donGia || 0), Number(d.ck || 0)));
+  const tong = tinh.reduce((t, x) => ({ tien: t.tien + x.thanhTien, ck: t.ck + x.tienCk, tri: t.tri + x.giaTri }), { tien: 0, ck: 0, tri: 0 });
+  const tongSl = dong.reduce((t, d) => t + Number(d.sl || 0), 0);
+  const luu = () => {
+    const hop = dong.filter((d) => d.sp);
+    if (!hop.length) return void toast.error("Chọn ít nhất một hàng hoá.");
+    if (hop.some((d) => !Number(d.sl))) return void toast.error("Dòng hàng nào cũng cần số lượng lớn hơn 0.");
+    if (!ngay) return void toast.error("Chọn ngày hạch toán.");
+    start(async () => {
+      const r = await lapPhieuNhap({
+        projectId,
+        ngay,
+        ncc,
+        nguoiGiao,
+        nvMua,
+        dienGiai,
+        dong: hop.map((d) => ({ nhanhId: d.sp!.nhanhId, sl: Number(d.sl), donGia: Number(d.donGia || 0), tyLeCk: Number(d.ck || 0) })),
+      });
+      if (!r.ok) return void toast.error(r.loi);
+      toast.success(r.tinNhan ?? "Đã lập phiếu");
+      router.refresh();
+      onDong();
+    });
+  };
+  return (
+    <Dialog open onOpenChange={(o: boolean) => !o && onDong()}>
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-4xl">
+        <DialogHeader>
+          <DialogTitle className="font-heading">Phiếu nhập kho</DialogTitle>
+          <DialogDescription>
+            Hàng được cộng vào tồn từ ngày hạch toán. <b>Hàng đã có phiếu nhập trên Nhanh thì không lập lại ở đây</b>, vì CRM tự cộng phiếu Nhanh, lập thêm sẽ bị tính hai lần.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="space-y-1.5">
+            <Label htmlFor="pn-ncc">Nhà cung cấp</Label>
+            <Input id="pn-ncc" value={ncc} onChange={(e) => setNcc(e.target.value)} maxLength={200} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="pn-giao">Người giao hàng</Label>
+            <Input id="pn-giao" value={nguoiGiao} onChange={(e) => setNguoiGiao(e.target.value)} maxLength={200} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="pn-ngay">Ngày hạch toán</Label>
+            <DateField id="pn-ngay" value={ngay} onChange={setNgay} min={mocNgay} max={homNay} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="pn-nv">Nhân viên mua hàng</Label>
+            <Input id="pn-nv" value={nvMua} onChange={(e) => setNvMua(e.target.value)} maxLength={200} />
+          </div>
+          <div className="space-y-1.5 lg:col-span-2">
+            <Label htmlFor="pn-dg">Diễn giải</Label>
+            <Input id="pn-dg" value={dienGiai} onChange={(e) => setDienGiai(e.target.value)} maxLength={200} />
+          </div>
+        </div>
+        <div className="space-y-3">
+          {dong.map((d, i) => (
+            <div key={d.k} className="bg-muted/30 grid items-start gap-2 rounded-lg border p-2 sm:grid-cols-12">
+              <div className="space-y-1 sm:col-span-5">
+                <Label htmlFor={`pn-sp-${d.k}`} className="text-xs">
+                  Hàng {i + 1}
+                </Label>
+                <ChonSp id={`pn-sp-${d.k}`} ds={sanPham} chon={d.sp} onChon={(s) => doi(d.k, { sp: s })} />
+              </div>
+              <div className="space-y-1 sm:col-span-2">
+                <Label htmlFor={`pn-sl-${d.k}`} className="text-xs">
+                  Số lượng
+                </Label>
+                <Input id={`pn-sl-${d.k}`} inputMode="numeric" value={soNhom(d.sl)} onChange={(e) => doi(d.k, { sl: chiSo(e.target.value) })} />
+              </div>
+              {xemTien && (
+                <>
+                  <div className="space-y-1 sm:col-span-2">
+                    <Label htmlFor={`pn-gia-${d.k}`} className="text-xs">
+                      Đơn giá
+                    </Label>
+                    <Input id={`pn-gia-${d.k}`} inputMode="numeric" value={soNhom(d.donGia)} onChange={(e) => doi(d.k, { donGia: chiSo(e.target.value) })} />
+                  </div>
+                  <div className="space-y-1 sm:col-span-1">
+                    <Label htmlFor={`pn-ck-${d.k}`} className="text-xs">
+                      CK %
+                    </Label>
+                    <Input id={`pn-ck-${d.k}`} inputMode="decimal" value={d.ck} onChange={(e) => doi(d.k, { ck: e.target.value.replace(/[^\d.]/g, "") })} />
+                  </div>
+                  <div className="space-y-1 sm:col-span-1">
+                    <p className="text-xs font-medium">Giá trị</p>
+                    <p className="py-1.5 text-sm font-semibold tabular-nums">{tinh[i].giaTri.toLocaleString("vi-VN")}</p>
+                  </div>
+                </>
+              )}
+              <div className="flex justify-end sm:col-span-1 sm:pt-5">
+                <Button type="button" size="icon" variant="ghost" className="text-destructive" aria-label={`Xoá dòng hàng ${i + 1}`} disabled={dong.length === 1} onClick={() => setDong((x) => x.filter((y) => y.k !== d.k))}>
+                  <Trash2 className="size-4" />
+                </Button>
+              </div>
+            </div>
+          ))}
+          <Button type="button" size="sm" variant="outline" onClick={() => setDong((d) => [...d, { k: Math.max(...d.map((x) => x.k)) + 1, sp: null, sl: "", donGia: "", ck: "" }])}>
+            <Plus className="size-4" /> Thêm dòng
+          </Button>
+          <div className="ml-auto max-w-xs space-y-0.5 text-sm tabular-nums">
+            <p className="flex justify-between gap-4">
+              <span className="text-muted-foreground">Tổng số lượng</span> {tongSl.toLocaleString("vi-VN")}
+            </p>
+            {xemTien && (
+              <>
+                <p className="flex justify-between gap-4">
+                  <span className="text-muted-foreground">Tổng tiền hàng</span> {tong.tien.toLocaleString("vi-VN")}
+                </p>
+                <p className="flex justify-between gap-4">
+                  <span className="text-muted-foreground">Tiền chiết khấu</span> {tong.ck.toLocaleString("vi-VN")}
+                </p>
+                <p className="flex justify-between gap-4 font-semibold">
+                  <span>Giá trị nhập kho</span> {tong.tri.toLocaleString("vi-VN")}
+                </p>
+              </>
+            )}
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onDong}>
+            Huỷ
+          </Button>
+          <Button disabled={dang} onClick={luu}>
+            {dang && <LoaderCircle className="animate-spin" />} Cất và Đóng
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function PhieuNhapPanel({
+  projectId,
+  ds,
+  sanPham,
+  xemTien,
+  laAdmin,
+  mocNgay,
+  homNay,
+}: {
+  projectId: number;
+  ds: Phieu[];
+  sanPham: SpKho[];
+  xemTien: boolean;
+  laAdmin: boolean;
+  mocNgay: string;
+  homNay: string;
+}) {
+  const router = useRouter();
+  const [mo, setMo] = useState(false);
+  const [dang, start] = useTransition();
+  return (
+    <section className="hc-panel space-y-2 p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="font-heading mr-auto text-sm font-semibold">Phiếu nhập kho CRM ({ds.length})</h2>
+        <Button size="sm" className="pointer-coarse:h-11" onClick={() => setMo(true)}>
+          <Plus className="size-4" /> Lập phiếu nhập
+        </Button>
+      </div>
+      {ds.length === 0 ? (
+        <p className="text-muted-foreground py-4 text-center text-sm">Chưa có phiếu nhập nào.</p>
+      ) : (
+        <ul>
+          {ds.map((p) => (
+            <li key={p.id} className="border-b py-2 text-sm last:border-0">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="font-mono font-semibold">{p.soPhieu}</span>
+                <span className="tabular-nums">{ngayVn(p.ngay)}</span>
+                <span>{p.ncc ?? "Chưa ghi nhà cung cấp"}</span>
+                <span className="text-muted-foreground text-xs">{p.boi ?? ""}</span>
+                {xemTien && <span className="ml-auto font-semibold tabular-nums">{formatMoney(p.giaTri)}</span>}
+                {laAdmin && (
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    disabled={dang}
+                    className="text-destructive"
+                    aria-label={`Xoá phiếu ${p.soPhieu}`}
+                    onClick={() => {
+                      if (!window.confirm(`Xoá phiếu ${p.soPhieu}? Số đã cộng vào tồn sẽ bị bỏ.`)) return;
+                      start(async () => {
+                        const r = await boPhieuNhap(projectId, p.id);
+                        if (!r.ok) return void toast.error(r.loi);
+                        toast.success("Đã xoá phiếu");
+                        router.refresh();
+                      });
+                    }}
+                  >
+                    <Trash2 className="size-4" />
+                  </Button>
+                )}
+              </div>
+              <ul className="text-muted-foreground mt-1 space-y-0.5 text-xs">
+                {p.dong.map((d, i) => (
+                  <li key={i}>
+                    {d.ten ?? `SP #${d.pid}`} × {d.sl.toLocaleString("vi-VN")}
+                    {xemTien && d.donGia ? ` · đơn giá ${d.donGia.toLocaleString("vi-VN")}${d.tyLeCk ? ` · CK ${d.tyLeCk}%` : ""}` : ""}
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ul>
+      )}
+      {mo && <FormPhieu projectId={projectId} sanPham={sanPham} xemTien={xemTien} mocNgay={mocNgay} homNay={homNay} onDong={() => setMo(false)} />}
+    </section>
+  );
+}
