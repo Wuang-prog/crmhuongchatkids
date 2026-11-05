@@ -46,13 +46,18 @@ export async function ghiTonDau(
   userId: number,
 ): Promise<number> {
   if (!ds.length) return 0;
-  const r = await db.execute(sql`
-    insert into kho_ton_dau (khoa, nhanh_product_id, ngay, sl, gia_tri, ghi_chu, boi, luc)
-    values ${sql.join(ds.map((d) => sql`(${khoa}, ${d.pid}, ${d.ngay}::date, ${d.sl}, ${d.giaTri ?? 0}, ${d.ghiChu || null}, ${userId}, now())`), sql`, `)}
-    on conflict (khoa, nhanh_product_id) do update set
-      ngay = excluded.ngay, sl = excluded.sl, ghi_chu = excluded.ghi_chu, boi = excluded.boi, luc = now()
-      ${ds.some((d) => d.giaTri != null) ? sql`, gia_tri = excluded.gia_tri` : sql``}`);
-  return r.rowCount ?? 0;
+  // Tách hai nhóm: dòng để trống giá trị phải GIỮ số đang có, kể cả khi cùng file có dòng khác nhập giá trị.
+  const ghiNhom = async (nhom: typeof ds, capNhatTien: boolean) => {
+    if (!nhom.length) return 0;
+    const r = await db.execute(sql`
+      insert into kho_ton_dau (khoa, nhanh_product_id, ngay, sl, gia_tri, ghi_chu, boi, luc)
+      values ${sql.join(nhom.map((d) => sql`(${khoa}, ${d.pid}, ${d.ngay}::date, ${d.sl}, ${d.giaTri ?? 0}, ${d.ghiChu || null}, ${userId}, now())`), sql`, `)}
+      on conflict (khoa, nhanh_product_id) do update set
+        ngay = excluded.ngay, sl = excluded.sl, ghi_chu = excluded.ghi_chu, boi = excluded.boi, luc = now()
+        ${capNhatTien ? sql`, gia_tri = excluded.gia_tri` : sql``}`);
+    return r.rowCount ?? 0;
+  };
+  return (await ghiNhom(ds.filter((d) => d.giaTri != null), true)) + (await ghiNhom(ds.filter((d) => d.giaTri == null), false));
 }
 
 export async function xoaTonDau(khoa: string, pid: number): Promise<boolean> {

@@ -15,6 +15,8 @@ export type DongFile = {
   ten: string;
   sl: number | null;
   ghiChu: string;
+  /** Cột Giá trị tồn (05/11/2026, chỉ dùng khi nhập tồn đầu); null = để trống. */
+  giaTri: number | null;
   nhanhId: number | null;
   tenSp: string | null;
   loi: string | null;
@@ -29,8 +31,9 @@ const boDau = (s: string) =>
     .toLowerCase()
     .trim();
 
-function laCot(tieuDe: string, loai: "ma" | "sl" | "ten" | "ghi"): boolean {
+function laCot(tieuDe: string, loai: "ma" | "sl" | "ten" | "ghi" | "gt"): boolean {
   const t = boDau(tieuDe);
+  if (loai === "gt") return /(gia tri|thanh tien)/.test(t);
   if (loai === "ma") return /^(ma|ma sp|ma san pham|ma hang|sku|code|ma vach|barcode)$/.test(t) || /^ma (sp|san pham|hang)/.test(t);
   if (loai === "sl") return /(so luong|^sl$|^sl |nhap|ton thuc|so dem|kiem|quantity|qty)/.test(t) && !/ton hien tai/.test(t);
   if (loai === "ten") return /^(ten|ten sp|ten san pham|san pham|ten hang|product|name)$/.test(t);
@@ -57,6 +60,7 @@ export function docBangNhapKho(
   let cSl = -1;
   let cTen = -1;
   let cGhi = -1;
+  let cGt = -1;
   for (let i = 0; i < Math.min(bang.length, 15); i++) {
     const r = bang[i] ?? [];
     const ma = r.findIndex((x) => laCot(chu(x), "ma"));
@@ -68,6 +72,7 @@ export function docBangNhapKho(
       cSl = sl;
       cTen = ten;
       cGhi = r.findIndex((x) => laCot(chu(x), "ghi"));
+      cGt = r.findIndex((x) => laCot(chu(x), "gt"));
       break;
     }
   }
@@ -89,12 +94,15 @@ export function docBangNhapKho(
     if (!sp) loi = ma ? `Không có mã “${ma}” trong danh mục` : "Thiếu mã sản phẩm";
     else if (Number.isNaN(sl)) loi = "Số lượng không phải số";
     else if (Math.abs(sl) > 100_000) loi = "Số lượng quá lớn";
+    const gt = cGt >= 0 ? docSoLuong(r[cGt]) : null;
+    if (!loi && gt !== null && (Number.isNaN(gt) || gt < 0 || gt > 100_000_000_000)) loi = "Giá trị tồn không hợp lệ";
     dong.push({
       dong: i + 1,
       ma,
       ten,
       sl: sl === null || Number.isNaN(sl) ? null : sl,
       ghiChu: cGhi >= 0 ? chu(r[cGhi]).slice(0, 300) : "",
+      giaTri: gt === null || Number.isNaN(gt) ? null : gt,
       nhanhId: sp?.nhanhId ?? null,
       tenSp: sp?.ten ?? null,
       loi,

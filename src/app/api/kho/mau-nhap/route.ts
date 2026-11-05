@@ -27,14 +27,17 @@ export async function GET(req: NextRequest) {
     .from(nhanhProducts)
     .where(and(eq(nhanhProducts.businessId, ch.khoa), eq(nhanhProducts.active, true)))
     .orderBy(asc(nhanhProducts.name));
+  // Mẫu tồn đầu (05/11/2026): thêm cột Giá trị tồn cho admin. Các vai trò khác không xem được tiền nên không có cột này.
+  const coGiaTri = req.nextUrl.searchParams.get("che_do") === "ton_dau" && user.role === "admin";
   return phanHoiBang({
     req,
     tenFile: `mau-nhap-kho-${new Date().toISOString().slice(0, 10)}`,
     tenSheet: "Nhap kho",
-    header: ["Mã sản phẩm", "Tên sản phẩm", "Tồn hiện tại", "Số lượng", "Ghi chú"],
+    header: coGiaTri ? ["Mã sản phẩm", "Tên sản phẩm", "Tồn hiện tại", "Số lượng", "Giá trị tồn", "Ghi chú"] : ["Mã sản phẩm", "Tên sản phẩm", "Tồn hiện tại", "Số lượng", "Ghi chú"],
     rows: sp.map((s) => {
       const x = crm?.get(String(s.nhanhId));
-      return [s.ma ?? "", s.ten, x ? x.nhap - x.daGiao : 0, null, null];
+      const ton = x ? x.nhap - x.daGiao : 0;
+      return coGiaTri ? [s.ma ?? "", s.ten, ton, null, null, null] : [s.ma ?? "", s.ten, ton, null, null];
     }),
   });
 }

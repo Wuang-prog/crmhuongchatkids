@@ -8,6 +8,24 @@ const dm = [
 ];
 
 describe("đọc file nhập kho", () => {
+  it("cột Giá trị tồn: đọc số có dấu chấm, để trống là null, sai thì báo lỗi; không nhầm với cột số lượng", () => {
+    const kq = docBangNhapKho(
+      [
+        ["Mã sản phẩm", "Tên sản phẩm", "Tồn hiện tại", "Giá trị tồn", "Số lượng", "Ghi chú"],
+        ["TPCN00025.G", "", 0, "1.200.000", 10, ""],
+        ["TP00024.G", "", 0, "", 5, ""],
+      ],
+      dm,
+    );
+    expect(kq.dong.map((d) => [d.sl, d.giaTri, d.loi])).toEqual([
+      [10, 1200000, null],
+      [5, null, null],
+    ]);
+    const sai = docBangNhapKho([["Mã sản phẩm", "Số lượng", "Giá trị tồn"], ["TP00024.G", 5, "abc"]], dm);
+    expect(sai.dong[0].loi).toBe("Giá trị tồn không hợp lệ");
+    const am = docBangNhapKho([["Mã sản phẩm", "Số lượng", "Giá trị tồn"], ["TP00024.G", 5, -1]], dm);
+    expect(am.dong[0].loi).toBe("Giá trị tồn không hợp lệ");
+  });
   it("file mẫu CRM: tiêu đề có dấu, bỏ cột Tồn hiện tại", () => {
     const kq = docBangNhapKho(
       [

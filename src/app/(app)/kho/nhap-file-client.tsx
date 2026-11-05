@@ -77,14 +77,14 @@ export function NhapFileKho({
             nhận. Nhận file .xlsx hoặc .csv có cột “Mã sản phẩm” và “Số lượng”.
           </DialogDescription>
         </DialogHeader>
-        <a href={`/api/kho/mau-nhap?project=${projectId}`} className="text-primary inline-flex items-center gap-1.5 text-sm font-medium hover:underline">
+        <a href={`/api/kho/mau-nhap?project=${projectId}${laTonDau ? "&che_do=ton_dau" : ""}`} className="text-primary inline-flex items-center gap-1.5 text-sm font-medium hover:underline">
           <Download className="size-4" aria-hidden /> Tải file mẫu
         </a>
         {laTonDau && (
           <div className="space-y-1.5">
             <Label htmlFor="file-ngay">Ngày tồn đầu áp dụng cho cả file</Label>
             <DateField id="file-ngay" value={ngay} onChange={setNgay} min={mocNgay} max={homNay} className="max-w-48" />
-            <p className="text-muted-foreground text-xs">Mã đã có tồn đầu sẽ được thay bằng số trong file. Ô số lượng để trống thì bỏ qua mã đó.</p>
+            <p className="text-muted-foreground text-xs">Mã đã có tồn đầu sẽ được thay bằng số trong file. Ô số lượng để trống thì bỏ qua mã đó.{laAdmin ? " Điền cột Giá trị tồn để tính giá vốn bình quân; để trống thì giữ giá trị đang có." : ""}</p>
           </div>
         )}
         {!laTonDau && (
@@ -162,6 +162,7 @@ export function NhapFileKho({
                     <th className="px-2 py-1.5 font-medium">Sản phẩm</th>
                     <th className="px-2 py-1.5 text-right font-medium">Tồn hiện tại</th>
                     <th className="px-2 py-1.5 text-right font-medium">Số trong file</th>
+                    {laTonDau && laAdmin && <th className="px-2 py-1.5 text-right font-medium">Giá trị tồn</th>}
                     <th className="px-2 py-1.5 text-right font-medium">Ghi vào sổ</th>
                   </tr>
                 </thead>
@@ -176,6 +177,7 @@ export function NhapFileKho({
                       </td>
                       <td className="px-2 py-1 text-right">{d.nhanhId ? d.tonHienTai.toLocaleString("vi-VN") : ""}</td>
                       <td className="px-2 py-1 text-right">{d.sl ?? ""}</td>
+                      {laTonDau && laAdmin && <td className="px-2 py-1 text-right">{d.giaTri == null ? "giữ nguyên" : d.giaTri.toLocaleString("vi-VN")}</td>}
                       <td
                         className={`px-2 py-1 text-right font-semibold ${d.ghi < 0 ? "text-destructive" : d.ghi > 0 ? "text-emerald-700 dark:text-emerald-300" : "text-muted-foreground"}`}
                       >
@@ -202,7 +204,7 @@ export function NhapFileKho({
                   cheDo,
                   ngay,
                   tenFile: xem.tenFile,
-                  dong: hopLe.map((d) => ({ dong: d.dong, nhanhId: d.nhanhId ?? 0, sl: d.sl ?? 0, ghiChu: d.ghiChu })),
+                  dong: hopLe.map((d) => ({ dong: d.dong, nhanhId: d.nhanhId ?? 0, sl: d.sl ?? 0, ghiChu: d.ghiChu, giaTri: d.giaTri })),
                 });
                 if (!r.ok) return void toast.error(r.loi);
                 toast.success(laTonDau ? `Đã lưu tồn đầu ${r.soDong} mã` : `Đã nhập ${r.soDong} dòng vào kho`);

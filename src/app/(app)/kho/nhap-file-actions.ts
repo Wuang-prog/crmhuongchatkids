@@ -134,7 +134,7 @@ export async function xacNhanNhapFile(input: {
   /** Chỉ dùng khi cheDo = ton_dau. */
   ngay?: string;
   tenFile: string;
-  dong: { dong: number; nhanhId: number; sl: number; ghiChu: string }[];
+  dong: { dong: number; nhanhId: number; sl: number; ghiChu: string; giaTri?: number | null }[];
 }): Promise<{ ok: true; soDong: number } | { ok: false; loi: string }> {
   const q = await quyen(input.projectId);
   if (!q) return { ok: false, loi: "Bạn không có quyền nhập kho job này." };
@@ -152,6 +152,7 @@ export async function xacNhanNhapFile(input: {
       ten: sp?.ten ?? "",
       sl: Number.isFinite(sl) ? sl : null,
       ghiChu: String(d.ghiChu ?? "").slice(0, 300),
+      giaTri: d.giaTri == null || !Number.isFinite(Number(d.giaTri)) || Number(d.giaTri) < 0 || Number(d.giaTri) > 100_000_000_000 ? null : Math.round(Number(d.giaTri)),
       nhanhId: sp ? sp.nhanhId : null,
       tenSp: sp?.ten ?? null,
       loi: !sp ? "Mã không còn trong danh mục" : !Number.isFinite(sl) || Math.abs(sl) > 100_000 ? "Số lượng không hợp lệ" : null,
@@ -165,7 +166,7 @@ export async function xacNhanNhapFile(input: {
     const hop = tinh.filter((d) => !d.loi && d.nhanhId && d.sl != null);
     if (!hop.length) return { ok: false, loi: "Không có dòng hợp lệ." };
     const tepTen = String(input.tenFile ?? "").slice(0, 120);
-    const soDong = await ghiTonDau(q.ch.khoa, hop.map((d) => ({ pid: d.nhanhId!, ngay, sl: d.sl!, giaTri: null, ghiChu: `Từ file ${tepTen}${d.ghiChu ? ` — ${d.ghiChu}` : ""}` })), q.u.id);
+    const soDong = await ghiTonDau(q.ch.khoa, hop.map((d) => ({ pid: d.nhanhId!, ngay, sl: d.sl!, giaTri: q.u.role === "admin" ? d.giaTri : null, ghiChu: `Từ file ${tepTen}${d.ghiChu ? ` — ${d.ghiChu}` : ""}` })), q.u.id);
     await db.insert(adminAudit).values({
       actorUserId: q.u.id,
       action: "ton_dau_file",
