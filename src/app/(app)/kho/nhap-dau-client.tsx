@@ -312,7 +312,7 @@ function FormPhieu({ projectId, sanPham, xemTien, mocNgay, homNay, onDong }: { p
         <DialogHeader>
           <DialogTitle className="font-heading">Phiếu nhập kho</DialogTitle>
           <DialogDescription>
-            Hàng được cộng vào tồn từ ngày hạch toán. <b>Hàng đã có phiếu nhập trên Nhanh thì không lập lại ở đây</b>, vì CRM tự cộng phiếu Nhanh, lập thêm sẽ bị tính hai lần.
+            Hàng được cộng vào tồn từ ngày hạch toán. <b>Từ 05/11/2026, hàng nhập về lập phiếu tại đây để có giá vốn, không lập thêm trên Nhanh</b>, vì CRM tự cộng phiếu Nhanh nên lập cả hai nơi sẽ bị tính hai lần.
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

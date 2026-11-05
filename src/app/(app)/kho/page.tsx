@@ -20,7 +20,7 @@ import { docSoHien, HienThem } from "@/components/hien-them";
 import { cuaHangCuaJob } from "@/lib/kho";
 import { dsButToan, layMocKho } from "@/lib/kho-crm";
 import { NhapKhoForm, NutResetKho, NutXoaNhap } from "./kho-client";
-import { dsPhieuNhap, dsTonDau } from "@/lib/kho-nhap-dau";
+import { dsPhieuNhap, dsTonDau, phieuNhanhCanXem } from "@/lib/kho-nhap-dau";
 import { PhieuNhapPanel, TonDauPanel } from "./nhap-dau-client";
 import { ClipboardPen } from "lucide-react";
 import { nhanhProducts } from "@/db/schema";
@@ -586,7 +586,7 @@ async function BangNhapDau({ projectId, xemTien, laAdmin }: { projectId: number;
   if (!ch || !moc) {
     return <EmptyState icon={PackageSearch} title="Cửa hàng chưa có mốc tồn kho" description="Admin bấm Reset tồn về 0 ở tab Tồn kho trước khi nhập tồn đầu." />;
   }
-  const [tonDau, phieu, sp] = await Promise.all([
+  const [tonDau, phieu, sp, phieuNhanh] = await Promise.all([
     dsTonDau(ch.khoa),
     dsPhieuNhap(ch.khoa),
     db
@@ -594,6 +594,7 @@ async function BangNhapDau({ projectId, xemTien, laAdmin }: { projectId: number;
       .from(nhanhProducts)
       .where(and(eq(nhanhProducts.businessId, ch.khoa), eq(nhanhProducts.active, true)))
       .orderBy(asc(nhanhProducts.name)),
+    phieuNhanhCanXem(ch.khoa),
   ]);
   const mocNgay = vnDateString(new Date(moc.mocLuc));
   const homNay = vnDateString();
@@ -605,6 +606,22 @@ async function BangNhapDau({ projectId, xemTien, laAdmin }: { projectId: number;
         </span>
         <NhapFileKho projectId={projectId} laAdmin={laAdmin} cheDoCo="ton_dau" mocNgay={mocNgay} homNay={homNay} />
       </div>
+      {phieuNhanh.length > 0 && (
+        <section className="space-y-1 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+          <p className="flex items-start gap-2 font-medium">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden />
+            Có {phieuNhanh.length} dòng nhập từ phiếu Nhanh từ 05/11/2026: đã cộng số lượng nhưng không có giá nên không vào giá vốn. Kiểm tra xem có bị lập trùng với phiếu CRM không.
+          </p>
+          <ul className="text-muted-foreground space-y-0.5 pl-6 text-xs">
+            {phieuNhanh.map((p) => (
+              <li key={p.nguonId}>
+                {formatDateTime(p.luc)} · {p.ten ?? "Mã không còn trong danh mục"} × {p.sl.toLocaleString("vi-VN")}
+                {p.ghiChu ? ` · ${p.ghiChu}` : ""}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <TonDauPanel projectId={projectId} ds={tonDau.map((d) => ({ ...d, giaTri: xemTien ? d.giaTri : 0 }))} sanPham={sp} xemTien={xemTien} laAdmin={laAdmin} mocNgay={mocNgay} homNay={homNay} />
       <PhieuNhapPanel
         projectId={projectId}

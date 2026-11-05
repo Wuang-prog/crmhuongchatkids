@@ -10,6 +10,22 @@ import { lucGhiPhieu, tinhDongPhieu } from "@/lib/kho-nhap-dau-thuan";
 // Không ghi gì sang Nhanh và không đổi giá vốn đang dùng.
 // ════════════════════════════════════════════════════════════════════════════
 
+/**
+ * Chủ chốt 05/11/2026: từ nay lập phiếu nhập trong CRM để có giá vốn. Phiếu nhập trên Nhanh từ ngày đó vẫn được cộng số lượng
+ * (không có đơn giá, không vào giá bình quân) nên liệt kê ra để kiểm tra có lập trùng không.
+ */
+export const NGAY_LAP_PHIEU_CRM = "2026-11-05";
+export type PhieuNhanhCanXem = { nguonId: string; ten: string | null; ma: string | null; sl: number; luc: string; ghiChu: string | null };
+
+export async function phieuNhanhCanXem(khoa: string): Promise<PhieuNhanhCanXem[]> {
+  const r = await db.execute<{ nguon_id: string; ten: string | null; ma: string | null; sl: number; luc: string; ghi_chu: string | null }>(sql`
+    select k.nguon_id, p.name as ten, p.code as ma, k.sl, k.luc, k.ghi_chu
+    from kho_nhap k left join nhanh_products p on p.business_id = k.khoa and p.nhanh_id = k.nhanh_product_id
+    where k.khoa = ${khoa} and k.loai = 'phieu' and k.sl > 0 and k.luc >= (${NGAY_LAP_PHIEU_CRM}::date::timestamp at time zone 'Asia/Ho_Chi_Minh')
+    order by k.luc desc limit 30`);
+  return r.rows.map((x) => ({ nguonId: x.nguon_id, ten: x.ten, ma: x.ma, sl: Number(x.sl), luc: new Date(x.luc).toISOString(), ghiChu: x.ghi_chu }));
+}
+
 export type DongTonDau = { pid: number; ten: string | null; ma: string | null; ngay: string; sl: number; giaTri: number; ghiChu: string | null; boi: string | null; luc: string };
 
 export async function dsTonDau(khoa: string): Promise<DongTonDau[]> {
