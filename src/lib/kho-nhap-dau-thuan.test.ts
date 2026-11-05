@@ -1,5 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { loiNgayKho, lucGhiPhieu, tinhDongPhieu } from "@/lib/kho-nhap-dau-thuan";
+import { docKetQuaDayNhanh, laPhieuTuCrm, loiNgayKho, lucGhiPhieu, moTaPhieuNhanh, tinhDongPhieu } from "@/lib/kho-nhap-dau-thuan";
+
+describe("đẩy phiếu sang Nhanh", () => {
+  it("mô tả có dấu CRM ở đầu, phiếu nhận ra được; phiếu làm tay trên Nhanh không bị nhận nhầm", () => {
+    const t = moTaPhieuNhanh({ soPhieu: "NK00012", ngay: "2026-11-01", ncc: "Công ty A", dienGiai: "Mua hàng" });
+    expect(t).toBe("[CRM:NK00012] · ngày hạch toán 01/11/2026 · NCC Công ty A · Mua hàng");
+    expect(laPhieuTuCrm(t)).toBe(true);
+    expect(moTaPhieuNhanh({ soPhieu: "NK00012", ngay: "2026-11-01", dienGiai: "x".repeat(400) }).length).toBe(250);
+    expect(laPhieuTuCrm(moTaPhieuNhanh({ soPhieu: "NK00012", ngay: "2026-11-01", dienGiai: "x".repeat(400) }))).toBe(true);
+    expect(laPhieuTuCrm("đã nhận 50 gói từ NK00012")).toBe(false);
+    expect(laPhieuTuCrm(null)).toBe(false);
+  });
+  it("chỉ từ chối khi Nhanh trả lời rõ; không phản hồi thì chưa rõ, không được đẩy lại", () => {
+    expect(docKetQuaDayNhanh({ code: 1, data: { id: 5, totalAmount: 10 } })).toEqual({ loai: "ok", billId: 5 });
+    expect(docKetQuaDayNhanh({ code: 1, data: {} })).toEqual({ loai: "chua_ro" });
+    expect(docKetQuaDayNhanh(null)).toEqual({ loai: "chua_ro" });
+    expect(docKetQuaDayNhanh("<html>")).toEqual({ loai: "chua_ro" });
+    expect(docKetQuaDayNhanh({ code: 0, messages: "Sai kho" })).toEqual({ loai: "tu_choi", loi: "Nhanh từ chối: Sai kho" });
+    expect(docKetQuaDayNhanh({ code: 0, errorCode: "ERR_403" }).loai).toBe("tu_choi");
+  });
+});
 
 describe("tồn đầu + phiếu nhập", () => {
   it("tính dòng phiếu: thành tiền, chiết khấu, giá trị nhập", () => {

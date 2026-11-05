@@ -9,7 +9,7 @@ import { vnDateString } from "@/lib/format";
 import { getProjectsForUser } from "@/lib/scope";
 import { cuaHangCuaJob } from "@/lib/kho";
 import { layMocKho } from "@/lib/kho-crm";
-import { ghiTonDau, taoPhieuNhap, xoaPhieuNhap, xoaTonDau } from "@/lib/kho-nhap-dau";
+import { chotPhieuChuaRo, dayPhieuSangNhanh, ghiTonDau, suaGiaPhieu, taoPhieuNhap, xoaPhieuNhap, xoaTonDau } from "@/lib/kho-nhap-dau";
 import { loiNgayKho } from "@/lib/kho-nhap-dau-thuan";
 
 // TỒN ĐẦU + PHIẾU NHẬP (05/11/2026, lib/kho-nhap-dau.ts). Nhập: admin / QL / kho. Xoá: admin. Số tiền: chỉ admin (cùng
@@ -135,6 +135,44 @@ export async function boPhieuNhap(projectId: number, id: number): Promise<KetQua
   const so = await xoaPhieuNhap(q.ch.khoa, Number(id));
   if (!so) return { ok: false, loi: "Không tìm thấy phiếu." };
   await db.insert(adminAudit).values({ actorUserId: q.u.id, action: "xoa_phieu_nhap", targetType: "project", targetId: Number(projectId), detail: { cuaHang: q.ch.khoa || "chung", soPhieu: so } });
+  revalidatePath("/kho");
+  return { ok: true };
+}
+
+export async function nhapGiaPhieu(projectId: number, id: number, dong: { id: number; donGia: number; tyLeCk: number }[]): Promise<KetQua> {
+  const q = await quyen(projectId, ["admin"]);
+  if (!q) return { ok: false, loi: "Chỉ admin được nhập giá phiếu." };
+  const ds = (Array.isArray(dong) ? dong : []).slice(0, 200).map((d) => ({ id: Number(d.id), donGia: Number(d.donGia), tyLeCk: Number(d.tyLeCk) || 0 }));
+  if (!ds.length) return { ok: false, loi: "Phiếu không có dòng hàng." };
+  if (ds.some((d) => !Number.isFinite(d.donGia) || d.donGia < 0 || d.donGia > TIEN_TOI_DA || d.tyLeCk < 0 || d.tyLeCk > 100)) return { ok: false, loi: "Đơn giá hoặc chiết khấu không hợp lệ." };
+  const loi = await suaGiaPhieu(q.ch.khoa, Number(id), ds);
+  if (loi) return { ok: false, loi };
+  await db.insert(adminAudit).values({ actorUserId: q.u.id, action: "sua_gia_phieu_nhap", targetType: "project", targetId: Number(projectId), detail: { cuaHang: q.ch.khoa || "chung", phieuId: Number(id), soDong: ds.length } });
+  revalidatePath("/kho");
+  return { ok: true };
+}
+
+/** Admin bấm từng phiếu: đẩy rồi không xoá được qua API, nên không tự đẩy khi lưu. */
+export async function dayPhieuNhanh(projectId: number, id: number): Promise<KetQua> {
+  const q = await quyen(projectId, ["admin"]);
+  if (!q) return { ok: false, loi: "Chỉ admin được đẩy phiếu sang Nhanh." };
+  const kq = await dayPhieuSangNhanh(q.ch, Number(id), q.u.id);
+  await db.insert(adminAudit).values({
+    actorUserId: q.u.id,
+    action: "day_phieu_nhanh",
+    targetType: "project",
+    targetId: Number(projectId),
+    detail: { cuaHang: q.ch.khoa || "chung", phieuId: Number(id), ...(kq.ok ? { billId: kq.billId } : { loi: kq.loi }) },
+  });
+  revalidatePath("/kho");
+  return kq.ok ? { ok: true, tinNhan: `Đã tạo phiếu #${kq.billId} trên Nhanh` } : { ok: false, loi: kq.loi };
+}
+
+export async function chotChuaRo(projectId: number, id: number, daCo: boolean): Promise<KetQua> {
+  const q = await quyen(projectId, ["admin"]);
+  if (!q) return { ok: false, loi: "Chỉ admin được xử lý." };
+  if (!(await chotPhieuChuaRo(q.ch.khoa, Number(id), Boolean(daCo), null))) return { ok: false, loi: "Phiếu không ở trạng thái chờ kiểm tra." };
+  await db.insert(adminAudit).values({ actorUserId: q.u.id, action: "chot_phieu_chua_ro", targetType: "project", targetId: Number(projectId), detail: { cuaHang: q.ch.khoa || "chung", phieuId: Number(id), daCo: Boolean(daCo) } });
   revalidatePath("/kho");
   return { ok: true };
 }

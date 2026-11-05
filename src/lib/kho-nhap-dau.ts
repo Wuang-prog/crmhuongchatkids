@@ -1,7 +1,8 @@
 import "server-only";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
-import { lucGhiPhieu, tinhDongPhieu } from "@/lib/kho-nhap-dau-thuan";
+import { postV3 } from "@/lib/nhanh";
+import { docKetQuaDayNhanh, lucGhiPhieu, moTaPhieuNhanh, tinhDongPhieu } from "@/lib/kho-nhap-dau-thuan";
 
 // ════════════════════════════════════════════════════════════════════════════
 // TỒN ĐẦU THEO NGÀY + PHIẾU NHẬP KHO (05/11/2026 — chủ: nhập số dư ban đầu như phần mềm kế toán; "Tồn 1/11 nhưng hôm nay
@@ -77,17 +78,21 @@ export type PhieuNhapCrm = {
   tienCk: number;
   giaTri: number;
   boi: string | null;
-  dong: { pid: number; ten: string | null; ma: string | null; sl: number; donGia: number; tyLeCk: number; tienCk: number; giaTri: number }[];
+  nhanhTrangThai: string;
+  nhanhBillId: number | null;
+  nhanhLoi: string | null;
+  thieuGia: boolean;
+  dong: { id: number; pid: number; ten: string | null; ma: string | null; sl: number; donGia: number; tyLeCk: number; tienCk: number; giaTri: number }[];
 };
 
 export async function dsPhieuNhap(khoa: string, gioiHan = 100): Promise<PhieuNhapCrm[]> {
   const r = await db.execute<{
     id: number; so_phieu: string; ngay: string; ncc: string | null; nguoi_giao: string | null; nv_mua: string | null; dien_giai: string | null;
-    tong_tien: string; tien_ck: string; gia_tri: string; boi: string | null;
-    dong: { pid: number; ten: string | null; ma: string | null; sl: number; don_gia: number; ty_le_ck: number; tien_ck: number; gia_tri: number }[] | null;
+    tong_tien: string; tien_ck: string; gia_tri: string; boi: string | null; nhanh_trang_thai: string; nhanh_bill_id: string | null; nhanh_loi: string | null;
+    dong: { id: number; pid: number; ten: string | null; ma: string | null; sl: number; don_gia: number; ty_le_ck: number; tien_ck: number; gia_tri: number }[] | null;
   }>(sql`
-    select f.id, f.so_phieu, to_char(f.ngay, 'YYYY-MM-DD') as ngay, f.ncc, f.nguoi_giao, f.nv_mua, f.dien_giai, f.tong_tien, f.tien_ck, f.gia_tri, u.display_name as boi,
-      (select jsonb_agg(jsonb_build_object('pid', d.nhanh_product_id, 'ten', p.name, 'ma', p.code, 'sl', d.sl, 'don_gia', d.don_gia, 'ty_le_ck', d.ty_le_ck, 'tien_ck', d.tien_ck, 'gia_tri', d.gia_tri) order by d.id)
+    select f.id, f.so_phieu, to_char(f.ngay, 'YYYY-MM-DD') as ngay, f.ncc, f.nguoi_giao, f.nv_mua, f.dien_giai, f.tong_tien, f.tien_ck, f.gia_tri, u.display_name as boi, f.nhanh_trang_thai, f.nhanh_bill_id, f.nhanh_loi,
+      (select jsonb_agg(jsonb_build_object('id', d.id, 'pid', d.nhanh_product_id, 'ten', p.name, 'ma', p.code, 'sl', d.sl, 'don_gia', d.don_gia, 'ty_le_ck', d.ty_le_ck, 'tien_ck', d.tien_ck, 'gia_tri', d.gia_tri) order by d.id)
          from kho_phieu_nhap_dong d left join nhanh_products p on p.business_id = f.khoa and p.nhanh_id = d.nhanh_product_id
         where d.phieu_id = f.id) as dong
     from kho_phieu_nhap f left join users u on u.id = f.boi
@@ -96,7 +101,9 @@ export async function dsPhieuNhap(khoa: string, gioiHan = 100): Promise<PhieuNha
   return r.rows.map((x) => ({
     id: Number(x.id), soPhieu: x.so_phieu, ngay: x.ngay, ncc: x.ncc, nguoiGiao: x.nguoi_giao, nvMua: x.nv_mua, dienGiai: x.dien_giai,
     tongTien: Number(x.tong_tien) || 0, tienCk: Number(x.tien_ck) || 0, giaTri: Number(x.gia_tri) || 0, boi: x.boi,
-    dong: (x.dong ?? []).map((d) => ({ pid: Number(d.pid), ten: d.ten, ma: d.ma, sl: Number(d.sl), donGia: Number(d.don_gia) || 0, tyLeCk: Number(d.ty_le_ck) || 0, tienCk: Number(d.tien_ck) || 0, giaTri: Number(d.gia_tri) || 0 })),
+    nhanhTrangThai: x.nhanh_trang_thai, nhanhBillId: x.nhanh_bill_id == null ? null : Number(x.nhanh_bill_id), nhanhLoi: x.nhanh_loi,
+    thieuGia: (x.dong ?? []).some((d) => !(Number(d.don_gia) > 0)),
+    dong: (x.dong ?? []).map((d) => ({ id: Number(d.id), pid: Number(d.pid), ten: d.ten, ma: d.ma, sl: Number(d.sl), donGia: Number(d.don_gia) || 0, tyLeCk: Number(d.ty_le_ck) || 0, tienCk: Number(d.tien_ck) || 0, giaTri: Number(d.gia_tri) || 0 })),
   }));
 }
 
@@ -142,4 +149,97 @@ export async function xoaPhieuNhap(khoa: string, id: number): Promise<string | n
     await tx.execute(sql`delete from kho_nhap where khoa = ${khoa} and loai = 'phieu_crm' and nguon_id like ${`pn:${id}:%`}`);
     return r.rows[0].so_phieu;
   });
+}
+
+/** Nhập / sửa đơn giá khi phiếu CHƯA đẩy sang Nhanh (phiếu do tài khoản kho lập chưa có giá). */
+export async function suaGiaPhieu(khoa: string, id: number, dong: { id: number; donGia: number; tyLeCk: number }[]): Promise<string | null> {
+  return db.transaction(async (tx) => {
+    const f = await tx.execute<{ nhanh_trang_thai: string }>(sql`select nhanh_trang_thai from kho_phieu_nhap where id = ${id} and khoa = ${khoa} for update`);
+    if (!f.rows[0]) return "Không tìm thấy phiếu.";
+    if (!["chua", "loi"].includes(f.rows[0].nhanh_trang_thai)) return "Phiếu đã đẩy sang Nhanh hoặc đang chờ kiểm tra, không sửa giá được.";
+    const cu = await tx.execute<{ id: number; sl: number }>(sql`select id, sl from kho_phieu_nhap_dong where phieu_id = ${id}`);
+    const sl = new Map(cu.rows.map((x) => [Number(x.id), Number(x.sl)]));
+    for (const d of dong) {
+      const s = sl.get(d.id);
+      if (s == null) return "Dòng hàng không thuộc phiếu này.";
+      const t = tinhDongPhieu(s, d.donGia, d.tyLeCk);
+      await tx.execute(sql`update kho_phieu_nhap_dong set don_gia = ${Math.round(d.donGia)}, ty_le_ck = ${d.tyLeCk}, tien_ck = ${t.tienCk}, gia_tri = ${t.giaTri} where id = ${d.id}`);
+    }
+    await tx.execute(sql`
+      update kho_phieu_nhap f set
+        tong_tien = x.tien, tien_ck = x.ck, gia_tri = x.tri
+      from (select sum(sl * don_gia) as tien, sum(tien_ck) as ck, sum(gia_tri) as tri from kho_phieu_nhap_dong where phieu_id = ${id}) x
+      where f.id = ${id}`);
+    return null;
+  });
+}
+
+export type KetQuaDay = { ok: true; billId: number } | { ok: false; loi: string };
+
+/**
+ * ĐẨY MỘT PHIẾU SANG NHANH (`/inventory/importother`). Giữ chỗ trước khi gọi để bấm hai lần không tạo hai phiếu: Nhanh không có
+ * mã chống trùng và không xoá được qua API. Mạng lỗi → chua_ro, phải có người kiểm tra trên Nhanh, không tự gọi lại.
+ * updateImportPrice = 0: không đổi giá nhập đang lưu trên Nhanh. Không gửi nhà cung cấp vì Nhanh cần mã NCC, CRM ghi tên vào mô tả.
+ */
+export async function dayPhieuSangNhanh(
+  ch: { khoa: string; depotId: number | null; cred: Parameters<typeof postV3>[2] },
+  id: number,
+  userId: number,
+): Promise<KetQuaDay> {
+  if (!ch.depotId) return { ok: false, loi: "Cửa hàng chưa chọn kho Nhanh." };
+  const ds = await db.execute<{ so_phieu: string; ngay: string; ncc: string | null; dien_giai: string | null; pid: number; sl: number; don_gia: string; ty_le_ck: string }>(sql`
+    select f.so_phieu, to_char(f.ngay, 'YYYY-MM-DD') as ngay, f.ncc, f.dien_giai, d.nhanh_product_id as pid, d.sl, d.don_gia, d.ty_le_ck
+    from kho_phieu_nhap f join kho_phieu_nhap_dong d on d.phieu_id = f.id
+    where f.id = ${id} and f.khoa = ${ch.khoa} order by d.id`);
+  if (!ds.rows.length) return { ok: false, loi: "Không tìm thấy phiếu." };
+  if (ds.rows.some((d) => !(Number(d.don_gia) > 0))) return { ok: false, loi: "Phiếu còn dòng chưa có đơn giá. Nhập giá trước khi đẩy." };
+  const giu = await db.execute(sql`
+    update kho_phieu_nhap set nhanh_trang_thai = 'dang_day', nhanh_loi = null, nhanh_luc = now(), nhanh_boi = ${userId}
+    where id = ${id} and khoa = ${ch.khoa} and nhanh_trang_thai in ('chua', 'loi')`);
+  if (!giu.rowCount) return { ok: false, loi: "Phiếu đã đẩy hoặc đang được đẩy." };
+  const dau = ds.rows[0];
+  const ghiKq = (trangThai: string, billId: number | null, loi: string | null) =>
+    db.execute(sql`update kho_phieu_nhap set nhanh_trang_thai = ${trangThai}, nhanh_bill_id = ${billId}, nhanh_loi = ${loi}, nhanh_luc = now() where id = ${id}`);
+  const CHUA_RO = "Mạng lỗi lúc đẩy, chưa biết phiếu đã tạo trên Nhanh chưa. Kiểm tra trên Nhanh theo dấu [CRM:" + dau.so_phieu + "] rồi chọn kết quả.";
+  let j: unknown;
+  try {
+    j = await postV3(
+      "/inventory/importother",
+      {
+        depotId: ch.depotId,
+        description: moTaPhieuNhanh({ soPhieu: dau.so_phieu, ngay: dau.ngay, ncc: dau.ncc, dienGiai: dau.dien_giai }),
+        updateImportPrice: 0,
+        products: ds.rows.map((d) => ({
+          id: Number(d.pid),
+          quantity: Number(d.sl),
+          price: Number(d.don_gia),
+          ...(Number(d.ty_le_ck) > 0 ? { discount: { type: "percent", value: Number(d.ty_le_ck) } } : {}),
+        })),
+      },
+      ch.cred,
+    );
+  } catch {
+    await ghiKq("chua_ro", null, CHUA_RO);
+    return { ok: false, loi: CHUA_RO };
+  }
+  const kq = docKetQuaDayNhanh(j);
+  if (kq.loai === "ok") {
+    await ghiKq("da_day", kq.billId, null);
+    return { ok: true, billId: kq.billId };
+  }
+  if (kq.loai === "tu_choi") {
+    await ghiKq("loi", null, kq.loi);
+    return { ok: false, loi: kq.loi };
+  }
+  await ghiKq("chua_ro", null, CHUA_RO);
+  return { ok: false, loi: CHUA_RO };
+}
+
+/** Người kiểm tra trên Nhanh chọn kết quả cho phiếu chưa rõ. */
+export async function chotPhieuChuaRo(khoa: string, id: number, daCo: boolean, billId: number | null): Promise<boolean> {
+  const r = await db.execute(sql`
+    update kho_phieu_nhap set
+      nhanh_trang_thai = ${daCo ? "da_day" : "chua"}, nhanh_bill_id = ${daCo ? billId : null}, nhanh_loi = null
+    where id = ${id} and khoa = ${khoa} and nhanh_trang_thai in ('chua_ro', 'dang_day')`);
+  return (r.rowCount ?? 0) > 0;
 }

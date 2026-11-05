@@ -2,6 +2,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { dongSpSql, maDongSql, slDongSql } from "@/lib/tien-hang-don";
+import { laPhieuTuCrm } from "@/lib/kho-nhap-dau-thuan";
 
 // ════════════════════════════════════════════════════════════════════════════
 // TỒN KHO TÍNH TRONG CRM (19/10/2026, migration 0084 — chủ: "Reset kho tồn về 0" · "Lên đơn nhanh
@@ -79,6 +80,8 @@ export async function ghiPhieuVaoSo(khoa: string, mocLuc: string, ds: PhieuGhiSo
     const luc = p.luc ?? `${p.ngay}T00:00:00+07:00`;
     if (Date.parse(luc) < moc) continue;
     if (p.type === 2 && p.orderId) continue;
+    // Phiếu do CRM đẩy sang Nhanh (05/11/2026): tồn đã cộng lúc lập phiếu trong CRM.
+    if (laPhieuTuCrm(p.ghiChu)) continue;
     const dau = p.type === 1 ? 1 : p.type === 2 ? -1 : 0;
     if (!dau) continue;
     p.sanPham.forEach((x, i) => {
