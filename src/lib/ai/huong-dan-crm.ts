@@ -50,5 +50,6 @@ export const HUONG_DAN_CRM = `
 - COD: lọc đơn theo ngày tạo / xác nhận / nhận.
 - Lương, Thưởng, Phạt: quản lý nhập và xem theo tháng.
 - Nối page chat: Kênh chat, Nối qua Pancake, dán token cá nhân, Lấy danh sách page, tick page, Nối. Page báo đỏ thường do khoá hết hạn: nối lại.
+- Kịch bản sale AI: chạy AI đọc hội thoại khách để lại SĐT và địa chỉ, đọc và duyệt kịch bản theo tình huống, sản phẩm, độ tuổi. SIMI AI chỉ dùng kịch bản đã duyệt.
 - Kho kiến thức AI: duyệt nội dung sản phẩm, chọn người được dùng SIMI AI, xem câu trả lời bị đánh dấu sai.
 `.trim();

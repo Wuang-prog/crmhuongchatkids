@@ -7,6 +7,7 @@ import {
   BadgeDollarSign,
   BookOpenCheck,
   Bot,
+  MessageSquareQuote,
   CalendarClock,
   ChartColumn,
   Contact,
@@ -165,6 +166,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         // 28/09/2026 — đọc hội thoại, phân tích cách trả lời, gợi ý trả lời (lib/ai).
         { href: "/ai-tro-ly", label: "Trợ lý AI", Icon: Bot },
         { href: "/kho-kien-thuc", label: "Kho kiến thức AI", Icon: BookOpenCheck },
+        { href: "/kich-ban-sale", label: "Kịch bản sale AI", Icon: MessageSquareQuote },
       ],
     },
     {
@@ -244,6 +246,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/reports/speed", label: "Tốc độ gọi", Icon: Timer },
         { href: "/ai-tro-ly", label: "Trợ lý AI", Icon: Bot },
         { href: "/kho-kien-thuc", label: "Kho kiến thức AI", Icon: BookOpenCheck },
+        { href: "/kich-ban-sale", label: "Kịch bản sale AI", Icon: MessageSquareQuote },
       ],
     },
     {

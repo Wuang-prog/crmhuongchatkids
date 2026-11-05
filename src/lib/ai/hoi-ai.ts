@@ -15,6 +15,7 @@ import {
 import { HUONG_DAN_CRM } from "@/lib/ai/huong-dan-crm";
 import { ROLE_LABEL } from "@/lib/format";
 import { cuaHangCuaJob } from "@/lib/kho";
+import { timKichBanDaDuyet } from "@/lib/ai/kich-ban-sale";
 
 // ════════════════════════════════════════════════════════════════════════════
 // HỎI AI (05/11/2026 — chủ: "AI giúp nhân sự tra cứu thông tin sản phẩm, hỗ trợ tư vấn bán hàng, sử dụng CRM").
@@ -41,6 +42,7 @@ SỨC KHOẺ TRẺ EM
 - Khi soạn câu tư vấn cho thực phẩm bổ sung, dùng cách nói "hỗ trợ", "theo nhà sản xuất" và nhắc: sản phẩm không phải là thuốc, không thay thế thuốc chữa bệnh, hiệu quả tuỳ cơ địa từng bé.
 
 TƯ VẤN BÁN HÀNG
+- Hỏi cách tư vấn, xử lý tình huống, tư vấn theo tuổi, chiều cao, cân nặng: gọi tim_kich_ban trước. Kịch bản đã được duyệt, học từ hội thoại có đơn của đội. Không có kịch bản phù hợp thì nói rõ rồi gợi ý theo nguyên tắc dưới đây.
 - Soạn câu mẫu ngắn, đúng giọng shop: xưng "em", gọi khách là "mẹ" hoặc "chị", lễ phép, ấm áp. Hỏi thông tin bé trước khi gợi ý. Nhân viên là người đọc lại và gửi.
 - Xử lý từ chối (chê đắt, sợ giả, chưa cần): dựa trên thông tin đã duyệt, không dìm sản phẩm khác, không tạo áp lực.
 
@@ -75,7 +77,24 @@ const CONG_CU: Anthropic.Beta.BetaToolUnion[] = [
       additionalProperties: false,
     },
   },
+  {
+    name: "tim_kich_ban",
+    description:
+      "Tìm kịch bản sale đã duyệt theo tình huống khách, sản phẩm hoặc độ tuổi của bé (ví dụ: 'chê đắt', 'bé biếng ăn', 'bé 3 tuổi', 'canxi'). Gọi trước khi gợi ý cách tư vấn.",
+    strict: true,
+    input_schema: {
+      type: "object",
+      properties: { tu_khoa: { type: "string", description: "Từ khoá tìm, tiếng Việt có hoặc không dấu" } },
+      required: ["tu_khoa"],
+      additionalProperties: false,
+    },
+  },
 ];
+
+const timKichBan = (projectId: number, q: string) => {
+  const tk = tuKhoa(q);
+  return timKichBanDaDuyet(projectId, (ten, nd) => diemKhop(tk, ten, nd));
+};
 
 type KetQuaTim = {
   khoKienThuc: { ten: string; noiDungDaDuyet: string }[];
@@ -201,7 +220,9 @@ export async function traLoiHoiAi(v: {
       for (const b of m.content) {
         if (b.type !== "tool_use") continue;
         const dauVao = b.input as { tu_khoa?: unknown };
-        if (b.name === "tim_san_pham" && typeof dauVao.tu_khoa === "string") {
+        if (b.name === "tim_kich_ban" && typeof dauVao.tu_khoa === "string") {
+          ketQua.push({ type: "tool_result", tool_use_id: b.id, content: JSON.stringify(await timKichBan(v.projectId, dauVao.tu_khoa)) });
+        } else if (b.name === "tim_san_pham" && typeof dauVao.tu_khoa === "string") {
           ketQua.push({ type: "tool_result", tool_use_id: b.id, content: JSON.stringify(await timSanPham(v.projectId, dauVao.tu_khoa)) });
         } else {
           ketQua.push({ type: "tool_result", tool_use_id: b.id, is_error: true, content: "Công cụ không hợp lệ." });
