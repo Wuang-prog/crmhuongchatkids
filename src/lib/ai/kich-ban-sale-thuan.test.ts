@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { boKyTuHong } from "@/lib/ai/ban-ghi";
 import { cheThongTin, chiPhiBatch, chuanMa, coDiaChi, coSdt, MA_DO_TUOI, MODEL_DOC, MODEL_GOM, uocTinhBatchDoc } from "@/lib/ai/kich-ban-sale-thuan";
 
 describe("che thông tin trước khi gửi AI", () => {
@@ -37,5 +38,14 @@ describe("mã và chi phí", () => {
     expect(chiPhiBatch(MODEL_DOC, { input_tokens: 1_000_000, output_tokens: 1_000_000 })).toBeCloseTo(0.3);
     expect(chiPhiBatch(MODEL_GOM, { input_tokens: 1_000_000, output_tokens: 1_000_000 })).toBeCloseTo(6);
     expect(uocTinhBatchDoc(2_500_000, 1000)).toBeCloseTo(0.2113, 3);
+  });
+});
+
+describe("ký tự hỏng khi cắt chuỗi", () => {
+  it("bỏ nửa emoji, giữ emoji nguyên vẹn", () => {
+    const cat = "mẹ ơi 😀".slice(0, 7);
+    expect(boKyTuHong(cat)).toBe("mẹ ơi ");
+    expect(boKyTuHong("mẹ ơi 😀 nhé")).toBe("mẹ ơi 😀 nhé");
+    expect(() => JSON.parse(JSON.stringify(boKyTuHong(cat)))).not.toThrow();
   });
 });

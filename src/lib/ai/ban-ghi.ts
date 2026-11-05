@@ -40,6 +40,11 @@ export function timTinHangLoat(ds: TinBanGhi[], nguong = NGUONG_HANG_LOAT): Set<
   return ra;
 }
 
+/** Bỏ nửa emoji còn sót do cắt chuỗi giữa chừng: Anthropic từ chối cả yêu cầu nếu JSON có ký tự hỏng (05/11/2026). */
+export function boKyTuHong(s: string): string {
+  return s.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "");
+}
+
 function gio(d: Date): string {
   // Giờ Việt Nam (UTC+7), dạng dd/MM HH:mm.
   const v = new Date(d.getTime() + 7 * 3600_000);
@@ -62,7 +67,7 @@ export function dungBanGhi(tin: TinBanGhi[], hangLoat: Set<string>): string {
     if (!nd) continue;
     dong.push(`[${gio(t.guiLuc)}] ${ai}: ${nd}`);
   }
-  return dong.join("\n");
+  return boKyTuHong(dong.join("\n"));
 }
 
 /**

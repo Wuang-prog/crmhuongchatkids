@@ -3,7 +3,7 @@ import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { conversationMessages, khoKienThuc } from "@/db/schema";
 import { chuCua, clientClaude } from "@/lib/ai/claude";
-import { dungBanGhi, goiTheoKichThuoc, timTinHangLoat, type TinBanGhi } from "@/lib/ai/ban-ghi";
+import { boKyTuHong, dungBanGhi, goiTheoKichThuoc, timTinHangLoat, type TinBanGhi } from "@/lib/ai/ban-ghi";
 import {
   cheThongTin,
   chiPhiBatch,
@@ -170,7 +170,7 @@ async function guiBatchDoc(dot: Dot): Promise<void> {
   const coDon = new Set(don.rows.map((x) => Number(x.id)));
   const mang = lo
     .filter((id) => theoHt.has(id))
-    .map((id) => ({ id, banGhi: `=== Hội thoại #${id} · Có đơn: ${coDon.has(id) ? "có" : "không"} ===\n${dungBanGhi(theoHt.get(id)!, hangLoat)}`.slice(0, 15_000) }));
+    .map((id) => ({ id, banGhi: boKyTuHong(`=== Hội thoại #${id} · Có đơn: ${coDon.has(id) ? "có" : "không"} ===\n${dungBanGhi(theoHt.get(id)!, hangLoat)}`.slice(0, 15_000)) }));
   const kyTu = mang.reduce((t, x) => t + x.banGhi.length, 0);
   const daChi = await tongDaChi(dot.project_id);
   if (daChi + uocTinhBatchDoc(kyTu, mang.length) > GIOI_HAN_USD - DE_DANH_TONG_HOP_USD) {
@@ -299,7 +299,7 @@ async function guiBatchGom(dot: Dot): Promise<void> {
         model: MODEL_GOM,
         max_tokens: 8000,
         system: [{ type: "text", text: LOI_DAN_GOM[n.loai] + CHUNG_GOM, cache_control: { type: "ephemeral" } }],
-        messages: [{ role: "user", content: `${n.ten} (${n.soHt} hội thoại, ${n.soDon} có đơn)\n\n${n.dong.join("\n")}` }],
+        messages: [{ role: "user", content: boKyTuHong(`${n.ten} (${n.soHt} hội thoại, ${n.soDon} có đơn)\n\n${n.dong.join("\n")}`) }],
         output_config: { effort: "medium", format: { type: "json_schema", schema: SCHEMA_GOM } },
       },
     })),
