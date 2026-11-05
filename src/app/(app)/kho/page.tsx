@@ -444,6 +444,7 @@ async function BangTon({ projectId, q, loc, xep, xemTien, soHien, vaiTro }: { pr
                           ten={r.name}
                           giaVon={r.giaVon}
                           giaVonNhanh={r.giaVonNhanh}
+                          binhQuan={r.giaVonBq ? `Bình quân từ ${r.giaVonBq.tu.split("-").reverse().join("/")}: ${formatMoney(r.giaVonBq.giaTri)} ÷ ${r.giaVonBq.sl.toLocaleString("vi-VN")}` : null}
                           suaTay={r.giaVonSua ? `Sửa tay${r.giaVonSua.boi ? ` bởi ${r.giaVonSua.boi}` : ""} lúc ${formatDateTime(r.giaVonSua.luc)}` : null}
                         />
                       </td>
@@ -600,7 +601,7 @@ async function BangNhapDau({ projectId, xemTien, laAdmin }: { projectId: number;
     <>
       <div className="hc-panel flex flex-wrap items-center gap-2 p-2.5 text-sm">
         <span className="min-w-0 flex-1">
-          <b>Tồn đầu theo ngày:</b> chọn được ngày trước, ví dụ tồn ngày 1/11 mà 5/11 mới nhập. Tồn = số tồn đầu + nhập từ ngày đó − đơn đóng gói từ ngày đó. Mã chưa nhập vẫn tính như hiện tại.
+          <b>Tồn đầu theo ngày:</b> chọn được ngày trước, ví dụ tồn ngày 1/11 mà 5/11 mới nhập. Tồn = số tồn đầu + nhập từ ngày đó − đơn đóng gói từ ngày đó. Mã chưa nhập vẫn tính như hiện tại.{xemTien ? " Giá vốn = tổng giá trị ÷ tổng số lượng của tồn đầu và phiếu nhập có tiền, áp dụng cho đơn từ ngày đó." : ""}
         </span>
         <NhapFileKho projectId={projectId} laAdmin={laAdmin} cheDoCo="ton_dau" mocNgay={mocNgay} homNay={homNay} />
       </div>

@@ -7,7 +7,7 @@ import { cacJobDungNhanh, layCauHinhNhanh } from "@/lib/nhanh-cred";
 import { dongSpSql, maDongSql, slDongSql } from "@/lib/tien-hang-don";
 import { docGiaVon, docTonKho, type TonKho } from "@/lib/kho-thuan";
 import { ghiDonGiaoMoi, ghiPhieuVaoSo, layMocKho, soLieuKhoCrm, type MocKho } from "@/lib/kho-crm";
-import { giaVonSuaCuaHang, type GiaVonSua } from "@/lib/gia-von";
+import { giaVonBinhQuan, giaVonSuaCuaHang, type GiaVonBq, type GiaVonSua } from "@/lib/gia-von";
 
 // ════════════════════════════════════════════════════════════════════════════
 // TAB KHO (19/10/2026 — chủ: "thêm cho tôi tab Kho trong CRM tương tự với kho trên Nhanh").
@@ -36,6 +36,8 @@ export type DongTon = TonKho & {
   giaVonNhanh: number;
   /** Có giá vốn admin sửa tay. */
   giaVonSua: GiaVonSua | null;
+  /** Bình quân từ tồn đầu + phiếu nhập CRM (05/11/2026). */
+  giaVonBq: GiaVonBq | null;
   ban30: number;
   /** Chỉ khi cửa hàng có mốc tồn CRM (lib/kho-crm.ts): nhập từ mốc · đã giao thành công từ mốc. */
   nhapMoc?: number;
@@ -94,7 +96,7 @@ export async function tonKhoJob(projectId: number): Promise<{ ds: DongTon[]; dep
     return null;
   });
   const crm = moc ? await soLieuKhoCrm(ch.khoa, jobIds, moc.mocLuc) : null;
-  const [sp, ban, gvSua] = await Promise.all([
+  const [sp, ban, gvSua, gvBq] = await Promise.all([
     db
       .select({
         id: nhanhProducts.id,
@@ -122,6 +124,7 @@ export async function tonKhoJob(projectId: number): Promise<{ ds: DongTon[]; dep
           ) x where id is not null group by id`)
       : Promise.resolve({ rows: [] as { id: string; sl: string }[] }),
     giaVonSuaCuaHang(ch.khoa),
+    giaVonBinhQuan(ch.khoa),
   ]);
   const banTheo = new Map(ban.rows.map((r) => [String(r.id), Number(r.sl) || 0]));
   let capNhat: Date | null = null;
@@ -133,9 +136,10 @@ export async function tonKhoJob(projectId: number): Promise<{ ds: DongTon[]; dep
       code: r.code,
       name: r.name,
       giaBan: r.price == null ? null : Number(r.price),
-      giaVon: gvSua.get(r.nhanhId)?.giaVon ?? docGiaVon(r.raw),
+      giaVon: gvSua.get(r.nhanhId)?.giaVon ?? gvBq.get(r.nhanhId)?.gia ?? docGiaVon(r.raw),
       giaVonNhanh: docGiaVon(r.raw),
       giaVonSua: gvSua.get(r.nhanhId) ?? null,
+      giaVonBq: gvBq.get(r.nhanhId) ?? null,
       ban30: banTheo.get(String(r.nhanhId)) ?? 0,
       ...tonDong(r.nhanhId, r.raw),
     };

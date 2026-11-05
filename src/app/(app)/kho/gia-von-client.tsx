@@ -22,6 +22,7 @@ export function OGiaVon({
   giaVon,
   giaVonNhanh,
   suaTay,
+  binhQuan,
 }: {
   projectId: number;
   nhanhId: number;
@@ -30,6 +31,8 @@ export function OGiaVon({
   giaVonNhanh: number;
   /** Mô tả lần sửa tay ("Sửa bởi … lúc …"), null = đang dùng giá Nhanh. */
   suaTay: string | null;
+  /** Cách ra giá bình quân (05/11/2026): tổng giá trị ÷ tổng số lượng từ tồn đầu + phiếu nhập; null = chưa có. */
+  binhQuan: string | null;
 }) {
   const router = useRouter();
   const [mo, setMo] = useState(false);
@@ -58,14 +61,18 @@ export function OGiaVon({
       <PopoverTrigger asChild>
         <button
           type="button"
-          title={suaTay ?? "Giá vốn Nhanh — bấm để sửa"}
+          title={suaTay ?? binhQuan ?? "Giá vốn Nhanh — bấm để sửa"}
           className={cn(
             "hover:bg-muted inline-flex items-center gap-1 rounded px-1 py-0.5 tabular-nums pointer-coarse:min-h-9",
-            suaTay ? "text-foreground font-semibold" : "text-muted-foreground",
+            suaTay || binhQuan ? "text-foreground font-semibold" : "text-muted-foreground",
           )}
         >
           {giaVon ? formatMoney(giaVon) : "—"}
-          {suaTay && <span className="bg-primary/10 text-primary rounded px-1 text-[10px] font-semibold">sửa</span>}
+          {suaTay ? (
+            <span className="bg-primary/10 text-primary rounded px-1 text-[10px] font-semibold">sửa</span>
+          ) : binhQuan ? (
+            <span className="bg-primary/10 text-primary rounded px-1 text-[10px] font-semibold">BQ</span>
+          ) : null}
           <Pencil className="size-3 opacity-60" aria-hidden />
         </button>
       </PopoverTrigger>
@@ -74,6 +81,7 @@ export function OGiaVon({
           <p className="font-semibold leading-snug">Giá vốn · {ten}</p>
           <p className="text-muted-foreground text-xs">
             Giá vốn Nhanh: {giaVonNhanh ? formatMoney(giaVonNhanh) : "chưa có"}
+            {binhQuan ? ` · ${binhQuan}` : ""}
             {suaTay ? ` · ${suaTay}` : ""}
           </p>
         </div>
@@ -101,10 +109,10 @@ export function OGiaVon({
         {v.trim() && <p className="text-muted-foreground text-xs tabular-nums">= {formatMoney(so)}</p>}
         {suaTay && (
           <Button type="button" variant="ghost" size="sm" disabled={dang} onClick={() => luu(null)} className="text-muted-foreground h-8 px-2">
-            <RotateCcw className="size-3.5" aria-hidden /> Về giá vốn Nhanh
+            <RotateCcw className="size-3.5" aria-hidden /> Bỏ giá sửa tay
           </Button>
         )}
-        <p className="text-muted-foreground text-[11px] leading-snug">Chỉ admin thấy và sửa. Áp cho giá trị tồn ở Kho và lợi nhuận Shopee; không ghi sang Nhanh.</p>
+        <p className="text-muted-foreground text-[11px] leading-snug">Chỉ admin thấy và sửa. Thứ tự dùng: giá sửa tay, rồi bình quân, rồi giá Nhanh. Áp cho giá trị tồn ở Kho, lợi nhuận Shopee và lợi nhuận TLS; không ghi sang Nhanh.</p>
       </PopoverContent>
     </Popover>
   );

@@ -10,6 +10,19 @@ import { db } from "@/db";
 
 export type GiaVonSua = { giaVon: number; boi: string | null; luc: string };
 
+export type GiaVonBq = { gia: number; tu: string; sl: number; giaTri: number };
+
+/**
+ * GIÁ VỐN BÌNH QUÂN của một cửa hàng (05/11/2026, view kho_gia_von_bq): tổng giá trị thực tế ÷ tổng số lượng, từ tồn đầu +
+ * phiếu nhập CRM. Thứ tự dùng giá: sửa tay → bình quân (đơn từ ngày `tu`) → giá Nhanh. Đơn trước `tu` giữ giá cũ để
+ * lương và lợi nhuận các tháng đã qua không đổi.
+ */
+export async function giaVonBinhQuan(khoa: string): Promise<Map<number, GiaVonBq>> {
+  const r = await db.execute<{ nhanh_id: number; gia: string; tu: string; sl: string; gia_tri: string }>(sql`
+    select nhanh_id, gia, to_char(tu, 'YYYY-MM-DD') as tu, sl, gia_tri from kho_gia_von_bq where khoa = ${khoa}`);
+  return new Map(r.rows.map((x) => [Number(x.nhanh_id), { gia: Number(x.gia), tu: x.tu, sl: Number(x.sl), giaTri: Number(x.gia_tri) }]));
+}
+
 /** Giá vốn sửa tay của một cửa hàng: nhanhId → giá. */
 export async function giaVonSuaCuaHang(khoa: string): Promise<Map<number, GiaVonSua>> {
   const r = await db.execute<{ nhanh_id: number; gia_von: string; boi: string | null; luc: string }>(sql`

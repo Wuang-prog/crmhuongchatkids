@@ -188,16 +188,20 @@ export async function chiPhiDonSanKy(projectId: number, ky: Ky): Promise<ChiPhiS
         and trang_thai not in ${HUY}
       order by tao_luc desc`),
     khoa == null
-      ? Promise.resolve({ rows: [] as { id: number; gv: string | null }[] })
-      : db.execute<{ id: number; gv: string | null }>(sql`
-          select p.nhanh_id as id,
+      ? Promise.resolve({ rows: [] as { id: number; gv: string | null; sua: string | null; bq: string | null; tu: string | null }[] })
+      : db.execute<{ id: number; gv: string | null; sua: string | null; bq: string | null; tu: string | null }>(sql`
+          select p.nhanh_id as id, g.gia_von::text as sua, bq.gia::text as bq,
+                 (bq.tu::timestamp at time zone 'Asia/Ho_Chi_Minh') as tu,
                  coalesce(g.gia_von::text, nullif(p.raw->'prices'->>'avgCost', '0'), nullif(p.raw->'prices'->>'import', '0')) as gv
           from nhanh_products p
           -- Giá vốn admin sửa tay (30/10/2026, migration 0092) thắng giá Nhanh — cùng số với tab Kho.
           left join gia_von_sua g on g.business_id = p.business_id and g.nhanh_id = p.nhanh_id
+          -- Giá vốn bình quân (05/11/2026): sửa tay → bình quân (đơn từ ngày bắt đầu) → giá Nhanh.
+          left join kho_gia_von_bq bq on bq.khoa = p.business_id and bq.nhanh_id = p.nhanh_id
           where p.business_id = ${khoa}`),
   ]);
   const giaVon = new Map(gvR.rows.map((x) => [String(x.id), so(x.gv)]));
+  const binhQuan = new Map(gvR.rows.filter((x) => x.bq && !x.sua && x.tu).map((x) => [String(x.id), { gia: so(x.bq), tu: new Date(x.tu as string).getTime() }]));
   const adsKy = so(adsR.rows[0]?.s);
   const dong = phanBoChiPhiDonSan(
     donR.rows.map((d) => {
@@ -206,7 +210,8 @@ export async function chiPhiDonSanKy(projectId: number, ky: Ky): Promise<ChiPhiS
       // Nhanh không lưu giá nhập đáng tin (nhiều mã giá vốn ≈ giá bán) → % đã khai thắng, như Dashboard.
       if (giaVonPhanTram != null) gv = (so(d.tien_hang) * giaVonPhanTram) / 100;
       else for (const p of d.san_pham ?? []) {
-        const g = p.id ? (giaVon.get(String(p.id)) ?? 0) : 0;
+        const bq = p.id ? binhQuan.get(String(p.id)) : undefined;
+        const g = bq && new Date(d.tao_luc).getTime() >= bq.tu ? bq.gia : p.id ? (giaVon.get(String(p.id)) ?? 0) : 0;
         if (!g) thieu = true;
         gv += g * so(p.sl);
       }

@@ -162,12 +162,15 @@ async function giaVonNguon(projectId: number, from: Date, to: Date, nguon: strin
     with dong as (
       select s.id, ${slDongSql("p")} as sl,
              coalesce(g.gia_von,
+               -- Bình quân chỉ áp cho đơn từ ngày bắt đầu; đơn cũ giữ giá cũ để số các tháng trước không đổi.
+               case when s.created_at >= (bq.tu::timestamp at time zone 'Asia/Ho_Chi_Minh') then bq.gia end,
                case when np.raw->'prices'->>'avgCost' ~ '^[0-9]+([.][0-9]+)?$' then nullif((np.raw->'prices'->>'avgCost')::numeric, 0) end,
                case when np.raw->'prices'->>'import' ~ '^[0-9]+([.][0-9]+)?$' then nullif((np.raw->'prices'->>'import')::numeric, 0) end) as gia
       from shipping_orders s
       cross join lateral jsonb_array_elements(${dongSpSql("s")}) p
       left join nhanh_products np on np.business_id = ${khoa ?? ""} and np.nhanh_id::text = ${maDongSql("p")}
       left join gia_von_sua g on g.business_id = np.business_id and g.nhanh_id = np.nhanh_id
+      left join kho_gia_von_bq bq on bq.khoa = np.business_id and bq.nhanh_id = np.nhanh_id
       where ${dieuKien}
     )
     select sum(sl * coalesce(gia, 0)) as gv, (count(distinct id) filter (where gia is null and sl > 0))::int as thieu from dong`);

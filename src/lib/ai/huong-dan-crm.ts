@@ -34,7 +34,7 @@ export const HUONG_DAN_CRM = `
 - Thẻ khách: bấm thẻ để dán, bấm lại để gỡ. Lọc theo thẻ ở trang Lead.
 
 # KHO
-- Tồn đầu & phiếu nhập: Kho, tab Tồn đầu & phiếu nhập (admin, quản lý, kho). Nhập tồn đầu từng mã hoặc từ Excel, chọn được ngày trước đó; tồn tính từ ngày tồn đầu. Hàng đã có phiếu nhập trên Nhanh thì không lập lại phiếu trong CRM.
+- Tồn đầu & phiếu nhập: Kho, tab Tồn đầu & phiếu nhập (admin, quản lý, kho). Nhập tồn đầu từng mã hoặc từ Excel, chọn được ngày trước đó; tồn tính từ ngày tồn đầu. Hàng đã có phiếu nhập trên Nhanh thì không lập lại phiếu trong CRM. Giá vốn tính bình quân: tổng giá trị ÷ tổng số lượng của tồn đầu và phiếu nhập có tiền (chỉ admin thấy).
 
 # TÀI KHOẢN
 - Bấm tên tài khoản góc trên: Thông báo trên điện thoại, Hồ sơ cá nhân, Đổi giao diện (chọn màu theo chủ đề thiên nhiên), Đổi mật khẩu, Đăng xuất.
