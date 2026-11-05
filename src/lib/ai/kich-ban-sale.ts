@@ -121,9 +121,9 @@ async function chonHoiThoai(dot: Dot): Promise<void> {
   const r = await db.execute<{ id: number }>(sql`
     with k as (
       select m.conversation_id as id,
-        bool_or(m.noi_dung ~ '(^|[^0-9])(0|\+?84)[ .\-]?[35789]([ .\-]?[0-9]){8}([^0-9]|$)') as sdt,
+        bool_or(m.noi_dung ~ '(^|[^0-9])(0|[+]?84)[ .-]?[35789]([ .-]?[0-9]){8}([^0-9]|$)') as sdt,
         bool_or(regexp_count(lower(m.noi_dung), ${DC}) >= 2
-          or (regexp_count(lower(m.noi_dung), ${DC}) >= 1 and m.noi_dung ~ '(^|[^0-9])(0|\+?84)[ .\-]?[35789]([ .\-]?[0-9]){8}([^0-9]|$)')) as dia_chi,
+          or (regexp_count(lower(m.noi_dung), ${DC}) >= 1 and m.noi_dung ~ '(^|[^0-9])(0|[+]?84)[ .-]?[35789]([ .-]?[0-9]){8}([^0-9]|$)')) as dia_chi,
         max(m.gui_luc) as cuoi
       from conversation_messages m join conversations c on c.id = m.conversation_id
       where c.project_id = ${dot.project_id} and m.tu_khach and m.noi_dung is not null
