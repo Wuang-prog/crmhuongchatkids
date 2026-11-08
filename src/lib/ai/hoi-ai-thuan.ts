@@ -198,8 +198,10 @@ export function loaiAnhTuByte(b: Uint8Array): LoaiAnh | null {
 
 /** Lọc ứng viên so hình: từ càng hiếm trong kho càng nặng, để "hộp", "trắng" không lấn át tên riêng hay hình đặc trưng. */
 export function xepTheoHinh<T extends { ten: string; moTa: string }>(ds: T[], moTaTim: string, soLuong: number): T[] {
-  const tu = tuKhoa(moTaTim);
-  const taiLieu = ds.map((x) => new Set(chuoiTu(`${x.moTa} ${x.ten}`).split(" ")));
+  // Giữ cả chữ Hàn, Nhật, Trung: hàng xách tay có khi chỉ đọc được chữ đó trên bao bì.
+  const tach = (s: string) => boDau(s).split(/[^\p{L}\p{N}]+/u).filter((t) => t.length >= 2);
+  const tu = [...new Set(tach(moTaTim).filter((t) => !TU_BO.has(t)))];
+  const taiLieu = ds.map((x) => new Set(tach(`${x.moTa} ${x.ten}`)));
   const trongSo = new Map(tu.map((t) => [t, Math.log(1 + ds.length / Math.max(1, taiLieu.filter((d) => d.has(t)).length))]));
   return ds
     .map((x, i) => ({ x, d: tu.reduce((tong, t) => tong + (taiLieu[i].has(t) ? (trongSo.get(t) ?? 0) : 0), 0) }))

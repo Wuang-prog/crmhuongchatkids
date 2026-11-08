@@ -113,6 +113,11 @@ describe("so hình", () => {
     expect(xepTheoHinh(kho, "tuýp màu hồng", 1)[0].ten).toBe("Kem C");
   });
 
+  it("khớp được chữ Hàn trên bao bì", () => {
+    const han = [x("Men vi sinh Sysy", "hộp, xanh lá, chữ lớn: 아이생각, 키즈"), x("Nước ép Orto", "túi, hồng, chữ lớn: 오르토")];
+    expect(xepTheoHinh(han, "chữ đọc được: 아이생각", 1)[0].ten).toBe("Men vi sinh Sysy");
+  });
+
   it("khớp cả không dấu, không khớp thì trả rỗng, giới hạn số lượng", () => {
     expect(xepTheoHinh(kho, "LOTTE", 1)[0].ten).toBe("Nước ép");
     expect(xepTheoHinh(kho, "ghế ô tô", 3)).toEqual([]);
