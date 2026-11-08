@@ -5,6 +5,7 @@ File này cố ý để ngắn, không chép nội dung, để khỏi bị lệc
 
 Tóm tắt điều bắt buộc (chi tiết ở CLAUDE.md, mục "LÀM CHUNG NHIỀU MÁY & DEPLOY"):
 - Đầu phiên: `git pull vps main`. Cuối việc: commit → `git pull vps main` → `git push vps HEAD:main`.
+- CHƯA ĐƯỢC CHỦ ĐỒNG Ý THÌ KHÔNG PUSH `main`.
 - Push main = lên web thật. KHÔNG `--force`, KHÔNG build rồi scp, KHÔNG gọi `redeploy-app.sh`.
 - Migration: chỉ thêm file `drizzle/NNNN_ten.sql` mới, không sửa file đã chạy.
 - Nhanh.vn: CHỈ dùng API v3.

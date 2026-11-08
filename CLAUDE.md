@@ -8,6 +8,7 @@ Nhiều người/nhiều AI sửa trên nhiều máy. Trước 22/09 mỗi máy 
 
 - **Mã nguồn chung** = kho git trên VPS, remote `vps` = `ssh://git@162.4.176.40:24700/srv/git/hc-crm.git`. Nhánh **`main` = đúng bản đang chạy trên web**. Tài khoản `git` CHỈ pull/push được — không vào được máy chủ, không đọc được `.env`.
 - **Mỗi người/máy MỘT khoá riêng** (thu hồi từng người được, nhật ký ghi ai đẩy): `ssh-keygen -t ed25519 -f ~/.ssh/hc-git -C <ten>` → gửi nội dung file **`.pub`** (KHÔNG gửi file không đuôi) cho admin chạy trên VPS `nguoi-git them <ten> "<nội dung .pub>"` → trong thư mục repo: `git config core.sshCommand "ssh -i ~/.ssh/hc-git"`. Xem/thu hồi: `nguoi-git ds` · `nguoi-git xoa <ten>`.
+- **CHƯA ĐƯỢC CHỦ ĐỒNG Ý THÌ KHÔNG PUSH `main`** (chủ chốt 08/11/2026) — push main = lên web thật ngay. Làm xong: commit ở máy, báo chủ thay đổi gì, chủ gật mới push. Việc chưa chắc thì đẩy nhánh phụ (không lên web).
 - **Đầu phiên:** `git pull vps main`. **Cuối việc:** `git add -A && git commit -m "..."` → `git pull vps main` (gộp việc người khác, sửa xung đột nếu có) → `git push vps HEAD:main`.
 - Push vào `main` thì **VPS tự: chạy test → build → deploy → kiểm tra sức khoẻ**. Test/build hỏng → push bị TỪ CHỐI, `main` và web giữ nguyên (xem 40 dòng log in ra). Deploy lỗi → tự quay về bản tốt trước.
 - `main` **không ép đè được** (`receive.denyNonFastForwards`). Bị từ chối "non-fast-forward" = người khác vừa đẩy trước → `git pull vps main`, gộp, push lại. **KHÔNG dùng `--force`.**
@@ -64,19 +65,19 @@ Nhiều người/nhiều AI sửa trên nhiều máy. Trước 22/09 mỗi máy 
 - **Trang "Thông tin khách hàng" `/khach-hang` + `/khach-hang/[id]`** (mục sidebar dưới Chăm sóc, 18/09/2026, theo mẫu chủ đưa): hồ sơ 360 chỉ để NHÌN (không đổi trạng thái — làm việc ở `/lead/[id]`). Dữ liệu gom ở `lib/ho-so-360.ts`; **điểm 0–100** `tinhDiemKhach` (tần suất 35 + giá trị 35 + gần đây 30 − 15/đơn hỏng, trọng số ở `DIEM_TRONG_SO`); **hành trình** `lib/hanh-trinh-khach.ts` từ mốc thật (Lead về → Chia → Gọi đầu → Chốt → Giao → Chăm → Tái mua). KHÔNG hiện email/ngày sinh/Shopee/dự báo của mẫu vì CRM không thu — không bịa ô trống. Nhanh không trả ảnh SP (`images: {others: []}`) → thẻ SP dùng chữ cái đầu.
 - **Dashboard — khối "Mục tiêu tháng"** (18/09/2026, chủ yêu cầu 7 mục): bảng `muc_tieu_thang` (job × "YYYY-MM", migration 0040), admin/QL/project_admin đặt qua dialog; `?thang=` tra cứu 12 tháng gần nhất (chỉ khối này đổi tháng, KPI khác vẫn tháng hiện tại). Lib: `muc-tieu.ts` (thuần: ngày VN, % đạt, cần/ngày, còn lại/ngày, dự kiến), `muc-tieu-thang.ts` (server), `doc-so-tien.ts` (gõ "900tr", "0,9 tỷ"). **Mess nhận** = lead chia (`assigned_at`) + khách giao chăm (`resale_assigned_at`) trong tháng — đội bán qua chăm sóc (T9: 812 giao chăm / 2 lead chia; `conversations.assigned_to` không ai dùng). Đơn/doanh số từng sale = `doanhSoNhanSu` (thêm cột `nhanCham`). "Hiệu quả nhất" cần ≥10 mess nhận.
 - ⚠️ **Drizzle `sql` bung mảng JS thành tuple `($1,$2,…)`**, không phải tham số mảng → `unnest(${arr}::int[])` lỗi. Truyền literal `'{1,2,3}'` rồi ép `::int[]`.
-- Migration từ 0029 trở đi là SQL viết tay trong `drizzle/`, áp bằng psql trên VPS (không qua drizzle-kit).
+- Migration từ 0029 trở đi là SQL viết tay trong `drizzle/` (không qua drizzle-kit); VPS **tự chạy** khi push main — xem mục "LÀM CHUNG NHIỀU MÁY & DEPLOY". KHÔNG áp tay bằng psql.
 
 ## Deploy
 
-- ⚠️ **Mục Vercel/Neon dưới đây đã LỖI THỜI** — từ 09/2026 CRM chạy trên VPS 162.4.176.40 (systemd `crm`, port 3003, Postgres cục bộ `hc_crm`). **Deploy CHỈ theo mục "LÀM CHUNG NHIỀU MÁY & DEPLOY" ở đầu file** — gọi `redeploy-app.sh crm` tay đã bị khoá từ 22/09/2026. Xem skill `them-job-moi` để biết cách vào VPS.
-- Vercel: team `hccrm` (account tueccbsn-7738), project `hc-crm`. Domain chính **https://crm.huongchatkids.com** (đã gắn + verify TXT `_vercel`, cert Vercel tự cấp; apex `huongchatkids.com` DNS ở nhà cung cấp ngoài, chỉ `crm` CNAME → `cname.vercel-dns.com`). Dự phòng: **https://hc-crm-eta.vercel.app**. Deploy: `npx vercel deploy --prod --yes`. URL webhook/baseUrl tính theo `host` request nên tự đúng theo domain (không hardcode).
-- DB prod: Neon qua Vercel Marketplace (resource `neon-cinereous-diamond`, region us-east-1 — cùng region function iad1; cân nhắc Singapore khi lên chính thức). Env tự inject; migrate/seed từ local: lấy `DATABASE_URL_UNPOOLED` trong `.env.local` (`vercel env pull`).
-- Mật khẩu prod đã seed random (không có trong repo). Webhook secret prod xem trong app: Project & webhook.
+- CRM chạy trên **VPS 162.4.176.40** (systemd `crm`, port 3003, Postgres cục bộ `hc_crm`, driver `pg`/`drizzle-orm/node-postgres`). Domain **https://crm.huongchatkids.com**. **Deploy CHỈ theo mục "LÀM CHUNG NHIỀU MÁY & DEPLOY" ở đầu file** — gọi `redeploy-app.sh crm` tay đã bị khoá từ 22/09/2026. KHÔNG còn Vercel/Neon (đừng chạy `vercel …`, `vercel.json` chỉ là file sót).
+- Env prod nằm trong `.env` của app trên VPS (tài khoản `git` không đọc được). Đổi env = việc của admin trên VPS + khởi động lại `crm`; hỏi chủ trước.
+- Cron: `/etc/cron.d/hc-crm` trên VPS, gọi GET `/api/cron/*` kèm `Authorization: Bearer $CRON_SECRET`. VPS để giờ **Asia/Ho_Chi_Minh** → lịch cron viết theo **giờ VN**. Route cron phải export **GET**.
+- URL webhook/baseUrl tính theo `host` request nên tự đúng theo domain (không hardcode). Mật khẩu prod đã seed random (không có trong repo). Webhook secret prod xem trong app: Project & webhook.
 
 ## Nhanh.vn — giao hàng + COD (API v3, app 77954)
 
 - **CHỈ DÙNG API v3** (`pos.open.nhanh.vn/v3.0/...`) — chốt 03/08/2026, đã gỡ SẠCH bản cũ khỏi dự án (không thêm lại). Xác thực: token ở header `Authorization`, `appId`+`businessId` ở query, body JSON. Client `src/lib/nhanh.ts`; **toàn bộ map field payload gom ở `src/lib/nhanh-order.ts`**. Mock tự bật khi thiếu env (`isNhanhMock`).
-- **Env prod**: `NHANH_APP_ID`, `NHANH_BUSINESS_ID`, `NHANH_ACCESS_TOKEN_V3` (bắt buộc — thiếu là KHÔNG lên đơn được), `NHANH_WEBHOOK_TOKEN`. ⚠️ `vercel env add` **KHÔNG truyền value trên máy này** (cả pipe lẫn `< file` đều tạo biến RỖNG). Cách DUY NHẤT: REST API với token ở `%USERPROFILE%\AppData\Roaming\xdg.data\com.vercel.cli\auth.json` — biến MỚI `POST /v10/projects/{id}/env`, biến ĐÃ CÓ `PATCH /v9/projects/{id}/env/{envId}` chỉ gửi `{value}`. Set xong PHẢI redeploy. Biến Sensitive KHÔNG đọc lại được (`env pull` trả rỗng) → muốn kiểm phải chẩn đoán từ chính server.
+- **Env prod**: `NHANH_APP_ID`, `NHANH_BUSINESS_ID`, `NHANH_ACCESS_TOKEN_V3` (bắt buộc — thiếu là KHÔNG lên đơn được), `NHANH_WEBHOOK_TOKEN` — nằm trong `.env` trên VPS (xem mục Deploy).
 - **Payload order/add — 4 field từng làm đơn hỏng âm thầm** (đối chiếu apidocs 03/08/2026):
   · mã đơn CRM ở **`channel.appOrderId`** (Nhanh chặn trùng theo `appId + appOrderId` — đây là lưới chống đơn đôi khi sale bấm lại). KHÔNG phải `info.externalId`.
   · **`info.type = 1`** (đơn bán hàng) — thiếu → "Bạn chưa chọn loại đơn".
@@ -102,10 +103,10 @@ Nhiều người/nhiều AI sửa trên nhiều máy. Trước 22/09 mỗi máy 
 
 ## Import đơn Thành công từ Nhanh → hàng chờ resale (chạy thật 24/07/2026)
 
-- `src/lib/nhanh-import-success.ts` + nút ở `/resale` + cron `/api/cron/import-nhanh-success` (Vercel Cron, `vercel.json`, 19:00 UTC = **2h sáng VN**, quét 30 ngày gần nhất). Gọi tay theo mẻ: `GET ?from=YYYY-MM-DD&windows=1..6` kèm `Authorization: Bearer $CRON_SECRET`.
-- **Vercel Cron gọi GET** — export POST là 405 và cron không bao giờ chạy. Lịch cron LUÔN theo UTC.
+- `src/lib/nhanh-import-success.ts` + nút ở `/resale` + cron `/api/cron/import-nhanh-success` (`/etc/cron.d/hc-crm` trên VPS, `0 2 * * *` = **2h sáng VN**, quét 30 ngày gần nhất). Gọi tay theo mẻ: `GET ?from=YYYY-MM-DD&windows=1..6` kèm `Authorization: Bearer $CRON_SECRET`.
+- **Cron gọi GET** — export POST là 405 và cron không bao giờ chạy.
 - Gom đơn **THEO SĐT**: 1 khách = 1 lead + n `shipping_orders`; lead cùng số ở MỌI trạng thái đều được gộp (không đẻ lead trùng), lead chưa chốt được nâng lên `len_don` + ghi activity. Ghi chú lịch sử mua tính **từ DB** (mỗi lượt chỉ quét 30 ngày, khách mua rải nhiều tháng nằm ở nhiều lượt).
-- ⚠️ Driver Neon trả `min()/max()` của timestamptz dưới dạng **CHUỖI** → nhét vào `Intl.format` ném `RangeError: Invalid time value` và **rollback cả mẻ**. Dùng `toDateOrNull()` cho mọi giá trị ngày lấy từ aggregate.
+- ⚠️ (Bài học thời Neon, vẫn giữ phòng thủ) Driver có thể trả `min()/max()` của timestamptz dưới dạng **CHUỖI** → nhét vào `Intl.format` ném `RangeError: Invalid time value` và **rollback cả mẻ**. Dùng `toDateOrNull()` cho mọi giá trị ngày lấy từ aggregate.
 - Khoá 1 job nhận đơn: `NHANH_IMPORT_PROJECT_SLUG` (mặc định `hcmab`) — `nhanh_order_id` UNIQUE toàn hệ thống nên nhiều job cùng kéo thì job chạy trước ăn hết.
 - **Số thật lần chạy đầu**: 8.874 đơn Success (từ 05/2025, trước đó API trả "No records") → **6.398 đơn / 4.055 lead** vào CRM; **2.476 đơn bị bỏ vì Nhanh KHÔNG lưu SĐT khách** (~44% ở một số cửa sổ) — con số này phải hiện ra UI, đừng báo "xong" trơn. Tổng COD 6.398 đơn = 12,8 tỷ, nhưng `real_value` lead chỉ cộng **đơn ĐẦU** = 8,02 tỷ; ~4,8 tỷ của đơn mua lại KHÔNG vào báo cáo (cố ý: đổ vào `resale_orders` sẽ tính thưởng cho resale không làm).
 - `statuses:["Success"]` của `order/index` CÓ lọc thật (270→206 khi đối chiếu), nhưng vẫn lọc lại bằng `mapNhanhStatus` phía CRM — đừng bỏ lưới này.
