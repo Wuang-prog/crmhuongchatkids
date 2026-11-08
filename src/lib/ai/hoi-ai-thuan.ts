@@ -137,6 +137,54 @@ export function noiDungTuWeb(p: SpWeb): string {
   return dong.join("\n");
 }
 
+// ── THẺ ẢNH SẢN PHẨM (09/11/2026 — chủ: SIMI tìm bằng ảnh, làm bước "hiện ảnh để đối chiếu" trước) ──
+// Ảnh lấy từ raw.images.avatar của Nhanh, chỉ trình duyệt tải để nhân viên nhìn; KHÔNG gửi cho AI.
+
+const MIEN_ANH_SP = ["pos.nvncdn.com", "cf.shopee.vn", "bucket.nhanh.vn", "ibyteimg.com"];
+
+/** Link ảnh hợp lệ để hiện, hoặc null: chỉ https và đúng các nơi Nhanh lưu ảnh (khớp img-src ở next.config). */
+export function anhSanPham(v: unknown): string | null {
+  if (typeof v !== "string" || !v.trim()) return null;
+  try {
+    const u = new URL(v.trim());
+    if (u.protocol !== "https:") return null;
+    return MIEN_ANH_SP.some((m) => u.hostname === m || u.hostname.endsWith(`.${m}`)) ? u.href : null;
+  } catch {
+    return null;
+  }
+}
+
+export type TheSanPham = { ten: string; ma: string | null; giaNhanh: number | null; tinhTrangTon: string; anh: string | null };
+
+const chuoiTu = (s: string) => boDau(s).replace(/[^a-z0-9]+/g, " ").trim();
+
+/** Câu trả lời có nêu sản phẩm này không: theo mã, nguyên tên, hoặc từ 70% số từ trong tên (tối thiểu 2 từ). */
+function coNhac(sp: TheSanPham, vanBan: string, tuTrongBai: Set<string>): boolean {
+  const ma = sp.ma ? chuoiTu(sp.ma) : "";
+  if (ma.length >= 3 && ` ${vanBan} `.includes(` ${ma} `)) return true;
+  const ten = chuoiTu(sp.ten);
+  if (ten && vanBan.includes(ten)) return true;
+  const tu = [...new Set(ten.split(" ").filter((t) => t.length >= 2))];
+  const khop = tu.filter((t) => tuTrongBai.has(t)).length;
+  return khop >= 2 && khop / tu.length >= 0.7;
+}
+
+/** Chỉ hiện thẻ cho sản phẩm SIMI thật sự nêu trong câu trả lời, để không đưa ảnh của hàng không liên quan. */
+export function chonTheSanPham(ds: TheSanPham[], traLoi: string, toiDa = 6): TheSanPham[] {
+  const vanBan = chuoiTu(traLoi);
+  const tuTrongBai = new Set(vanBan.split(" "));
+  const daCo = new Set<string>();
+  const kq: TheSanPham[] = [];
+  for (const sp of ds) {
+    const khoa = `${sp.ma ?? ""}|${sp.ten}`;
+    if (daCo.has(khoa) || !coNhac(sp, vanBan, tuTrongBai)) continue;
+    daCo.add(khoa);
+    kq.push(sp);
+    if (kq.length >= toiDa) break;
+  }
+  return kq;
+}
+
 /** Ảnh gửi cho AI: thu nhỏ ở trình duyệt thành JPEG. Máy chủ web mặc định chặn yêu cầu trên 1 MB nên giữ dưới mức đó. */
 export const ANH_CANH_TOI_DA = 1280;
 export const ANH_BYTE_TOI_DA = 600_000;

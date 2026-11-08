@@ -1,14 +1,38 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ImagePlus, LoaderCircle, Send, Sparkles, ThumbsDown, ThumbsUp, X } from "lucide-react";
+import { ImageOff, ImagePlus, LoaderCircle, Send, Sparkles, ThumbsDown, ThumbsUp, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { ANH_BYTE_TOI_DA, kichThuocThuNho } from "@/lib/ai/hoi-ai-thuan";
+import { ANH_BYTE_TOI_DA, kichThuocThuNho, type TheSanPham } from "@/lib/ai/hoi-ai-thuan";
 import { cn } from "@/lib/utils";
 
-type Luot = { hoi: string; dap: string; id?: number; loi?: boolean; danhGia?: 1 | -1; anh?: string };
+type Luot = { hoi: string; dap: string; id?: number; loi?: boolean; danhGia?: 1 | -1; anh?: string; sanPham?: TheSanPham[] };
+
+/** Thẻ sản phẩm dưới câu trả lời: nhìn ảnh để đối chiếu, bấm để hỏi tiếp đúng sản phẩm đó. */
+function TheSp({ sp, tatBam, onChon }: { sp: TheSanPham; tatBam: boolean; onChon: () => void }) {
+  const [hong, setHong] = useState(false);
+  return (
+    <button type="button" onClick={onChon} disabled={tatBam} className="hover:bg-muted overflow-hidden rounded-lg border text-left disabled:opacity-60" aria-label={`Hỏi tiếp về ${sp.ten}`}>
+      <span className="flex h-24 items-center justify-center bg-white">
+        {sp.anh && !hong ? (
+          // eslint-disable-next-line @next/next/no-img-element -- ảnh ở máy chủ Nhanh, nhiều nguồn, không qua tối ưu ảnh của Next
+          <img src={sp.anh} alt={sp.ten} loading="lazy" referrerPolicy="no-referrer" onError={() => setHong(true)} className="size-full object-contain" />
+        ) : (
+          <span className="flex flex-col items-center gap-1 text-[11px] text-zinc-500">
+            <ImageOff className="size-4" aria-hidden /> Chưa có ảnh
+          </span>
+        )}
+      </span>
+      <span className="block space-y-0.5 border-t p-1.5 text-xs">
+        <span className="line-clamp-2 font-medium">{sp.ten}</span>
+        {sp.ma && <span className="text-muted-foreground block truncate">Mã {sp.ma}</span>}
+        {sp.giaNhanh != null && <span className="block">{sp.giaNhanh.toLocaleString("vi-VN")}₫</span>}
+      </span>
+    </button>
+  );
+}
 
 /** Thu nhỏ thành JPEG ngay trên máy: nhẹ mạng, đỡ chi phí, và iPhone chụp HEIC cũng gửi được. */
 async function thuNhoAnh(tep: File): Promise<string> {
@@ -87,7 +111,7 @@ export function HoiAiNut() {
         body: JSON.stringify({ cauHoi: q, lichSu, ...(anhGui ? { anh: anhGui.slice(anhGui.indexOf(",") + 1) } : {}) }),
       });
       const j = await r.json().catch(() => null);
-      if (r.ok && j?.ok) setDs((d) => [...d, { hoi: hienHoi, dap: j.traLoi, id: j.id, anh: anhGui ?? undefined }]);
+      if (r.ok && j?.ok) setDs((d) => [...d, { hoi: hienHoi, dap: j.traLoi, id: j.id, anh: anhGui ?? undefined, sanPham: j.sanPham }]);
       else setDs((d) => [...d, { hoi: hienHoi, dap: j?.message ?? j?.error ?? "SIMI AI đang lỗi, thử lại sau ít phút.", loi: true, anh: anhGui ?? undefined }]);
     } catch {
       setDs((d) => [...d, { hoi: hienHoi, dap: "Không kết nối được, kiểm tra mạng rồi thử lại.", loi: true, anh: anhGui ?? undefined }]);
@@ -151,6 +175,13 @@ export function HoiAiNut() {
                 )}
                 <p className="bg-primary/10 ml-6 rounded-lg px-2.5 py-1.5 whitespace-pre-wrap">{l.hoi}</p>
                 <p className={cn("rounded-lg px-1 whitespace-pre-wrap", l.loi && "text-destructive")}>{l.dap}</p>
+                {l.sanPham && l.sanPham.length > 0 && (
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {l.sanPham.map((sp) => (
+                      <TheSp key={`${sp.ma ?? ""}|${sp.ten}`} sp={sp} tatBam={dang} onChon={() => gui(`Cho em thông tin về ${sp.ten}${sp.ma ? ` (mã ${sp.ma})` : ""}`)} />
+                    ))}
+                  </div>
+                )}
                 {l.id && (
                   <div className="text-muted-foreground flex items-center gap-1 text-xs">
                     <span>Câu này đúng không?</span>

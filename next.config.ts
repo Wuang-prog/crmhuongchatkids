@@ -23,7 +23,7 @@ const securityHeaders = [
       "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://connect.facebook.net",
       "style-src 'self' 'unsafe-inline'",
       // fbcdn/pancake: ảnh đính kèm khách gửi trong hộp thư Facebook.
-      "img-src 'self' data: blob: https://*.fbcdn.net https://*.pancake.vn",
+      "img-src 'self' data: blob: https://*.fbcdn.net https://*.pancake.vn https://pos.nvncdn.com https://cf.shopee.vn https://bucket.nhanh.vn https://*.ibyteimg.com",
       "font-src 'self' data:",
       "connect-src 'self' https://graph.facebook.com https://connect.facebook.net",
       // Cua so bat len cua Facebook nam trong frame cua chinh no

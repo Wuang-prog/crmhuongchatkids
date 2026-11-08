@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ANH_BYTE_TOI_DA, boDau, chiPhiHoiAi, chonModel, dauTienTheoDiem, diemKhop, kichThuocThuNho, loiAnh, moTaTon, noiDungTuWeb, tachSanPhamWeb, tuKhoa } from "@/lib/ai/hoi-ai-thuan";
+import { anhSanPham, chonTheSanPham, ANH_BYTE_TOI_DA, boDau, chiPhiHoiAi, chonModel, dauTienTheoDiem, diemKhop, kichThuocThuNho, loiAnh, moTaTon, noiDungTuWeb, tachSanPhamWeb, tuKhoa } from "@/lib/ai/hoi-ai-thuan";
 
 describe("hỏi AI — phần thuần", () => {
   it("model lạ về mặc định", () => {
@@ -55,5 +55,38 @@ describe("hỏi AI — phần thuần", () => {
     expect(moTaTon(-3)).toContain("kiểm tra với kho");
     expect(moTaTon(null)).toContain("kiểm tra với kho");
     expect(moTaTon(5)).toContain("5");
+  });
+});
+
+describe("thẻ ảnh sản phẩm", () => {
+  const sp = (ten: string, ma: string | null = null) => ({ ten, ma, giaNhanh: 100000, tinhTrangTon: "Còn hàng", anh: null });
+
+  it("chỉ nhận ảnh https ở nơi Nhanh lưu ảnh, mã hoá dấu cách", () => {
+    expect(anhSanPham("https://pos.nvncdn.com/a/ps/kem nam.jpg?v=1")).toBe("https://pos.nvncdn.com/a/ps/kem%20nam.jpg?v=1");
+    expect(anhSanPham("https://p16-oec-sg.ibyteimg.com/x.jpg")).toBe("https://p16-oec-sg.ibyteimg.com/x.jpg");
+    expect(anhSanPham("http://pos.nvncdn.com/a.jpg")).toBeNull();
+    expect(anhSanPham("https://evil.com/a.jpg")).toBeNull();
+    expect(anhSanPham("https://pos.nvncdn.com.evil.com/a.jpg")).toBeNull();
+    expect(anhSanPham("")).toBeNull();
+    expect(anhSanPham(null)).toBeNull();
+  });
+
+  it("hiện sản phẩm được nêu theo tên hoặc mã, bỏ sản phẩm không nhắc tới", () => {
+    const ds = [sp("Vitamin D3K2 MK7 Lineabon", "LNB01"), sp("Váng sữa Monte Socola", "MT02"), sp("Kem nám Vitamin C")];
+    expect(chonTheSanPham(ds, "Đây là Vitamin D3K2 MK7 Lineabon, giá 100.000đ.").map((x) => x.ma)).toEqual(["LNB01"]);
+    expect(chonTheSanPham(ds, "Mã MT02 đang còn hàng.").map((x) => x.ten)).toEqual(["Váng sữa Monte Socola"]);
+    expect(chonTheSanPham(ds, "Kho chưa có thông tin về sản phẩm này.")).toEqual([]);
+  });
+
+  it("một từ trùng không đủ để hiện thẻ, viết gọn đủ từ thì vẫn nhận", () => {
+    expect(chonTheSanPham([sp("Vitamin C Cream dưỡng da")], "Bé nên hỏi bác sĩ về vitamin.")).toEqual([]);
+    expect(chonTheSanPham([sp("Hồng sâm ChuChu Táo Lê")], "Hồng sâm chuchu táo là loại này.")).toHaveLength(1);
+  });
+
+  it("không lặp thẻ khi tìm nhiều lần, giới hạn số thẻ", () => {
+    const a = sp("Sữa ABC", "ABC1");
+    expect(chonTheSanPham([a, a], "Sữa ABC đang bán.")).toHaveLength(1);
+    const nhieu = Array.from({ length: 9 }, (_, i) => sp(`Sữa loại ${i}`, `SP00${i}`));
+    expect(chonTheSanPham(nhieu, nhieu.map((x) => x.ten).join(", "))).toHaveLength(6);
   });
 });

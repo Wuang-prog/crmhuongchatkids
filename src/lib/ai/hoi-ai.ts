@@ -5,12 +5,15 @@ import { db } from "@/db";
 import { aiCauHinh, hoiAiNhatKy, khoKienThuc, nhanhProducts, type User } from "@/db/schema";
 import { chuCua, clientClaude } from "@/lib/ai/claude";
 import {
+  anhSanPham,
   chiPhiHoiAi,
   chonModel,
+  chonTheSanPham,
   dauTienTheoDiem,
   diemKhop,
   moTaTon,
   tuKhoa,
+  type TheSanPham,
 } from "@/lib/ai/hoi-ai-thuan";
 import { HUONG_DAN_CRM } from "@/lib/ai/huong-dan-crm";
 import { ROLE_LABEL } from "@/lib/format";
@@ -35,6 +38,7 @@ NGUYÊN TẮC VỀ SẢN PHẨM
 - Giá: dùng "giaNhanh". Tồn kho: đọc đúng "tinhTrangTon", không báo còn hàng hay hết hàng khi mục đó bảo phải kiểm tra.
 - Khuyến mãi, phí ship, chính sách không có trong kết quả công cụ: bảo nhân viên kiểm tra mẫu tin nhắn nhanh hoặc hỏi quản lý.
 - Nhiều sản phẩm gần giống nhau: liệt kê để nhân viên chọn đúng, không tự chọn.
+- Khi nêu sản phẩm, viết đúng nguyên tên trong "maTrenNhanh": khung chat dựa vào tên đó để tự hiện thẻ ảnh cho nhân viên đối chiếu. Bạn không thấy các ảnh này nên không mô tả chúng.
 
 SỨC KHOẺ TRẺ EM
 - Không chẩn đoán, không khuyên dùng thay thuốc, không hứa hiệu quả.
@@ -99,7 +103,8 @@ const timKichBan = (projectId: number, q: string) => {
 type KetQuaTim = {
   khoKienThuc: { ten: string; noiDungDaDuyet: string }[];
   chuaDuyet: string[];
-  maTrenNhanh: { ten: string; ma: string | null; giaNhanh: number | null; tinhTrangTon: string }[];
+  /** `anh` chỉ để hiện thẻ cho nhân viên, được bỏ ra trước khi đưa kết quả cho AI. */
+  maTrenNhanh: TheSanPham[];
   ghiChu?: string;
 };
 
@@ -117,7 +122,13 @@ export async function timSanPham(projectId: number, q: string): Promise<KetQuaTi
   const chuaDuyet = dauTienTheoDiem(kho.filter((x) => x.trangThai === "nhap"), diem, 4);
   const sp = ch
     ? await db
-        .select({ ten: nhanhProducts.name, ma: nhanhProducts.code, gia: nhanhProducts.price, ton: nhanhProducts.remain })
+        .select({
+          ten: nhanhProducts.name,
+          ma: nhanhProducts.code,
+          gia: nhanhProducts.price,
+          ton: nhanhProducts.remain,
+          anh: sql<string | null>`${nhanhProducts.raw} #>> '{images,avatar}'`,
+        })
         .from(nhanhProducts)
         .where(and(eq(nhanhProducts.businessId, ch.khoa), eq(nhanhProducts.active, true)))
     : [];
@@ -126,7 +137,7 @@ export async function timSanPham(projectId: number, q: string): Promise<KetQuaTi
     khoKienThuc: daDuyet.map((x) => ({ ten: x.ten, noiDungDaDuyet: x.noiDung })),
     // Tên thôi — nội dung chưa duyệt không được đưa cho AI.
     chuaDuyet: chuaDuyet.map((x) => x.ten),
-    maTrenNhanh: maNhanh.map((x) => ({ ten: x.ten, ma: x.ma, giaNhanh: x.gia, tinhTrangTon: moTaTon(x.ton) })),
+    maTrenNhanh: maNhanh.map((x) => ({ ten: x.ten, ma: x.ma, giaNhanh: x.gia, tinhTrangTon: moTaTon(x.ton), anh: anhSanPham(x.anh) })),
     ghiChu:
       daDuyet.length === 0
         ? "Không có nội dung đã duyệt khớp câu hỏi: chỉ được nói tên, giá, tồn; không được nói công dụng hay cách dùng."
@@ -167,7 +178,7 @@ export async function traLoiHoiAi(v: {
   anh?: string;
   lichSu: LuotHoi[];
   model: string;
-}): Promise<{ id: number; traLoi: string }> {
+}): Promise<{ id: number; traLoi: string; sanPham: TheSanPham[] }> {
   const client = await clientClaude();
   const messages: Anthropic.Beta.BetaMessageParam[] = [];
   for (const l of v.lichSu) {
@@ -193,6 +204,7 @@ export async function traLoiHoiAi(v: {
   const duPhong = v.model === "claude-haiku-5-5" ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const };
 
   const dem = { vao: 0, ra: 0, docCache: 0, ghiCache: 0 };
+  const spDaTim: TheSanPham[] = [];
   let traLoi = "";
   for (let vong = 0; vong < VONG_TOI_DA; vong++) {
     const m = await client.beta.messages.create({
@@ -223,7 +235,9 @@ export async function traLoiHoiAi(v: {
         if (b.name === "tim_kich_ban" && typeof dauVao.tu_khoa === "string") {
           ketQua.push({ type: "tool_result", tool_use_id: b.id, content: JSON.stringify(await timKichBan(v.projectId, dauVao.tu_khoa)) });
         } else if (b.name === "tim_san_pham" && typeof dauVao.tu_khoa === "string") {
-          ketQua.push({ type: "tool_result", tool_use_id: b.id, content: JSON.stringify(await timSanPham(v.projectId, dauVao.tu_khoa)) });
+          const tim = await timSanPham(v.projectId, dauVao.tu_khoa);
+          spDaTim.push(...tim.maTrenNhanh);
+          ketQua.push({ type: "tool_result", tool_use_id: b.id, content: JSON.stringify(tim, (k, gt) => (k === "anh" ? undefined : gt)) });
         } else {
           ketQua.push({ type: "tool_result", tool_use_id: b.id, is_error: true, content: "Công cụ không hợp lệ." });
         }
@@ -252,5 +266,5 @@ export async function traLoiHoiAi(v: {
       chiPhiUsd: chiPhiHoiAi(v.model, dem).toFixed(4),
     })
     .returning({ id: hoiAiNhatKy.id });
-  return { id: dong.id, traLoi };
+  return { id: dong.id, traLoi, sanPham: chonTheSanPham(spDaTim, traLoi) };
 }
