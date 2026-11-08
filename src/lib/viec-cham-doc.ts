@@ -65,7 +65,7 @@ export async function docViecCham(opts: {
         sql`, `,
       )})
       and coalesce(l.wholesale, false) = false
-      and l.an_luc is null
+      and l.an_luc is null and l.gop_vao is null and l.kho_loai_luc is null
       ${loc}
     order by t.due_at asc
     limit ${gioiHan}

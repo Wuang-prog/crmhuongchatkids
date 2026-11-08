@@ -97,7 +97,7 @@ export async function timKhach(projectId: number, locVao: Partial<LocChienDich>)
                 from jsonb_array_elements(${dongSpSql("s")}) p) as sp
       from shipping_orders s
       join leads l on l.id = s.lead_id
-      where l.project_id = ${projectId} and s.is_mock = false and l.wholesale = false and l.an_luc is null
+      where l.project_id = ${projectId} and s.is_mock = false and l.wholesale = false and l.an_luc is null and l.gop_vao is null
     ),
     kh as (
       select sdt9,
@@ -120,7 +120,7 @@ export async function timKhach(projectId: number, locVao: Partial<LocChienDich>)
         and kh.don_gan_nhat <= now() - make_interval(days => ${loc.soNgayTu}::int)
         and kh.so_don >= ${loc.soDonTu ?? 0}
         and kh.tong >= ${loc.tongMuaTu ?? 0}
-        and l.wholesale = false and l.an_luc is null
+        and l.wholesale = false and l.an_luc is null and l.gop_vao is null and l.kho_loai_luc is null
         and not exists (select 1 from khach_tu_choi_tin t where t.project_id = ${projectId} and t.sdt9 = kh.sdt9)
         ${
           loc.boQuaDangTrongCd

@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { leadActivities, leads, shippingOrders } from "@/db/schema";
 import { listNhanhOrders, mapNhanhStatus, type NhanhCred, type NhanhOrderRow } from "@/lib/nhanh";
@@ -125,6 +125,8 @@ export async function nhapDonNhanhMoi(
       .where(
         and(
           eq(leads.projectId, projectId),
+          // Hồ sơ phụ (một SĐT một hồ sơ — lib/mot-sdt.ts) không nhận đơn.
+          isNull(leads.gopVao),
           sql`right(regexp_replace(${leads.phone}, '\\D', '', 'g'), 9) in (${sql.join(duoi.map((d) => sql`${d}`), sql`, `)})`,
         ),
       );
@@ -226,6 +228,15 @@ export async function nhapDonNhanhMoi(
         updatedAt: new Date(),
       });
       await tx.insert(leadActivities).values({ leadId, userId: null, type: "len_don", content: ghiChu });
+      // Khách đặt lại SAU lúc bị chuyển kho loại → tự ra khỏi kho (lib/kho-loai.ts).
+      if (!huyHoan)
+        await tx.execute(sql`
+          with ra as (
+            update leads set kho_loai_luc = null, kho_loai_ly_do = null, kho_loai_boi = null, updated_at = now()
+            where id = ${leadId} and kho_loai_luc is not null and kho_loai_luc < ${taoLuc}
+            returning id)
+          insert into lead_activities (lead_id, user_id, type, content)
+          select id, null, 'note', 'Tự ra khỏi kho loại — khách có đơn Nhanh mới.' from ra`);
       if (giaoLuc) {
         await tx
           .update(leads)

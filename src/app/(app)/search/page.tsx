@@ -64,7 +64,7 @@ export default async function SearchPage({
               inMembers;
       // Tìm kiếm là cửa dễ lộ nhất: gõ đúng SĐT khách sỉ là ra. Chặn ở đây luôn.
       rows = await db.query.leads.findMany({
-        where: and(match, scope, locKhachLamViec(user)),
+        where: and(match, scope, locKhachLamViec(user, { gomKhoLoai: true })),
         orderBy: desc(leads.createdAt),
         limit: 50,
         with: { project: { columns: { name: true } } },
@@ -174,6 +174,11 @@ export default async function SearchPage({
                   {l.anLuc && (
                     <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
                       Đã ẩn
+                    </span>
+                  )}
+                  {l.khoLoaiLuc && (
+                    <span title={l.khoLoaiLyDo ?? undefined} className="rounded bg-zinc-200 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200">
+                      Kho loại
                     </span>
                   )}
                   <StatusBadge status={l.status} />

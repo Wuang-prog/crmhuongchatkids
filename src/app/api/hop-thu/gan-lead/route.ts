@@ -14,6 +14,7 @@ import { xemHopThu } from "@/lib/pham-vi-don";
 import { getProjectRole } from "@/lib/scope";
 import { taoLeadThuCong } from "@/app/(app)/leads/create-lead-action";
 import { normalizePhone } from "@/lib/phone";
+import { timHoSoChinh } from "@/lib/mot-sdt";
 
 export async function POST(req: NextRequest) {
   const { user, error } = await requireApiUser("admin", "ql", "resale", "cskh", "sale_page", "marketing");
@@ -42,14 +43,15 @@ export async function POST(req: NextRequest) {
   const vaiTro = await getProjectRole(user, ht.projectId);
   if (!vaiTro) return jsonError(403, "khong_du_quyen");
 
-  const lead = await db.query.leads.findFirst({
-    where: leadIdChon
-      ? and(eq(leads.projectId, ht.projectId), eq(leads.id, leadIdChon))
-      : and(eq(leads.projectId, ht.projectId), eq(leads.phone, phone)),
-    columns: { id: true },
-  });
+  // Một SĐT một hồ sơ (lib/mot-sdt.ts): khớp 9 số cuối, hồ sơ phụ thì về hồ sơ chính.
+  const lead = leadIdChon
+    ? await db.query.leads.findFirst({
+        where: and(eq(leads.projectId, ht.projectId), eq(leads.id, leadIdChon)),
+        columns: { id: true, gopVao: true },
+      })
+    : await timHoSoChinh(db, ht.projectId, phone);
   if (leadIdChon && !lead) return jsonError(404, "khong_thay");
-  let leadId = lead?.id ?? null;
+  let leadId = lead ? ("gopVao" in lead && lead.gopVao ? lead.gopVao : lead.id) : null;
   let moi = false;
   if (!leadId) {
     const kq = await taoLeadThuCong({

@@ -76,22 +76,18 @@ export function CreateLeadDialog({
         assignedTo: assignedTo ? Number(assignedTo) : null,
       });
       if (!r.ok) {
-        toast.error(r.error);
+        // Một SĐT một hồ sơ (08/11/2026): số đã có → mời mở hồ sơ cũ thay vì tạo hồ sơ thứ hai.
+        const trung = r.trung;
+        toast.error(r.error, {
+          duration: 10000,
+          ...(trung ? { action: { label: "Mở hồ sơ", onClick: () => router.push(`/lead/${trung.id}`) } } : {}),
+        });
         return;
       }
       setOpen(false);
       reset();
       router.refresh();
-      if (r.trung) {
-        // Không chặn trùng — khách cũ mua lại là chuyện thường — nhưng phải nói ra
-        // để nhân viên mở lead cũ xem lịch sử trước khi gọi.
-        toast.warning(
-          `Đã thêm số. Lưu ý: số này đã có ở lead #${r.trung.id} (${r.trung.ten}) — mở ra xem lịch sử trước khi gọi.`,
-          { duration: 8000 },
-        );
-      } else {
-        toast.success("Đã thêm số");
-      }
+      toast.success("Đã thêm số");
       router.push(`/lead/${r.leadId}`);
     });
   }

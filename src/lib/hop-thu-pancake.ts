@@ -23,8 +23,9 @@ import { leadActivities, leads } from "@/db/schema";
 import { normalizePhone } from "@/lib/phone";
 import { isValidVnPhone } from "@/lib/lead-quality";
 import { isWholesalePhone } from "@/lib/wholesale";
-import { inArray } from "drizzle-orm";
 import { khoaThe } from "@/lib/mau-the";
+import { timHoSoChinh } from "@/lib/mot-sdt";
+import { raKhoLoaiNeuCo } from "@/lib/kho-loai";
 
 // ════════════════════════════════════════════════════════════════════════════
 // KÉO HỘI THOẠI TỪ PANCAKE VỀ CÙNG MỘT HỘP THƯ.
@@ -182,6 +183,9 @@ async function luuHoiThoaiPancake(
       capNhat.soTinNenTang === daCo.soTinNenTang &&
       (capNhat.tinCuoiTuKhach === undefined || capNhat.tinCuoiTuKhach === daCo.tinCuoiTuKhach);
     if (khongDoi) return;
+    // Khách nhắn lại SAU lúc bị chuyển kho loại → tự ra khỏi kho (lib/kho-loai.ts).
+    if (capNhat.tinCuoiTuKhach === true && (capNhat.leadId ?? daCo.leadId))
+      await raKhoLoaiNeuCo((capNhat.leadId ?? daCo.leadId)!, capNhat.tinCuoiAt, `khách nhắn page "${tk.ten}"`);
     await db
       .update(conversations)
       .set({
@@ -683,13 +687,13 @@ async function doLeadTheoSdt(
   const chuan = [
     ...new Set(sdt.map((p) => normalizePhone(p)).filter((p) => p.length >= 9)),
   ];
-  if (chuan.length === 0) return null;
-  const r = await db
-    .select({ id: leads.id })
-    .from(leads)
-    .where(and(eq(leads.projectId, projectId), inArray(leads.phone, chuan)))
-    .limit(1);
-  return r[0]?.id ?? null;
+  // 08/11/2026 — MỘT SĐT MỘT HỒ SƠ: khớp theo 9 số cuối và về đúng hồ sơ CHÍNH (lib/mot-sdt.ts).
+  // Trước so nguyên chuỗi SĐT → số web "0981…" và số page "84981…" thành hai hồ sơ, hai người chăm.
+  for (const p of chuan.slice(0, 3)) {
+    const h = await timHoSoChinh(db, projectId, p);
+    if (h) return h.id;
+  }
+  return null;
 }
 
 /**
@@ -712,10 +716,7 @@ async function taoLeadTuPage(
     .find((p) => isValidVnPhone(p));
   if (!phone) return null;
   // Kiểm lại ngay trước khi ghi — hai hội thoại cùng khách trong một lượt kéo.
-  const daCo = await db.query.leads.findFirst({
-    where: and(eq(leads.projectId, tk.projectId), eq(leads.phone, phone)),
-    columns: { id: true },
-  });
+  const daCo = await timHoSoChinh(db, tk.projectId, phone);
   if (daCo) return daCo.id;
   const the = `Từ page: ${tk.ten}`.slice(0, 40);
   // KHÁCH SỈ / KHÁCH RIÊNG (22/09/2026): số nằm trong danh sách admin giữ riêng thì lead

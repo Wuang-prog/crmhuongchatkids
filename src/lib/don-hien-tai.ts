@@ -48,7 +48,8 @@ export async function donChoXuLy(projectId: number, user: Pick<User, "role">): P
     db.execute<{ n: number }>(sql`
       select count(*)::int as n from leads l
       where l.project_id = ${projectId} and l.source_meta->>'tu_web' = 'true' and l.source_meta->'web_xoa' is null
-        and coalesce(l.source_meta->>'web_loai', 'quick') <> 'callback' and l.status <> 'bo'
+        and coalesce(l.source_meta->>'web_loai', 'quick') <> 'callback'
+        and (select p.status from leads p where p.id = coalesce(l.gop_vao, l.id)) <> 'bo'
         and not exists (
           select 1 from shipping_orders s join leads o on o.id = s.lead_id
           where o.project_id = l.project_id and s.is_mock = false and s.nhanh_order_id is not null and s.status <> 'huy'

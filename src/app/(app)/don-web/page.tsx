@@ -101,7 +101,7 @@ function TheDonWeb({ d, laAdmin }: { d: DongDonWeb; laAdmin: boolean }) {
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="font-mono text-xs">{d.ma || "—"}</p>
-          <Link href={`/lead/${d.leadId}`} className="font-medium hover:underline">
+          <Link href={`/lead/${d.hoSoId}`} className="font-medium hover:underline">
             {d.ten}
           </Link>{" "}
           <span className="text-muted-foreground tabular-nums">· {d.sdt}</span>

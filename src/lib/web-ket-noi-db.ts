@@ -1,11 +1,12 @@
 import "server-only";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { leadActivities, leads, projects } from "@/db/schema";
 import { normalizePhone } from "@/lib/phone";
 import { isWholesalePhone } from "@/lib/wholesale";
 import { hangHieuLuc } from "@/lib/hang-thanh-vien";
 import { layDsHangTv } from "@/lib/hang-thanh-vien-db";
+import { noiVaoHoSo, timHoSoChinh, type KetQuaNoi } from "@/lib/mot-sdt";
 import { cheTen, tenSach, duoiSdt, ghiChuDonWeb, maStt, namVn, tenKhachWeb, type DonWeb } from "@/lib/web-ket-noi";
 
 /** Job nhận đơn web (mặc định HCMAB — Hương Chất Kids). */
@@ -19,11 +20,14 @@ export async function duAnWeb() {
  * web", giá trị = tổng đơn, nhật ký ghi đủ sản phẩm / giảm / ship / thanh toán để nhân viên
  * lên đơn Nhanh (đơn này đi nguồn Nhanh "Web"). Web gửi lại cùng mã đơn (mất mạng rồi gửi bù)
  * → KHÔNG tạo trùng. Khoá theo SĐT như webhook landing.
+ *
+ * 08/11/2026 — MỘT SĐT MỘT HỒ SƠ: khách ĐÃ có hồ sơ (cùng 9 số cuối) → dòng đơn web là dòng PHỤ
+ * (`gop_vao`), không vào hàng chờ; hồ sơ chính nhận nhật ký + báo người đang chăm (lib/mot-sdt.ts).
  */
 export async function nhanDonWeb(
   d: DonWeb,
   projectId: number,
-): Promise<{ leadId: number; moi: boolean; khachCu: boolean }> {
+): Promise<{ leadId: number; moi: boolean; khachCu: boolean; noi?: KetQuaNoi | null }> {
   const phone = normalizePhone(d.sdt);
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`lead:${projectId}:${phone}`}))`);
@@ -36,11 +40,8 @@ export async function nhanDonWeb(
     });
     if (trung) return { leadId: trung.id, moi: false, khachCu: false };
 
-    const cu = await tx.query.leads.findFirst({
-      where: and(eq(leads.projectId, projectId), eq(leads.phone, phone)),
-      orderBy: desc(leads.createdAt),
-      columns: { id: true, status: true },
-    });
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`sdt9:${projectId}:${duoiSdt(phone)}`}))`);
+    const cu = await timHoSoChinh(tx, projectId, phone);
     const laSi = await isWholesalePhone(phone);
     // MÃ ĐƠN WEB trong tên khách (23/10/2026): "WEB2026/000001 Anh Tân" — số thứ tự theo job + năm,
     // cấp trong cùng transaction (đơn trùng mã HCK đã thoát ở trên nên không tốn số). Khách chỉ
@@ -78,16 +79,26 @@ export async function nhanDonWeb(
           ...(cu ? { returning: true } : {}),
         },
         wholesale: laSi,
+        gopVao: cu?.id ?? null,
       })
       .returning({ id: leads.id });
     await tx.insert(leadActivities).values([
       { leadId: tao.id, userId: null, type: "tao", content: `Tạo từ web huongchatkids.vn (${d.ma})` },
       { leadId: tao.id, userId: null, type: "note", content: ghiChuDonWeb(d) },
       ...(cu
-        ? [{ leadId: tao.id, userId: null, type: "note" as const, content: `Khách cũ — từng có lead #${cu.id} (trạng thái: ${cu.status})` }]
+        ? [{ leadId: tao.id, userId: null, type: "note" as const, content: `Khách cũ — gộp vào hồ sơ #${cu.id} (trạng thái: ${cu.status})` }]
         : []),
     ]);
-    return { leadId: tao.id, moi: true, khachCu: Boolean(cu) };
+    const tien = d.tong ? ` · ${d.tong.toLocaleString("vi-VN")}đ` : "";
+    const noi = cu
+      ? await noiVaoHoSo(tx, cu.id, {
+          nguon: "web",
+          ghiChu: d.loai === "callback" ? "khách web xin gọi lại" : `đơn web ${maWeb ?? d.ma}${tien} — ${sanPham || "xem tab Đơn website"}`,
+          the: d.loai === "callback" ? "Web gọi lại" : "Đơn web",
+          tieuDe: d.loai === "callback" ? "📞 Khách của bạn xin gọi lại (web)" : `🛒 Khách của bạn vừa đặt web${tien}`,
+        })
+      : null;
+    return { leadId: cu?.id ?? tao.id, moi: true, khachCu: Boolean(cu), noi };
   });
 }
 

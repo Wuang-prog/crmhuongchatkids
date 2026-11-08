@@ -41,7 +41,7 @@ const PAGE_SIZE = 30;
 export default async function KhachHangListPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; hang?: string; tv?: string; page?: string; an?: string; xep?: string }>;
+  searchParams: Promise<{ q?: string; hang?: string; tv?: string; page?: string; an?: string; kho?: string; xep?: string }>;
 }) {
   const user = await requireUser();
   const sp = await searchParams;
@@ -66,8 +66,11 @@ export default async function KhachHangListPage({
   const conds: SQL[] = [eq(leads.projectId, project.id)];
   // KHÁCH ĐÃ ẨN (01/10/2026): chỉ admin xem, ở mục "Đã ẩn" (?an=1) — để khôi phục.
   const xemAn = user.role === "admin" && sp.an === "1";
-  const anSi = xemAn ? and(hideWholesaleCond(user) ?? sql`true`, isNotNull(leads.anLuc)) : locKhachLamViec(user);
+  const anSi = xemAn ? and(hideWholesaleCond(user) ?? sql`true`, isNotNull(leads.anLuc)) : locKhachLamViec(user, { gomKhoLoai: true });
   if (anSi) conds.push(anSi);
+  // KHO LOẠI (08/11/2026): mục riêng ?kho=1 — khách không còn nhu cầu, ai tra cứu được khách đều xem.
+  const xemKho = !xemAn && sp.kho === "1";
+  if (xemKho) conds.push(isNotNull(leads.khoLoaiLuc));
   // 01/10/2026 — sale/resale TRA CỨU được MỌI khách của job (chỉ đọc — hồ sơ tự ẩn nút làm
   // việc với khách không phải của mình). Trước đây chỉ khách mình gọi / chăm.
   // 02/10/2026 — đội bán (kể cả Sale page / CSKH page) thấy MỌI khách như admin; chỉ
@@ -173,6 +176,7 @@ export default async function KhachHangListPage({
     if (tt) p.set("tv", tt);
     if (xx) p.set("xep", xx);
     if (xemAn) p.set("an", "1");
+    if (xemKho) p.set("kho", "1");
     if (over.page && over.page > 1) p.set("page", String(over.page));
     const s = p.toString();
     return `/khach-hang${s ? `?${s}` : ""}`;
@@ -219,14 +223,17 @@ export default async function KhachHangListPage({
         )}
       </form>
 
-      {/* KHÁCH ĐÃ ẨN (01/10/2026) — chỉ admin, để xem lại / khôi phục. */}
-      {user.role === "admin" && (
-        <div className="mb-2 flex flex-wrap gap-1.5 lg:flex-none">
+      {/* KHÁCH ĐÃ ẨN (01/10/2026) — chỉ admin, để xem lại / khôi phục. KHO LOẠI (08/11/2026) — mọi người. */}
+      <div className="mb-2 flex flex-wrap gap-1.5 lg:flex-none">
+        <Link href={xemKho ? "/khach-hang" : "/khach-hang?kho=1"} className={chipCls(xemKho)} aria-current={xemKho ? "page" : undefined}>
+          {xemKho ? "← Về tất cả khách" : "Kho loại"}
+        </Link>
+        {user.role === "admin" && (
           <Link href={xemAn ? "/khach-hang" : "/khach-hang?an=1"} className={chipCls(xemAn)} aria-current={xemAn ? "page" : undefined}>
             {xemAn ? "← Về khách đang hiện" : "Đã ẩn"}
           </Link>
-        </div>
-      )}
+        )}
+      </div>
       {/* SẮP XẾP (01/10/2026). */}
       <div className="mb-2 flex flex-wrap items-center gap-1.5 lg:flex-none">
         <span className="text-muted-foreground mr-0.5 text-xs font-medium">Sắp xếp</span>
@@ -328,6 +335,11 @@ export default async function KhachHangListPage({
                   >
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <span className="font-medium">{l.name}</span>
+                      {l.khoLoaiLuc && (
+                    <span title={l.khoLoaiLyDo ?? undefined} className="rounded bg-zinc-200 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200">
+                      Kho loại
+                    </span>
+                  )}
                       <HangThanhVienBadge tongMua={l.tongMua} ghiDe={l.hangTvGhiDe} />
                       <HangKhachBadge
                         hang={t?.hang.hang}

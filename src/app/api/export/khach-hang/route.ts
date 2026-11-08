@@ -38,7 +38,7 @@ export async function GET(req: NextRequest) {
     }
 
     const conds: SQL[] = [eq(leads.projectId, projectId)];
-    const anSi = locKhachLamViec(user);
+    const anSi = locKhachLamViec(user, { gomKhoLoai: true });
     if (anSi) conds.push(anSi);
     // TẢI HÀNG LOẠT (chủ chốt 29/09/2026): chỉ admin/QL tải TOÀN BỘ khách. Mọi nhân viên
     // (kể cả Sale Page — trên màn hình vẫn xem khách đã nhắn page) chỉ tải khách MÌNH đang

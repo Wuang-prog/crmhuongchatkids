@@ -40,7 +40,7 @@ export async function soLieuCskh(
   user: Pick<User, "role">,
 ): Promise<SoLieuCskh> {
   const anSi = user.role === "admin" ? sql`` : sql`and l.wholesale = false`;
-  const giu = sql`l.project_id = ${projectId} and l.resale_user_id = ${userId} and l.status <> 'bo' and l.an_luc is null ${anSi}`;
+  const giu = sql`l.project_id = ${projectId} and l.resale_user_id = ${userId} and l.status <> 'bo' and l.an_luc is null and l.gop_vao is null and l.kho_loai_luc is null ${anSi}`;
   // Đã chăm kể từ lúc được giao (không có mốc giao → tính mọi lúc).
   const daChamTuKhiGiao = sql`(
     exists (select 1 from lead_activities a where a.lead_id = l.id and a.user_id = ${userId}

@@ -221,6 +221,14 @@ export const leads = pgTable(
     anLuc: timestamp("an_luc", { withTimezone: true }),
     anBoi: integer("an_boi"),
     anLyDo: text("an_ly_do"),
+    /** MỘT SĐT = MỘT HỒ SƠ (08/11/2026, migration 0105): hồ sơ PHỤ trỏ về hồ sơ chính — ẩn khỏi
+     *  danh sách làm việc, giữ cho tab Đơn website + báo cáo quảng cáo (lib/mot-sdt.ts). */
+    gopVao: integer("gop_vao"),
+    /** KHO LOẠI (08/11/2026): khách không còn nhu cầu — ẩn khỏi việc gọi/chăm/chiến dịch, tra SĐT
+     *  vẫn ra, khách nhắn/đặt lại thì tự ra khỏi kho (lib/kho-loai.ts). */
+    khoLoaiLuc: timestamp("kho_loai_luc", { withTimezone: true }),
+    khoLoaiLyDo: text("kho_loai_ly_do"),
+    khoLoaiBoi: integer("kho_loai_boi"),
     hangTvGhiDe: text("hang_tv_ghi_de"),
     hangTvGhiDeLyDo: text("hang_tv_ghi_de_ly_do"),
     hangTvGhiDeBoi: integer("hang_tv_ghi_de_boi"),

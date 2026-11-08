@@ -17,6 +17,8 @@ export type DonNhanhCuaWeb = { id: number; ma: string; trangThai: string; maTt: 
 
 export type DongDonWeb = {
   leadId: number;
+  /** Hồ sơ khách để mở (một SĐT một hồ sơ: đơn web của khách cũ là dòng phụ trỏ về hồ sơ chính). */
+  hoSoId: number;
   ma: string;
   loai: string;
   luc: string;
@@ -38,6 +40,7 @@ export async function dsDonWeb(projectId: number, opts: { q?: string } = {}): Pr
     : sql``;
   const r = await db.execute<{
     id: number;
+    ho_so: number;
     name: string;
     phone: string;
     address: string | null;
@@ -48,7 +51,7 @@ export async function dsDonWeb(projectId: number, opts: { q?: string } = {}): Pr
     ghi_chu: string | null;
     don: DonNhanhCuaWeb[] | null;
   }>(sql`
-    select l.id, l.name, l.phone, l.address, l.status::text as status, l.source_meta as meta, l.created_at,
+    select l.id, p.id as ho_so, l.name, l.phone, l.address, p.status::text as status, l.source_meta as meta, l.created_at,
            coalesce(ur.display_name, ua.display_name) as phu_trach,
            (select a.content from lead_activities a where a.lead_id = l.id and a.type = 'note' and a.content like '🌐%'
              order by a.created_at limit 1) as ghi_chu,
@@ -59,8 +62,9 @@ export async function dsDonWeb(projectId: number, opts: { q?: string } = {}): Pr
                 and right(regexp_replace(coalesce(o.phone, ''), '[^0-9]', '', 'g'), 9) = right(regexp_replace(coalesce(l.phone, ''), '[^0-9]', '', 'g'), 9)
                 and s.created_at >= l.created_at - interval '1 hour') as don
     from leads l
-    left join users ua on ua.id = l.assigned_to
-    left join users ur on ur.id = l.resale_user_id
+    join leads p on p.id = coalesce(l.gop_vao, l.id)
+    left join users ua on ua.id = p.assigned_to
+    left join users ur on ur.id = p.resale_user_id
     where l.project_id = ${projectId} and l.source_meta->>'tu_web' = 'true' and l.source_meta->'web_xoa' is null ${tim}
     order by l.created_at desc
     limit 500`);
@@ -75,6 +79,7 @@ export async function dsDonWeb(projectId: number, opts: { q?: string } = {}): Pr
       (x.ghi_chu ? docGhiChuDonWeb(x.ghi_chu, { ma, loai, luc, ten: x.name, sdt: x.phone, diaChi: x.address ?? "" }) : null);
     return {
       leadId: Number(x.id),
+      hoSoId: Number(x.ho_so),
       ma,
       loai,
       luc,

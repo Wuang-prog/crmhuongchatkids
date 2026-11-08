@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { leadActivities, leads } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
@@ -9,6 +8,7 @@ import { getProjectRole, vaiTroDat } from "@/lib/scope";
 import { isValidPhone, normalizePhone } from "@/lib/phone";
 import { isValidMoney } from "@/lib/money";
 import { canSeeWholesale, isWholesalePhone } from "@/lib/wholesale";
+import { timHoSoChinh } from "@/lib/mot-sdt";
 
 /**
  * THÊM SỐ BẰNG TAY.
@@ -40,7 +40,7 @@ export type TaoLeadInput = {
 
 export type TaoLeadResult =
   | { ok: true; leadId: number; trung?: { id: number; ten: string } }
-  | { ok: false; error: string };
+  | { ok: false; error: string; trung?: { id: number; ten: string } };
 
 const NHAN_NGUON: Record<NguonThuCong, string> = {
   gioi_thieu: "Khách giới thiệu",
@@ -85,12 +85,16 @@ export async function taoLeadThuCong(
     };
   }
 
-  // TRÙNG SỐ: cảnh báo chứ KHÔNG chặn. Khách cũ mua lại là chuyện thường, chặn cứng
-  // thì nhân viên mất số. Nhưng phải trả về lead cũ để họ biết mà mở ra xem lịch sử.
-  const daCo = await db.query.leads.findFirst({
-    where: and(eq(leads.projectId, input.projectId), eq(leads.phone, phone)),
-    columns: { id: true, name: true },
-  });
+  // TRÙNG SỐ — 08/11/2026 CHẶN (chủ: "1 sđt chỉ lên được 1 lần trên CRM", trước chỉ cảnh báo nên
+  // một khách thành hai hồ sơ, hai người chăm). Trả hồ sơ cũ để mở ra làm tiếp trên đó.
+  const daCo = await timHoSoChinh(db, input.projectId, phone);
+  if (daCo) {
+    return {
+      ok: false,
+      error: `Số này đã có hồ sơ #${daCo.id} (${daCo.name})${daCo.nguoiGiu ? ` — ${daCo.nguoiGiu} đang chăm` : ""}${daCo.khoLoai ? " — đang ở kho loại" : ""}. Mỗi SĐT chỉ một hồ sơ: mở hồ sơ đó để ghi chú / gọi.`,
+      trung: { id: daCo.id, ten: daCo.name },
+    };
+  }
 
   // Gán ngay chỉ khi người gán có quyền quản lý; sale tự thêm thì số về tay chính họ.
   let assignedTo: number | null = null;
@@ -145,7 +149,7 @@ export async function taoLeadThuCong(
     type: "tao",
     content: `Thêm số bằng tay · ${NHAN_NGUON[nguon]}${
       laCskh ? " · CSKH tự nhập, vào luôn danh sách chăm sóc của họ" : ""
-    }${daCo ? ` · TRÙNG số với lead #${daCo.id}` : ""}`,
+    }`,
   });
 
   revalidatePath("/leads");
@@ -153,6 +157,5 @@ export async function taoLeadThuCong(
   return {
     ok: true,
     leadId: tao.id,
-    ...(daCo ? { trung: { id: daCo.id, ten: daCo.name } } : {}),
   };
 }

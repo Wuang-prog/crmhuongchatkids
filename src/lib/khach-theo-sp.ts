@@ -106,7 +106,7 @@ export async function khachDaMuaSp(projectId: number, b: BoLocKhachSp, pv: PhamV
         select ${khoa} as k, l.id, l.name, l.phone, l.tong_mua, l.assigned_to, l.resale_user_id, l.created_at
         from leads l
         where l.project_id = ${projectId}
-          and l.an_luc is null
+          and l.an_luc is null and l.gop_vao is null and l.kho_loai_luc is null
           ${canSeeWholesale(pv.user) ? sql`` : sql`and l.wholesale = false`}
           ${pv.tatCa ? sql`` : sql`and (l.assigned_to = ${pv.user.id} or l.resale_user_id = ${pv.user.id})`}
       ) x

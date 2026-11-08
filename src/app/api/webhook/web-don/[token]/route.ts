@@ -12,6 +12,7 @@ import { docDonWeb } from "@/lib/web-ket-noi";
 import { duAnWeb, nhanDonWeb, quaGioiHan } from "@/lib/web-ket-noi-db";
 import { guiThongBao } from "@/lib/thong-bao/gui";
 import { ghiNhipCron } from "@/lib/cron-heartbeat";
+import { baoSauNoi } from "@/lib/mot-sdt";
 
 const TOI_DA_BYTE = 64 * 1024;
 
@@ -68,6 +69,8 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ token: str
   // Báo admin + QL của job: có đơn web mới cần chia / lên đơn.
   if (kq.moi && !thu) {
     after(async () => {
+      // Khách đã có hồ sơ → báo người đang chăm (QL đã được báo ngay dưới).
+      await baoSauNoi(duAn.id, kq.noi ?? null, { boQuaQl: true });
       try {
         const ql = await db
           .select({ id: users.id })

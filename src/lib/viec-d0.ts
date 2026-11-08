@@ -83,7 +83,7 @@ export async function docD0(opts: {
         and exists (select 1 from shipping_orders s join leads o on o.id = s.lead_id
                     where o.project_id = l.project_id and (o.id = l.id or o.phone = l.phone)
                       and s.is_mock = false and s.status::text not in ('huy', 'tra_hang'))
-        and l.status <> 'bo' and l.an_luc is null ${anSi}
+        and l.status <> 'bo' and l.an_luc is null and l.gop_vao is null and l.kho_loai_luc is null ${anSi}
     ),
     y as (
       select x.*, (

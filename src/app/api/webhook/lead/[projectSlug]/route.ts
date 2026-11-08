@@ -1,11 +1,12 @@
 import { timingSafeEqual } from "node:crypto";
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { and, desc, eq, gte, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { leadActivities, leads, projects } from "@/db/schema";
 import { jsonError, parseOptionalInt } from "@/lib/api";
 import { isValidPhone, normalizePhone } from "@/lib/phone";
 import { isWholesalePhone } from "@/lib/wholesale";
+import { baoSauNoi, duoi9, noiVaoHoSo, timHoSoChinh, type KetQuaNoi } from "@/lib/mot-sdt";
 
 const DEDUPE_WINDOW_MS = 5 * 60 * 1000;
 
@@ -101,6 +102,7 @@ export async function POST(
       await tx.execute(
         sql`select pg_advisory_xact_lock(hashtext(${`lead:${project.id}:${phone}`}))`,
       );
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`sdt9:${project.id}:${duoi9(phone)}`}))`);
 
       const recent = await tx.query.leads.findFirst({
         where: and(
@@ -146,7 +148,7 @@ export async function POST(
         if (isSameSubmitRetry) {
           // Retry của chính submit đã tạo lead này — không phải khách gửi lần
           // 2, không ghi note "trùng lặp" gây hiểu nhầm cho telesale.
-          return { deduped: false, leadId: recent.id, returning: false };
+          return { deduped: false, leadId: recent.id, returning: false, noi: null as KetQuaNoi | null };
         }
         await tx.insert(leadActivities).values({
           leadId: recent.id,
@@ -158,14 +160,13 @@ export async function POST(
               ? ` · bù tracking thiếu: ${Object.keys(patch).join(", ")}`
               : ""),
         });
-        return { deduped: true, leadId: recent.id, returning: false };
+        return { deduped: true, leadId: recent.id, returning: false, noi: null as KetQuaNoi | null };
       }
 
-      // Khách cũ: từng có lead cùng phone trong project (ngoài cửa sổ 5 phút)
-      const prior = await tx.query.leads.findFirst({
-        where: and(eq(leads.projectId, project.id), eq(leads.phone, phone)),
-        orderBy: desc(leads.createdAt),
-      });
+      // Khách cũ: đã có hồ sơ cùng 9 số cuối trong project (ngoài cửa sổ 5 phút).
+      // 08/11/2026 — MỘT SĐT MỘT HỒ SƠ (lib/mot-sdt.ts): lead landing vẫn ghi (báo cáo quảng cáo, CAPI)
+      // nhưng là dòng PHỤ trỏ về hồ sơ chính — không vào hàng chờ chia cho người thứ hai.
+      const prior = await timHoSoChinh(tx, project.id, phone);
       if (prior) sourceMeta.returning = true;
       const laKhachSi = await isWholesalePhone(phone);
 
@@ -182,6 +183,7 @@ export async function POST(
           sourceMeta,
           // Khách sỉ đăng ký lại qua landing → lead mới vẫn phải khuất mắt telesale.
           wholesale: laKhachSi,
+          gopVao: prior?.id ?? null,
           // status mặc định 'cho_chia' — nằm hàng chờ QL chia tay
         })
         .returning({ id: leads.id });
@@ -197,10 +199,18 @@ export async function POST(
           leadId: created.id,
           userId: null,
           type: "note",
-          content: `Khách cũ — từng có lead #${prior.id} (trạng thái: ${prior.status})`,
+          content: `Khách cũ — gộp vào hồ sơ #${prior.id} (trạng thái: ${prior.status})`,
         });
       }
-      return { deduped: false, leadId: created.id, returning: Boolean(prior) };
+      const noi = prior
+        ? await noiVaoHoSo(tx, prior.id, {
+            nguon: "landing",
+            ghiChu: `để lại số trên landing${product ? ` — ${product}` : ""}`,
+            the: "Landing lại",
+            tieuDe: "🔁 Khách của bạn vừa để lại số trên landing",
+          })
+        : null;
+      return { deduped: false, leadId: created.id, returning: Boolean(prior), noi };
     });
 
     // Landing không cần biết lỗi trùng — luôn trả 200. duplicate: true để
@@ -215,6 +225,10 @@ export async function POST(
         duplicate: true,
         leadId: result.leadId,
       });
+    }
+    if (result.noi) {
+      const noi = result.noi;
+      after(() => baoSauNoi(project.id, noi));
     }
     return NextResponse.json({
       ok: true,

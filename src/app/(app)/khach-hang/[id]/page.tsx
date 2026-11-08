@@ -91,6 +91,7 @@ export default async function KhachHang360Page({
     },
   });
   if (!lead) notFound();
+  if (lead.gopVao) redirect(`/khach-hang/${lead.gopVao}`);
   const memberIds = user.role === "admin" ? [] : await getMemberProjectIds(user.id);
   const khachNhanPage =
     lamHopThu(user.role) && (await laKhachNhanPage(lead.id, lead.projectId));

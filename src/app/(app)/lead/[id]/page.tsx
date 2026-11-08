@@ -20,6 +20,7 @@ import { requireUser } from "@/lib/auth";
 import { getMemberProjectIds } from "@/lib/api";
 import { canViewLead, getProjectStaff, laKhachNhanPage } from "@/lib/scope";
 import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
+import { BangKhoLoai, NutChuyenKhoLoai } from "./kho-loai-nut";
 import { stripPhoneFromAddress } from "@/lib/resale-queue";
 import { STATUS_META, StatusBadge } from "@/lib/status-meta";
 import { ShippingBadge, SHIPPING_META } from "@/lib/shipping-meta";
@@ -31,7 +32,7 @@ import {
   type DongSanPhamDon,
 } from "@/lib/dong-san-pham-don";
 import { getNhanhProductPicks } from "@/lib/nhanh-catalog";
-import { nhanhSettings } from "@/db/schema";
+import { nhanhSettings, users } from "@/db/schema";
 import { docNguonNhanSu } from "@/lib/nhanh-nguon-nhan-su";
 import { GhiChuNoiBoDon } from "./ghi-chu-noi-bo";
 import { ReturningBadge } from "@/app/(app)/queue/queue-client";
@@ -113,6 +114,8 @@ export default async function LeadDetailPage({
     },
   });
   if (!lead) notFound();
+  // Hồ sơ phụ (một SĐT một hồ sơ — lib/mot-sdt.ts) → mở hồ sơ chính.
+  if (lead.gopVao) redirect(`/lead/${lead.gopVao}`);
 
   /**
    * NHẬT KÝ: HAI TRUY VẤN TÁCH (14/09/2026 — mục còn treo từ rà soát 03/09).
@@ -389,6 +392,11 @@ export default async function LeadDetailPage({
     })) ?? null;
 
   const hasActionPanel = canWork || canCare || hasShipping;
+  // KHO LOẠI (08/11/2026): người đang giữ khách (gọi / chăm) + QL, admin.
+  const quyenKhoLoai = isManager || lead.assignedTo === user.id || lead.resaleUserId === user.id;
+  const nguoiChoKho = lead.khoLoaiBoi
+    ? (await db.query.users.findFirst({ where: eq(users.id, lead.khoLoaiBoi), columns: { displayName: true } }))?.displayName ?? null
+    : null;
 
   // BƯỚC KẾ TIẾP SAU CHỐT: CTA lên đơn — nổi bật, chèn NGAY SAU lưới trạng thái
   // (afterStatus của LeadActions) để sale thấy ngay, không phải cuộn qua form sửa.
@@ -600,6 +608,15 @@ export default async function LeadDetailPage({
           <CallNavBar nav={callNav} />
           <CallHotkeys nav={callNav} phone={lead.phone} leadId={lead.id} />
         </>
+      )}
+      {lead.khoLoaiLuc && (
+        <BangKhoLoai
+          leadId={lead.id}
+          lyDo={lead.khoLoaiLyDo}
+          luc={formatDateTime(lead.khoLoaiLuc)}
+          nguoi={nguoiChoKho}
+          coQuyen={quyenKhoLoai}
+        />
       )}
       <div className="hc-panel flex items-start justify-between gap-3 p-3">
         <div className="flex min-w-0 items-start gap-3">
@@ -936,6 +953,7 @@ export default async function LeadDetailPage({
               nhan={lead.nhan ?? []}
               coQuyen={Boolean(canWork || canCare || isManager)}
             />
+            {quyenKhoLoai && !lead.khoLoaiLuc && <NutChuyenKhoLoai leadId={lead.id} />}
 
             {/* CSKH: việc chính là GHI CHĂM SÓC và ĐƠN TÁI MUA — hai khối đó lên trước.
                 "Lên đơn" là bước cuối (khách mua lại rồi mới giao) nên nằm dưới cùng;
