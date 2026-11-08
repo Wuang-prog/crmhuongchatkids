@@ -15,6 +15,7 @@ import {
   tuKhoa,
   type TheSanPham,
 } from "@/lib/ai/hoi-ai-thuan";
+import { timTheoHinh } from "@/lib/ai/anh-san-pham";
 import { HUONG_DAN_CRM } from "@/lib/ai/huong-dan-crm";
 import { ROLE_LABEL } from "@/lib/format";
 import { cuaHangCuaJob } from "@/lib/kho";
@@ -55,7 +56,9 @@ HƯỚNG DẪN CRM
 - Mục dành cho quản lý: nếu người hỏi không phải quản lý thì nói việc đó cần nhờ quản lý.
 
 KHI NHÂN VIÊN GỬI ẢNH
-- Ảnh sản phẩm: đọc tên, thương hiệu, quy cách trên bao bì rồi gọi tim_san_pham. Không nhận diện được từ ảnh thì nói rõ và đề nghị chụp lại rõ nhãn; không đoán từ màu sắc hay hình dáng.
+- Ảnh sản phẩm: trước hết đọc tên, thương hiệu, quy cách trên bao bì rồi gọi tim_san_pham.
+- Chỉ khi không đọc được nhãn, hoặc tim_san_pham không ra sản phẩm khớp: gọi tim_theo_hinh một lần. So ảnh nhân viên gửi với ảnh ứng viên, chỉ nêu những ứng viên thực sự giống (tối đa 5, giống nhất trước), viết đúng nguyên tên, và nói rõ đây là gợi ý theo hình, nhân viên bấm vào thẻ đúng để xem tiếp. Không tự chốt một sản phẩm dù rất giống, vì hàng cùng dòng khác vị hay quy cách có bao bì gần như nhau. Với kết quả so hình chỉ nói tên, giá, tồn; công dụng và cách dùng chỉ nói khi đã xác định được sản phẩm.
+- Không ứng viên nào giống: nói chưa tìm thấy sản phẩm giống trong kho và đề nghị chụp lại rõ nhãn.
 - Nói rõ đã đọc được chữ gì trên ảnh để nhân viên đối chiếu. Sản phẩm cùng dòng khác vị hoặc quy cách: liệt kê để nhân viên chọn. Không khớp kho thì nói cửa hàng chưa có thông tin về sản phẩm này.
 - Không kết luận hàng thật hay giả chỉ từ ảnh.
 - Ảnh da, vết thương, phân, đơn thuốc, kết quả khám hoặc tình trạng sức khoẻ: không nhận định, không gợi ý sản phẩm theo ảnh, chỉ bảo nhân viên khuyên khách hỏi bác sĩ.
@@ -90,6 +93,24 @@ const CONG_CU: Anthropic.Beta.BetaToolUnion[] = [
       type: "object",
       properties: { tu_khoa: { type: "string", description: "Từ khoá tìm, tiếng Việt có hoặc không dấu" } },
       required: ["tu_khoa"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "tim_theo_hinh",
+    description:
+      "So ảnh sản phẩm nhân viên vừa gửi với ảnh mẫu trong kho, trả về ảnh các ứng viên gần giống. Chỉ dùng khi lượt này có ảnh bao bì sản phẩm mà không đọc được nhãn hoặc tim_san_pham không khớp.",
+    strict: true,
+    input_schema: {
+      type: "object",
+      properties: {
+        mo_ta: {
+          type: "string",
+          description:
+            "Mô tả bao bì trong ảnh, tiếng Việt: loại bao bì (hộp, chai, lọ, hũ, tuýp, gói, túi, ống, vỉ, lon, bình, đồ dùng), màu chủ đạo (trắng, đen, đỏ, cam, vàng, xanh lá, xanh dương, hồng, tím, nâu, xám, bạc), hình minh hoạ nổi bật, chữ đọc được dù chỉ một phần.",
+        },
+      },
+      required: ["mo_ta"],
       additionalProperties: false,
     },
   },
@@ -205,6 +226,7 @@ export async function traLoiHoiAi(v: {
 
   const dem = { vao: 0, ra: 0, docCache: 0, ghiCache: 0 };
   const spDaTim: TheSanPham[] = [];
+  let daSoHinh = false;
   let traLoi = "";
   for (let vong = 0; vong < VONG_TOI_DA; vong++) {
     const m = await client.beta.messages.create({
@@ -231,13 +253,22 @@ export async function traLoiHoiAi(v: {
       const ketQua: Anthropic.Beta.BetaToolResultBlockParam[] = [];
       for (const b of m.content) {
         if (b.type !== "tool_use") continue;
-        const dauVao = b.input as { tu_khoa?: unknown };
+        const dauVao = b.input as { tu_khoa?: unknown; mo_ta?: unknown };
         if (b.name === "tim_kich_ban" && typeof dauVao.tu_khoa === "string") {
           ketQua.push({ type: "tool_result", tool_use_id: b.id, content: JSON.stringify(await timKichBan(v.projectId, dauVao.tu_khoa)) });
         } else if (b.name === "tim_san_pham" && typeof dauVao.tu_khoa === "string") {
           const tim = await timSanPham(v.projectId, dauVao.tu_khoa);
           spDaTim.push(...tim.maTrenNhanh);
           ketQua.push({ type: "tool_result", tool_use_id: b.id, content: JSON.stringify(tim, (k, gt) => (k === "anh" ? undefined : gt)) });
+        } else if (b.name === "tim_theo_hinh" && typeof dauVao.mo_ta === "string") {
+          if (!v.anh || daSoHinh) {
+            ketQua.push({ type: "tool_result", tool_use_id: b.id, is_error: true, content: "Chỉ so hình khi lượt này có ảnh, mỗi câu một lần." });
+          } else {
+            daSoHinh = true;
+            const hinh = await timTheoHinh(v.projectId, dauVao.mo_ta);
+            spDaTim.push(...hinh.the);
+            ketQua.push({ type: "tool_result", tool_use_id: b.id, content: hinh.noiDung });
+          }
         } else {
           ketQua.push({ type: "tool_result", tool_use_id: b.id, is_error: true, content: "Công cụ không hợp lệ." });
         }

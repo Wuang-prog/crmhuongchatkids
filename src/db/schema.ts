@@ -771,6 +771,20 @@ export const nhanhProducts = pgTable(
   ],
 );
 
+// SIMI so hình (migration 0106): đặc điểm bao bì đọc từ ảnh Nhanh — lib/ai/anh-san-pham.ts.
+export const spAnhMoTa = pgTable(
+  "sp_anh_mo_ta",
+  {
+    businessId: text("business_id").notNull(),
+    nhanhId: integer("nhanh_id").notNull(),
+    url: text("url").notNull(),
+    moTa: text("mo_ta"),
+    soLanLoi: integer("so_lan_loi").notNull().default(0),
+    capNhatLuc: timestamp("cap_nhat_luc", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.businessId, t.nhanhId] })],
+);
+
 // v3: cache địa chỉ (city/district/ward ID ↔ tên hành chính) — gợi ý resolve khi lên đơn
 // v3 (order/add v3 bắt city/district/ward ID, không nhận tên free-text). Seed từ đơn cũ.
 export const nhanhLocations = pgTable(

@@ -8,7 +8,8 @@
 // CHỈ ĐỌC từ Nhanh. Bảo vệ bằng CRON_SECRET giống các cron khác.
 import { timingSafeEqual } from "node:crypto";
 import { ghiNhipCron } from "@/lib/cron-heartbeat";
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
+import { moTaAnhSanPhamMoi } from "@/lib/ai/anh-san-pham";
 import { jsonError } from "@/lib/api";
 import { dongBoSanPhamNgay } from "@/lib/nhanh-product-sync";
 import { dongBoDiaGioiV2NeuCu } from "@/lib/dia-gioi-v2";
@@ -39,5 +40,11 @@ export async function GET(req: NextRequest) {
   // Lỗi phía Nhanh KHÔNG trả 500: cron nào cũng gọi bằng `curl -f`, 500 chỉ khiến log
   // đầy chữ "exit 22" mà không nói được lỗi gì. Trả 200 kèm ok:false + lý do nguyên văn.
   await ghiNhipCron("sync-nhanh-products", true);
+  // SIMI so hình (09/11/2026): đọc ảnh sản phẩm mới. Chạy sau khi trả lời cron; mỗi lượt tối đa 60 ảnh.
+  after(() =>
+    moTaAnhSanPhamMoi(60)
+      .then((r) => console.log("[cron] SIMI đọc ảnh SP:", JSON.stringify(r)))
+      .catch((e) => console.error("[cron] SIMI đọc ảnh SP lỗi:", e)),
+  );
   return NextResponse.json({ ts: new Date().toISOString(), ...kq });
 }

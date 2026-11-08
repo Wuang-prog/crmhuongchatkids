@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { anhSanPham, chonTheSanPham, ANH_BYTE_TOI_DA, boDau, chiPhiHoiAi, chonModel, dauTienTheoDiem, diemKhop, kichThuocThuNho, loiAnh, moTaTon, noiDungTuWeb, tachSanPhamWeb, tuKhoa } from "@/lib/ai/hoi-ai-thuan";
+import { anhSanPham, chonTheSanPham, loaiAnhTuByte, xepTheoHinh, ANH_BYTE_TOI_DA, boDau, chiPhiHoiAi, chonModel, dauTienTheoDiem, diemKhop, kichThuocThuNho, loiAnh, moTaTon, noiDungTuWeb, tachSanPhamWeb, tuKhoa } from "@/lib/ai/hoi-ai-thuan";
 
 describe("hỏi AI — phần thuần", () => {
   it("model lạ về mặc định", () => {
@@ -88,5 +88,34 @@ describe("thẻ ảnh sản phẩm", () => {
     expect(chonTheSanPham([a, a], "Sữa ABC đang bán.")).toHaveLength(1);
     const nhieu = Array.from({ length: 9 }, (_, i) => sp(`Sữa loại ${i}`, `SP00${i}`));
     expect(chonTheSanPham(nhieu, nhieu.map((x) => x.ten).join(", "))).toHaveLength(6);
+  });
+});
+
+describe("so hình", () => {
+  it("nhận loại ảnh theo byte đầu", () => {
+    expect(loaiAnhTuByte(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toBe("image/jpeg");
+    expect(loaiAnhTuByte(new Uint8Array([0x89, 0x50, 0x4e, 0x47]))).toBe("image/png");
+    expect(loaiAnhTuByte(new TextEncoder().encode("RIFF1234WEBPVP8 "))).toBe("image/webp");
+    expect(loaiAnhTuByte(new TextEncoder().encode("<html>loi</html>"))).toBeNull();
+    expect(loaiAnhTuByte(new Uint8Array())).toBeNull();
+  });
+
+  const x = (ten: string, moTa: string) => ({ ten, moTa });
+  const kho = [
+    x("Sữa A", "hộp, trắng, xanh dương, em bé"),
+    x("Sữa B", "hộp, trắng, đỏ"),
+    x("Kem C", "tuýp, trắng, hồng"),
+    x("Nước ép", "hộp, trắng, trái cây, Lotte"),
+  ];
+
+  it("từ hiếm thắng từ phổ biến", () => {
+    expect(xepTheoHinh(kho, "hộp trắng, hình trái cây", 2)[0].ten).toBe("Nước ép");
+    expect(xepTheoHinh(kho, "tuýp màu hồng", 1)[0].ten).toBe("Kem C");
+  });
+
+  it("khớp cả không dấu, không khớp thì trả rỗng, giới hạn số lượng", () => {
+    expect(xepTheoHinh(kho, "LOTTE", 1)[0].ten).toBe("Nước ép");
+    expect(xepTheoHinh(kho, "ghế ô tô", 3)).toEqual([]);
+    expect(xepTheoHinh(kho, "hộp", 2)).toHaveLength(2);
   });
 });

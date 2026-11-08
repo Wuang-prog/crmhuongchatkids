@@ -185,6 +185,30 @@ export function chonTheSanPham(ds: TheSanPham[], traLoi: string, toiDa = 6): The
   return kq;
 }
 
+export type LoaiAnh = "image/jpeg" | "image/png" | "image/gif" | "image/webp";
+
+/** Nhận loại ảnh từ byte đầu, không tin phần mở rộng hay header: link Shopee không có đuôi, AI chỉ nhận 4 loại này. */
+export function loaiAnhTuByte(b: Uint8Array): LoaiAnh | null {
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "image/png";
+  if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) return "image/gif";
+  if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return "image/webp";
+  return null;
+}
+
+/** Lọc ứng viên so hình: từ càng hiếm trong kho càng nặng, để "hộp", "trắng" không lấn át tên riêng hay hình đặc trưng. */
+export function xepTheoHinh<T extends { ten: string; moTa: string }>(ds: T[], moTaTim: string, soLuong: number): T[] {
+  const tu = tuKhoa(moTaTim);
+  const taiLieu = ds.map((x) => new Set(chuoiTu(`${x.moTa} ${x.ten}`).split(" ")));
+  const trongSo = new Map(tu.map((t) => [t, Math.log(1 + ds.length / Math.max(1, taiLieu.filter((d) => d.has(t)).length))]));
+  return ds
+    .map((x, i) => ({ x, d: tu.reduce((tong, t) => tong + (taiLieu[i].has(t) ? (trongSo.get(t) ?? 0) : 0), 0) }))
+    .filter((y) => y.d > 0)
+    .sort((p, q) => q.d - p.d)
+    .slice(0, soLuong)
+    .map((y) => y.x);
+}
+
 /** Ảnh gửi cho AI: thu nhỏ ở trình duyệt thành JPEG. Máy chủ web mặc định chặn yêu cầu trên 1 MB nên giữ dưới mức đó. */
 export const ANH_CANH_TOI_DA = 1280;
 export const ANH_BYTE_TOI_DA = 600_000;
