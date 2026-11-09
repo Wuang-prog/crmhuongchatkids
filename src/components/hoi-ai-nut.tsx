@@ -5,7 +5,8 @@ import { ImageOff, ImagePlus, LoaderCircle, Send, Sparkles, ThumbsDown, ThumbsUp
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { ANH_BYTE_TOI_DA, kichThuocThuNho, type TheSanPham } from "@/lib/ai/hoi-ai-thuan";
+import { ANH_BYTE_TOI_DA, BUOC_THU_NHO_HOI, type TheSanPham } from "@/lib/ai/hoi-ai-thuan";
+import { thuNhoAnh } from "@/lib/thu-nho-anh";
 import { cn } from "@/lib/utils";
 
 type Luot = { hoi: string; dap: string; id?: number; loi?: boolean; danhGia?: 1 | -1; anh?: string; sanPham?: TheSanPham[] };
@@ -34,35 +35,6 @@ function TheSp({ sp, tatBam, onChon }: { sp: TheSanPham; tatBam: boolean; onChon
   );
 }
 
-/** Thu nhỏ thành JPEG ngay trên máy: nhẹ mạng, đỡ chi phí, và iPhone chụp HEIC cũng gửi được. */
-async function thuNhoAnh(tep: File): Promise<string> {
-  const url = URL.createObjectURL(tep);
-  try {
-    const img = new Image();
-    await new Promise((ok, loi) => {
-      img.onload = ok;
-      img.onerror = loi;
-      img.src = url;
-    });
-    const canvas = document.createElement("canvas");
-    for (const [canh, chatLuong] of [[1280, 0.82], [1280, 0.68], [1024, 0.68], [800, 0.6]] as const) {
-      const c = kichThuocThuNho(img.naturalWidth, img.naturalHeight, canh);
-      canvas.width = c.rong;
-      canvas.height = c.cao;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) break;
-      ctx.fillStyle = "#fff";
-      ctx.fillRect(0, 0, c.rong, c.cao);
-      ctx.drawImage(img, 0, 0, c.rong, c.cao);
-      const data = canvas.toDataURL("image/jpeg", chatLuong);
-      if (((data.length - 23) / 4) * 3 <= ANH_BYTE_TOI_DA) return data;
-    }
-    throw new Error("qua_lon");
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
-
 const GOI_Y = ["Vitamin D3K2 dùng cho bé mấy tuổi, giá bao nhiêu?", "Khách chê đắt thì trả lời thế nào?", "Lên đơn Nhanh ở đâu?"];
 
 /**
@@ -85,7 +57,7 @@ export function HoiAiNut() {
       return;
     }
     try {
-      setAnh(await thuNhoAnh(tep));
+      setAnh(await thuNhoAnh(tep, BUOC_THU_NHO_HOI, ANH_BYTE_TOI_DA));
     } catch {
       toast.error("Không đọc được ảnh này, hãy thử ảnh khác.");
     }

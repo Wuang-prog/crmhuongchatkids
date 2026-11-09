@@ -771,6 +771,22 @@ export const nhanhProducts = pgTable(
   ],
 );
 
+// Ảnh sản phẩm quản lý thêm vào Kho kiến thức (migration 0107) — lib/ai/anh-san-pham.ts.
+export const khoKienThucAnh = pgTable(
+  "kho_kien_thuc_anh",
+  {
+    id: serial("id").primaryKey(),
+    khoId: integer("kho_id").notNull(),
+    projectId: integer("project_id").notNull(),
+    duLieu: text("du_lieu").notNull(),
+    moTa: text("mo_ta"),
+    soLanLoi: integer("so_lan_loi").notNull().default(0),
+    taoBoi: integer("tao_boi"),
+    taoLuc: timestamp("tao_luc", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("kho_kien_thuc_anh_kho_idx").on(t.khoId), index("kho_kien_thuc_anh_project_idx").on(t.projectId)],
+);
+
 // SIMI so hình (migration 0106): đặc điểm bao bì đọc từ ảnh Nhanh — lib/ai/anh-san-pham.ts.
 export const spAnhMoTa = pgTable(
   "sp_anh_mo_ta",

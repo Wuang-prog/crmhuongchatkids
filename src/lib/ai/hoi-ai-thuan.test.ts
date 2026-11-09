@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { anhSanPham, chonTheSanPham, loaiAnhTuByte, xepTheoHinh, ANH_BYTE_TOI_DA, boDau, chiPhiHoiAi, chonModel, dauTienTheoDiem, diemKhop, kichThuocThuNho, loiAnh, moTaTon, noiDungTuWeb, tachSanPhamWeb, tuKhoa } from "@/lib/ai/hoi-ai-thuan";
+import { anhSanPham, chonTheSanPham, loaiAnhTuByte, moiMucMotAnh, xepTheoHinh, ANH_BYTE_TOI_DA, boDau, chiPhiHoiAi, chonModel, dauTienTheoDiem, diemKhop, kichThuocThuNho, loiAnh, moTaTon, noiDungTuWeb, tachSanPhamWeb, tuKhoa } from "@/lib/ai/hoi-ai-thuan";
 
 describe("hỏi AI — phần thuần", () => {
   it("model lạ về mặc định", () => {
@@ -122,5 +122,14 @@ describe("so hình", () => {
     expect(xepTheoHinh(kho, "LOTTE", 1)[0].ten).toBe("Nước ép");
     expect(xepTheoHinh(kho, "ghế ô tô", 3)).toEqual([]);
     expect(xepTheoHinh(kho, "hộp", 2)).toHaveLength(2);
+  });
+});
+
+describe("ảnh kho kiến thức khi so hình", () => {
+  const a = (ten: string, khoId: number | null) => ({ ten, khoId });
+  it("mỗi mục kho một ảnh, giữ ảnh khớp nhất, không gộp sản phẩm Nhanh", () => {
+    const ds = [a("kho 1 ảnh tốt", 1), a("kho 1 ảnh kém", 1), a("Nhanh X", null), a("Nhanh Y", null), a("kho 2", 2)];
+    expect(moiMucMotAnh(ds, 8).map((x) => x.ten)).toEqual(["kho 1 ảnh tốt", "Nhanh X", "Nhanh Y", "kho 2"]);
+    expect(moiMucMotAnh(ds, 2)).toHaveLength(2);
   });
 });

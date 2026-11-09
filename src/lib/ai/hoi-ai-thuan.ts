@@ -185,6 +185,12 @@ export function chonTheSanPham(ds: TheSanPham[], traLoi: string, toiDa = 6): The
   return kq;
 }
 
+/** Ảnh Kho kiến thức: dưới giới hạn 256KB của Caddy khi gửi dạng nhị phân. */
+export const ANH_KHO_BYTE_TOI_DA = 230_000;
+export const ANH_KHO_TOI_DA_MOI_MUC = 8;
+export const BUOC_THU_NHO_KHO = [[1280, 0.8], [1280, 0.65], [1024, 0.7], [800, 0.65], [640, 0.6]] as const;
+export const BUOC_THU_NHO_HOI = [[1280, 0.82], [1280, 0.68], [1024, 0.68], [800, 0.6]] as const;
+
 export type LoaiAnh = "image/jpeg" | "image/png" | "image/gif" | "image/webp";
 
 /** Nhận loại ảnh từ byte đầu, không tin phần mở rộng hay header: link Shopee không có đuôi, AI chỉ nhận 4 loại này. */
@@ -194,6 +200,19 @@ export function loaiAnhTuByte(b: Uint8Array): LoaiAnh | null {
   if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) return "image/gif";
   if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return "image/webp";
   return null;
+}
+
+/** Mỗi mục kho chỉ giữ ảnh khớp nhất, để nhiều ảnh của một sản phẩm không chiếm hết chỗ ứng viên. */
+export function moiMucMotAnh<T extends { khoId: number | null }>(ds: T[], soLuong: number): T[] {
+  const daCo = new Set<number>();
+  return ds
+    .filter((x) => {
+      if (x.khoId == null) return true;
+      if (daCo.has(x.khoId)) return false;
+      daCo.add(x.khoId);
+      return true;
+    })
+    .slice(0, soLuong);
 }
 
 /** Lọc ứng viên so hình: từ càng hiếm trong kho càng nặng, để "hộp", "trắng" không lấn át tên riêng hay hình đặc trưng. */

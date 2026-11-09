@@ -1,12 +1,14 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
-import { CheckCircle2, CloudDownload, ExternalLink, LoaderCircle, Plus, Search, TriangleAlert } from "lucide-react";
+import { useMemo, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { Camera, CheckCircle2, CloudDownload, ExternalLink, ImagePlus, LoaderCircle, Plus, Search, TriangleAlert, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { boDau } from "@/lib/ai/hoi-ai-thuan";
+import { ANH_KHO_BYTE_TOI_DA, ANH_KHO_TOI_DA_MOI_MUC, boDau, BUOC_THU_NHO_KHO } from "@/lib/ai/hoi-ai-thuan";
+import { dataUrlThanhBlob, thuNhoAnh } from "@/lib/thu-nho-anh";
 import { cn } from "@/lib/utils";
 import { luuMucKho, luuThuNghiem, nhapTuWebsite, themMucKho } from "./actions";
 
@@ -20,10 +22,88 @@ type Muc = {
   webDaDoi: boolean;
   duyetLuc: string | null;
   nguoiDuyet: string | null;
+  anh: number[];
 };
 type Loc = "tat_ca" | "nhap" | "da_duyet" | "web_doi" | "an";
 
 const NHAN: Record<string, string> = { nhap: "Chưa duyệt", da_duyet: "Đã duyệt", an: "Đã ẩn" };
+
+/** Ảnh thật của sản phẩm (mặt trước, mặt sau, thùng…): SIMI so với ảnh nhân viên gửi. */
+function AnhMuc({ m }: { m: Muc }) {
+  const router = useRouter();
+  const chonTep = useRef<HTMLInputElement>(null);
+  const [dang, setDang] = useState(false);
+  const conCho = ANH_KHO_TOI_DA_MOI_MUC - m.anh.length;
+
+  async function taiLen(ds: FileList | null) {
+    const teps = [...(ds ?? [])].filter((t) => t.type.startsWith("image/"));
+    if (teps.length === 0) return;
+    if (teps.length > conCho) toast.error(`Mục này còn chỗ cho ${conCho} ảnh, các ảnh sau được bỏ qua.`);
+    setDang(true);
+    let ok = 0;
+    let loi = "";
+    for (const tep of teps.slice(0, conCho)) {
+      try {
+        const data = await thuNhoAnh(tep, BUOC_THU_NHO_KHO, ANH_KHO_BYTE_TOI_DA);
+        const r = await fetch(`/api/kho-kien-thuc/${m.id}/anh`, { method: "POST", headers: { "content-type": "image/jpeg" }, body: dataUrlThanhBlob(data) });
+        const j = await r.json().catch(() => null);
+        if (r.ok && j?.ok) ok++;
+        else loi = j?.message ?? "Tải ảnh lên không được, thử lại sau.";
+      } catch {
+        loi = "Không đọc được ảnh, hãy thử ảnh JPG hoặc PNG.";
+      }
+    }
+    setDang(false);
+    if (ok) toast.success(`Đã thêm ${ok} ảnh`);
+    if (loi) toast.error(loi);
+    router.refresh();
+  }
+
+  async function xoa(id: number) {
+    if (!confirm("Xoá ảnh này?")) return;
+    const r = await fetch(`/api/kho-kien-thuc/anh/${id}`, { method: "DELETE" }).catch(() => null);
+    if (r?.ok) router.refresh();
+    else toast.error("Xoá ảnh không được, thử lại sau.");
+  }
+
+  return (
+    <div className="space-y-1.5">
+      <p className="text-muted-foreground text-xs">
+        Ảnh thật của sản phẩm để SIMI so hình: mặt trước, mặt sau, thùng, từng vị. Tối đa {ANH_KHO_TOI_DA_MOI_MUC} ảnh, chụp rõ và không có thông tin khách.
+        {m.trangThai !== "da_duyet" && " Mục chưa duyệt thì SIMI chưa dùng ảnh."}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {m.anh.map((id) => (
+          <div key={id} className="relative size-20">
+            {/* eslint-disable-next-line @next/next/no-img-element -- ảnh nội bộ cần đăng nhập, không qua tối ưu ảnh */}
+            <img src={`/api/kho-kien-thuc/anh/${id}`} alt={`Ảnh của ${m.ten}`} loading="lazy" className="size-20 rounded-lg border bg-white object-contain" />
+            <button type="button" onClick={() => xoa(id)} aria-label="Xoá ảnh" className="bg-foreground text-background absolute -top-1.5 -right-1.5 grid size-6 place-items-center rounded-full">
+              <X className="size-3.5" aria-hidden />
+            </button>
+          </div>
+        ))}
+        {conCho > 0 && (
+          <button type="button" onClick={() => chonTep.current?.click()} disabled={dang} className="hover:bg-muted text-muted-foreground flex size-20 flex-col items-center justify-center gap-1 rounded-lg border border-dashed text-xs disabled:opacity-60">
+            {dang ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <ImagePlus className="size-4" aria-hidden />}
+            {dang ? "Đang tải" : "Thêm ảnh"}
+          </button>
+        )}
+      </div>
+      <input
+        ref={chonTep}
+        type="file"
+        accept="image/*"
+        multiple
+        hidden
+        aria-label={`Chọn ảnh cho ${m.ten}`}
+        onChange={(e) => {
+          void taiLen(e.target.files);
+          e.target.value = "";
+        }}
+      />
+    </div>
+  );
+}
 
 function DongMuc({ projectId, m }: { projectId: number; m: Muc }) {
   const [mo, setMo] = useState(false);
@@ -40,6 +120,11 @@ function DongMuc({ projectId, m }: { projectId: number; m: Muc }) {
       <button type="button" onClick={() => setMo(!mo)} aria-expanded={mo} className="hover:bg-muted/50 flex w-full items-center justify-between gap-2 px-1 py-2 text-left text-sm">
         <span className="min-w-0 font-medium">{m.ten}</span>
         <span className="flex shrink-0 items-center gap-1.5 text-xs">
+          {m.anh.length > 0 && (
+            <span className="text-muted-foreground inline-flex items-center gap-1">
+              <Camera className="size-3" aria-hidden /> {m.anh.length}
+            </span>
+          )}
           {m.webDaDoi && (
             <span className="inline-flex items-center gap-1 text-amber-700">
               <TriangleAlert className="size-3" aria-hidden /> Web đã đổi
@@ -50,6 +135,7 @@ function DongMuc({ projectId, m }: { projectId: number; m: Muc }) {
       </button>
       {mo && (
         <div className="space-y-2 pb-3">
+          <AnhMuc m={m} />
           <Textarea value={nd} onChange={(e) => setNd(e.target.value)} rows={9} aria-label={`Nội dung ${m.ten}`} className="text-sm" />
           {m.webDaDoi && m.noiDungWeb && (
             <details className="text-xs">

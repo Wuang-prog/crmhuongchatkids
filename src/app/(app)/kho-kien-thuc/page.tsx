@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
 import { BookOpenCheck, CircleDollarSign, MessageCircleQuestion, ThumbsDown, TriangleAlert } from "lucide-react";
 import { db } from "@/db";
-import { hoiAiNhatKy, khoKienThuc, users } from "@/db/schema";
+import { hoiAiNhatKy, khoKienThuc, khoKienThucAnh, users } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getProjectTeam, getSelectedProject, requireRolePage } from "@/lib/scope";
 import { cauHinhHoiAi } from "@/lib/ai/hoi-ai";
@@ -27,7 +27,7 @@ export default async function KhoKienThucPage() {
   if (!project) return <NoProject coTheTao={user.role === "admin"} />;
 
   const dauThang = sql`date_trunc('month', now() at time zone 'Asia/Ho_Chi_Minh') at time zone 'Asia/Ho_Chi_Minh'`;
-  const [ds, ch, doi, web, thongKe, saiGanDay] = await Promise.all([
+  const [ds, ch, doi, web, thongKe, saiGanDay, dsAnh] = await Promise.all([
     db
       .select({
         id: khoKienThuc.id,
@@ -69,7 +69,14 @@ export default async function KhoKienThucPage() {
       .where(and(eq(hoiAiNhatKy.projectId, project.id), eq(hoiAiNhatKy.danhGia, -1)))
       .orderBy(desc(hoiAiNhatKy.id))
       .limit(20),
+    db
+      .select({ id: khoKienThucAnh.id, khoId: khoKienThucAnh.khoId })
+      .from(khoKienThucAnh)
+      .where(eq(khoKienThucAnh.projectId, project.id))
+      .orderBy(asc(khoKienThucAnh.id)),
   ]);
+  const anhTheoMuc = new Map<number, number[]>();
+  for (const a of dsAnh) anhTheoMuc.set(a.khoId, [...(anhTheoMuc.get(a.khoId) ?? []), a.id]);
   const daDuyet = ds.filter((d) => d.trangThai === "da_duyet").length;
   const tk = thongKe[0];
 
@@ -106,7 +113,7 @@ export default async function KhoKienThucPage() {
       <KhoClient
         projectId={project.id}
         coWeb={web?.id === project.id}
-        ds={ds.map((d) => ({ ...d, duyetLuc: d.duyetLuc ? formatDateTime(d.duyetLuc) : null }))}
+        ds={ds.map((d) => ({ ...d, duyetLuc: d.duyetLuc ? formatDateTime(d.duyetLuc) : null, anh: anhTheoMuc.get(d.id) ?? [] }))}
       />
 
       <section className="hc-panel space-y-2 p-3">

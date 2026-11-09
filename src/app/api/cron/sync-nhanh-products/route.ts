@@ -9,7 +9,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { ghiNhipCron } from "@/lib/cron-heartbeat";
 import { after, NextRequest, NextResponse } from "next/server";
-import { moTaAnhSanPhamMoi } from "@/lib/ai/anh-san-pham";
+import { moTaAnhKhoConThieu, moTaAnhSanPhamMoi } from "@/lib/ai/anh-san-pham";
 import { jsonError } from "@/lib/api";
 import { dongBoSanPhamNgay } from "@/lib/nhanh-product-sync";
 import { dongBoDiaGioiV2NeuCu } from "@/lib/dia-gioi-v2";
@@ -44,6 +44,7 @@ export async function GET(req: NextRequest) {
   after(() =>
     moTaAnhSanPhamMoi(60)
       .then((r) => console.log("[cron] SIMI đọc ảnh SP:", JSON.stringify(r)))
+      .then(() => moTaAnhKhoConThieu(20))
       .catch((e) => console.error("[cron] SIMI đọc ảnh SP lỗi:", e)),
   );
   return NextResponse.json({ ts: new Date().toISOString(), ...kq });
