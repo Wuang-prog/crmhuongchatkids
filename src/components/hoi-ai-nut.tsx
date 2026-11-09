@@ -102,7 +102,8 @@ export function HoiAiNut() {
     setCau("");
     setAnh(null);
     setDang(true);
-    const lichSu = ds.filter((x) => !x.loi).map((x) => ({ hoi: x.anh ? `[Có gửi ảnh] ${x.hoi}` : x.hoi, dap: x.dap }));
+    // Máy chủ chỉ đọc 4 lượt gần nhất; gửi vừa đủ để yêu cầu kèm ảnh không vượt giới hạn 1 MB của Caddy.
+    const lichSu = ds.filter((x) => !x.loi).slice(-4).map((x) => ({ hoi: x.anh ? `[Có gửi ảnh] ${x.hoi}` : x.hoi, dap: x.dap }));
     const hienHoi = q || "Đây là sản phẩm gì?";
     try {
       const r = await fetch("/api/hoi-ai", {
@@ -112,7 +113,7 @@ export function HoiAiNut() {
       });
       const j = await r.json().catch(() => null);
       if (r.ok && j?.ok) setDs((d) => [...d, { hoi: hienHoi, dap: j.traLoi, id: j.id, anh: anhGui ?? undefined, sanPham: j.sanPham }]);
-      else setDs((d) => [...d, { hoi: hienHoi, dap: j?.message ?? j?.error ?? "SIMI AI đang lỗi, thử lại sau ít phút.", loi: true, anh: anhGui ?? undefined }]);
+      else setDs((d) => [...d, { hoi: hienHoi, dap: r.status === 413 ? "Ảnh quá lớn, hãy chụp lại gần hơn." : j?.message ?? j?.error ?? "SIMI AI đang lỗi, thử lại sau ít phút.", loi: true, anh: anhGui ?? undefined }]);
     } catch {
       setDs((d) => [...d, { hoi: hienHoi, dap: "Không kết nối được, kiểm tra mạng rồi thử lại.", loi: true, anh: anhGui ?? undefined }]);
     }
