@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { docGhiChuDonWeb, tinhTongDonWeb, vanBanCopyDonWeb } from "@/lib/don-web-thuan";
+import { thongKeDoiTac, docGhiChuDonWeb, tinhTongDonWeb, vanBanCopyDonWeb } from "@/lib/don-web-thuan";
 
 const goc = { ma: "HCK1", ten: "A", sdt: "0900000000", diaChi: "", loai: "quick", luc: "" };
 
@@ -78,5 +78,30 @@ describe("đọc ngược ghi chú đơn web", () => {
 
   it("tính lại tổng", () => {
     expect(tinhTongDonWeb({ sanPham: [{ ten: "a", sl: 2, gia: 100 }, { ten: "b", sl: 1, gia: 50 }], giam: 30, phiShip: 20 })).toEqual({ tamTinh: 250, tong: 240 });
+  });
+});
+
+describe("thống kê theo đối tác", () => {
+  const don = (id: number, trangThai: string, tien = 100) => ({ id, trangThai, tien });
+  const dong = (maDoiTac: string | null, luc: string, donNhanh: ReturnType<typeof don>[] = [], loai = "quick") => ({ maDoiTac, luc, loai, tong: 500, donNhanh });
+
+  it("đếm số đơn, giá trị và trạng thái giao", () => {
+    const [t] = thongKeDoiTac([dong("A", "1", [don(1, "da_giao", 300)]), dong("A", "2", [don(2, "dang_giao")]), dong("A", "3", [don(3, "tra_hang")]), dong("A", "4")]);
+    expect(t).toEqual({ ma: "A", soDon: 4, giaTriWeb: 2000, doanhThuDaGiao: 300, chuaLen: 1, dangXuLy: 1, daGiao: 1, hoanHuy: 1 });
+  });
+
+  it("bỏ đơn không có đối tác và khách xin gọi lại", () => {
+    expect(thongKeDoiTac([dong(null, "1"), dong("A", "2", [], "callback")])).toEqual([]);
+  });
+
+  it("một đơn Nhanh không bị tính cho hai đơn web, khách mua lại không thổi doanh thu", () => {
+    const chung = [don(1, "da_giao", 300), don(2, "da_giao", 900)];
+    const [t] = thongKeDoiTac([dong("A", "2", chung), dong("A", "1", chung)]);
+    expect(t.doanhThuDaGiao).toBe(1200);
+    expect(thongKeDoiTac([dong("A", "1", chung)])[0].doanhThuDaGiao).toBe(300);
+  });
+
+  it("đơn huỷ rồi lên lại thì tính đơn còn hiệu lực", () => {
+    expect(thongKeDoiTac([dong("A", "1", [don(1, "huy"), don(2, "da_giao", 300)])])[0]).toMatchObject({ daGiao: 1, hoanHuy: 0, doanhThuDaGiao: 300 });
   });
 });

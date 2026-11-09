@@ -223,6 +223,18 @@ export default async function LeadDetailPage({
   // Gợi ý sản phẩm cho form đơn tái mua = sản phẩm đã có trong job (datalist; cache 2').
   const productOptions = canCare ? await goiYSanPhamCuaJob(lead.projectId) : [];
 
+  // Khách cũ đặt qua đối tác: đơn web là dòng phụ trỏ về hồ sơ này, mã đối tác nằm ở dòng phụ.
+  const doiTacHoSo =
+    lead.maDoiTac ??
+    (
+      await db
+        .select({ ma: leads.maDoiTac })
+        .from(leads)
+        .where(and(eq(leads.gopVao, lead.id), sql`${leads.maDoiTac} is not null`))
+        .orderBy(desc(leads.id))
+        .limit(1)
+    )[0]?.ma ??
+    null;
   const meta = (lead.sourceMeta as Record<string, unknown> | null) ?? {};
   const returning = Boolean(meta.returning);
   /**
@@ -609,6 +621,7 @@ export default async function LeadDetailPage({
           <CallHotkeys nav={callNav} phone={lead.phone} leadId={lead.id} />
         </>
       )}
+      {doiTacHoSo && <p className="hc-panel text-primary p-2 text-sm font-medium">Nguồn: Đối tác – {doiTacHoSo}</p>}
       {lead.khoLoaiLuc && (
         <BangKhoLoai
           leadId={lead.id}

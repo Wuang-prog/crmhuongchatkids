@@ -91,6 +91,8 @@ export async function nhanDonWeb(
         },
         wholesale: laSi,
         gopVao: cu?.id ?? null,
+        maDoiTac: d.doiTac || null,
+        nguonDon: d.nguonDon || null,
       })
       .returning({ id: leads.id });
     await tx.insert(leadActivities).values([

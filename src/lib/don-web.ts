@@ -20,6 +20,7 @@ export type DongDonWeb = {
   /** Hồ sơ khách để mở (một SĐT một hồ sơ: đơn web của khách cũ là dòng phụ trỏ về hồ sơ chính). */
   hoSoId: number;
   ma: string;
+  maDoiTac: string | null;
   loai: string;
   luc: string;
   ten: string;
@@ -33,13 +34,15 @@ export type DongDonWeb = {
   donNhanh: DonNhanhCuaWeb[];
 };
 
-export async function dsDonWeb(projectId: number, opts: { q?: string } = {}): Promise<DongDonWeb[]> {
+export async function dsDonWeb(projectId: number, opts: { q?: string; doiTac?: string } = {}): Promise<DongDonWeb[]> {
   const q = (opts.q ?? "").trim();
   const tim = q.length >= 2
     ? sql`and (l.phone ilike ${`%${q}%`} or l.name ilike ${`%${q}%`} or l.source_meta->>'web_ma' ilike ${`%${q}%`})`
     : sql``;
+  const locDoiTac = opts.doiTac ? sql`and l.ma_doi_tac = ${opts.doiTac}` : sql``;
   const r = await db.execute<{
     id: number;
+    ma_doi_tac: string | null;
     ho_so: number;
     name: string;
     phone: string;
@@ -51,7 +54,7 @@ export async function dsDonWeb(projectId: number, opts: { q?: string } = {}): Pr
     ghi_chu: string | null;
     don: DonNhanhCuaWeb[] | null;
   }>(sql`
-    select l.id, p.id as ho_so, l.name, l.phone, l.address, p.status::text as status, l.source_meta as meta, l.created_at,
+    select l.id, l.ma_doi_tac, p.id as ho_so, l.name, l.phone, l.address, p.status::text as status, l.source_meta as meta, l.created_at,
            coalesce(ur.display_name, ua.display_name) as phu_trach,
            (select a.content from lead_activities a where a.lead_id = l.id and a.type = 'note' and a.content like '🌐%'
              order by a.created_at limit 1) as ghi_chu,
@@ -65,7 +68,7 @@ export async function dsDonWeb(projectId: number, opts: { q?: string } = {}): Pr
     join leads p on p.id = coalesce(l.gop_vao, l.id)
     left join users ua on ua.id = p.assigned_to
     left join users ur on ur.id = p.resale_user_id
-    where l.project_id = ${projectId} and l.source_meta->>'tu_web' = 'true' and l.source_meta->'web_xoa' is null ${tim}
+    where l.project_id = ${projectId} and l.source_meta->>'tu_web' = 'true' and l.source_meta->'web_xoa' is null ${tim} ${locDoiTac}
     order by l.created_at desc
     limit 500`);
   return r.rows.map((x) => {
@@ -81,6 +84,7 @@ export async function dsDonWeb(projectId: number, opts: { q?: string } = {}): Pr
       leadId: Number(x.id),
       hoSoId: Number(x.ho_so),
       ma,
+      maDoiTac: x.ma_doi_tac,
       loai,
       luc,
       ten: x.name,

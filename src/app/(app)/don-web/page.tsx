@@ -12,7 +12,8 @@ import { StatTile } from "@/components/stat-tile";
 import { EmptyState } from "@/components/empty-state";
 import { cn } from "@/lib/utils";
 import { NutZalo } from "@/components/nut-zalo";
-import { vanBanCopyDonWeb } from "@/lib/don-web-thuan";
+import { thongKeDoiTac, vanBanCopyDonWeb } from "@/lib/don-web-thuan";
+import { laMaDoiTac } from "@/lib/web-ket-noi";
 import { SuaXoaDonWeb } from "./sua-xoa-don-web";
 import { NutCopyDon } from "./nut-copy-don";
 
@@ -30,7 +31,7 @@ const daBo = (d: DongDonWeb) => d.trangThaiKhach === "bo";
  * website đổ về"). Mọi đơn huongchatkids.vn gửi về CRM (webhook web-don): chi tiết đơn, người xử
  * lý, đơn Nhanh đã lên + trạng thái Nhanh. lib/don-web.ts.
  */
-export default async function DonWebPage({ searchParams }: { searchParams: Promise<{ loc?: string; q?: string }> }) {
+export default async function DonWebPage({ searchParams }: { searchParams: Promise<{ loc?: string; q?: string; doiTac?: string }> }) {
   const user = await requireUser();
   requireRolePage(user, ["admin", "ql"]);
   const { projects, project } = await getSelectedProject(user);
@@ -38,7 +39,10 @@ export default async function DonWebPage({ searchParams }: { searchParams: Promi
   const sp = await searchParams;
   const loc: Loc = sp.loc === "chua" || sp.loc === "da_len" || sp.loc === "goi_lai" ? sp.loc : "tat_ca";
   const q = (sp.q ?? "").trim();
-  const ds = await dsDonWeb(project.id, { q });
+  const doiTac = laMaDoiTac(sp.doiTac) ? sp.doiTac : "";
+  const ds = await dsDonWeb(project.id, { q, doiTac });
+  // Bảng đối tác luôn tính trên toàn bộ đơn, không theo ô tìm hay bộ lọc đang chọn.
+  const tkDoiTac = thongKeDoiTac(q || doiTac ? await dsDonWeb(project.id) : ds);
 
   const datHang = ds.filter((d) => !goiLai(d));
   const daLenDs = datHang.filter(daLen);
@@ -46,7 +50,7 @@ export default async function DonWebPage({ searchParams }: { searchParams: Promi
   const soBo = datHang.filter((d) => !daLen(d) && daBo(d)).length;
   const tongTien = datHang.reduce((t, d) => t + d.tong, 0);
   const hien = loc === "chua" ? chua : loc === "da_len" ? daLenDs : loc === "goi_lai" ? ds.filter(goiLai) : ds;
-  const href = (l: Loc) => `/don-web?${new URLSearchParams({ ...(l !== "tat_ca" ? { loc: l } : {}), ...(q ? { q } : {}) })}`;
+  const href = (l: Loc) => `/don-web?${new URLSearchParams({ ...(l !== "tat_ca" ? { loc: l } : {}), ...(q ? { q } : {}), ...(doiTac ? { doiTac } : {}) })}`;
 
   return (
     <div className="space-y-3">
@@ -72,9 +76,55 @@ export default async function DonWebPage({ searchParams }: { searchParams: Promi
             {n}
           </Link>
         ))}
+        {doiTac && (
+          <Link href={`/don-web?${new URLSearchParams({ ...(loc !== "tat_ca" ? { loc } : {}), ...(q ? { q } : {}) })}`} className="border-primary bg-primary/10 text-primary rounded-md border px-2.5 py-1 text-xs font-medium">
+            Đối tác: {doiTac} ✕
+          </Link>
+        )}
         {loc !== "tat_ca" && <input type="hidden" name="loc" value={loc} />}
+        {doiTac && <input type="hidden" name="doiTac" value={doiTac} />}
         <input name="q" defaultValue={q} placeholder="Mã HCK / tên / SĐT…" className="border-input bg-card ml-auto h-8 min-w-0 rounded-md border px-2 text-xs" />
       </form>
+
+      {tkDoiTac.length > 0 && (
+        <section className="hc-panel space-y-2 p-3">
+          <h2 className="font-heading text-sm font-semibold">Đơn theo đối tác</h2>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-sm">
+              <thead className="text-muted-foreground text-xs">
+                <tr className="[&>th]:px-2 [&>th]:py-1 [&>th]:text-right [&>th:first-child]:text-left">
+                  <th>Mã đối tác</th>
+                  <th>Số đơn</th>
+                  <th>Giá trị web</th>
+                  <th>Doanh thu đã giao</th>
+                  <th>Chưa lên đơn</th>
+                  <th>Đang xử lý</th>
+                  <th>Đã giao</th>
+                  <th>Hoàn / huỷ</th>
+                </tr>
+              </thead>
+              <tbody>
+                {tkDoiTac.map((t) => (
+                  <tr key={t.ma} className="border-t tabular-nums [&>td]:px-2 [&>td]:py-1.5 [&>td]:text-right [&>td:first-child]:text-left">
+                    <td>
+                      <Link href={`/don-web?doiTac=${t.ma}`} className="text-primary font-medium hover:underline">
+                        {t.ma}
+                      </Link>
+                    </td>
+                    <td>{t.soDon}</td>
+                    <td>{formatMoney(t.giaTriWeb)}</td>
+                    <td>{formatMoney(t.doanhThuDaGiao)}</td>
+                    <td>{t.chuaLen}</td>
+                    <td>{t.dangXuLy}</td>
+                    <td>{t.daGiao}</td>
+                    <td>{t.hoanHuy}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       {hien.length === 0 ? (
         <EmptyState icon={Globe} title="Không có đơn" description="Chưa có đơn website nào trong mục này." />
@@ -106,6 +156,7 @@ function TheDonWeb({ d, laAdmin }: { d: DongDonWeb; laAdmin: boolean }) {
           </Link>{" "}
           <span className="text-muted-foreground tabular-nums">· {d.sdt}</span>
           <p className="text-muted-foreground text-xs">Đặt lúc {formatDateTime(d.luc)}</p>
+          {d.maDoiTac && <p className="text-primary text-xs font-medium">Nguồn: Đối tác – {d.maDoiTac}</p>}
         </div>
         <div className="shrink-0 text-right">
           {goiLai(d) ? (

@@ -230,6 +230,9 @@ export const leads = pgTable(
     khoLoaiLuc: timestamp("kho_loai_luc", { withTimezone: true }),
     khoLoaiLyDo: text("kho_loai_ly_do"),
     khoLoaiBoi: integer("kho_loai_boi"),
+    /** Đơn web đến từ đối tác (migration 0111): mã đối tác và nguồn "Đối tác". */
+    maDoiTac: text("ma_doi_tac"),
+    nguonDon: text("nguon_don"),
     hangTvGhiDe: text("hang_tv_ghi_de"),
     hangTvGhiDeLyDo: text("hang_tv_ghi_de_ly_do"),
     hangTvGhiDeBoi: integer("hang_tv_ghi_de_boi"),

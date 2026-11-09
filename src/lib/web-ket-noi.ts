@@ -26,9 +26,27 @@ export type DonWeb = {
   hang: string;
   qua: string;
   luc: string;
-  /** Mã đối tác bán hàng (link ?aff=), viết hoa, rỗng nếu khách không đến từ đối tác. */
+  /** Mã đối tác bán hàng, rỗng nếu khách không đến từ đối tác. */
   doiTac: string;
+  /** "Đối tác" khi có mã, rỗng nếu không. */
+  nguonDon: string;
+  /** Ghi chú web gửi kèm. Đơn trước 09/11/2026 không lưu trường này. */
+  note?: string;
 };
+
+const MA_DOI_TAC = /^[A-Z0-9]{2,16}$/;
+
+export const laMaDoiTac = (v: unknown): v is string => typeof v === "string" && MA_DOI_TAC.test(v);
+
+/** Thứ tự theo đặc tả web: maDoiTac → doiTac → "[Đối tác XXX]" trong note. Mã sai định dạng thì bỏ qua, không làm lỗi đơn. */
+export function docMaDoiTac(maDoiTac: unknown, doiTac: unknown, note: unknown): string {
+  for (const v of [maDoiTac, doiTac]) {
+    const s = typeof v === "string" ? v.trim() : "";
+    if (laMaDoiTac(s)) return s;
+  }
+  const m = typeof note === "string" ? note.normalize("NFC").match(/\[Đối tác\s+([^\]]*?)\s*\]/) : null;
+  return m && laMaDoiTac(m[1]) ? m[1] : "";
+}
 
 // ĐƠN CỦA ĐỐI TÁC ĐI JOB KHÁC (09/11/2026 — chủ: đơn web từ đối tác TAM không đẩy về HC Kids mà đẩy về HC COS).
 const JOB_CUA_DOI_TAC = new Map([["TAM", "hcc"]]);
@@ -53,6 +71,7 @@ export function docDonWeb(raw: unknown): DonWeb | null {
   if (!/^0\d{9,10}$/.test(sdt)) return null;
   const items = Array.isArray(o.items) ? o.items.slice(0, 30) : [];
   const qua = (o.qua ?? null) as Record<string, unknown> | null;
+  const doiTac = docMaDoiTac(o.maDoiTac, o.doiTac, o.note);
   return {
     ma: chuoi(o.code, 40) || `WEB-${Date.now()}`,
     loai: chuoi(o.type, 20) || "quick",
@@ -74,7 +93,9 @@ export function docDonWeb(raw: unknown): DonWeb | null {
     hang: chuoi(o.hangLabel, 40),
     qua: qua ? chuoi(qua.moTa, 200) || chuoi(qua.ten, 120) : "",
     luc: chuoi(o.createdAt, 40),
-    doiTac: chuoi(o.aff, 20).toUpperCase().replace(/[^A-Z0-9]/g, ""),
+    doiTac,
+    nguonDon: doiTac ? "Đối tác" : "",
+    note: chuoi(o.note, 1000),
   };
 }
 
@@ -93,10 +114,10 @@ export function ghiChuDonWeb(d: DonWeb): string {
     d.giam ? `giảm ${tien(d.giam)}${d.hang ? ` (hạng ${d.hang})` : ""}${d.maGiam ? ` mã ${d.maGiam}` : ""}` : "",
     `ship ${tien(d.phiShip)}`,
     `TỔNG ${tien(d.tong)}`,
+    d.doiTac ? `Nguồn: Đối tác – ${d.doiTac}` : "",
     d.thanhToan ? `thanh toán: ${d.thanhToan}` : "",
     d.qua ? `quà: ${d.qua}` : "",
     d.diaChi ? `giao: ${d.diaChi}` : "",
-    d.doiTac ? `đối tác: ${d.doiTac}` : "",
   ].filter(Boolean);
   return phan.join(" · ");
 }

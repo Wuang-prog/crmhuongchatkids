@@ -294,7 +294,7 @@ Phase 2: cron nhắc quá hạn (CHƯA có kênh gửi — Zalo notify vẫn Pha
 - **Đơn**: `/api/webhook/web-don/<WEB_ORDER_TOKEN>` → khách mới `cho_chia`, nhãn "Đơn web", `source_meta.tu_web/web_ma` (chống trùng theo mã HCK…), nhật ký đủ SP/giảm/ship/tổng; báo đẩy admin+QL; chuyển nguyên đơn sang `WEB_GAS_URL` (giữ Sheet; `?thu=1` = không chuyển). Lên đơn Nhanh tự nguồn **Web (12)**. Web phải đổi `orderEndpoint` VÀ điền `loyalty.endpoint` = link Apps Script cũ (nếu trống, OTP gọi nhầm CRM).
 - **Tra hạng công khai**: `/api/webhook/web-hang?sdt=` (JSON có CORS huongchatkids.* hoặc JSONP `callback`) — chỉ hạng/%/số đơn/tên che; 30 lần/10 phút/IP.
 - **Hồ sơ cho Apps Script** (sau OTP): `/api/webhook/web-khach?sdt=&key=<WEB_API_KEY>` — tổng chi tiêu thật + 10 đơn, khuôn `kh.tongChiTieu`/`donHang`. Khoá chỉ hiện ở `/settings/web`.
-- Đơn của đối tác đi job riêng: `JOB_CUA_DOI_TAC` ở lib/web-ket-noi.ts (TAM → HC COS, 09/11/2026). Đọc trường `aff` trong đơn web; web phải gửi `aff` thì mới có tác dụng.
+- Đơn của đối tác đi job riêng: `JOB_CUA_DOI_TAC` ở lib/web-ket-noi.ts (TAM → HC COS, 09/11/2026). Mã đối tác đọc theo thứ tự `maDoiTac` → `doiTac` → note "[Đối tác XXX]" (`docMaDoiTac`), lưu `leads.ma_doi_tac` / `nguon_don` (migration 0111); bảng thống kê ở /don-web.
 - Env: WEB_ORDER_TOKEN, WEB_API_KEY, WEB_GAS_URL, WEB_PROJECT_SLUG (hcmab). Bản sao .env: `/root/crm.env.bak-2026-09-29-web`.
 
 ## MỐC CHĂM D3 · D7 · D15 · D30 · D45 · D60 (29/09/2026, migration 0060)

@@ -23,6 +23,7 @@ export function docGhiChuDonWeb(
     phiShip: 0,
     tong: 0,
     doiTac: "",
+    nguonDon: "",
     thanhToan: "",
     maGiam: "",
     hang: "",
@@ -108,4 +109,46 @@ export function vanBanCopyDonWeb(d: {
 export function tinhTongDonWeb(d: Pick<DonWeb, "sanPham" | "giam" | "phiShip">): { tamTinh: number; tong: number } {
   const tamTinh = d.sanPham.reduce((t, x) => t + Math.max(0, x.gia) * Math.max(0, x.sl), 0);
   return { tamTinh, tong: Math.max(0, tamTinh - Math.max(0, d.giam) + Math.max(0, d.phiShip)) };
+}
+
+export type ThongKeDoiTac = {
+  ma: string;
+  soDon: number;
+  giaTriWeb: number;
+  doanhThuDaGiao: number;
+  chuaLen: number;
+  dangXuLy: number;
+  daGiao: number;
+  hoanHuy: number;
+};
+
+/**
+ * THỐNG KÊ THEO ĐỐI TÁC. Đơn Nhanh được ghép với đơn web theo SĐT và thời gian, nên một khách mua nhiều lần sẽ thấy nhiều đơn:
+ * mỗi đơn web chỉ tính MỘT đơn Nhanh (đơn sớm nhất còn hiệu lực) và không đơn Nhanh nào bị tính hai lần, để doanh thu không bị thổi lên.
+ */
+export function thongKeDoiTac(
+  ds: { maDoiTac: string | null; loai: string; luc: string; tong: number; donNhanh: { id: number; trangThai: string; tien: number }[] }[],
+): ThongKeDoiTac[] {
+  const theoMa = new Map<string, ThongKeDoiTac>();
+  const daDung = new Set<number>();
+  for (const d of [...ds].sort((a, b) => a.luc.localeCompare(b.luc))) {
+    if (!d.maDoiTac || d.loai === "callback") continue;
+    const t = theoMa.get(d.maDoiTac) ?? { ma: d.maDoiTac, soDon: 0, giaTriWeb: 0, doanhThuDaGiao: 0, chuaLen: 0, dangXuLy: 0, daGiao: 0, hoanHuy: 0 };
+    theoMa.set(d.maDoiTac, t);
+    t.soDon++;
+    t.giaTriWeb += d.tong;
+    const conLai = d.donNhanh.filter((x) => !daDung.has(x.id));
+    const don = conLai.find((x) => x.trangThai !== "huy") ?? conLai[0];
+    if (!don) {
+      t.chuaLen++;
+      continue;
+    }
+    daDung.add(don.id);
+    if (don.trangThai === "da_giao") {
+      t.daGiao++;
+      t.doanhThuDaGiao += don.tien;
+    } else if (don.trangThai === "huy" || don.trangThai === "tra_hang") t.hoanHuy++;
+    else t.dangXuLy++;
+  }
+  return [...theoMa.values()].sort((a, b) => b.soDon - a.soDon);
 }

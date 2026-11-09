@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { slugJobCuaDoiTac, cheTen, tenSach, docDonWeb, duoiSdt, ghiChuDonWeb, maStt, namVn, tenKhachWeb } from "@/lib/web-ket-noi";
+import { docMaDoiTac, slugJobCuaDoiTac, cheTen, tenSach, docDonWeb, duoiSdt, ghiChuDonWeb, maStt, namVn, tenKhachWeb } from "@/lib/web-ket-noi";
 
 // Đúng khuôn web huongchatkids.vn gửi (js/app.js — submitOrder, loại "quick").
 const DON = {
@@ -84,24 +84,43 @@ describe("mã đơn web trong tên khách (23/10/2026)", () => {
 });
 
 describe("đơn web của đối tác", () => {
-  const don = (aff?: unknown) => docDonWeb({ code: "HCK1", customer: { phone: "0912345678" }, ...(aff === undefined ? {} : { aff }) })!;
+  const don = (them: Record<string, unknown> = {}) => docDonWeb({ code: "HCK1", customer: { phone: "0912345678" }, ...them })!;
 
-  it("đọc mã đối tác, viết hoa, bỏ ký tự lạ", () => {
-    expect(don("tam").doiTac).toBe("TAM");
-    expect(don(" t-a m ").doiTac).toBe("TAM");
-    expect(don().doiTac).toBe("");
-    expect(don(123).doiTac).toBe("");
+  it("đọc maDoiTac, rồi doiTac, rồi note", () => {
+    expect(don({ maDoiTac: "MEBI", doiTac: "KHAC" }).doiTac).toBe("MEBI");
+    expect(don({ doiTac: "TAM" }).doiTac).toBe("TAM");
+    expect(don({ note: "[Đối tác TAM]\nGiao giờ hành chính" }).doiTac).toBe("TAM");
+    expect(don({ maDoiTac: "MEBI" }).nguonDon).toBe("Đối tác");
+  });
+
+  it("note viết kiểu tổ hợp dấu vẫn tách được", () => {
+    expect(docMaDoiTac(undefined, undefined, "[Đối tác MEBI]".normalize("NFD"))).toBe("MEBI");
+  });
+
+  it("mã sai định dạng thì bỏ qua, đơn vẫn nhận bình thường", () => {
+    for (const sai of ["A", "mebi", "ME BI", "A".repeat(17), "MÉBI", 123, null]) expect(don({ maDoiTac: sai }).doiTac).toBe("");
+    expect(don({ note: "[Đối tác mebi]" }).doiTac).toBe("");
+    expect(don({ maDoiTac: "sai", doiTac: "TAM" }).doiTac).toBe("TAM");
+    expect(don({ maDoiTac: "sai" }).nguonDon).toBe("");
+  });
+
+  it("đơn không có mã giữ nguyên như cũ", () => {
+    const d = don({ note: "Giao giờ hành chính" });
+    expect(d.doiTac).toBe("");
+    expect(d.nguonDon).toBe("");
+    expect(slugJobCuaDoiTac(d.doiTac)).toBeNull();
   });
 
   it("chỉ đối tác TAM sang HC COS, còn lại đi job mặc định", () => {
     expect(slugJobCuaDoiTac("TAM")).toBe("hcc");
     expect(slugJobCuaDoiTac("MEBI")).toBeNull();
-    expect(slugJobCuaDoiTac("")).toBeNull();
     expect(slugJobCuaDoiTac("constructor")).toBeNull();
   });
 
-  it("ghi đối tác vào nhật ký để nhân viên biết", () => {
-    expect(ghiChuDonWeb({ ...don("TAM"), loai: "quick" })).toContain("đối tác: TAM");
-    expect(ghiChuDonWeb({ ...don(), loai: "quick" })).not.toContain("đối tác");
+  it("ghi nguồn vào nhật ký, không chen vào phần địa chỉ", () => {
+    const g = ghiChuDonWeb({ ...don({ maDoiTac: "TAM" }), loai: "quick", diaChi: "Hà Nội" });
+    expect(g).toContain("Nguồn: Đối tác – TAM");
+    expect(g.endsWith("giao: Hà Nội")).toBe(true);
+    expect(ghiChuDonWeb({ ...don(), loai: "quick" })).not.toContain("Đối tác");
   });
 });
