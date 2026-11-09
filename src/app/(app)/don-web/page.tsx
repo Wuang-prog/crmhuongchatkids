@@ -2,17 +2,18 @@ import Link from "next/link";
 import { Globe, PackageCheck, PhoneCall, ShoppingCart, Wallet } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { getSelectedProject, requireRolePage } from "@/lib/scope";
-import { dsDonWeb, type DongDonWeb } from "@/lib/don-web";
+import { dsDonWeb, dsMaDoiTac, type DongDonWeb } from "@/lib/don-web";
 import { tenTrangThaiNhanh } from "@/lib/nhanh-trang-thai";
 import { STATUS_META, type LeadStatusValue } from "@/lib/status-meta";
-import { formatDateTime, formatMoney } from "@/lib/format";
+import { formatDateTime, formatMoney, resolvePeriod } from "@/lib/format";
+import { PeriodFilter } from "@/components/period-filter";
 import { PageHeader } from "@/components/page-header";
 import { NoProject } from "@/components/no-project";
 import { StatTile } from "@/components/stat-tile";
 import { EmptyState } from "@/components/empty-state";
 import { cn } from "@/lib/utils";
 import { NutZalo } from "@/components/nut-zalo";
-import { thongKeDoiTac, vanBanCopyDonWeb } from "@/lib/don-web-thuan";
+import { thongKeDoiTac, tongThongKeDoiTac, type ThongKeDoiTac, vanBanCopyDonWeb } from "@/lib/don-web-thuan";
 import { laMaDoiTac } from "@/lib/web-ket-noi";
 import { SuaXoaDonWeb } from "./sua-xoa-don-web";
 import { NutCopyDon } from "./nut-copy-don";
@@ -31,7 +32,7 @@ const daBo = (d: DongDonWeb) => d.trangThaiKhach === "bo";
  * website đổ về"). Mọi đơn huongchatkids.vn gửi về CRM (webhook web-don): chi tiết đơn, người xử
  * lý, đơn Nhanh đã lên + trạng thái Nhanh. lib/don-web.ts.
  */
-export default async function DonWebPage({ searchParams }: { searchParams: Promise<{ loc?: string; q?: string; doiTac?: string }> }) {
+export default async function DonWebPage({ searchParams }: { searchParams: Promise<{ loc?: string; q?: string; doiTac?: string; period?: string; from?: string; to?: string }> }) {
   const user = await requireUser();
   requireRolePage(user, ["admin", "ql"]);
   const { projects, project } = await getSelectedProject(user);
@@ -40,9 +41,18 @@ export default async function DonWebPage({ searchParams }: { searchParams: Promi
   const loc: Loc = sp.loc === "chua" || sp.loc === "da_len" || sp.loc === "goi_lai" ? sp.loc : "tat_ca";
   const q = (sp.q ?? "").trim();
   const doiTac = laMaDoiTac(sp.doiTac) ? sp.doiTac : "";
-  const ds = await dsDonWeb(project.id, { q, doiTac });
-  // Bảng đối tác luôn tính trên toàn bộ đơn, không theo ô tìm hay bộ lọc đang chọn.
-  const tkDoiTac = thongKeDoiTac(q || doiTac ? await dsDonWeb(project.id) : ds);
+  // Kỳ chỉ áp cho doanh thu đối tác, và cho danh sách khi đang xem một đối tác. Danh sách chung vẫn hiện đủ để không sót đơn chờ xử lý cũ.
+  const ky = resolvePeriod(sp.period, sp.from, sp.to);
+  const trongKy = { tu: ky.from, den: ky.to };
+  const [ds, dsKy, cacMa] = await Promise.all([
+    dsDonWeb(project.id, { q, doiTac, ...(doiTac ? trongKy : {}) }),
+    dsDonWeb(project.id, trongKy),
+    dsMaDoiTac(project.id),
+  ]);
+  const tkKy = thongKeDoiTac(dsKy);
+  const tkDoiTac = doiTac ? tkKy.filter((t) => t.ma === doiTac) : tkKy;
+  const giuKy = { ...(sp.period ? { period: sp.period } : {}), ...(sp.from ? { from: sp.from } : {}), ...(sp.to ? { to: sp.to } : {}) };
+  const hrefMa = (ma: string) => `/don-web?${new URLSearchParams({ ...giuKy, ...(ma ? { doiTac: ma } : {}) })}`;
 
   const datHang = ds.filter((d) => !goiLai(d));
   const daLenDs = datHang.filter(daLen);
@@ -50,7 +60,7 @@ export default async function DonWebPage({ searchParams }: { searchParams: Promi
   const soBo = datHang.filter((d) => !daLen(d) && daBo(d)).length;
   const tongTien = datHang.reduce((t, d) => t + d.tong, 0);
   const hien = loc === "chua" ? chua : loc === "da_len" ? daLenDs : loc === "goi_lai" ? ds.filter(goiLai) : ds;
-  const href = (l: Loc) => `/don-web?${new URLSearchParams({ ...(l !== "tat_ca" ? { loc: l } : {}), ...(q ? { q } : {}), ...(doiTac ? { doiTac } : {}) })}`;
+  const href = (l: Loc) => `/don-web?${new URLSearchParams({ ...(l !== "tat_ca" ? { loc: l } : {}), ...(q ? { q } : {}), ...(doiTac ? { doiTac } : {}), ...giuKy })}`;
 
   return (
     <div className="space-y-3">
@@ -76,21 +86,35 @@ export default async function DonWebPage({ searchParams }: { searchParams: Promi
             {n}
           </Link>
         ))}
-        {doiTac && (
-          <Link href={`/don-web?${new URLSearchParams({ ...(loc !== "tat_ca" ? { loc } : {}), ...(q ? { q } : {}) })}`} className="border-primary bg-primary/10 text-primary rounded-md border px-2.5 py-1 text-xs font-medium">
-            Đối tác: {doiTac} ✕
-          </Link>
-        )}
         {loc !== "tat_ca" && <input type="hidden" name="loc" value={loc} />}
         {doiTac && <input type="hidden" name="doiTac" value={doiTac} />}
+        {Object.entries(giuKy).map(([k, v]) => (
+          <input key={k} type="hidden" name={k} value={v} />
+        ))}
         <input name="q" defaultValue={q} placeholder="Mã HCK / tên / SĐT…" className="border-input bg-card ml-auto h-8 min-w-0 rounded-md border px-2 text-xs" />
       </form>
 
-      {tkDoiTac.length > 0 && (
-        <section className="hc-panel space-y-2 p-3">
-          <h2 className="font-heading text-sm font-semibold">Đơn theo đối tác</h2>
+      <section className="hc-panel space-y-3 p-3">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="font-heading text-sm font-semibold">Doanh thu theo mã đối tác</h2>
+            <p className="text-muted-foreground text-xs">{ky.label} · tính theo ngày khách đặt trên web</p>
+          </div>
+          <PeriodFilter period={ky.key} from={sp.from} to={sp.to} giuThem={{ doiTac: doiTac || undefined }} />
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-muted-foreground text-xs">Mã đối tác:</span>
+          {["", ...cacMa].map((ma) => (
+            <Link key={ma || "tat-ca"} href={hrefMa(ma)} aria-current={doiTac === ma ? "true" : undefined} className={cn("rounded-md border px-2.5 py-1 text-xs font-medium", doiTac === ma ? "border-primary bg-primary/10 text-primary" : "hover:bg-muted")}>
+              {ma || "Tất cả"}
+            </Link>
+          ))}
+        </div>
+        {tkDoiTac.length === 0 ? (
+          <p className="text-muted-foreground text-sm">{cacMa.length === 0 ? "Chưa có đơn nào đến từ đối tác." : "Không có đơn đối tác trong kỳ này."}</p>
+        ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-sm">
+            <table className="w-full min-w-[680px] text-sm">
               <thead className="text-muted-foreground text-xs">
                 <tr className="[&>th]:px-2 [&>th]:py-1 [&>th]:text-right [&>th:first-child]:text-left">
                   <th>Mã đối tác</th>
@@ -105,26 +129,14 @@ export default async function DonWebPage({ searchParams }: { searchParams: Promi
               </thead>
               <tbody>
                 {tkDoiTac.map((t) => (
-                  <tr key={t.ma} className="border-t tabular-nums [&>td]:px-2 [&>td]:py-1.5 [&>td]:text-right [&>td:first-child]:text-left">
-                    <td>
-                      <Link href={`/don-web?doiTac=${t.ma}`} className="text-primary font-medium hover:underline">
-                        {t.ma}
-                      </Link>
-                    </td>
-                    <td>{t.soDon}</td>
-                    <td>{formatMoney(t.giaTriWeb)}</td>
-                    <td>{formatMoney(t.doanhThuDaGiao)}</td>
-                    <td>{t.chuaLen}</td>
-                    <td>{t.dangXuLy}</td>
-                    <td>{t.daGiao}</td>
-                    <td>{t.hoanHuy}</td>
-                  </tr>
+                  <DongDoiTac key={t.ma} t={t} href={hrefMa(t.ma)} />
                 ))}
+                {!doiTac && tkDoiTac.length > 1 && <DongDoiTac t={tongThongKeDoiTac(tkDoiTac)} />}
               </tbody>
             </table>
           </div>
-        </section>
-      )}
+        )}
+      </section>
 
       {hien.length === 0 ? (
         <EmptyState icon={Globe} title="Không có đơn" description="Chưa có đơn website nào trong mục này." />
@@ -139,6 +151,29 @@ export default async function DonWebPage({ searchParams }: { searchParams: Promi
         Đơn web về CRM từ 29/09/2026 (khi nối webhook). Đơn trước đó nằm ở Google Sheet cũ của web.
       </p>
     </div>
+  );
+}
+
+function DongDoiTac({ t, href }: { t: ThongKeDoiTac; href?: string }) {
+  return (
+    <tr className={cn("border-t tabular-nums [&>td]:px-2 [&>td]:py-1.5 [&>td]:text-right [&>td:first-child]:text-left", !href && "font-semibold")}>
+      <td>
+        {href ? (
+          <Link href={href} className="text-primary font-medium hover:underline">
+            {t.ma}
+          </Link>
+        ) : (
+          t.ma
+        )}
+      </td>
+      <td>{t.soDon}</td>
+      <td>{formatMoney(t.giaTriWeb)}</td>
+      <td>{formatMoney(t.doanhThuDaGiao)}</td>
+      <td>{t.chuaLen}</td>
+      <td>{t.dangXuLy}</td>
+      <td>{t.daGiao}</td>
+      <td>{t.hoanHuy}</td>
+    </tr>
   );
 }
 

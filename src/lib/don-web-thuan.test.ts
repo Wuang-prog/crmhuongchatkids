@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { thongKeDoiTac, docGhiChuDonWeb, tinhTongDonWeb, vanBanCopyDonWeb } from "@/lib/don-web-thuan";
+import { thongKeDoiTac, tongThongKeDoiTac, docGhiChuDonWeb, tinhTongDonWeb, vanBanCopyDonWeb } from "@/lib/don-web-thuan";
 
 const goc = { ma: "HCK1", ten: "A", sdt: "0900000000", diaChi: "", loai: "quick", luc: "" };
 
@@ -103,5 +103,13 @@ describe("thống kê theo đối tác", () => {
 
   it("đơn huỷ rồi lên lại thì tính đơn còn hiệu lực", () => {
     expect(thongKeDoiTac([dong("A", "1", [don(1, "huy"), don(2, "da_giao", 300)])])[0]).toMatchObject({ daGiao: 1, hoanHuy: 0, doanhThuDaGiao: 300 });
+  });
+});
+
+describe("dòng tổng đối tác", () => {
+  it("cộng đủ các cột, rỗng thì bằng 0", () => {
+    const a = { ma: "A", soDon: 2, giaTriWeb: 100, doanhThuDaGiao: 50, chuaLen: 1, dangXuLy: 0, daGiao: 1, hoanHuy: 0 };
+    expect(tongThongKeDoiTac([a, { ...a, ma: "B", hoanHuy: 3 }])).toEqual({ ma: "Tổng", soDon: 4, giaTriWeb: 200, doanhThuDaGiao: 100, chuaLen: 2, dangXuLy: 0, daGiao: 2, hoanHuy: 3 });
+    expect(tongThongKeDoiTac([]).soDon).toBe(0);
   });
 });

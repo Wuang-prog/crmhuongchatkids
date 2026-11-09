@@ -152,3 +152,20 @@ export function thongKeDoiTac(
   }
   return [...theoMa.values()].sort((a, b) => b.soDon - a.soDon);
 }
+
+/** Dòng tổng cuối bảng đối tác. */
+export function tongThongKeDoiTac(ds: ThongKeDoiTac[]): ThongKeDoiTac {
+  return ds.reduce(
+    (t, x) => ({
+      ma: "Tổng",
+      soDon: t.soDon + x.soDon,
+      giaTriWeb: t.giaTriWeb + x.giaTriWeb,
+      doanhThuDaGiao: t.doanhThuDaGiao + x.doanhThuDaGiao,
+      chuaLen: t.chuaLen + x.chuaLen,
+      dangXuLy: t.dangXuLy + x.dangXuLy,
+      daGiao: t.daGiao + x.daGiao,
+      hoanHuy: t.hoanHuy + x.hoanHuy,
+    }),
+    { ma: "Tổng", soDon: 0, giaTriWeb: 0, doanhThuDaGiao: 0, chuaLen: 0, dangXuLy: 0, daGiao: 0, hoanHuy: 0 },
+  );
+}
