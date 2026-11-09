@@ -11,6 +11,7 @@ import {
   timestamp,
   jsonb,
   numeric,
+  real,
   primaryKey,
   index,
   uniqueIndex,
@@ -780,6 +781,8 @@ export const khoKienThucAnh = pgTable(
     projectId: integer("project_id").notNull(),
     duLieu: text("du_lieu").notNull(),
     moTa: text("mo_ta"),
+    /** Vector ảnh do dịch vụ so hình trên VPS tính (migration 0108). */
+    vector: real("vector").array(),
     soLanLoi: integer("so_lan_loi").notNull().default(0),
     taoBoi: integer("tao_boi"),
     taoLuc: timestamp("tao_luc", { withTimezone: true }).notNull().defaultNow(),
@@ -795,6 +798,8 @@ export const spAnhMoTa = pgTable(
     nhanhId: integer("nhanh_id").notNull(),
     url: text("url").notNull(),
     moTa: text("mo_ta"),
+    /** Vector ảnh do dịch vụ so hình trên VPS tính (migration 0108). */
+    vector: real("vector").array(),
     soLanLoi: integer("so_lan_loi").notNull().default(0),
     capNhatLuc: timestamp("cap_nhat_luc", { withTimezone: true }).notNull().defaultNow(),
   },

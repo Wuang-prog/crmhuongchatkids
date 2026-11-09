@@ -1,16 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { anhSanPham, chonTheSanPham, loaiAnhTuByte, moiMucMotAnh, xepTheoHinh, ANH_BYTE_TOI_DA, boDau, chiPhiHoiAi, chonModel, dauTienTheoDiem, diemKhop, kichThuocThuNho, loiAnh, moTaTon, noiDungTuWeb, tachSanPhamWeb, tuKhoa } from "@/lib/ai/hoi-ai-thuan";
+import { anhSanPham, CAU_KHONG_THAY, coCauTuVan, demTu, tuKhoaSanPham, soanTraLoiChu, theCuaTraLoi, xepKetQua, xepTheoVector, loaiAnhTuByte, moiMucMotAnh, ANH_BYTE_TOI_DA, boDau, dauTienTheoDiem, diemKhop, kichThuocThuNho, loiAnh, moTaTon, noiDungTuWeb, tachSanPhamWeb, tuKhoa } from "@/lib/ai/hoi-ai-thuan";
 
 describe("hỏi AI — phần thuần", () => {
-  it("model lạ về mặc định", () => {
-    expect(chonModel("claude-haiku-5-5")).toBe("claude-haiku-5-5");
-    expect(chonModel("gpt")).toBe("claude-opus-5-5");
-    expect(chonModel(null)).toBe("claude-opus-5-5");
-  });
-  it("chi phí tính cả cache", () => {
-    expect(chiPhiHoiAi("claude-opus-5-5", { vao: 1_000_000, ra: 1_000_000, docCache: 0, ghiCache: 0 })).toBe(24);
-    expect(chiPhiHoiAi("claude-haiku-5-5", { vao: 0, ra: 0, docCache: 1_000_000, ghiCache: 1_000_000 })).toBeCloseTo(0.135);
-  });
   it("tìm không dấu, tên nặng hơn nội dung", () => {
     expect(boDau("Váng sữa Đậu")).toBe("vang sua dau");
     const k = tuKhoa("Váng sữa canxi giá bao nhiêu?");
@@ -59,8 +50,6 @@ describe("hỏi AI — phần thuần", () => {
 });
 
 describe("thẻ ảnh sản phẩm", () => {
-  const sp = (ten: string, ma: string | null = null) => ({ ten, ma, giaNhanh: 100000, tinhTrangTon: "Còn hàng", anh: null });
-
   it("chỉ nhận ảnh https ở nơi Nhanh lưu ảnh, mã hoá dấu cách", () => {
     expect(anhSanPham("https://pos.nvncdn.com/a/ps/kem nam.jpg?v=1")).toBe("https://pos.nvncdn.com/a/ps/kem%20nam.jpg?v=1");
     expect(anhSanPham("https://p16-oec-sg.ibyteimg.com/x.jpg")).toBe("https://p16-oec-sg.ibyteimg.com/x.jpg");
@@ -71,24 +60,6 @@ describe("thẻ ảnh sản phẩm", () => {
     expect(anhSanPham(null)).toBeNull();
   });
 
-  it("hiện sản phẩm được nêu theo tên hoặc mã, bỏ sản phẩm không nhắc tới", () => {
-    const ds = [sp("Vitamin D3K2 MK7 Lineabon", "LNB01"), sp("Váng sữa Monte Socola", "MT02"), sp("Kem nám Vitamin C")];
-    expect(chonTheSanPham(ds, "Đây là Vitamin D3K2 MK7 Lineabon, giá 100.000đ.").map((x) => x.ma)).toEqual(["LNB01"]);
-    expect(chonTheSanPham(ds, "Mã MT02 đang còn hàng.").map((x) => x.ten)).toEqual(["Váng sữa Monte Socola"]);
-    expect(chonTheSanPham(ds, "Kho chưa có thông tin về sản phẩm này.")).toEqual([]);
-  });
-
-  it("một từ trùng không đủ để hiện thẻ, viết gọn đủ từ thì vẫn nhận", () => {
-    expect(chonTheSanPham([sp("Vitamin C Cream dưỡng da")], "Bé nên hỏi bác sĩ về vitamin.")).toEqual([]);
-    expect(chonTheSanPham([sp("Hồng sâm ChuChu Táo Lê")], "Hồng sâm chuchu táo là loại này.")).toHaveLength(1);
-  });
-
-  it("không lặp thẻ khi tìm nhiều lần, giới hạn số thẻ", () => {
-    const a = sp("Sữa ABC", "ABC1");
-    expect(chonTheSanPham([a, a], "Sữa ABC đang bán.")).toHaveLength(1);
-    const nhieu = Array.from({ length: 9 }, (_, i) => sp(`Sữa loại ${i}`, `SP00${i}`));
-    expect(chonTheSanPham(nhieu, nhieu.map((x) => x.ten).join(", "))).toHaveLength(6);
-  });
 });
 
 describe("so hình", () => {
@@ -100,29 +71,6 @@ describe("so hình", () => {
     expect(loaiAnhTuByte(new Uint8Array())).toBeNull();
   });
 
-  const x = (ten: string, moTa: string) => ({ ten, moTa });
-  const kho = [
-    x("Sữa A", "hộp, trắng, xanh dương, em bé"),
-    x("Sữa B", "hộp, trắng, đỏ"),
-    x("Kem C", "tuýp, trắng, hồng"),
-    x("Nước ép", "hộp, trắng, trái cây, Lotte"),
-  ];
-
-  it("từ hiếm thắng từ phổ biến", () => {
-    expect(xepTheoHinh(kho, "hộp trắng, hình trái cây", 2)[0].ten).toBe("Nước ép");
-    expect(xepTheoHinh(kho, "tuýp màu hồng", 1)[0].ten).toBe("Kem C");
-  });
-
-  it("khớp được chữ Hàn trên bao bì", () => {
-    const han = [x("Men vi sinh Sysy", "hộp, xanh lá, chữ lớn: 아이생각, 키즈"), x("Nước ép Orto", "túi, hồng, chữ lớn: 오르토")];
-    expect(xepTheoHinh(han, "chữ đọc được: 아이생각", 1)[0].ten).toBe("Men vi sinh Sysy");
-  });
-
-  it("khớp cả không dấu, không khớp thì trả rỗng, giới hạn số lượng", () => {
-    expect(xepTheoHinh(kho, "LOTTE", 1)[0].ten).toBe("Nước ép");
-    expect(xepTheoHinh(kho, "ghế ô tô", 3)).toEqual([]);
-    expect(xepTheoHinh(kho, "hộp", 2)).toHaveLength(2);
-  });
 });
 
 describe("ảnh kho kiến thức khi so hình", () => {
@@ -131,5 +79,61 @@ describe("ảnh kho kiến thức khi so hình", () => {
     const ds = [a("kho 1 ảnh tốt", 1), a("kho 1 ảnh kém", 1), a("Nhanh X", null), a("Nhanh Y", null), a("kho 2", 2)];
     expect(moiMucMotAnh(ds, 8).map((x) => x.ten)).toEqual(["kho 1 ảnh tốt", "Nhanh X", "Nhanh Y", "kho 2"]);
     expect(moiMucMotAnh(ds, 2)).toHaveLength(2);
+  });
+});
+
+describe("SIMI không AI", () => {
+  const tk = ["d3k2"];
+  const ten = (x: { t: string }) => x.t;
+  const nd = (x: { n: string }) => x.n;
+
+  it("ưu tiên khớp tên, không để mục chỉ nhắc trong nội dung chen vào", () => {
+    const ds = [{ t: "Canxi", n: "dùng cùng d3k2" }, { t: "Vitamin D3K2", n: "" }];
+    expect(xepKetQua(ds, tk, ten, nd, 3)).toEqual({ ds: [ds[1]], theoTen: true });
+  });
+
+  it("khớp nguyên từ, từ tình huống không phải tên hàng", () => {
+    expect(demTu(["lo", "che"], "Nước ép Lotte, Chef Hải")).toBe(0);
+    expect(demTu(["lotte"], "Nước ép Lotte")).toBe(1);
+    expect(tuKhoaSanPham("Lọ d3k2 khách chê đắt")).toEqual(["d3k2"]);
+    expect(tuKhoaSanPham("Khách chê đắt thì trả lời thế nào?")).toEqual([]);
+  });
+
+  it("không khớp tên thì cần từ 2 từ khoá trong nội dung", () => {
+    const ds = [{ t: "A", n: "bé 13 tuổi uống sau ăn" }, { t: "B", n: "bé uống" }];
+    expect(xepKetQua(ds, ["13", "tuoi"], ten, nd, 3)).toEqual({ ds: [ds[0]], theoTen: false });
+    expect(xepKetQua(ds, ["xyz"], ten, nd, 3).ds).toEqual([]);
+  });
+
+  const sp = { ten: "Vitamin D3K2", ma: "D1", giaNhanh: 190000, tinhTrangTon: "còn", anh: null };
+  const muc = (t: string, n = "Nội dung đã duyệt") => ({ ten: t, noiDung: n, the: { ten: t, ma: null, giaNhanh: null, tinhTrangTon: "", anh: null } });
+
+  it("hiện nguyên văn nội dung đã duyệt kèm giá", () => {
+    const t = soanTraLoiChu({ kho: [muc("D3K2", "Dùng sau ăn, 2 giọt")], khoTheoTen: true, nhanh: [sp], kichBan: [] });
+    expect(t).toContain("Dùng sau ăn, 2 giọt");
+    expect(t).toContain("190.000₫");
+  });
+
+  it("không có nội dung duyệt thì không nói công dụng", () => {
+    expect(soanTraLoiChu({ kho: [], khoTheoTen: false, nhanh: [sp], kichBan: [] })).toContain("chưa có nội dung đã duyệt");
+  });
+
+  it("không thấy gì thì hướng dẫn nhập tên", () => {
+    expect(soanTraLoiChu({ kho: [], khoTheoTen: false, nhanh: [], kichBan: [] })).toBe(CAU_KHONG_THAY);
+  });
+
+  it("thẻ không lặp và bỏ mục đầu đã hiện nội dung", () => {
+    const t = theCuaTraLoi([muc("D3K2"), muc("Canxi")], true, [{ ...sp, ten: "canxi" }, sp]);
+    expect(t.map((x) => x.ten)).toEqual(["Canxi", "Vitamin D3K2"]);
+  });
+
+  it("nhận câu cần kịch bản", () => {
+    expect(coCauTuVan("Khách chê đắt thì trả lời thế nào?")).toBe(true);
+    expect(coCauTuVan("d3k2 giá")).toBe(false);
+  });
+
+  it("so vector: giống nhất trước, dưới ngưỡng bỏ, khác chiều bỏ", () => {
+    const ds = [{ id: 1, vector: [1, 0] }, { id: 2, vector: [0.6, 0.8] }, { id: 3, vector: [0, 1] }, { id: 4, vector: [1] }];
+    expect(xepTheoVector(ds, [1, 0], 0.5, 5).map((x) => x.id)).toEqual([1, 2]);
   });
 });

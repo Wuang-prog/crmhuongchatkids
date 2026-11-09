@@ -7,7 +7,7 @@ import { aiCauHinh, khoKienThuc } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getProjectRole } from "@/lib/scope";
 import { duAnWeb } from "@/lib/web-ket-noi-db";
-import { chonModel, noiDungTuWeb, tachSanPhamWeb, TRANG_THAI_KHO, type TrangThaiKho } from "@/lib/ai/hoi-ai-thuan";
+import { noiDungTuWeb, tachSanPhamWeb, TRANG_THAI_KHO, type TrangThaiKho } from "@/lib/ai/hoi-ai-thuan";
 
 type KetQua = { ok: true; tinNhan?: string } | { ok: false; error: string };
 
@@ -99,11 +99,11 @@ export async function themMucKho(projectId: number, ten: string, noiDung: string
   return { ok: true };
 }
 
-/** Người được dùng SIMI AI + model: cấu hình chung, là chi phí công ty nên giữ ở admin / quản lý. */
-export async function luuThuNghiem(projectId: number, nguoi: number[], model: string): Promise<KetQua> {
+/** Người được dùng SIMI AI: cấu hình chung, giữ ở admin / quản lý. */
+export async function luuThuNghiem(projectId: number, nguoi: number[]): Promise<KetQua> {
   const user = await quanLyJob(projectId);
   const ds = [...new Set(nguoi.filter((x) => Number.isInteger(x) && x > 0))].slice(0, 200);
-  const giaTri = { hoiAiNguoi: ds, hoiAiModel: chonModel(model), capNhatBoi: user.id, capNhatLuc: new Date() };
+  const giaTri = { hoiAiNguoi: ds, capNhatBoi: user.id, capNhatLuc: new Date() };
   await db
     .insert(aiCauHinh)
     .values({ id: 1, ...giaTri })

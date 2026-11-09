@@ -3,27 +3,6 @@
 // đọc danh sách sản phẩm từ file dữ liệu website. Kho chỉ gồm nội dung người có trách nhiệm đã duyệt.
 // ════════════════════════════════════════════════════════════════════════════
 
-/** Ba model để thử trên câu hỏi thật rồi chủ chọn. Giá USD / 1 triệu token (bảng giá Anthropic, 10/2026). */
-export const MODEL_HOI_AI = [
-  { id: "claude-opus-5-5", ten: "Claude Opus 5.5", vao: 4, ra: 20 },
-  { id: "claude-sonnet-5-5", ten: "Claude Sonnet 5.5", vao: 2, ra: 10 },
-  { id: "claude-haiku-5-5", ten: "Claude Haiku 5.5", vao: 0.1, ra: 0.5 },
-] as const;
-export const MODEL_MAC_DINH = "claude-opus-5-5";
-
-export function chonModel(v: string | null | undefined): string {
-  return MODEL_HOI_AI.some((m) => m.id === v) ? (v as string) : MODEL_MAC_DINH;
-}
-
-/** Đọc cache tính 0,1 lần, ghi cache 1,25 lần giá vào. */
-export function chiPhiHoiAi(
-  model: string,
-  u: { vao: number; ra: number; docCache: number; ghiCache: number },
-): number {
-  const g = MODEL_HOI_AI.find((m) => m.id === model) ?? MODEL_HOI_AI[0];
-  return (u.vao * g.vao + u.docCache * g.vao * 0.1 + u.ghiCache * g.vao * 1.25 + u.ra * g.ra) / 1_000_000;
-}
-
 export function boDau(s: string): string {
   return s
     .normalize("NFD")
@@ -32,7 +11,7 @@ export function boDau(s: string): string {
     .toLowerCase();
 }
 
-const TU_BO = new Set(["san", "pham", "cho", "be", "con", "gia", "bao", "nhieu", "con", "hang", "khong", "co", "la", "gi", "va", "cua", "loai", "dung", "the", "nao", "mua", "ban"]);
+const TU_BO = new Set(["san", "pham", "cho", "be", "con", "gia", "bao", "nhieu", "con", "hang", "khong", "co", "la", "gi", "va", "cua", "loai", "dung", "the", "nao", "mua", "ban", "thong", "tin", "ve", "em", "toi", "minh", "nay", "ma"]);
 
 export function tuKhoa(q: string): string[] {
   const ds = boDau(q).split(/[^a-z0-9]+/).filter((t) => t.length >= 2);
@@ -156,35 +135,6 @@ export function anhSanPham(v: unknown): string | null {
 
 export type TheSanPham = { ten: string; ma: string | null; giaNhanh: number | null; tinhTrangTon: string; anh: string | null };
 
-const chuoiTu = (s: string) => boDau(s).replace(/[^a-z0-9]+/g, " ").trim();
-
-/** Câu trả lời có nêu sản phẩm này không: theo mã, nguyên tên, hoặc từ 70% số từ trong tên (tối thiểu 2 từ). */
-function coNhac(sp: TheSanPham, vanBan: string, tuTrongBai: Set<string>): boolean {
-  const ma = sp.ma ? chuoiTu(sp.ma) : "";
-  if (ma.length >= 3 && ` ${vanBan} `.includes(` ${ma} `)) return true;
-  const ten = chuoiTu(sp.ten);
-  if (ten && vanBan.includes(ten)) return true;
-  const tu = [...new Set(ten.split(" ").filter((t) => t.length >= 2))];
-  const khop = tu.filter((t) => tuTrongBai.has(t)).length;
-  return khop >= 2 && khop / tu.length >= 0.7;
-}
-
-/** Chỉ hiện thẻ cho sản phẩm SIMI thật sự nêu trong câu trả lời, để không đưa ảnh của hàng không liên quan. */
-export function chonTheSanPham(ds: TheSanPham[], traLoi: string, toiDa = 6): TheSanPham[] {
-  const vanBan = chuoiTu(traLoi);
-  const tuTrongBai = new Set(vanBan.split(" "));
-  const daCo = new Set<string>();
-  const kq: TheSanPham[] = [];
-  for (const sp of ds) {
-    const khoa = `${sp.ma ?? ""}|${sp.ten}`;
-    if (daCo.has(khoa) || !coNhac(sp, vanBan, tuTrongBai)) continue;
-    daCo.add(khoa);
-    kq.push(sp);
-    if (kq.length >= toiDa) break;
-  }
-  return kq;
-}
-
 /** Ảnh Kho kiến thức: dưới giới hạn 256KB của Caddy khi gửi dạng nhị phân. */
 export const ANH_KHO_BYTE_TOI_DA = 230_000;
 export const ANH_KHO_TOI_DA_MOI_MUC = 8;
@@ -215,19 +165,89 @@ export function moiMucMotAnh<T extends { khoId: number | null }>(ds: T[], soLuon
     .slice(0, soLuong);
 }
 
-/** Lọc ứng viên so hình: từ càng hiếm trong kho càng nặng, để "hộp", "trắng" không lấn át tên riêng hay hình đặc trưng. */
-export function xepTheoHinh<T extends { ten: string; moTa: string }>(ds: T[], moTaTim: string, soLuong: number): T[] {
-  // Giữ cả chữ Hàn, Nhật, Trung: hàng xách tay có khi chỉ đọc được chữ đó trên bao bì.
-  const tach = (s: string) => boDau(s).split(/[^\p{L}\p{N}]+/u).filter((t) => t.length >= 2);
-  const tu = [...new Set(tach(moTaTim).filter((t) => !TU_BO.has(t)))];
-  const taiLieu = ds.map((x) => new Set(tach(`${x.moTa} ${x.ten}`)));
-  const trongSo = new Map(tu.map((t) => [t, Math.log(1 + ds.length / Math.max(1, taiLieu.filter((d) => d.has(t)).length))]));
+// ── SIMI KHÔNG AI (09/11/2026): tìm và trình bày nguyên văn nội dung đã duyệt ──
+
+/** Độ giống tối thiểu để gợi ý theo hình; dưới mức này coi như không có sản phẩm giống. */
+export const GIONG_TOI_THIEU = 0.45;
+
+export const CAU_KHONG_THAY = "SIMI chưa tìm thấy trong kho. Hãy nhập tên hoặc mã sản phẩm, ví dụ: d3k2, váng sữa canxi.";
+
+/** Vector đã chuẩn hoá ở dịch vụ so hình nên tích vô hướng chính là độ giống. */
+export function xepTheoVector<T extends { vector: number[] }>(ds: T[], q: number[], nguong: number, soLuong: number): T[] {
   return ds
-    .map((x, i) => ({ x, d: tu.reduce((tong, t) => tong + (taiLieu[i].has(t) ? (trongSo.get(t) ?? 0) : 0), 0) }))
-    .filter((y) => y.d > 0)
-    .sort((p, q) => q.d - p.d)
+    .filter((x) => x.vector.length === q.length)
+    .map((x) => ({ x, d: x.vector.reduce((t, v, i) => t + v * q[i], 0) }))
+    .filter((y) => y.d >= nguong)
+    .sort((a, b) => b.d - a.d)
     .slice(0, soLuong)
     .map((y) => y.x);
+}
+
+// Từ tả tình huống, không phải tên hàng: giữ lại thì "khách chê đắt" sẽ khớp nhầm sản phẩm.
+const TU_TINH_HUONG = new Set([
+  "khach", "che", "dat", "tu", "van", "xu", "ly", "tra", "loi", "tuoi", "nang", "nhu", "thi", "sao", "nen", "ten", "ban", "sp",
+  "duoc", "trong", "hay", "nua", "cac", "nhung", "voi", "hinh", "anh", "cach", "lo", "chi", "cao", "dau", "nhanh", "len", "don", "uong", "bo", "sung", "an", "truoc", "sau", "dac", "diem", "chinh",
+]);
+
+/** Từ khoá để tìm hàng. Câu chỉ toàn từ tình huống thì trả rỗng, để không gợi ý bừa. */
+export function tuKhoaSanPham(q: string): string[] {
+  return tuKhoa(q).filter((t) => !TU_BO.has(t) && !TU_TINH_HUONG.has(t));
+}
+
+const tuCua = (s: string) => new Set(boDau(s).split(/[^a-z0-9]+/));
+
+/** Số từ khoá xuất hiện NGUYÊN TỪ trong chuỗi ("lo" không khớp "Lotte", "che" không khớp "Chef"). */
+export function demTu(tk: string[], s: string): number {
+  const tu = tuCua(s);
+  return tk.filter((t) => tu.has(t)).length;
+}
+
+/** Ưu tiên khớp TÊN nhiều từ nhất. Không ai khớp tên thì mới xét nội dung, cần phần lớn từ khoá (tối thiểu 2) để bớt nhiễu. */
+export function xepKetQua<T>(ds: T[], tk: string[], ten: (x: T) => string, noiDung: (x: T) => string, soLuong: number): { ds: T[]; theoTen: boolean } {
+  const diem = ds.map((x) => ({ x, t: demTu(tk, ten(x)), n: demTu(tk, noiDung(x)) }));
+  const cao = Math.max(0, ...diem.map((y) => y.t));
+  if (cao > 0) return { ds: diem.filter((y) => y.t === cao).sort((a, b) => b.n - a.n).slice(0, soLuong).map((y) => y.x), theoTen: true };
+  const can = Math.max(2, Math.ceil((tk.length * 2) / 3));
+  return { ds: diem.filter((y) => y.n >= can).sort((a, b) => b.n - a.n).slice(0, soLuong).map((y) => y.x), theoTen: false };
+}
+
+export function coCauTuVan(q: string): boolean {
+  return /tu van|che dat|xu ly|tra loi|the nao|lam sao|tu choi|thuyet phuc/.test(boDau(q));
+}
+
+type MucKho = { ten: string; noiDung: string; the: TheSanPham };
+type MucKichBan = { tieuDe: string; noiDung: string };
+
+/** Nguyên văn nội dung đã duyệt của mục khớp nhất, kèm giá và tồn. Không ai viết lại nội dung sản phẩm. */
+export function soanTraLoiChu(v: { kho: MucKho[]; khoTheoTen: boolean; nhanh: TheSanPham[]; kichBan: MucKichBan[] }): string {
+  const phan: string[] = [];
+  if (v.khoTheoTen && v.kho[0]) {
+    phan.push(`${v.kho[0].ten}\n\n${v.kho[0].noiDung}`);
+    if (v.kho.length > 1) phan.push(`Mục gần giống, bấm thẻ để xem: ${v.kho.slice(1).map((x) => x.ten).join("; ")}`);
+  } else if (v.nhanh.length > 0) {
+    phan.push("Kho kiến thức chưa có nội dung đã duyệt cho sản phẩm này, chỉ có giá và tồn. Công dụng, cách dùng hãy hỏi quản lý.");
+  } else if (v.kho.length > 0) {
+    phan.push(`Các sản phẩm có nhắc tới nội dung này, bấm thẻ để xem: ${v.kho.map((x) => x.ten).join("; ")}`);
+  }
+  if (v.nhanh.length > 0) {
+    const dong = v.nhanh.map((x) => `- ${x.ten}${x.ma ? ` (mã ${x.ma})` : ""}: ${x.giaNhanh != null ? `${x.giaNhanh.toLocaleString("vi-VN")}₫` : "chưa có giá"} · ${x.tinhTrangTon}`);
+    phan.push(`Giá và tồn trên Nhanh:\n${dong.join("\n")}`);
+  }
+  for (const k of v.kichBan) phan.push(`Kịch bản đã duyệt: ${k.tieuDe}\n${k.noiDung}`);
+  return phan.join("\n\n") || CAU_KHONG_THAY;
+}
+
+/** Thẻ dưới câu trả lời: mục kho khác (mục đầu đã hiện nội dung, chỉ thêm thẻ nếu có ảnh) rồi tới hàng Nhanh. */
+export function theCuaTraLoi(kho: MucKho[], khoTheoTen: boolean, nhanh: TheSanPham[], toiDa = 6): TheSanPham[] {
+  const daCo = new Set<string>();
+  const kq: TheSanPham[] = [];
+  for (const t of [...kho.filter((x, i) => !khoTheoTen || i > 0 || x.the.anh).map((x) => x.the), ...nhanh]) {
+    const khoa = boDau(t.ten);
+    if (daCo.has(khoa)) continue;
+    daCo.add(khoa);
+    kq.push(t);
+  }
+  return kq.slice(0, toiDa);
 }
 
 /** Ảnh gửi cho AI: thu nhỏ ở trình duyệt thành JPEG. Máy chủ web mặc định chặn yêu cầu trên 1 MB nên giữ dưới mức đó. */

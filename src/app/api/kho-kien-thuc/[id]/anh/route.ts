@@ -4,7 +4,7 @@ import { after, NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { khoKienThuc, khoKienThucAnh } from "@/db/schema";
 import { jsonError, requireApiUser } from "@/lib/api";
-import { moTaAnhKho } from "@/lib/ai/anh-san-pham";
+import { docVectorAnhKho } from "@/lib/ai/anh-san-pham";
 import { ANH_KHO_BYTE_TOI_DA, ANH_KHO_TOI_DA_MOI_MUC, loaiAnhTuByte } from "@/lib/ai/hoi-ai-thuan";
 import { getProjectRole } from "@/lib/scope";
 
@@ -31,7 +31,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     .insert(khoKienThucAnh)
     .values({ khoId, projectId: muc.projectId, duLieu: buf.toString("base64"), taoBoi: user.id })
     .returning({ id: khoKienThucAnh.id });
-  // Đọc đặc điểm ngay để SIMI so được sau vài giây; lỗi thì cron đọc lại.
-  after(() => moTaAnhKho(dong.id).catch((e) => console.error("[kho kiến thức] đọc ảnh lỗi:", e)));
+  // Tính vector ngay để SIMI so được sau vài giây; lỗi thì cron làm lại.
+  after(() => docVectorAnhKho(dong.id).catch((e) => console.error("[kho kiến thức] tính vector ảnh lỗi:", e)));
   return NextResponse.json({ ok: true, id: dong.id });
 }
