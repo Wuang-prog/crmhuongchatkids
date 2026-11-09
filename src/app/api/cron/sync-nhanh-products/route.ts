@@ -9,7 +9,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { ghiNhipCron } from "@/lib/cron-heartbeat";
 import { after, NextRequest, NextResponse } from "next/server";
-import { docVectorAnhKhoConThieu, docVectorAnhSanPhamMoi } from "@/lib/ai/anh-san-pham";
+import { docVectorAnhKhoConThieu } from "@/lib/ai/anh-san-pham";
 import { jsonError } from "@/lib/api";
 import { dongBoSanPhamNgay } from "@/lib/nhanh-product-sync";
 import { dongBoDiaGioiV2NeuCu } from "@/lib/dia-gioi-v2";
@@ -40,11 +40,9 @@ export async function GET(req: NextRequest) {
   // Lỗi phía Nhanh KHÔNG trả 500: cron nào cũng gọi bằng `curl -f`, 500 chỉ khiến log
   // đầy chữ "exit 22" mà không nói được lỗi gì. Trả 200 kèm ok:false + lý do nguyên văn.
   await ghiNhipCron("sync-nhanh-products", true);
-  // SIMI so hình (09/11/2026): tính vector ảnh mới trên VPS, không tốn token. Chạy sau khi trả lời cron.
+  // SIMI so hình (09/11/2026): tính bù vector ảnh Kho kiến thức còn thiếu. Chạy sau khi trả lời cron.
   after(() =>
-    docVectorAnhSanPhamMoi(100)
-      .then((r) => console.log("[cron] SIMI đọc ảnh SP:", JSON.stringify(r)))
-      .then(() => docVectorAnhKhoConThieu(20))
+    docVectorAnhKhoConThieu(20)
       .catch((e) => console.error("[cron] SIMI đọc ảnh SP lỗi:", e)),
   );
   return NextResponse.json({ ts: new Date().toISOString(), ...kq });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { anhSanPham, chiPhiHoiAi, chonModel, chonTheSanPham, CAU_KHONG_THAY, chuanMa, coCauTuVan, demTu, goiYKho, khoCuaSp, lapChiMucKho, timTheoMa, tuKhoaSanPham, soanTraLoiChu, theCuaTraLoi, xepKetQua, xepTheoVector, loaiAnhTuByte, moiMucMotAnh, ANH_BYTE_TOI_DA, boDau, dauTienTheoDiem, diemKhop, kichThuocThuNho, loiAnh, moTaTon, noiDungTuWeb, tachSanPhamWeb, tuKhoa } from "@/lib/ai/hoi-ai-thuan";
+import { chiPhiHoiAi, chonModel, chonTheSanPham, CAU_KHONG_THAY, chuanMa, coCauTuVan, demTu, goiYKho, khoCuaSp, lapChiMucKho, timTheoMa, tuKhoaSanPham, soanTraLoiChu, theCuaTraLoi, xepKetQua, xepTheoVector, loaiAnhTuByte, moiMucMotAnh, ANH_BYTE_TOI_DA, boDau, dauTienTheoDiem, diemKhop, kichThuocThuNho, loiAnh, moTaTon, noiDungTuWeb, tachSanPhamWeb, tuKhoa } from "@/lib/ai/hoi-ai-thuan";
 
 describe("hỏi AI — phần thuần", () => {
   it("tìm không dấu, tên nặng hơn nội dung", () => {
@@ -49,19 +49,6 @@ describe("hỏi AI — phần thuần", () => {
   });
 });
 
-describe("thẻ ảnh sản phẩm", () => {
-  it("chỉ nhận ảnh https ở nơi Nhanh lưu ảnh, mã hoá dấu cách", () => {
-    expect(anhSanPham("https://pos.nvncdn.com/a/ps/kem nam.jpg?v=1")).toBe("https://pos.nvncdn.com/a/ps/kem%20nam.jpg?v=1");
-    expect(anhSanPham("https://p16-oec-sg.ibyteimg.com/x.jpg")).toBe("https://p16-oec-sg.ibyteimg.com/x.jpg");
-    expect(anhSanPham("http://pos.nvncdn.com/a.jpg")).toBeNull();
-    expect(anhSanPham("https://evil.com/a.jpg")).toBeNull();
-    expect(anhSanPham("https://pos.nvncdn.com.evil.com/a.jpg")).toBeNull();
-    expect(anhSanPham("")).toBeNull();
-    expect(anhSanPham(null)).toBeNull();
-  });
-
-});
-
 describe("so hình", () => {
   it("nhận loại ảnh theo byte đầu", () => {
     expect(loaiAnhTuByte(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toBe("image/jpeg");
@@ -108,18 +95,28 @@ describe("SIMI không AI", () => {
   const sp = { ten: "Vitamin D3K2", ma: "D1", giaNhanh: 190000, tinhTrangTon: "còn", anh: null };
   const muc = (t: string, n = "Nội dung đã duyệt") => ({ ten: t, noiDung: n, the: { ten: t, ma: null, giaNhanh: null, tinhTrangTon: "", anh: null } });
 
-  it("hiện nguyên văn nội dung đã duyệt kèm giá", () => {
-    const t = soanTraLoiChu({ kho: [muc("D3K2", "Dùng sau ăn, 2 giọt")], khoTheoTen: true, nhanh: [sp], kichBan: [] });
+  const ton = [{ ten: "Vitamin D3K2", ma: "D1", tinhTrangTon: "tồn theo Nhanh: 12" }];
+
+  it("hiện tồn kho rồi nguyên văn nội dung đã duyệt, không hiện giá Nhanh", () => {
+    const t = soanTraLoiChu({ kho: [muc("D3K2", "Dùng sau ăn, 2 giọt")], khoTheoTen: true, ton, kichBan: [] });
     expect(t).toContain("Dùng sau ăn, 2 giọt");
-    expect(t).toContain("190.000₫");
+    expect(t).toContain("tồn theo Nhanh: 12");
+    expect(t).not.toContain("₫");
   });
 
-  it("không có nội dung duyệt thì không nói công dụng", () => {
-    expect(soanTraLoiChu({ kho: [], khoTheoTen: false, nhanh: [sp], kichBan: [] })).toContain("chưa có nội dung đã duyệt");
+  it("mục chưa gắn mã Nhanh thì báo kiểm tra với kho", () => {
+    expect(soanTraLoiChu({ kho: [muc("D3K2")], khoTheoTen: true, ton: [], kichBan: [] })).toContain("chưa gắn mã Nhanh");
   });
 
-  it("không thấy gì thì hướng dẫn nhập tên", () => {
-    expect(soanTraLoiChu({ kho: [], khoTheoTen: false, nhanh: [], kichBan: [] })).toBe(CAU_KHONG_THAY);
+  it("sản phẩm ngoài kho thì không tư vấn, dù có tồn trên Nhanh", () => {
+    expect(soanTraLoiChu({ kho: [], khoTheoTen: false, ton, kichBan: [] })).toBe(CAU_KHONG_THAY);
+    expect(soanTraLoiChu({ kho: [], khoTheoTen: false, ton: [], kichBan: [] })).toBe(CAU_KHONG_THAY);
+  });
+
+  it("chưa chắc sản phẩm thì chỉ liệt kê mục trong kho để chọn", () => {
+    const t = soanTraLoiChu({ kho: [], khoTheoTen: false, ton: [], kichBan: [], goiY: [muc("Canxi")] });
+    expect(t).toContain("- Canxi");
+    expect(t).not.toContain("Nội dung đã duyệt");
   });
 
   it("thẻ không lặp và bỏ mục đầu đã hiện nội dung", () => {

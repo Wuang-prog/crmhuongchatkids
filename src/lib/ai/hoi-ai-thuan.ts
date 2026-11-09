@@ -137,23 +137,6 @@ export function noiDungTuWeb(p: SpWeb): string {
   return dong.join("\n");
 }
 
-// ── THẺ ẢNH SẢN PHẨM (09/11/2026 — chủ: SIMI tìm bằng ảnh, làm bước "hiện ảnh để đối chiếu" trước) ──
-// Ảnh lấy từ raw.images.avatar của Nhanh, chỉ trình duyệt tải để nhân viên nhìn; KHÔNG gửi cho AI.
-
-const MIEN_ANH_SP = ["pos.nvncdn.com", "cf.shopee.vn", "bucket.nhanh.vn", "ibyteimg.com"];
-
-/** Link ảnh hợp lệ để hiện, hoặc null: chỉ https và đúng các nơi Nhanh lưu ảnh (khớp img-src ở next.config). */
-export function anhSanPham(v: unknown): string | null {
-  if (typeof v !== "string" || !v.trim()) return null;
-  try {
-    const u = new URL(v.trim());
-    if (u.protocol !== "https:") return null;
-    return MIEN_ANH_SP.some((m) => u.hostname === m || u.hostname.endsWith(`.${m}`)) ? u.href : null;
-  } catch {
-    return null;
-  }
-}
-
 export type TheSanPham = { ten: string; ma: string | null; giaNhanh: number | null; tinhTrangTon: string; anh: string | null };
 
 /** Ảnh Kho kiến thức: dưới giới hạn 256KB của Caddy khi gửi dạng nhị phân. */
@@ -220,7 +203,7 @@ export function chonTheSanPham(ds: TheSanPham[], traLoi: string, toiDa = 6): The
 /** Độ giống tối thiểu để gợi ý theo hình; dưới mức này coi như không có sản phẩm giống. */
 export const GIONG_TOI_THIEU = 0.45;
 
-export const CAU_KHONG_THAY = "SIMI chưa tìm thấy trong kho. Hãy nhập tên hoặc mã sản phẩm, ví dụ: d3k2, váng sữa canxi.";
+export const CAU_KHONG_THAY = "Sản phẩm này chưa có trong Kho kiến thức nên SIMI chưa tư vấn được. Hãy thử tên khác, ví dụ: d3k2, váng sữa canxi, hoặc hỏi quản lý.";
 
 /** Vector đã chuẩn hoá ở dịch vụ so hình nên tích vô hướng chính là độ giống. */
 export function xepTheoVector<T extends { vector: number[] }>(ds: T[], q: number[], nguong: number, soLuong: number): T[] {
@@ -322,28 +305,24 @@ export function timTheoMa<T extends { ma: string | null }>(ds: T[], q: string): 
 type MucKho = { ten: string; noiDung: string; the: TheSanPham };
 type MucKichBan = { tieuDe: string; noiDung: string };
 
-const giaChu = (g: number | null) => (g ? `${g.toLocaleString("vi-VN")}₫` : "chưa có giá trên Nhanh");
+export type DongTon = { ten: string; ma: string | null; tinhTrangTon: string };
 
-/** Hồ sơ sản phẩm: giá và tồn trước để sale đọc nhanh, rồi NGUYÊN VĂN nội dung đã duyệt. Không ai viết lại nội dung. */
-export function soanTraLoiChu(v: { kho: MucKho[]; khoTheoTen: boolean; nhanh: TheSanPham[]; kichBan: MucKichBan[]; goiY?: MucKho[] }): string {
+/** Hồ sơ sản phẩm trong Kho kiến thức: tồn kho trước để sale đọc nhanh, rồi NGUYÊN VĂN nội dung đã duyệt. */
+export function soanTraLoiChu(v: { kho: MucKho[]; khoTheoTen: boolean; ton: DongTon[]; kichBan: MucKichBan[]; goiY?: MucKho[] }): string {
   const phan: string[] = [];
-  const giaTon = v.nhanh.length
-    ? `Giá và tồn trên Nhanh:\n${v.nhanh.map((x) => `- ${x.ten}${x.ma ? ` (mã ${x.ma})` : ""}: ${giaChu(x.giaNhanh)} · ${x.tinhTrangTon}`).join("\n")}`
-    : "";
   if (v.khoTheoTen && v.kho[0]) {
     phan.push(v.kho[0].ten.toUpperCase());
-    if (giaTon) phan.push(giaTon);
+    phan.push(
+      v.ton.length
+        ? `Tồn kho trên Nhanh:\n${v.ton.map((x) => `- ${x.ten}${x.ma ? ` (mã ${x.ma})` : ""}: ${x.tinhTrangTon}`).join("\n")}`
+        : "Tồn kho: sản phẩm này chưa gắn mã Nhanh, hãy kiểm tra với kho.",
+    );
     phan.push(v.kho[0].noiDung);
     if (v.kho.length > 1) phan.push(`Mục gần giống, bấm thẻ để xem: ${v.kho.slice(1).map((x) => x.ten).join("; ")}`);
-  } else {
-    if (v.goiY?.length) {
-      phan.push(`Chưa xác nhận được mã này ứng với mục nào trong Kho kiến thức. Có thể là một trong các mục dưới đây, hãy đối chiếu rồi bấm thẻ đúng:\n${v.goiY.map((x) => `- ${x.ten}`).join("\n")}`);
-    } else if (v.nhanh.length > 0) {
-      phan.push("Kho kiến thức chưa có nội dung đã duyệt cho sản phẩm này, chỉ có giá và tồn. Công dụng, cách dùng hãy hỏi quản lý.");
-    } else if (v.kho.length > 0) {
-      phan.push(`Các sản phẩm có nhắc tới nội dung này, bấm thẻ để xem: ${v.kho.map((x) => x.ten).join("; ")}`);
-    }
-    if (giaTon) phan.push(giaTon);
+  } else if (v.goiY?.length) {
+    phan.push(`Chưa xác định được sản phẩm trong Kho kiến thức. Có thể là một trong các mục dưới đây, hãy đối chiếu rồi bấm thẻ đúng:\n${v.goiY.map((x) => `- ${x.ten}`).join("\n")}`);
+  } else if (v.kho.length > 0) {
+    phan.push(`Các sản phẩm có nhắc tới nội dung này, bấm thẻ để xem: ${v.kho.map((x) => x.ten).join("; ")}`);
   }
   for (const k of v.kichBan) phan.push(`Kịch bản đã duyệt: ${k.tieuDe}\n${k.noiDung}`);
   return phan.join("\n\n") || CAU_KHONG_THAY;

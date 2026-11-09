@@ -118,7 +118,7 @@ function MaNhanhMuc({ projectId, m }: { projectId: number; m: Muc }) {
     });
   return (
     <div className="space-y-1">
-      <p className="text-muted-foreground text-xs">Mã Nhanh của sản phẩm này, gồm cả mã lẻ, mã thùng, mã combo cùng công dụng. Cách nhau bằng dấu phẩy.</p>
+      <p className="text-muted-foreground text-xs">Mã Nhanh của sản phẩm này, SIMI dùng để báo tồn kho. Gồm cả mã lẻ, mã thùng, mã combo cùng công dụng. Cách nhau bằng dấu phẩy.</p>
       <div className="flex gap-2">
         <Input value={gt} onChange={(e) => setGt(e.target.value)} placeholder="Ví dụ: C000724, TP00121.G" aria-label={`Mã Nhanh của ${m.ten}`} className="h-9 text-sm" />
         <Button size="sm" variant="outline" disabled={dang} onClick={luu}>

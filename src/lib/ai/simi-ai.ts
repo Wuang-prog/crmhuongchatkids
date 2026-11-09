@@ -10,7 +10,7 @@ import { ROLE_LABEL } from "@/lib/format";
 
 // ════════════════════════════════════════════════════════════════════════════
 // SIMI CÓ AI (khôi phục 09/11/2026 — chủ: bật lại AI, hết credit tự chuyển sang tìm trong kho, lib/ai/hoi-ai.ts).
-// AI chỉ thấy kho kiến thức ĐÃ DUYỆT, giá + tồn, kịch bản đã duyệt, hướng dẫn CRM; KHÔNG gửi dữ liệu khách.
+// AI chỉ thấy kho kiến thức ĐÃ DUYỆT, tồn kho của đúng sản phẩm đó, kịch bản đã duyệt, hướng dẫn CRM; KHÔNG gửi dữ liệu khách.
 // Công dụng / cách dùng chỉ được lấy từ nội dung đã duyệt. Tra cứu dùng chung lib/ai/simi-tim.ts nên hai chế độ cùng một luật ghép mã.
 // ════════════════════════════════════════════════════════════════════════════
 
@@ -20,10 +20,12 @@ const LOI_DAN = `Tên của bạn là SIMI AI, trợ lý nội bộ của Hươn
 
 NGUYÊN TẮC VỀ SẢN PHẨM
 - Hỏi về sản phẩm thì luôn gọi công cụ tim_san_pham trước, không trả lời theo trí nhớ.
+- CHỈ gợi ý, tư vấn sản phẩm có trong "khoKienThuc". Sản phẩm không có trong đó: nói "Kho kiến thức chưa có sản phẩm này, hãy hỏi quản lý", không tư vấn và không gợi ý hàng ngoài kho.
 - Công dụng, thành phần, độ tuổi, liều dùng, lưu ý: CHỈ nói đúng những gì có trong "noiDungDaDuyet". Không suy luận, không bổ sung kiến thức chung, không so sánh hiệu quả với thuốc.
 - Nếu "noiDungDaDuyet" trống hoặc không có chi tiết được hỏi: nói rõ "Kho kiến thức chưa có thông tin này, hãy hỏi quản lý" và không đoán.
 - "goiYChuaChac" là các mục CHƯA xác nhận cùng sản phẩm: chỉ liệt kê tên để nhân viên chọn, không nói công dụng của chúng.
-- Giá: dùng "giaNhanh"; bằng 0 hoặc trống thì nói chưa có giá trên Nhanh. Tồn kho: đọc đúng "tinhTrangTon", không báo còn hàng hay hết hàng khi mục đó bảo phải kiểm tra.
+- Tồn kho: đọc đúng "tinhTrangTon" trong "tonKho", không báo còn hàng hay hết hàng khi mục đó bảo phải kiểm tra. "tonKho" trống: nói sản phẩm chưa gắn mã Nhanh, hãy kiểm tra với kho.
+- Giá: chỉ nói khi có trong "noiDungDaDuyet"; không có thì bảo nhân viên kiểm tra bảng giá hoặc hỏi quản lý.
 - Khuyến mãi, phí ship, chính sách không có trong kết quả công cụ: bảo nhân viên kiểm tra mẫu tin nhắn nhanh hoặc hỏi quản lý.
 - Nhiều sản phẩm gần giống nhau: liệt kê để nhân viên chọn đúng, không tự chọn.
 - Khi nêu sản phẩm, viết đúng nguyên tên trong kết quả công cụ: khung chat dựa vào tên đó để tự hiện thẻ ảnh cho nhân viên đối chiếu. Bạn không thấy các ảnh thẻ này nên không mô tả chúng.
@@ -44,7 +46,7 @@ HƯỚNG DẪN CRM
 
 KHI NHÂN VIÊN GỬI ẢNH
 - Ảnh sản phẩm: trước hết đọc tên, thương hiệu, quy cách trên bao bì rồi gọi tim_san_pham.
-- Chỉ khi không đọc được nhãn, hoặc tim_san_pham không ra sản phẩm khớp: gọi tim_theo_hinh một lần. So ảnh nhân viên gửi với ảnh ứng viên, chỉ nêu những ứng viên thực sự giống (tối đa 5, giống nhất trước), viết đúng nguyên tên, và nói rõ đây là gợi ý theo hình, nhân viên bấm vào thẻ đúng để xem tiếp. Không tự chốt một sản phẩm dù rất giống, vì hàng cùng dòng khác vị hay quy cách có bao bì gần như nhau. Với kết quả so hình chỉ nói tên, giá, tồn; công dụng và cách dùng chỉ nói khi đã xác định được sản phẩm.
+- Chỉ khi không đọc được nhãn, hoặc tim_san_pham không ra sản phẩm khớp: gọi tim_theo_hinh một lần. So ảnh nhân viên gửi với ảnh ứng viên, chỉ nêu những ứng viên thực sự giống (tối đa 5, giống nhất trước), viết đúng nguyên tên, và nói rõ đây là gợi ý theo hình, nhân viên bấm vào thẻ đúng để xem tiếp. Không tự chốt một sản phẩm dù rất giống, vì hàng cùng dòng khác vị hay quy cách có bao bì gần như nhau. Với kết quả so hình chỉ nói tên; công dụng, cách dùng và tồn kho chỉ nói khi đã xác định được sản phẩm.
 - Không ứng viên nào giống: nói chưa tìm thấy sản phẩm giống trong kho và đề nghị chụp lại rõ nhãn.
 - Nói rõ đã đọc được chữ gì trên ảnh để nhân viên đối chiếu. Sản phẩm cùng dòng khác vị hoặc quy cách: liệt kê để nhân viên chọn. Không khớp kho thì nói cửa hàng chưa có thông tin về sản phẩm này.
 - Không kết luận hàng thật hay giả chỉ từ ảnh.
@@ -64,7 +66,7 @@ const CONG_CU: Anthropic.Beta.BetaToolUnion[] = [
   {
     name: "tim_san_pham",
     description:
-      "Tìm sản phẩm theo tên, mã hoặc nhu cầu (ví dụ: 'd3k2', 'C000724', 'váng sữa canxi', 'tăng chiều cao'). Trả về nội dung đã duyệt, giá và tình trạng tồn. Gọi trước khi trả lời mọi câu hỏi về sản phẩm.",
+      "Tìm sản phẩm theo tên, mã hoặc nhu cầu (ví dụ: 'd3k2', 'C000724', 'váng sữa canxi', 'tăng chiều cao'). Trả về nội dung đã duyệt trong Kho kiến thức và tình trạng tồn của đúng sản phẩm đó. Gọi trước khi trả lời mọi câu hỏi về sản phẩm.",
     strict: true,
     input_schema: { type: "object", properties: TU_KHOA, required: ["tu_khoa"], additionalProperties: false },
   },
@@ -91,25 +93,25 @@ export type KetQuaCoAi = KetQuaSimi & { tokenVao: number; tokenRa: number; chiPh
 
 async function ketQuaTimSanPham(projectId: number, q: string, spDaTim: TheSanPham[]): Promise<string> {
   const hs = await timHoSo(projectId, q, { longTu: true });
-  spDaTim.push(...hs.nhanh, ...hs.kho.map((x) => x.the), ...hs.goiY.map((x) => x.the));
+  spDaTim.push(...hs.kho.map((x) => x.the), ...hs.goiY.map((x) => x.the));
   const ghiChu =
     hs.goiY.length > 0
-      ? "Mã Nhanh này chưa xác nhận ứng với mục nào trong kho: chỉ được nói tên, giá, tồn; liệt kê goiYChuaChac để nhân viên chọn, không nói công dụng."
+      ? "Chưa xác định được sản phẩm trong kho: liệt kê goiYChuaChac để nhân viên chọn, không nói công dụng."
       : hs.kho.length === 0
-        ? "Không có nội dung đã duyệt khớp câu hỏi: chỉ được nói tên, giá, tồn; không được nói công dụng hay cách dùng."
+        ? "Sản phẩm này chưa có trong Kho kiến thức: không tư vấn, không gợi ý hàng ngoài kho."
         : undefined;
   return JSON.stringify({
     khoKienThuc: hs.kho.map((x) => ({ ten: x.ten, noiDungDaDuyet: x.noiDung })),
     goiYChuaChac: hs.goiY.map((x) => x.ten),
-    maTrenNhanh: hs.nhanh.map((x) => ({ ten: x.ten, ma: x.ma, giaNhanh: x.giaNhanh, tinhTrangTon: x.tinhTrangTon })),
+    tonKho: hs.ton,
     ghiChu,
   });
 }
 
-async function ketQuaTheoHinh(projectId: number, anh: string, spDaTim: TheSanPham[]): Promise<NoiDungKetQua> {
+async function ketQuaTheoHinh(anh: string, spDaTim: TheSanPham[]): Promise<NoiDungKetQua> {
   let uv;
   try {
-    uv = await ungVienCoAnh(projectId, anh);
+    uv = await ungVienCoAnh(anh);
   } catch (e) {
     if (e instanceof DichVuHinhLoi) return [{ type: "text", text: "Chức năng so ảnh đang bận. Hãy đề nghị nhân viên nhập tên hoặc mã sản phẩm." }];
     throw e;
@@ -117,7 +119,7 @@ async function ketQuaTheoHinh(projectId: number, anh: string, spDaTim: TheSanPha
   if (uv.length === 0) return [{ type: "text", text: "Không có ảnh mẫu nào đủ giống." }];
   spDaTim.push(...uv.map((x) => x.the));
   const noiDung: NoiDungKetQua = [
-    { type: "text", text: `Ứng viên theo hình (ảnh mẫu trong kho, chưa phải kết luận):\n${JSON.stringify(uv.map((x, i) => ({ stt: i + 1, ten: x.the.ten, ma: x.the.ma, giaNhanh: x.the.giaNhanh, tinhTrangTon: x.the.tinhTrangTon })))}` },
+    { type: "text", text: `Ứng viên theo hình (ảnh mẫu trong kho, chưa phải kết luận):\n${JSON.stringify(uv.map((x, i) => ({ stt: i + 1, ten: x.the.ten })))}` },
   ];
   uv.forEach((x, i) => {
     noiDung.push({ type: "text", text: `Ảnh ứng viên ${i + 1}: ${x.the.ten}` });
@@ -188,7 +190,7 @@ export async function traLoiCoAi(v: {
           ketQua.push({ type: "tool_result", tool_use_id: b.id, content: JSON.stringify(await timKichBan(v.projectId, tuKhoa, 4)) });
         } else if (b.name === "tim_theo_hinh" && v.anh && !daSoHinh) {
           daSoHinh = true;
-          ketQua.push({ type: "tool_result", tool_use_id: b.id, content: await ketQuaTheoHinh(v.projectId, v.anh, spDaTim) });
+          ketQua.push({ type: "tool_result", tool_use_id: b.id, content: await ketQuaTheoHinh(v.anh, spDaTim) });
         } else {
           ketQua.push({ type: "tool_result", tool_use_id: b.id, is_error: true, content: "Công cụ không hợp lệ, hoặc đã so hình rồi." });
         }
