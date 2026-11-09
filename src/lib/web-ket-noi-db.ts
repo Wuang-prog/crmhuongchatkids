@@ -7,12 +7,23 @@ import { isWholesalePhone } from "@/lib/wholesale";
 import { hangHieuLuc } from "@/lib/hang-thanh-vien";
 import { layDsHangTv } from "@/lib/hang-thanh-vien-db";
 import { noiVaoHoSo, timHoSoChinh, type KetQuaNoi } from "@/lib/mot-sdt";
-import { cheTen, tenSach, duoiSdt, ghiChuDonWeb, maStt, namVn, tenKhachWeb, type DonWeb } from "@/lib/web-ket-noi";
+import { slugJobCuaDoiTac, cheTen, tenSach, duoiSdt, ghiChuDonWeb, maStt, namVn, tenKhachWeb, type DonWeb } from "@/lib/web-ket-noi";
 
 /** Job nhận đơn web (mặc định HCMAB — Hương Chất Kids). */
 export async function duAnWeb() {
   const slug = process.env.WEB_PROJECT_SLUG || "hcmab";
   return db.query.projects.findFirst({ where: eq(projects.slug, slug) });
+}
+
+/** Job nhận đơn web: đối tác được chỉ định đi job riêng; thiếu job đó thì về job web mặc định để không mất đơn. */
+export async function duAnChoDon(doiTac: string) {
+  const slug = slugJobCuaDoiTac(doiTac);
+  if (slug) {
+    const p = await db.query.projects.findFirst({ where: eq(projects.slug, slug) });
+    if (p) return p;
+    console.error("[web-don] không thấy job của đối tác", doiTac, slug);
+  }
+  return duAnWeb();
 }
 
 /**
@@ -66,7 +77,7 @@ export async function nhanDonWeb(
         product: sanPham || (d.loai === "callback" ? "Khách web xin gọi lại" : null),
         qty: d.sanPham.reduce((t, x) => t + x.sl, 0) || null,
         value: d.tong || null,
-        nhan: [d.loai === "callback" ? "Web gọi lại" : "Đơn web"],
+        nhan: [d.loai === "callback" ? "Web gọi lại" : "Đơn web", ...(d.doiTac ? [`Đối tác ${d.doiTac}`] : [])],
         sourceMeta: {
           tu_web: true,
           web_ma: d.ma,

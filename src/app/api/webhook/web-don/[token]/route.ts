@@ -9,7 +9,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { docDonWeb } from "@/lib/web-ket-noi";
-import { duAnWeb, nhanDonWeb, quaGioiHan } from "@/lib/web-ket-noi-db";
+import { duAnChoDon, nhanDonWeb, quaGioiHan } from "@/lib/web-ket-noi-db";
 import { guiThongBao } from "@/lib/thong-bao/gui";
 import { ghiNhipCron } from "@/lib/cron-heartbeat";
 import { baoSauNoi } from "@/lib/mot-sdt";
@@ -61,7 +61,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ token: str
 
   const d = docDonWeb(raw);
   if (!d) return NextResponse.json({ ok: true, boQua: "thieu_sdt" });
-  const duAn = await duAnWeb();
+  const duAn = await duAnChoDon(d.doiTac);
   if (!duAn) return NextResponse.json({ ok: false, error: "chua_cau_hinh_job" }, { status: 500 });
   const kq = await nhanDonWeb(d, duAn.id);
   await ghiNhipCron("web-don", true, `${d.ma}${thu ? " (thử)" : ""} → khách #${kq.leadId}${kq.moi ? " mới" : ""}`);

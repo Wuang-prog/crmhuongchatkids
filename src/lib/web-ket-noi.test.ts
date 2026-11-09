@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cheTen, tenSach, docDonWeb, duoiSdt, ghiChuDonWeb, maStt, namVn, tenKhachWeb } from "@/lib/web-ket-noi";
+import { slugJobCuaDoiTac, cheTen, tenSach, docDonWeb, duoiSdt, ghiChuDonWeb, maStt, namVn, tenKhachWeb } from "@/lib/web-ket-noi";
 
 // Đúng khuôn web huongchatkids.vn gửi (js/app.js — submitOrder, loại "quick").
 const DON = {
@@ -80,5 +80,28 @@ describe("mã đơn web trong tên khách (23/10/2026)", () => {
   });
   it("tên sạch bỏ mã đơn web khi web tự điền form", () => {
     expect(tenSach("WEB2026/000001 Nguyễn Tân")).toBe("Nguyễn Tân");
+  });
+});
+
+describe("đơn web của đối tác", () => {
+  const don = (aff?: unknown) => docDonWeb({ code: "HCK1", customer: { phone: "0912345678" }, ...(aff === undefined ? {} : { aff }) })!;
+
+  it("đọc mã đối tác, viết hoa, bỏ ký tự lạ", () => {
+    expect(don("tam").doiTac).toBe("TAM");
+    expect(don(" t-a m ").doiTac).toBe("TAM");
+    expect(don().doiTac).toBe("");
+    expect(don(123).doiTac).toBe("");
+  });
+
+  it("chỉ đối tác TAM sang HC COS, còn lại đi job mặc định", () => {
+    expect(slugJobCuaDoiTac("TAM")).toBe("hcc");
+    expect(slugJobCuaDoiTac("MEBI")).toBeNull();
+    expect(slugJobCuaDoiTac("")).toBeNull();
+    expect(slugJobCuaDoiTac("constructor")).toBeNull();
+  });
+
+  it("ghi đối tác vào nhật ký để nhân viên biết", () => {
+    expect(ghiChuDonWeb({ ...don("TAM"), loai: "quick" })).toContain("đối tác: TAM");
+    expect(ghiChuDonWeb({ ...don(), loai: "quick" })).not.toContain("đối tác");
   });
 });

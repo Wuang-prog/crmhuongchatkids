@@ -26,7 +26,17 @@ export type DonWeb = {
   hang: string;
   qua: string;
   luc: string;
+  /** Mã đối tác bán hàng (link ?aff=), viết hoa, rỗng nếu khách không đến từ đối tác. */
+  doiTac: string;
 };
+
+// ĐƠN CỦA ĐỐI TÁC ĐI JOB KHÁC (09/11/2026 — chủ: đơn web từ đối tác TAM không đẩy về HC Kids mà đẩy về HC COS).
+const JOB_CUA_DOI_TAC = new Map([["TAM", "hcc"]]);
+
+/** Slug job nhận đơn của đối tác, null = đi job web mặc định. */
+export function slugJobCuaDoiTac(ma: string): string | null {
+  return JOB_CUA_DOI_TAC.get(ma) ?? null;
+}
 
 const chuoi = (v: unknown, max = 300) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const so = (v: unknown) => {
@@ -64,6 +74,7 @@ export function docDonWeb(raw: unknown): DonWeb | null {
     hang: chuoi(o.hangLabel, 40),
     qua: qua ? chuoi(qua.moTa, 200) || chuoi(qua.ten, 120) : "",
     luc: chuoi(o.createdAt, 40),
+    doiTac: chuoi(o.aff, 20).toUpperCase().replace(/[^A-Z0-9]/g, ""),
   };
 }
 
@@ -85,6 +96,7 @@ export function ghiChuDonWeb(d: DonWeb): string {
     d.thanhToan ? `thanh toán: ${d.thanhToan}` : "",
     d.qua ? `quà: ${d.qua}` : "",
     d.diaChi ? `giao: ${d.diaChi}` : "",
+    d.doiTac ? `đối tác: ${d.doiTac}` : "",
   ].filter(Boolean);
   return phan.join(" · ");
 }
