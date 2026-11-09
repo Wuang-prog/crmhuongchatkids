@@ -126,7 +126,7 @@ export async function timTheoAnh(projectId: number, base64: string): Promise<The
       .select({ anhId: khoKienThucAnh.id, khoId: khoKienThucAnh.khoId, ten: khoKienThuc.ten, vector: khoKienThucAnh.vector })
       .from(khoKienThucAnh)
       .innerJoin(khoKienThuc, eq(khoKienThuc.id, khoKienThucAnh.khoId))
-      .where(and(eq(khoKienThucAnh.projectId, projectId), eq(khoKienThuc.trangThai, "da_duyet"), isNotNull(khoKienThucAnh.vector))),
+      .where(and(eq(khoKienThuc.trangThai, "da_duyet"), isNotNull(khoKienThucAnh.vector))),
     ch
       ? db
           .select({

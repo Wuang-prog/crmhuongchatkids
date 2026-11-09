@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ANH_KHO_BYTE_TOI_DA, ANH_KHO_TOI_DA_MOI_MUC, boDau, BUOC_THU_NHO_KHO } from "@/lib/ai/hoi-ai-thuan";
 import { dataUrlThanhBlob, thuNhoAnh } from "@/lib/thu-nho-anh";
 import { cn } from "@/lib/utils";
-import { luuMucKho, luuThuNghiem, nhapTuWebsite, themMucKho } from "./actions";
+import { luuMaNhanh, luuMucKho, luuThuNghiem, nhapTuWebsite, themMucKho } from "./actions";
 
 type Muc = {
   id: number;
@@ -23,6 +23,7 @@ type Muc = {
   duyetLuc: string | null;
   nguoiDuyet: string | null;
   anh: number[];
+  maNhanh: string[];
 };
 type Loc = "tat_ca" | "nhap" | "da_duyet" | "web_doi" | "an";
 
@@ -105,6 +106,29 @@ function AnhMuc({ m }: { m: Muc }) {
   );
 }
 
+/** Mã Nhanh của mục: sale tìm hoặc bấm thẻ mã này sẽ ra đúng nội dung, không phải đoán theo tên. */
+function MaNhanhMuc({ projectId, m }: { projectId: number; m: Muc }) {
+  const [gt, setGt] = useState(m.maNhanh.join(", "));
+  const [dang, start] = useTransition();
+  const luu = () =>
+    start(async () => {
+      const r = await luuMaNhanh(projectId, m.id, gt);
+      if (r.ok) toast.success(r.tinNhan ?? "Đã lưu");
+      else toast.error(r.error);
+    });
+  return (
+    <div className="space-y-1">
+      <p className="text-muted-foreground text-xs">Mã Nhanh của sản phẩm này, gồm cả mã lẻ, mã thùng, mã combo cùng công dụng. Cách nhau bằng dấu phẩy.</p>
+      <div className="flex gap-2">
+        <Input value={gt} onChange={(e) => setGt(e.target.value)} placeholder="Ví dụ: C000724, TP00121.G" aria-label={`Mã Nhanh của ${m.ten}`} className="h-9 text-sm" />
+        <Button size="sm" variant="outline" disabled={dang} onClick={luu}>
+          {dang && <LoaderCircle className="size-3.5 animate-spin" aria-hidden />} Lưu mã
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function DongMuc({ projectId, m }: { projectId: number; m: Muc }) {
   const [mo, setMo] = useState(false);
   const [nd, setNd] = useState(m.noiDung);
@@ -136,6 +160,7 @@ function DongMuc({ projectId, m }: { projectId: number; m: Muc }) {
       {mo && (
         <div className="space-y-2 pb-3">
           <AnhMuc m={m} />
+          <MaNhanhMuc projectId={projectId} m={m} />
           <Textarea value={nd} onChange={(e) => setNd(e.target.value)} rows={9} aria-label={`Nội dung ${m.ten}`} className="text-sm" />
           {m.webDaDoi && m.noiDungWeb && (
             <details className="text-xs">

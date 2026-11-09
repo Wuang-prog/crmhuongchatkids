@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
   if (!project) return jsonError(400, "chua_co_job", "Tài khoản chưa thuộc job nào.");
 
   try {
-    return NextResponse.json({ ok: true, ...(await traLoiSimi({ user, projectId: project.id, cauHoi, anh })) });
+    return NextResponse.json({ ok: true, ...(await traLoiSimi({ user, projectId: project.id, cauHoi, anh, truoc: typeof body?.truoc === "string" ? body.truoc.slice(0, 300) : undefined })) });
   } catch (e) {
     if (e instanceof DichVuHinhLoi) {
       console.error("simi so hình lỗi:", e.message);

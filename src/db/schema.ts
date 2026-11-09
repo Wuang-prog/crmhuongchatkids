@@ -1553,6 +1553,8 @@ export const khoKienThuc = pgTable(
     urlNguon: text("url_nguon"),
     noiDung: text("noi_dung").notNull().default(""),
     noiDungWeb: text("noi_dung_web"),
+    /** Mã Nhanh của sản phẩm này, quản lý gắn tay (migration 0109). Ưu tiên hơn tự ghép theo tên. */
+    maNhanh: text("ma_nhanh").array().notNull().default(sql`'{}'::text[]`),
     webDaDoi: boolean("web_da_doi").notNull().default(false),
     trangThai: text("trang_thai").notNull().default("nhap"),
     duyetBoi: integer("duyet_boi").references(() => users.id),

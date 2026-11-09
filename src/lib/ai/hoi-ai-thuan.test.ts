@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { anhSanPham, CAU_KHONG_THAY, coCauTuVan, demTu, tuKhoaSanPham, soanTraLoiChu, theCuaTraLoi, xepKetQua, xepTheoVector, loaiAnhTuByte, moiMucMotAnh, ANH_BYTE_TOI_DA, boDau, dauTienTheoDiem, diemKhop, kichThuocThuNho, loiAnh, moTaTon, noiDungTuWeb, tachSanPhamWeb, tuKhoa } from "@/lib/ai/hoi-ai-thuan";
+import { anhSanPham, CAU_KHONG_THAY, chuanMa, coCauTuVan, demTu, goiYKho, khoCuaSp, lapChiMucKho, timTheoMa, tuKhoaSanPham, soanTraLoiChu, theCuaTraLoi, xepKetQua, xepTheoVector, loaiAnhTuByte, moiMucMotAnh, ANH_BYTE_TOI_DA, boDau, dauTienTheoDiem, diemKhop, kichThuocThuNho, loiAnh, moTaTon, noiDungTuWeb, tachSanPhamWeb, tuKhoa } from "@/lib/ai/hoi-ai-thuan";
 
 describe("hỏi AI — phần thuần", () => {
   it("tìm không dấu, tên nặng hơn nội dung", () => {
@@ -135,5 +135,54 @@ describe("SIMI không AI", () => {
   it("so vector: giống nhất trước, dưới ngưỡng bỏ, khác chiều bỏ", () => {
     const ds = [{ id: 1, vector: [1, 0] }, { id: 2, vector: [0.6, 0.8] }, { id: 3, vector: [0, 1] }, { id: 4, vector: [1] }];
     expect(xepTheoVector(ds, [1, 0], 0.5, 5).map((x) => x.id)).toEqual([1, 2]);
+  });
+});
+
+describe("ghép mã Nhanh với mục kho", () => {
+  const kho = lapChiMucKho([
+    { id: 1, ten: "Cặp kem dưỡng da tạo nền Éclat du Teint", maNhanh: [] as string[] },
+    { id: 2, ten: "Kem chống nắng Hiskin 5in1 SPF50+ 60ml", maNhanh: [] as string[] },
+    { id: 3, ten: "Sữa dê Lotte Kid A+ 760g", maNhanh: ["TP00069"] },
+    { id: 4, ten: "Mặt nạ thạch lô hội Cure", maNhanh: [] as string[] },
+    { id: 5, ten: "Mặt nạ thạch collagen Cure", maNhanh: [] as string[] },
+  ]);
+  const ghep = (ten: string, ma: string | null = null) => khoCuaSp({ ten, ma }, kho)?.id ?? null;
+
+  it("đủ toàn bộ từ đặc trưng thì chắc chắn, không cần giống y tên", () => {
+    expect(ghep("Cặp dưỡng tao nền eclat-du", "C000724")).toBe(1);
+    expect(ghep("Kem chống nắng Hiskin")).toBe(2);
+  });
+
+  it("các cặp ghép sai đo được trên dữ liệu thật không được coi là chắc", () => {
+    expect(ghep("Kem chống nắng anubis")).toBeNull();
+    expect(ghep("Sữa bò Lotte Kid A+ 760g")).toBeNull();
+  });
+
+  it("khớp hai mục thì không tự chọn", () => {
+    expect(ghep("Mặt nạ thạch Cure")).toBeNull();
+  });
+
+  it("quản lý gắn tay thắng mọi cách ghép, không phân biệt hoa thường", () => {
+    expect(ghep("Tên bất kỳ", "tp00069")).toBe(3);
+  });
+
+  it("chưa chắc thì vẫn có gợi ý để chọn", () => {
+    expect(goiYKho("Kem chống nắng anubis", kho, 3).map((x) => x.id)).toEqual([2]);
+    expect(goiYKho("Quạt Toshiba", kho, 3)).toEqual([]);
+  });
+
+  it("tìm đúng mã từ thẻ hoặc gõ thẳng, mã lạ trong ngoặc không lấy nhầm", () => {
+    const ds = [{ ma: "C000724" }, { ma: "TP00121.G" }, { ma: null }];
+    expect(timTheoMa(ds, "Cho em thông tin về X (mã c000724)")).toBe(ds[0]);
+    expect(timTheoMa(ds, "tp00121.g giá bao nhiêu")).toBe(ds[1]);
+    expect(timTheoMa(ds, "Cho em thông tin về X (mã KHONGCO)")).toBeNull();
+    expect(timTheoMa(ds, "d3k2")).toBeNull();
+    expect(chuanMa(" AbC ")).toBe("abc");
+  });
+
+  it("câu chỉ hỏi công dụng không còn từ khoá hàng, để hiểu là hỏi tiếp", () => {
+    expect(tuKhoaSanPham("Công dụng")).toEqual([]);
+    expect(tuKhoaSanPham("cách dùng thế nào")).toEqual([]);
+    expect(tuKhoaSanPham("Cho tôi công dụng của cặp nền")).toEqual(["cap", "nen"]);
   });
 });

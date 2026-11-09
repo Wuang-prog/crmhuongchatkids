@@ -29,7 +29,7 @@ function TheSp({ sp, tatBam, onChon }: { sp: TheSanPham; tatBam: boolean; onChon
       <span className="block space-y-0.5 border-t p-1.5 text-xs">
         <span className="line-clamp-2 font-medium">{sp.ten}</span>
         {sp.ma && <span className="text-muted-foreground block truncate">Mã {sp.ma}</span>}
-        {sp.giaNhanh != null && <span className="block">{sp.giaNhanh.toLocaleString("vi-VN")}₫</span>}
+        {!!sp.giaNhanh && <span className="block">{sp.giaNhanh.toLocaleString("vi-VN")}₫</span>}
       </span>
     </button>
   );
@@ -49,6 +49,7 @@ export function HoiAiNut() {
   const cuoi = useRef<HTMLDivElement>(null);
   const chonTep = useRef<HTMLInputElement>(null);
   const [anh, setAnh] = useState<string | null>(null);
+  const spVuaXem = useRef<string | undefined>(undefined);
 
   async function nhanAnh(tep: File | null | undefined) {
     if (!tep) return;
@@ -79,9 +80,10 @@ export function HoiAiNut() {
       const r = await fetch("/api/hoi-ai", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ cauHoi: q, ...(anhGui ? { anh: anhGui.slice(anhGui.indexOf(",") + 1) } : {}) }),
+        body: JSON.stringify({ cauHoi: q, truoc: spVuaXem.current, ...(anhGui ? { anh: anhGui.slice(anhGui.indexOf(",") + 1) } : {}) }),
       });
       const j = await r.json().catch(() => null);
+      if (r.ok && j?.ok && j.tiepTheo) spVuaXem.current = j.tiepTheo;
       if (r.ok && j?.ok) setDs((d) => [...d, { hoi: hienHoi, dap: j.traLoi, id: j.id, anh: anhGui ?? undefined, sanPham: j.sanPham }]);
       else setDs((d) => [...d, { hoi: hienHoi, dap: r.status === 413 ? "Ảnh quá lớn, hãy chụp lại gần hơn." : j?.message ?? j?.error ?? "SIMI AI đang lỗi, thử lại sau ít phút.", loi: true, anh: anhGui ?? undefined }]);
     } catch {

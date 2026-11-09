@@ -185,8 +185,8 @@ export function xepTheoVector<T extends { vector: number[] }>(ds: T[], q: number
 
 // Từ tả tình huống, không phải tên hàng: giữ lại thì "khách chê đắt" sẽ khớp nhầm sản phẩm.
 const TU_TINH_HUONG = new Set([
-  "khach", "che", "dat", "tu", "van", "xu", "ly", "tra", "loi", "tuoi", "nang", "nhu", "thi", "sao", "nen", "ten", "ban", "sp",
-  "duoc", "trong", "hay", "nua", "cac", "nhung", "voi", "hinh", "anh", "cach", "lo", "chi", "cao", "dau", "nhanh", "len", "don", "uong", "bo", "sung", "an", "truoc", "sau", "dac", "diem", "chinh",
+  "khach", "che", "dat", "tu", "van", "xu", "ly", "tra", "loi", "tuoi", "nang", "nhu", "thi", "sao", "ten", "ban", "sp",
+  "duoc", "trong", "hay", "nua", "cac", "nhung", "voi", "hinh", "anh", "cach", "lo", "chi", "cao", "dau", "nhanh", "len", "don", "uong", "bo", "sung", "an", "truoc", "sau", "cong", "thanh", "phan", "lieu", "ton", "xuat", "luu", "do", "huong", "dan", "dac", "diem", "chinh",
 ]);
 
 /** Từ khoá để tìm hàng. Câu chỉ toàn từ tình huống thì trả rỗng, để không gợi ý bừa. */
@@ -206,7 +206,9 @@ export function demTu(tk: string[], s: string): number {
 export function xepKetQua<T>(ds: T[], tk: string[], ten: (x: T) => string, noiDung: (x: T) => string, soLuong: number): { ds: T[]; theoTen: boolean } {
   const diem = ds.map((x) => ({ x, t: demTu(tk, ten(x)), n: demTu(tk, noiDung(x)) }));
   const cao = Math.max(0, ...diem.map((y) => y.t));
-  if (cao > 0) return { ds: diem.filter((y) => y.t === cao).sort((a, b) => b.n - a.n).slice(0, soLuong).map((y) => y.x), theoTen: true };
+  // Cùng số từ khớp thì tên ngắn hơn đứng trước: "d3k2" ra Vitamin D3K2 chứ không ra combo có kèm D3K2.
+  const soTu = (x: T) => tuCua(ten(x)).size;
+  if (cao > 0) return { ds: diem.filter((y) => y.t === cao).sort((a, b) => soTu(a.x) - soTu(b.x) || b.n - a.n).slice(0, soLuong).map((y) => y.x), theoTen: true };
   const can = Math.max(2, Math.ceil((tk.length * 2) / 3));
   return { ds: diem.filter((y) => y.n >= can).sort((a, b) => b.n - a.n).slice(0, soLuong).map((y) => y.x), theoTen: false };
 }
@@ -215,23 +217,83 @@ export function coCauTuVan(q: string): boolean {
   return /tu van|che dat|xu ly|tra loi|the nao|lam sao|tu choi|thuyet phuc/.test(boDau(q));
 }
 
+// ── GHÉP MÃ NHANH VỚI MỤC KHO (09/11/2026) ──
+// Đo trên dữ liệu thật: ghép lỏng theo phần lớn từ thì sai ("Kem chống nắng anubis" ra Hiskin, "Sữa bò Lotte" ra Sữa dê).
+// Hàng trẻ em không được hiện nhầm công dụng, nên chỉ coi là chắc khi quản lý gắn tay, hoặc TOÀN BỘ từ đặc trưng của tên
+// Nhanh đều có trong tên đúng MỘT mục kho. Còn lại chỉ gợi ý để nhân viên tự chọn.
+
+const TU_CHUNG_TEN = new Set([
+  "cap", "combo", "hop", "thung", "goi", "le", "lo", "chai", "tuyp", "ml", "gr", "kg", "va", "cho", "be", "moi", "mix", "set",
+  "sp", "hc", "kem", "sua", "nuoc", "vien", "uong", "duong", "da", "mat", "ho", "tro", "hieu", "co", "tang", "qua", "vi",
+]);
+
+const tuTen = (s: string) => [...tuCua(s)].filter((t) => t.length >= 2);
+const tuDacTrung = (s: string) => tuTen(s).filter((t) => !TU_CHUNG_TEN.has(t));
+export const chuanMa = (s: string) => s.trim().toLowerCase();
+
+export type MucGhep = { ten: string; maNhanh: string[]; tu: Set<string> };
+
+export function lapChiMucKho<T extends { ten: string; maNhanh: string[] }>(kho: T[]): (T & MucGhep)[] {
+  return kho.map((k) => ({ ...k, tu: new Set(tuTen(k.ten)) }));
+}
+
+/** Mục kho CHẮC CHẮN của một mã Nhanh, hoặc null. */
+export function khoCuaSp<T extends MucGhep>(sp: { ten: string; ma: string | null }, kho: T[]): T | null {
+  if (sp.ma) {
+    const ma = chuanMa(sp.ma);
+    const tay = kho.find((k) => k.maNhanh.some((m) => chuanMa(m) === ma));
+    if (tay) return tay;
+  }
+  const rieng = tuDacTrung(sp.ten);
+  if (rieng.length < 2) return null;
+  const khop = kho.filter((k) => rieng.every((t) => k.tu.has(t)));
+  return khop.length === 1 ? khop[0] : null;
+}
+
+/** Mục kho CÓ THỂ liên quan, chưa chắc là cùng sản phẩm: chỉ hiện thẻ để nhân viên tự chọn. */
+export function goiYKho<T extends MucGhep>(ten: string, kho: T[], soLuong: number): T[] {
+  const rieng = tuDacTrung(ten);
+  return kho
+    .map((k) => ({ k, n: rieng.filter((t) => k.tu.has(t)).length }))
+    .filter((y) => y.n >= 2 && y.n / rieng.length >= 0.6)
+    .sort((a, b) => b.n - a.n)
+    .slice(0, soLuong)
+    .map((y) => y.k);
+}
+
+/** Mã trong câu: thẻ gửi "(mã X)", hoặc nhân viên gõ thẳng mã (so nguyên từ, từ 4 ký tự). */
+export function timTheoMa<T extends { ma: string | null }>(ds: T[], q: string): T | null {
+  const ma = q.match(/\(\s*mã\s+([^)]+)\)/i)?.[1];
+  if (ma) return ds.find((x) => x.ma && chuanMa(x.ma) === chuanMa(ma)) ?? null;
+  const tu = new Set(q.split(/[\s,;]+/).map(chuanMa).filter((t) => t.length >= 4));
+  return ds.find((x) => x.ma && tu.has(chuanMa(x.ma))) ?? null;
+}
+
 type MucKho = { ten: string; noiDung: string; the: TheSanPham };
 type MucKichBan = { tieuDe: string; noiDung: string };
 
-/** Nguyên văn nội dung đã duyệt của mục khớp nhất, kèm giá và tồn. Không ai viết lại nội dung sản phẩm. */
-export function soanTraLoiChu(v: { kho: MucKho[]; khoTheoTen: boolean; nhanh: TheSanPham[]; kichBan: MucKichBan[] }): string {
+const giaChu = (g: number | null) => (g ? `${g.toLocaleString("vi-VN")}₫` : "chưa có giá trên Nhanh");
+
+/** Hồ sơ sản phẩm: giá và tồn trước để sale đọc nhanh, rồi NGUYÊN VĂN nội dung đã duyệt. Không ai viết lại nội dung. */
+export function soanTraLoiChu(v: { kho: MucKho[]; khoTheoTen: boolean; nhanh: TheSanPham[]; kichBan: MucKichBan[]; goiY?: MucKho[] }): string {
   const phan: string[] = [];
+  const giaTon = v.nhanh.length
+    ? `Giá và tồn trên Nhanh:\n${v.nhanh.map((x) => `- ${x.ten}${x.ma ? ` (mã ${x.ma})` : ""}: ${giaChu(x.giaNhanh)} · ${x.tinhTrangTon}`).join("\n")}`
+    : "";
   if (v.khoTheoTen && v.kho[0]) {
-    phan.push(`${v.kho[0].ten}\n\n${v.kho[0].noiDung}`);
+    phan.push(v.kho[0].ten.toUpperCase());
+    if (giaTon) phan.push(giaTon);
+    phan.push(v.kho[0].noiDung);
     if (v.kho.length > 1) phan.push(`Mục gần giống, bấm thẻ để xem: ${v.kho.slice(1).map((x) => x.ten).join("; ")}`);
-  } else if (v.nhanh.length > 0) {
-    phan.push("Kho kiến thức chưa có nội dung đã duyệt cho sản phẩm này, chỉ có giá và tồn. Công dụng, cách dùng hãy hỏi quản lý.");
-  } else if (v.kho.length > 0) {
-    phan.push(`Các sản phẩm có nhắc tới nội dung này, bấm thẻ để xem: ${v.kho.map((x) => x.ten).join("; ")}`);
-  }
-  if (v.nhanh.length > 0) {
-    const dong = v.nhanh.map((x) => `- ${x.ten}${x.ma ? ` (mã ${x.ma})` : ""}: ${x.giaNhanh != null ? `${x.giaNhanh.toLocaleString("vi-VN")}₫` : "chưa có giá"} · ${x.tinhTrangTon}`);
-    phan.push(`Giá và tồn trên Nhanh:\n${dong.join("\n")}`);
+  } else {
+    if (v.goiY?.length) {
+      phan.push(`Chưa xác nhận được mã này ứng với mục nào trong Kho kiến thức. Có thể là một trong các mục dưới đây, hãy đối chiếu rồi bấm thẻ đúng:\n${v.goiY.map((x) => `- ${x.ten}`).join("\n")}`);
+    } else if (v.nhanh.length > 0) {
+      phan.push("Kho kiến thức chưa có nội dung đã duyệt cho sản phẩm này, chỉ có giá và tồn. Công dụng, cách dùng hãy hỏi quản lý.");
+    } else if (v.kho.length > 0) {
+      phan.push(`Các sản phẩm có nhắc tới nội dung này, bấm thẻ để xem: ${v.kho.map((x) => x.ten).join("; ")}`);
+    }
+    if (giaTon) phan.push(giaTon);
   }
   for (const k of v.kichBan) phan.push(`Kịch bản đã duyệt: ${k.tieuDe}\n${k.noiDung}`);
   return phan.join("\n\n") || CAU_KHONG_THAY;

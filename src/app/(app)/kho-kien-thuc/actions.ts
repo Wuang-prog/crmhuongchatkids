@@ -1,13 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { aiCauHinh, khoKienThuc } from "@/db/schema";
+import { aiCauHinh, khoKienThuc, nhanhProducts } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getProjectRole } from "@/lib/scope";
 import { duAnWeb } from "@/lib/web-ket-noi-db";
-import { noiDungTuWeb, tachSanPhamWeb, TRANG_THAI_KHO, type TrangThaiKho } from "@/lib/ai/hoi-ai-thuan";
+import { chuanMa, noiDungTuWeb, tachSanPhamWeb, TRANG_THAI_KHO, type TrangThaiKho } from "@/lib/ai/hoi-ai-thuan";
 
 type KetQua = { ok: true; tinNhan?: string } | { ok: false; error: string };
 
@@ -87,6 +87,22 @@ export async function luuMucKho(projectId: number, id: number, noiDung: string, 
     .where(and(eq(khoKienThuc.id, id), eq(khoKienThuc.projectId, projectId)));
   revalidatePath(DUONG);
   return { ok: true };
+}
+
+/** Gắn mã Nhanh cho mục kho: sale tìm hoặc bấm thẻ mã đó sẽ ra đúng nội dung này. Mã gõ sai vẫn báo để sửa. */
+export async function luuMaNhanh(projectId: number, id: number, vanBan: string): Promise<KetQua> {
+  await quanLyJob(projectId);
+  const nhap = [...new Set(vanBan.split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean))].slice(0, 100);
+  await db
+    .update(khoKienThuc)
+    .set({ maNhanh: nhap, capNhatLuc: new Date() })
+    .where(and(eq(khoKienThuc.id, id), eq(khoKienThuc.projectId, projectId)));
+  revalidatePath(DUONG);
+  if (nhap.length === 0) return { ok: true, tinNhan: "Đã bỏ mã Nhanh của mục này." };
+  const co = await db.select({ ma: nhanhProducts.code }).from(nhanhProducts).where(sql`lower(${nhanhProducts.code}) in (${sql.join(nhap.map((m) => sql`${chuanMa(m)}`), sql`, `)})`);
+  const daThay = new Set(co.map((x) => chuanMa(x.ma ?? "")));
+  const sai = nhap.filter((m) => !daThay.has(chuanMa(m)));
+  return { ok: true, tinNhan: sai.length ? `Đã lưu. Không thấy trên Nhanh: ${sai.join(", ")}` : `Đã gắn ${nhap.length} mã Nhanh.` };
 }
 
 export async function themMucKho(projectId: number, ten: string, noiDung: string): Promise<KetQua> {

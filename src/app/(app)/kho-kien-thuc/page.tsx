@@ -33,6 +33,7 @@ export default async function KhoKienThucPage() {
         ten: khoKienThuc.ten,
         noiDung: khoKienThuc.noiDung,
         noiDungWeb: khoKienThuc.noiDungWeb,
+        maNhanh: khoKienThuc.maNhanh,
         urlNguon: khoKienThuc.urlNguon,
         trangThai: khoKienThuc.trangThai,
         webDaDoi: khoKienThuc.webDaDoi,
