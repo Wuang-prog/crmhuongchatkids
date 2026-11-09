@@ -22,6 +22,7 @@ export function docGhiChuDonWeb(
     giam: 0,
     phiShip: 0,
     tong: 0,
+    doiTac: "",
     thanhToan: "",
     maGiam: "",
     hang: "",
