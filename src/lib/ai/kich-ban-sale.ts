@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { conversationMessages, khoKienThuc } from "@/db/schema";
-import { chuCua, clientClaude } from "@/lib/ai/claude";
+import { aiTamTat, chuCua, clientClaude, laLoiHetCredit } from "@/lib/ai/claude";
 import { boKyTuHong, dungBanGhi, goiTheoKichThuoc, timTinHangLoat, type TinBanGhi } from "@/lib/ai/ban-ghi";
 import {
   cheThongTin,
@@ -349,6 +349,7 @@ async function nhanBatchGom(dot: Dot): Promise<void> {
 
 /** Cron gọi mỗi 5 phút. Mỗi đợt tiến một bước. */
 export async function dayCacDotKichBan(): Promise<{ id: number; truoc: string; sau: string }[]> {
+  if (await aiTamTat()) return [];
   const r = await db.execute<Dot>(sql`select id, project_id, pham_vi, trang_thai, ids, con_tro, batch_id, batch_loai, chi_phi_usd from kich_ban_dot where trang_thai in ('cho', 'dang_doc', 'gom') order by id`);
   const ra: { id: number; truoc: string; sau: string }[] = [];
   for (const d of r.rows) {
@@ -363,6 +364,11 @@ export async function dayCacDotKichBan(): Promise<{ id: number; truoc: string; s
       else if (dot.trang_thai === "dang_doc") await guiBatchDoc(dot);
       else if (dot.trang_thai === "gom") await guiBatchGom(dot);
     } catch (e) {
+      // Hết credit: giữ nguyên đợt (bước chọn đã khoá thì mở khoá) để có credit lại chạy tiếp.
+      if (laLoiHetCredit(e)) {
+        if (dot.trang_thai === "cho") await db.execute(sql`update kich_ban_dot set trang_thai = 'cho' where id = ${dot.id} and trang_thai = 'dang_chon'`);
+        break;
+      }
       await dungDot(dot.id, "loi", (e instanceof Error ? e.message : String(e)).slice(0, 500));
     }
     const s = await db.execute<{ t: string }>(sql`select trang_thai as t from kich_ban_dot where id = ${dot.id}`);

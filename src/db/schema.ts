@@ -1538,6 +1538,9 @@ export const aiCauHinh = pgTable("ai_cau_hinh", {
   /** Hỏi AI (05/11/2026): tài khoản trong thử nghiệm + model đang dùng. */
   hoiAiNguoi: integer("hoi_ai_nguoi").array().notNull().default(sql`'{}'`),
   hoiAiModel: text("hoi_ai_model"),
+  /** Hết credit API (migration 0110): khác NULL = AI tạm tắt. Lib/ai/claude.ts ghi và tự thử lại. */
+  hetCreditLuc: timestamp("het_credit_luc", { withTimezone: true }),
+  thuLaiLuc: timestamp("thu_lai_luc", { withTimezone: true }),
   capNhatBoi: integer("cap_nhat_boi").references(() => users.id),
   capNhatLuc: timestamp("cap_nhat_luc", { withTimezone: true }).notNull().defaultNow(),
 });

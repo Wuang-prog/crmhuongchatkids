@@ -10,7 +10,7 @@ import {
   conversations,
   users,
 } from "@/db/schema";
-import { chiPhiUsd, chuCua, clientClaude, MODEL_AI } from "@/lib/ai/claude";
+import { aiTamTat, chiPhiUsd, chuCua, clientClaude, laLoiHetCredit, MODEL_AI } from "@/lib/ai/claude";
 import {
   dungBanGhi,
   goiTheoKichThuoc,
@@ -614,12 +614,15 @@ export async function dayCacDotPhanTich(): Promise<{ id: number; truoc: string; 
     .where(inArray(aiPhanTich.trangThai, ["cho", "dang_chay", "tong_hop"]))
     .orderBy(desc(aiPhanTich.id));
   const ra: { id: number; truoc: string; sau: string }[] = [];
+  if (await aiTamTat()) return ra;
   for (const d of dot) {
     try {
       if (d.trangThai === "cho") await guiBatch(d);
       else if (d.trangThai === "dang_chay") await nhanBatch(d);
       else if (d.trangThai === "tong_hop") await tongHop(d);
     } catch (e) {
+      // Hết credit: giữ nguyên đợt, có credit lại thì cron chạy tiếp, không đánh dấu hỏng.
+      if (laLoiHetCredit(e)) break;
       await db
         .update(aiPhanTich)
         .set({

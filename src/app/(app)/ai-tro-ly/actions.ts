@@ -45,7 +45,8 @@ export async function luuKeyAi(key: string): Promise<KetQua> {
     .values({ id: 1, keyCipher: encryptSecret(k), capNhatBoi: user.id })
     .onConflictDoUpdate({
       target: aiCauHinh.id,
-      set: { keyCipher: encryptSecret(k), capNhatBoi: user.id, capNhatLuc: new Date() },
+      // Key mới có thể thuộc tài khoản còn credit: bỏ trạng thái tạm tắt, lần gọi tới tự xác nhận lại.
+      set: { keyCipher: encryptSecret(k), capNhatBoi: user.id, capNhatLuc: new Date(), hetCreditLuc: null, thuLaiLuc: null },
     });
   revalidatePath("/ai-tro-ly");
   return { ok: true, tinNhan: "Đã lưu key — Trợ lý AI sẵn sàng." };

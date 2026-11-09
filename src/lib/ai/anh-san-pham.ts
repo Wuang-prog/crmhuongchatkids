@@ -1,8 +1,8 @@
 import "server-only";
-import { and, eq, isNotNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { khoKienThuc, khoKienThucAnh, nhanhProducts, spAnhMoTa } from "@/db/schema";
-import { anhSanPham, GIONG_TOI_THIEU, loaiAnhTuByte, moiMucMotAnh, moTaTon, xepTheoVector, type TheSanPham } from "@/lib/ai/hoi-ai-thuan";
+import { anhSanPham, GIONG_TOI_THIEU, loaiAnhTuByte, moiMucMotAnh, moTaTon, xepTheoVector, type LoaiAnh, type TheSanPham } from "@/lib/ai/hoi-ai-thuan";
 import { cuaHangCuaJob } from "@/lib/kho";
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -116,8 +116,8 @@ export async function docVectorAnhKhoConThieu(soLuong: number): Promise<number> 
   return n;
 }
 
-/** Tìm sản phẩm giống ảnh nhân viên gửi. Ảnh kho xếp trước khi điểm bằng nhau. */
-export async function timTheoAnh(projectId: number, base64: string): Promise<TheSanPham[]> {
+/** Chọn ứng viên giống ảnh nhân viên gửi. Ảnh kho xếp trước khi điểm bằng nhau. */
+async function chonUngVien(projectId: number, base64: string) {
   const q = await vectorCua(new Uint8Array(Buffer.from(base64, "base64")));
   if (!q) return [];
   const ch = await cuaHangCuaJob(projectId);
@@ -147,12 +147,40 @@ export async function timTheoAnh(projectId: number, base64: string): Promise<The
     ...anhKho.map((x) => ({ ten: x.ten, ma: null, gia: null, ton: null, url: null, anhId: x.anhId, khoId: x.khoId, vector: x.vector ?? [] })),
     ...dsNhanh.map((x) => ({ ...x, anhId: null, khoId: null, vector: x.vector ?? [] })),
   ];
-  const chon = moiMucMotAnh(xepTheoVector(gop, q, GIONG_TOI_THIEU, LAY_TRUOC_KHI_LOC), UNG_VIEN_TOI_DA);
-  return chon.map((x) => ({
-    ten: x.ten,
-    ma: x.ma,
-    giaNhanh: x.gia,
-    tinhTrangTon: moTaTon(x.ton),
-    anh: x.anhId ? `/api/kho-kien-thuc/anh/${x.anhId}` : x.url ? anhSanPham(x.url) : null,
-  }));
+  return moiMucMotAnh(xepTheoVector(gop, q, GIONG_TOI_THIEU, LAY_TRUOC_KHI_LOC), UNG_VIEN_TOI_DA);
+}
+
+type UngVien = Awaited<ReturnType<typeof chonUngVien>>[number];
+
+const thanhThe = (x: UngVien): TheSanPham => ({
+  ten: x.ten,
+  ma: x.ma,
+  giaNhanh: x.gia,
+  tinhTrangTon: moTaTon(x.ton),
+  anh: x.anhId ? `/api/kho-kien-thuc/anh/${x.anhId}` : x.url ? anhSanPham(x.url) : null,
+});
+
+/** Dự phòng không AI: chỉ cần thẻ để nhân viên chọn. */
+export async function timTheoAnh(projectId: number, base64: string): Promise<TheSanPham[]> {
+  return (await chonUngVien(projectId, base64)).map(thanhThe);
+}
+
+/** Có AI: kèm dữ liệu ảnh để model so trực tiếp với ảnh nhân viên gửi. */
+export async function ungVienCoAnh(projectId: number, base64: string): Promise<{ the: TheSanPham; anh: { media_type: LoaiAnh; data: string } | null }[]> {
+  const chon = await chonUngVien(projectId, base64);
+  const ids = chon.flatMap((x) => (x.anhId ? [x.anhId] : []));
+  const banh = ids.length
+    ? await db.select({ id: khoKienThucAnh.id, duLieu: khoKienThucAnh.duLieu }).from(khoKienThucAnh).where(inArray(khoKienThucAnh.id, ids))
+    : [];
+  const duLieu = new Map(banh.map((b) => [b.id, b.duLieu]));
+  return Promise.all(
+    chon.map(async (x) => {
+      const the = thanhThe(x);
+      const kho = x.anhId ? duLieu.get(x.anhId) : undefined;
+      if (kho) return { the, anh: { media_type: "image/jpeg" as const, data: kho } };
+      const byte = x.url ? await taiAnhSanPham(x.url) : null;
+      const loai = byte ? loaiAnhTuByte(byte) : null;
+      return { the, anh: byte && loai ? { media_type: loai, data: Buffer.from(byte).toString("base64") } : null };
+    }),
+  );
 }

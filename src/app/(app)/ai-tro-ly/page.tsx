@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { aiCauHinh, aiPhanTich } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getSelectedProject, requireRolePage } from "@/lib/scope";
-import { duoiKeyAi } from "@/lib/ai/claude";
+import { duoiKeyAi, trangThaiCreditAi } from "@/lib/ai/claude";
 import type { KetCuc, KetQuaPhanTich } from "@/lib/ai/phan-tich";
 import { PageHeader } from "@/components/page-header";
 import { StatTile } from "@/components/stat-tile";
@@ -54,6 +54,7 @@ export default async function AiTroLyPage() {
   const kq = (dotXong?.ketQua ?? null) as KetQuaPhanTich | null;
   const dangDo = dsDot.find((d) => ["cho", "dang_chay", "tong_hop"].includes(d.trangThai));
 
+  const credit = await trangThaiCreditAi();
   return (
     <div className="space-y-4 lg:max-h-[calc(100dvh-6.5rem)] lg:overflow-y-auto lg:pr-1">
       <PageHeader
@@ -61,6 +62,11 @@ export default async function AiTroLyPage() {
         title="Trợ lý AI"
         description={`${project.name} · đọc hội thoại khách, phân tích cách trả lời, gợi ý câu trả lời trong Hộp thư`}
       />
+      {credit.hetCreditLuc && (
+        <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+          Đã hết credit API Anthropic từ {credit.hetCreditLuc.toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}. Các tính năng AI đang tạm tắt, SIMI chuyển sang tìm trong kho. Nạp credit xong AI tự bật lại trong khoảng 30 phút.
+        </p>
+      )}
 
       <section className="hc-panel space-y-3 p-4">
         <KeyForm duoiKey={duoiKey} />

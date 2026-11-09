@@ -1,42 +1,35 @@
 import "server-only";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, gte, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { aiCauHinh, hoiAiNhatKy, khoKienThuc, khoKienThucAnh, nhanhProducts, type User } from "@/db/schema";
-import { timTheoAnh } from "@/lib/ai/anh-san-pham";
-import { timKichBanDaDuyet } from "@/lib/ai/kich-ban-sale";
-import {
-  anhSanPham,
-  CAU_KHONG_THAY,
-  coCauTuVan,
-  demTu,
-  goiYKho,
-  khoCuaSp,
-  lapChiMucKho,
-  moTaTon,
-  soanTraLoiChu,
-  theCuaTraLoi,
-  timTheoMa,
-  tuKhoa,
-  tuKhoaSanPham,
-  xepKetQua,
-  type TheSanPham,
-} from "@/lib/ai/hoi-ai-thuan";
-
-type KetQuaSimi = { traLoi: string; sanPham: TheSanPham[]; tiepTheo?: string };
-import { cuaHangCuaJob } from "@/lib/kho";
+import { aiCauHinh, hoiAiNhatKy, type User } from "@/db/schema";
+import { ChuaCoKeyAi, HetCreditAi } from "@/lib/ai/claude";
+import { chonModel } from "@/lib/ai/hoi-ai-thuan";
+import { traLoiCoAi, type KetQuaCoAi, type LuotHoi } from "@/lib/ai/simi-ai";
+import { traLoiKhongAi, type KetQuaSimi } from "@/lib/ai/simi-tim";
 
 // ════════════════════════════════════════════════════════════════════════════
-// SIMI (09/11/2026 — chủ: "SIMI AI sẽ không dùng bất kì token nào từ anthropic", chọn tắt AI toàn bộ SIMI).
-// Không gọi model nào: chữ thì tìm trong Kho kiến thức + kịch bản ĐÃ DUYỆT + giá, tồn Nhanh và hiện NGUYÊN VĂN;
-// ảnh thì so bằng mô hình mở chạy trên VPS (lib/ai/anh-san-pham.ts). Không ai soạn lại nội dung sản phẩm trẻ em.
-// Kho kiến thức DÙNG CHUNG mọi job: 67 mục nằm ở HC Kids nhưng HC COS bán cùng sản phẩm (kho job đó trống, sale không ra công dụng).
+// SIMI (09/11/2026 — chủ: "back up chức năng AI, hết credit API tự động tắt"). Điều phối hai chế độ:
+// · có AI (lib/ai/simi-ai.ts): mặc định;
+// · tìm trong kho (lib/ai/simi-tim.ts): khi hết credit, hết lượt trong ngày hoặc AI lỗi. Sale luôn tra được.
+// Nhận biết hết credit và tự thử lại nằm ở cửa nối duy nhất lib/ai/claude.ts.
 // ════════════════════════════════════════════════════════════════════════════
+
+export const GIOI_HAN_NGAY = 60;
+export type { LuotHoi };
+
+/** "ai" hoặc lý do đang chạy dự phòng; khung chat hiện nhắc nhỏ dưới câu trả lời. */
+export type CheDoSimi = "ai" | "het_credit" | "chua_co_key" | "het_luot" | "ai_loi";
 
 const NGUON_NHAT_KY = "tim-kiem-noi-bo";
 
 export async function cauHinhHoiAi() {
   const r = await db.query.aiCauHinh.findFirst({ where: eq(aiCauHinh.id, 1) });
-  return { nguoi: r?.hoiAiNguoi ?? [] };
+  return {
+    coKey: Boolean(r?.keyCipher || process.env.ANTHROPIC_API_KEY?.trim()),
+    nguoi: r?.hoiAiNguoi ?? [],
+    model: chonModel(r?.hoiAiModel),
+    hetCreditLuc: r?.hetCreditLuc ?? null,
+  };
 }
 
 /** Admin luôn được dùng để kiểm tra; còn lại theo danh sách chủ / quản lý chọn. */
@@ -44,139 +37,63 @@ export function duocHoiAi(user: Pick<User, "id" | "role">, nguoi: number[]): boo
   return user.role === "admin" || nguoi.includes(user.id);
 }
 
-async function traLoiTheoChu(projectId: number, cauHoiGoc: string, truoc?: string): Promise<KetQuaSimi> {
-  // "Công dụng", "cách dùng"… không có tên hàng: hiểu là hỏi tiếp sản phẩm vừa xem.
-  const cauHoi = truoc && tuKhoaSanPham(cauHoiGoc).length === 0 && !coCauTuVan(cauHoiGoc) ? truoc : cauHoiGoc;
-  const tk = tuKhoaSanPham(cauHoi);
-  const tkKichBan = tuKhoa(cauHoiGoc);
-  const ch = await cuaHangCuaJob(projectId);
-  const [khoGoc, anhKho, sp, kichBan] = await Promise.all([
-    db
-      .select({ id: khoKienThuc.id, ten: khoKienThuc.ten, noiDung: khoKienThuc.noiDung, maNhanh: khoKienThuc.maNhanh })
-      .from(khoKienThuc)
-      .where(eq(khoKienThuc.trangThai, "da_duyet")),
-    db
-      .select({ khoId: khoKienThucAnh.khoId, id: sql<number>`min(${khoKienThucAnh.id})::int` })
-      .from(khoKienThucAnh)
-      .groupBy(khoKienThucAnh.khoId),
-    ch
-      ? db
-          .select({
-            ten: nhanhProducts.name,
-            ma: nhanhProducts.code,
-            gia: nhanhProducts.price,
-            ton: nhanhProducts.remain,
-            anh: sql<string | null>`${nhanhProducts.raw} #>> '{images,avatar}'`,
-          })
-          .from(nhanhProducts)
-          .where(and(eq(nhanhProducts.businessId, ch.khoa), eq(nhanhProducts.active, true)))
-      : Promise.resolve([]),
-    timKichBanDaDuyet(
-      projectId,
-      (ten, nd) => {
-        const t = demTu(tkKichBan, ten);
-        const n = demTu(tkKichBan, nd);
-        return t + n >= Math.min(2, tkKichBan.length) ? t * 4 + n : 0;
-      },
-      2,
-    ),
-  ]);
-
-  const kho = lapChiMucKho(khoGoc);
-  type Muc = (typeof kho)[number];
-  type Sp = (typeof sp)[number];
-  let khoChon: Muc[] = [];
-  let khoTheoTen = false;
-  let nhanhChon: Sp[] = [];
-  let goiY: Muc[] = [];
-
-  const dungMa = timTheoMa(sp, cauHoi);
-  if (dungMa) {
-    const muc = khoCuaSp(dungMa, kho);
-    nhanhChon = [dungMa];
-    if (muc) {
-      khoChon = [muc];
-      khoTheoTen = true;
-    } else goiY = goiYKho(dungMa.ten, kho, 3);
-  } else {
-    const k = xepKetQua(kho, tk, (x) => x.ten, (x) => x.noiDung, 4);
-    const n = xepKetQua(sp, tk, (x) => `${x.ten} ${x.ma ?? ""}`, () => "", 6);
-    if (k.theoTen) {
-      khoChon = k.ds;
-      khoTheoTen = true;
-      const lienKet = sp.filter((x) => khoCuaSp(x, kho)?.id === k.ds[0].id).slice(0, 6);
-      nhanhChon = lienKet.length > 0 ? lienKet : n.theoTen ? n.ds : [];
-    } else if (n.theoTen) {
-      const coMuc = n.ds.find((x) => khoCuaSp(x, kho));
-      const muc = coMuc ? khoCuaSp(coMuc, kho) : null;
-      if (muc) {
-        khoChon = [muc];
-        khoTheoTen = true;
-        nhanhChon = n.ds.filter((x) => khoCuaSp(x, kho)?.id === muc.id);
-      } else {
-        nhanhChon = n.ds;
-        goiY = goiYKho(n.ds[0].ten, kho, 3);
-      }
-    } else khoChon = k.ds;
-  }
-
-  const anhCuaMuc = new Map(anhKho.map((a) => [a.khoId, a.id]));
-  const thanhMuc = (x: Muc) => ({
-    ten: x.ten,
-    noiDung: x.noiDung,
-    the: {
-      ten: x.ten,
-      ma: null,
-      giaNhanh: null,
-      tinhTrangTon: moTaTon(null),
-      anh: anhCuaMuc.has(x.id) ? `/api/kho-kien-thuc/anh/${anhCuaMuc.get(x.id)}` : null,
-    } satisfies TheSanPham,
-  });
-  const nhanh: TheSanPham[] = nhanhChon.map((x) => ({ ten: x.ten, ma: x.ma, giaNhanh: x.gia, tinhTrangTon: moTaTon(x.ton), anh: anhSanPham(x.anh) }));
-  const khoThe = khoChon.map(thanhMuc);
-  const goiYThe = goiY.map(thanhMuc);
-  const coHang = khoTheoTen || nhanh.length > 0;
-  const kichBanHien = !coHang || coCauTuVan(cauHoiGoc) ? kichBan : [];
-  // Nhớ sản phẩm vừa xem để câu sau chỉ cần hỏi "công dụng", "cách dùng".
-  const tiepTheo = nhanhChon[0]?.ma ? `${nhanhChon[0].ten} (mã ${nhanhChon[0].ma})` : khoTheoTen ? khoChon[0].ten : undefined;
-  return {
-    traLoi: soanTraLoiChu({ kho: khoThe, khoTheoTen, nhanh, kichBan: kichBanHien, goiY: goiYThe }),
-    sanPham: theCuaTraLoi(goiYThe, false, theCuaTraLoi(khoThe, khoTheoTen, nhanh)),
-    tiepTheo,
-  };
-}
-
-async function traLoiTheoAnh(projectId: number, anh: string): Promise<KetQuaSimi> {
-  const sanPham = await timTheoAnh(projectId, anh);
-  if (sanPham.length === 0) return { traLoi: CAU_KHONG_THAY, sanPham };
-  const dong = sanPham.map(
-    (x) => `- ${x.ten}${x.ma ? ` (mã ${x.ma})` : ""}${x.giaNhanh ? ` · ${x.giaNhanh.toLocaleString("vi-VN")}₫` : ""}`,
-  );
-  return {
-    traLoi: `Ảnh này giống các sản phẩm dưới đây, giống nhất ở trên cùng. Đây là gợi ý theo hình dáng, SIMI không đọc chữ trên nhãn nên hãy đối chiếu lại rồi bấm thẻ đúng để xem thông tin:\n${dong.join("\n")}`,
-    sanPham,
-  };
+/** Chỉ đếm câu thật sự dùng AI: tra kho không tốn tiền nên không bị giới hạn. */
+async function soCauAiHomNay(userId: number): Promise<number> {
+  const r = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(hoiAiNhatKy)
+    .where(
+      and(
+        eq(hoiAiNhatKy.userId, userId),
+        sql`${hoiAiNhatKy.model} <> ${NGUON_NHAT_KY}`,
+        gte(hoiAiNhatKy.taoLuc, sql`date_trunc('day', now() at time zone 'Asia/Ho_Chi_Minh') at time zone 'Asia/Ho_Chi_Minh'`),
+      ),
+    );
+  return Number(r[0]?.n ?? 0);
 }
 
 export async function traLoiSimi(v: {
-  user: Pick<User, "id">;
+  user: Pick<User, "id" | "role">;
   projectId: number;
+  tenJob: string;
   cauHoi: string;
   /** JPEG base64 đã qua loiAnh. Không lưu. */
   anh?: string;
-  /** Sản phẩm của câu trước, để câu chỉ hỏi "công dụng" biết đang nói về hàng nào. */
+  lichSu: LuotHoi[];
+  model: string;
+  /** Sản phẩm của câu trước, để câu chỉ hỏi "công dụng" biết đang nói về hàng nào khi chạy dự phòng. */
   truoc?: string;
-}): Promise<KetQuaSimi & { id: number }> {
-  const kq = v.anh ? await traLoiTheoAnh(v.projectId, v.anh) : await traLoiTheoChu(v.projectId, v.cauHoi, v.truoc);
+}): Promise<KetQuaSimi & { id: number; cheDo: CheDoSimi }> {
+  let coAi: KetQuaCoAi | null = null;
+  let cheDo: CheDoSimi = "ai";
+  if ((await soCauAiHomNay(v.user.id)) >= GIOI_HAN_NGAY) cheDo = "het_luot";
+  else {
+    try {
+      coAi = await traLoiCoAi(v);
+    } catch (e) {
+      if (e instanceof HetCreditAi) cheDo = "het_credit";
+      else if (e instanceof ChuaCoKeyAi) cheDo = "chua_co_key";
+      else {
+        // Lỗi hết credit lần đầu đã được claude.ts ghi nhận, các câu sau vào nhánh HetCreditAi.
+        cheDo = "ai_loi";
+        console.error("simi: AI lỗi, chuyển sang tìm trong kho:", e instanceof Error ? e.message.slice(0, 300) : e);
+      }
+    }
+  }
+  const kq: KetQuaSimi = coAi ?? (await traLoiKhongAi(v));
   const [dong] = await db
     .insert(hoiAiNhatKy)
     .values({
       projectId: v.projectId,
       userId: v.user.id,
+      // Không lưu ảnh: chỉ ghi là câu này có ảnh.
       cauHoi: v.anh ? `[Có ảnh] ${v.cauHoi || "Đây là sản phẩm gì?"}` : v.cauHoi,
       traLoi: kq.traLoi,
-      model: NGUON_NHAT_KY,
+      model: coAi ? v.model : NGUON_NHAT_KY,
+      tokenVao: coAi?.tokenVao ?? 0,
+      tokenRa: coAi?.tokenRa ?? 0,
+      chiPhiUsd: coAi?.chiPhiUsd ?? "0",
     })
     .returning({ id: hoiAiNhatKy.id });
-  return { id: dong.id, ...kq };
+  return { id: dong.id, traLoi: kq.traLoi, sanPham: kq.sanPham, tiepTheo: kq.tiepTheo, cheDo };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { anhSanPham, CAU_KHONG_THAY, chuanMa, coCauTuVan, demTu, goiYKho, khoCuaSp, lapChiMucKho, timTheoMa, tuKhoaSanPham, soanTraLoiChu, theCuaTraLoi, xepKetQua, xepTheoVector, loaiAnhTuByte, moiMucMotAnh, ANH_BYTE_TOI_DA, boDau, dauTienTheoDiem, diemKhop, kichThuocThuNho, loiAnh, moTaTon, noiDungTuWeb, tachSanPhamWeb, tuKhoa } from "@/lib/ai/hoi-ai-thuan";
+import { anhSanPham, chiPhiHoiAi, chonModel, chonTheSanPham, CAU_KHONG_THAY, chuanMa, coCauTuVan, demTu, goiYKho, khoCuaSp, lapChiMucKho, timTheoMa, tuKhoaSanPham, soanTraLoiChu, theCuaTraLoi, xepKetQua, xepTheoVector, loaiAnhTuByte, moiMucMotAnh, ANH_BYTE_TOI_DA, boDau, dauTienTheoDiem, diemKhop, kichThuocThuNho, loiAnh, moTaTon, noiDungTuWeb, tachSanPhamWeb, tuKhoa } from "@/lib/ai/hoi-ai-thuan";
 
 describe("hỏi AI — phần thuần", () => {
   it("tìm không dấu, tên nặng hơn nội dung", () => {
@@ -184,5 +184,20 @@ describe("ghép mã Nhanh với mục kho", () => {
     expect(tuKhoaSanPham("Công dụng")).toEqual([]);
     expect(tuKhoaSanPham("cách dùng thế nào")).toEqual([]);
     expect(tuKhoaSanPham("Cho tôi công dụng của cặp nền")).toEqual(["cap", "nen"]);
+  });
+});
+
+describe("SIMI có AI", () => {
+  it("model lạ về mặc định, chi phí tính cả cache", () => {
+    expect(chonModel("claude-haiku-5-5")).toBe("claude-haiku-5-5");
+    expect(chonModel("gpt")).toBe("claude-opus-5-5");
+    expect(chiPhiHoiAi("claude-opus-5-5", { vao: 1_000_000, ra: 1_000_000, docCache: 0, ghiCache: 0 })).toBe(24);
+  });
+
+  it("chỉ hiện thẻ sản phẩm được nêu trong câu trả lời, không lặp", () => {
+    const t = (ten: string, ma: string | null = null) => ({ ten, ma, giaNhanh: 1, tinhTrangTon: "", anh: null });
+    const ds = [t("Vitamin D3K2 Pure", "D1"), t("Váng sữa Monte"), t("Vitamin D3K2 Pure", "D1")];
+    expect(chonTheSanPham(ds, "Đây là Vitamin D3K2 Pure.").map((x) => x.ten)).toEqual(["Vitamin D3K2 Pure"]);
+    expect(chonTheSanPham(ds, "Kho chưa có thông tin.")).toEqual([]);
   });
 });

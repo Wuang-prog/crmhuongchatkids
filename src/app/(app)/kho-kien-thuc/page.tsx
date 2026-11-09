@@ -1,10 +1,11 @@
 import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
-import { BookOpenCheck, CircleDollarSign, MessageCircleQuestion, ThumbsDown } from "lucide-react";
+import { BookOpenCheck, CircleDollarSign, MessageCircleQuestion, ThumbsDown, TriangleAlert } from "lucide-react";
 import { db } from "@/db";
 import { hoiAiNhatKy, khoKienThuc, khoKienThucAnh, users } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getProjectTeam, getSelectedProject, requireRolePage } from "@/lib/scope";
 import { cauHinhHoiAi } from "@/lib/ai/hoi-ai";
+import { MODEL_HOI_AI } from "@/lib/ai/hoi-ai-thuan";
 import { duAnWeb } from "@/lib/web-ket-noi-db";
 import { formatDateTime, ROLE_LABEL } from "@/lib/format";
 import { PageHeader } from "@/components/page-header";
@@ -88,6 +89,15 @@ export default async function KhoKienThucPage() {
         description={`${project.name} · SIMI AI chỉ được nói công dụng, cách dùng từ nội dung đã duyệt ở đây`}
       />
 
+      {(!ch.coKey || ch.hetCreditLuc) && (
+        <p className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden />
+          {ch.coKey
+            ? "Đã hết credit API Anthropic: SIMI đang tìm trong kho, không dùng AI. Nạp credit xong AI tự bật lại trong khoảng 30 phút."
+            : "Chưa cài khoá API Anthropic nên SIMI chỉ tìm trong kho. Admin vào trang Trợ lý AI để dán khoá."}
+        </p>
+      )}
+
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile icon={BookOpenCheck} tone="green" label="Đã duyệt" count={daDuyet} sub={`trên tổng ${ds.length} sản phẩm`} />
         <StatTile icon={MessageCircleQuestion} label="Câu hỏi tháng này" count={Number(tk?.n ?? 0)} sub={`${ch.nguoi.length} người trong thử nghiệm`} />
@@ -98,6 +108,8 @@ export default async function KhoKienThucPage() {
       <ThuNghiemForm
         projectId={project.id}
         nguoi={ch.nguoi}
+        model={ch.model}
+        dsModel={MODEL_HOI_AI.map((m) => ({ id: m.id, ten: `${m.ten} (${m.vao} / ${m.ra} USD mỗi triệu token)` }))}
         dsNguoi={doi.map((d) => ({ id: d.id, ten: d.displayName, vaiTro: ROLE_LABEL[d.role] ?? d.role }))}
       />
 

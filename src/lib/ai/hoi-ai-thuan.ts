@@ -3,6 +3,27 @@
 // đọc danh sách sản phẩm từ file dữ liệu website. Kho chỉ gồm nội dung người có trách nhiệm đã duyệt.
 // ════════════════════════════════════════════════════════════════════════════
 
+/** Ba model để thử trên câu hỏi thật rồi chủ chọn. Giá USD / 1 triệu token (bảng giá Anthropic, 10/2026). */
+export const MODEL_HOI_AI = [
+  { id: "claude-opus-5-5", ten: "Claude Opus 5.5", vao: 4, ra: 20 },
+  { id: "claude-sonnet-5-5", ten: "Claude Sonnet 5.5", vao: 2, ra: 10 },
+  { id: "claude-haiku-5-5", ten: "Claude Haiku 5.5", vao: 0.1, ra: 0.5 },
+] as const;
+export const MODEL_MAC_DINH = "claude-opus-5-5";
+
+export function chonModel(v: string | null | undefined): string {
+  return MODEL_HOI_AI.some((m) => m.id === v) ? (v as string) : MODEL_MAC_DINH;
+}
+
+/** Đọc cache tính 0,1 lần, ghi cache 1,25 lần giá vào. */
+export function chiPhiHoiAi(
+  model: string,
+  u: { vao: number; ra: number; docCache: number; ghiCache: number },
+): number {
+  const g = MODEL_HOI_AI.find((m) => m.id === model) ?? MODEL_HOI_AI[0];
+  return (u.vao * g.vao + u.docCache * g.vao * 0.1 + u.ghiCache * g.vao * 1.25 + u.ra * g.ra) / 1_000_000;
+}
+
 export function boDau(s: string): string {
   return s
     .normalize("NFD")
@@ -163,6 +184,35 @@ export function moiMucMotAnh<T extends { khoId: number | null }>(ds: T[], soLuon
       return true;
     })
     .slice(0, soLuong);
+}
+
+const chuoiTu = (s: string) => boDau(s).replace(/[^a-z0-9]+/g, " ").trim();
+
+/** Câu trả lời có nêu sản phẩm này không: theo mã, nguyên tên, hoặc từ 70% số từ trong tên (tối thiểu 2 từ). */
+function coNhac(sp: TheSanPham, vanBan: string, tuTrongBai: Set<string>): boolean {
+  const ma = sp.ma ? chuoiTu(sp.ma) : "";
+  if (ma.length >= 3 && ` ${vanBan} `.includes(` ${ma} `)) return true;
+  const ten = chuoiTu(sp.ten);
+  if (ten && vanBan.includes(ten)) return true;
+  const tu = [...new Set(ten.split(" ").filter((t) => t.length >= 2))];
+  const khop = tu.filter((t) => tuTrongBai.has(t)).length;
+  return khop >= 2 && khop / tu.length >= 0.7;
+}
+
+/** Có AI: chỉ hiện thẻ cho sản phẩm SIMI thật sự nêu trong câu trả lời, để không đưa ảnh của hàng không liên quan. */
+export function chonTheSanPham(ds: TheSanPham[], traLoi: string, toiDa = 6): TheSanPham[] {
+  const vanBan = chuoiTu(traLoi);
+  const tuTrongBai = new Set(vanBan.split(" "));
+  const daCo = new Set<string>();
+  const kq: TheSanPham[] = [];
+  for (const sp of ds) {
+    const khoa = chuoiTu(sp.ten);
+    if (daCo.has(khoa) || !coNhac(sp, vanBan, tuTrongBai)) continue;
+    daCo.add(khoa);
+    kq.push(sp);
+    if (kq.length >= toiDa) break;
+  }
+  return kq;
 }
 
 // ── SIMI KHÔNG AI (09/11/2026): tìm và trình bày nguyên văn nội dung đã duyệt ──

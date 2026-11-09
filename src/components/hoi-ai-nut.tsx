@@ -9,7 +9,15 @@ import { ANH_BYTE_TOI_DA, BUOC_THU_NHO_HOI, type TheSanPham } from "@/lib/ai/hoi
 import { thuNhoAnh } from "@/lib/thu-nho-anh";
 import { cn } from "@/lib/utils";
 
-type Luot = { hoi: string; dap: string; id?: number; loi?: boolean; danhGia?: 1 | -1; anh?: string; sanPham?: TheSanPham[] };
+type Luot = { hoi: string; dap: string; id?: number; loi?: boolean; danhGia?: 1 | -1; anh?: string; sanPham?: TheSanPham[]; cheDo?: string };
+
+/** Lý do câu này chạy dự phòng, để nhân viên biết vì sao SIMI chỉ hiện nguyên văn trong kho. */
+const NHAC_CHE_DO: Record<string, string> = {
+  het_credit: "AI đang tạm tắt do hết credit, SIMI chỉ tìm trong kho.",
+  chua_co_key: "AI chưa được cài khoá, SIMI chỉ tìm trong kho.",
+  het_luot: "Hôm nay bạn đã dùng hết lượt AI, SIMI chỉ tìm trong kho.",
+  ai_loi: "AI đang lỗi nên SIMI tạm tìm trong kho.",
+};
 
 /** Thẻ sản phẩm dưới câu trả lời: nhìn ảnh để đối chiếu, bấm để hỏi tiếp đúng sản phẩm đó. */
 function TheSp({ sp, tatBam, onChon }: { sp: TheSanPham; tatBam: boolean; onChon: () => void }) {
@@ -35,7 +43,7 @@ function TheSp({ sp, tatBam, onChon }: { sp: TheSanPham; tatBam: boolean; onChon
   );
 }
 
-const GOI_Y = ["Vitamin D3K2", "Váng sữa canxi", "Khách chê đắt thì trả lời thế nào?"];
+const GOI_Y = ["Vitamin D3K2 dùng cho bé mấy tuổi, giá bao nhiêu?", "Khách chê đắt thì trả lời thế nào?", "Lên đơn Nhanh ở đâu?"];
 
 /**
  * NÚT HỎI AI (05/11/2026): góc dưới bên phải mọi trang, trên điện thoại nằm trên thanh tab. Tải lại trang là cuộc hỏi mới.
@@ -75,16 +83,18 @@ export function HoiAiNut() {
     setCau("");
     setAnh(null);
     setDang(true);
+    // Máy chủ chỉ đọc 4 lượt gần nhất; gửi vừa đủ để yêu cầu kèm ảnh không vượt giới hạn 1 MB của Caddy.
+    const lichSu = ds.filter((x) => !x.loi).slice(-4).map((x) => ({ hoi: x.anh ? `[Có gửi ảnh] ${x.hoi}` : x.hoi, dap: x.dap }));
     const hienHoi = q || "Đây là sản phẩm gì?";
     try {
       const r = await fetch("/api/hoi-ai", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ cauHoi: q, truoc: spVuaXem.current, ...(anhGui ? { anh: anhGui.slice(anhGui.indexOf(",") + 1) } : {}) }),
+        body: JSON.stringify({ cauHoi: q, lichSu, truoc: spVuaXem.current, ...(anhGui ? { anh: anhGui.slice(anhGui.indexOf(",") + 1) } : {}) }),
       });
       const j = await r.json().catch(() => null);
       if (r.ok && j?.ok && j.tiepTheo) spVuaXem.current = j.tiepTheo;
-      if (r.ok && j?.ok) setDs((d) => [...d, { hoi: hienHoi, dap: j.traLoi, id: j.id, anh: anhGui ?? undefined, sanPham: j.sanPham }]);
+      if (r.ok && j?.ok) setDs((d) => [...d, { hoi: hienHoi, dap: j.traLoi, id: j.id, anh: anhGui ?? undefined, sanPham: j.sanPham, cheDo: j.cheDo }]);
       else setDs((d) => [...d, { hoi: hienHoi, dap: r.status === 413 ? "Ảnh quá lớn, hãy chụp lại gần hơn." : j?.message ?? j?.error ?? "SIMI AI đang lỗi, thử lại sau ít phút.", loi: true, anh: anhGui ?? undefined }]);
     } catch {
       setDs((d) => [...d, { hoi: hienHoi, dap: "Không kết nối được, kiểm tra mạng rồi thử lại.", loi: true, anh: anhGui ?? undefined }]);
@@ -131,7 +141,7 @@ export function HoiAiNut() {
             {ds.length === 0 && (
               <div className="space-y-2">
                 <p className="text-muted-foreground text-xs leading-relaxed">
-                  Nhập tên hoặc mã sản phẩm, tình huống cần kịch bản, hoặc gửi ảnh để tìm sản phẩm giống. Không nhập SĐT, CCCD của khách, không gửi ảnh có thông tin cá nhân hay ảnh sức khoẻ của bé.
+                  Hỏi về sản phẩm, cách tư vấn, cách dùng CRM, hoặc gửi ảnh sản phẩm. Không nhập SĐT, CCCD của khách, không gửi ảnh có thông tin cá nhân hay ảnh sức khoẻ của bé.
                 </p>
                 {GOI_Y.map((g) => (
                   <button key={g} type="button" onClick={() => gui(g)} className="hover:bg-muted block w-full rounded-lg border px-2.5 py-1.5 text-left text-xs">
@@ -148,6 +158,7 @@ export function HoiAiNut() {
                 )}
                 <p className="bg-primary/10 ml-6 rounded-lg px-2.5 py-1.5 whitespace-pre-wrap">{l.hoi}</p>
                 <p className={cn("rounded-lg px-1 whitespace-pre-wrap", l.loi && "text-destructive")}>{l.dap}</p>
+                {l.cheDo && NHAC_CHE_DO[l.cheDo] && <p className="text-muted-foreground px-1 text-xs italic">{NHAC_CHE_DO[l.cheDo]}</p>}
                 {l.sanPham && l.sanPham.length > 0 && (
                   <div className="grid grid-cols-2 gap-1.5">
                     {l.sanPham.map((sp) => (
@@ -224,7 +235,7 @@ export function HoiAiNut() {
                 }}
                 rows={1}
                 maxLength={1000}
-                placeholder={anh ? "Bấm gửi để tìm theo ảnh" : "Nhập tên hoặc mã sản phẩm…"}
+                placeholder={anh ? "Hỏi gì về ảnh này? (có thể bỏ trống)" : "Nhập câu hỏi…"}
                 aria-label="Câu hỏi cho SIMI AI"
                 className="max-h-24 min-h-10 resize-none text-sm"
               />
@@ -232,7 +243,7 @@ export function HoiAiNut() {
                 <Send className="size-4" aria-hidden />
               </Button>
             </div>
-            <p className="text-muted-foreground mt-1 text-[10px]">SIMI tìm trong kho đã duyệt. Gợi ý theo ảnh có thể sai, kiểm tra lại trước khi tư vấn.</p>
+            <p className="text-muted-foreground mt-1 text-[10px]">SIMI AI có thể sai. Kiểm tra lại trước khi tư vấn cho khách.</p>
           </form>
         </section>
       )}
