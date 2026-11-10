@@ -4,12 +4,13 @@ import { EmptyState } from "@/components/empty-state";
 import { PeriodFilter } from "@/components/period-filter";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { NutInXuat } from "@/components/nut-in-xuat";
 import { cn } from "@/lib/utils";
 import { resolvePeriod, vnDateString } from "@/lib/format";
 import { cuaHangCuaJob } from "@/lib/kho";
 import { layMocKho } from "@/lib/kho-crm";
 import { tongHopTonKho } from "@/lib/kho-so";
-import { congXnt, type TongXnt } from "@/lib/kho-so-thuan";
+import { congXnt, locTheoTuKhoa, type TongXnt } from "@/lib/kho-so-thuan";
 import { boDau } from "@/lib/ai/hoi-ai-thuan";
 
 /** Số kiểu sổ kế toán: 0 để trống, số âm giữ dấu. */
@@ -35,16 +36,16 @@ export async function BangXnt({ projectId, tenCuaHang, sp, q, xemTien }: { proje
   }
   const ky = resolvePeriod(sp.period, sp.from, sp.to);
   const tatCa = await tongHopTonKho(ch.khoa, ky.from, ky.to);
-  const tim = boDau(q.toLowerCase());
-  const ds = tim ? tatCa.filter((r) => boDau(`${r.ma ?? ""} ${r.ten}`.toLowerCase()).includes(tim)) : tatCa;
+  const ds = locTheoTuKhoa(tatCa, q, boDau);
   const tong = congXnt(ds);
   const thamKy = thamSoKy(sp);
   const hrefSo = (pid: number) => `/kho/so-chi-tiet/${pid}?${new URLSearchParams(thamKy)}`;
   const nhom = xemTien ? 2 : 1;
+  const excel = `/api/kho/xnt?${new URLSearchParams({ project: String(projectId), ...thamKy, ...(q ? { q } : {}) })}`;
 
   return (
-    <section className="hc-panel space-y-3 p-3">
-      <div className="flex flex-wrap items-end gap-3">
+    <section className="hc-panel hc-vung-in space-y-3 p-3">
+      <div className="flex flex-wrap items-end gap-3 print:hidden">
         <PeriodFilter period={ky.key} from={sp.from} to={sp.to} giuThem={{ tab: "bao_cao", q: q || undefined }} />
         <form method="GET" className="flex items-end gap-2">
           <input type="hidden" name="tab" value="bao_cao" />
@@ -56,6 +57,9 @@ export async function BangXnt({ projectId, tenCuaHang, sp, q, xemTien }: { proje
             <Search className="size-4" /> Tìm
           </Button>
         </form>
+        <div className="ml-auto">
+          <NutInXuat excel={ds.length ? excel : undefined} />
+        </div>
       </div>
 
       <header className="text-center">
@@ -63,7 +67,7 @@ export async function BangXnt({ projectId, tenCuaHang, sp, q, xemTien }: { proje
         <p className="text-muted-foreground text-xs italic">
           Cửa hàng: {tenCuaHang} · {ky.label} ({ngayVnTu(ky.from)} – {ngayVnTu(ky.to)})
         </p>
-        <p className="text-muted-foreground mt-0.5 text-[11px]">
+        <p className="text-muted-foreground mt-0.5 text-[11px] print:hidden">
           Bấm mã hàng để xem sổ chi tiết. Xuất = đơn đã đóng gói trở đi (kể cả Shopee){xemTien ? "; giá trị xuất và dòng chưa có giá tính theo giá vốn hiện dùng của mã" : ""}.
         </p>
       </header>

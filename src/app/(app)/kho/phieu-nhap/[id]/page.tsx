@@ -9,6 +9,7 @@ import { dsPhieuNhap } from "@/lib/kho-nhap-dau";
 import { PageHeader } from "@/components/page-header";
 import { NoProject } from "@/components/no-project";
 import { NhanNhanh, ThaoTacPhieu } from "../../nhap-dau-client";
+import { NutInXuat } from "@/components/nut-in-xuat";
 
 export const metadata = { title: "Phiếu nhập kho · Hương Chất Kids - CRM" };
 
@@ -36,8 +37,8 @@ export default async function PhieuNhapPage({ params }: { params: Promise<{ id: 
   const tongSl = p.dong.reduce((t, d) => t + d.sl, 0);
 
   return (
-    <div className="space-y-3">
-      <Link href="/kho?tab=nhap" className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm">
+    <div className="hc-vung-in space-y-3">
+      <Link href="/kho?tab=nhap" className="print:hidden text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm">
         <ArrowLeft className="size-4" /> Danh sách phiếu nhập
       </Link>
       <PageHeader icon={ClipboardPen} title={`Phiếu nhập kho ${p.soPhieu}`} description={`${project.name} · nhập kho trong CRM`} />
@@ -71,7 +72,12 @@ export default async function PhieuNhapPage({ params }: { params: Promise<{ id: 
         </div>
       </section>
 
-      <ThaoTacPhieu projectId={project.id} phieu={p} laAdmin={user.role === "admin"} sauKhiXoa="/kho?tab=nhap" />
+      <div className="flex flex-wrap items-center gap-2 print:hidden">
+        <ThaoTacPhieu projectId={project.id} phieu={p} laAdmin={user.role === "admin"} sauKhiXoa="/kho?tab=nhap" />
+        <div className="ml-auto">
+          <NutInXuat />
+        </div>
+      </div>
 
       <section className="hc-panel space-y-3 p-3">
         <h2 className="font-heading text-sm font-semibold">Hàng tiền</h2>

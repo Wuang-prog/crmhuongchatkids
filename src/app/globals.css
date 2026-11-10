@@ -437,3 +437,63 @@
     animation: hc-shimmer 1.5s infinite;
   }
 }
+
+/* IN BÁO CÁO (10/11/2026): trang có vùng `.hc-vung-in` thì chỉ in vùng đó — ẩn mọi thứ không chứa nó
+   (thanh bên, thanh trên, tab đáy, bộ lọc), gỡ khung cuộn để in hết bảng, chữ đen trên giấy trắng. */
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 10mm;
+  }
+  html,
+  body {
+    background: #fff !important;
+  }
+  body:has(.hc-vung-in) *:not(:has(.hc-vung-in)):not(.hc-vung-in):not(.hc-vung-in *) {
+    display: none !important;
+  }
+  body:has(.hc-vung-in) :has(.hc-vung-in) {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: none !important;
+    background: #fff !important;
+    transform: none !important;
+    display: block !important;
+  }
+  .hc-vung-in,
+  .hc-vung-in * {
+    color: #000 !important;
+    background: transparent !important;
+    border-color: #888 !important;
+    box-shadow: none !important;
+  }
+  .hc-vung-in {
+    padding: 0 !important;
+    border: 0 !important;
+  }
+  .hc-vung-in .overflow-auto,
+  .hc-vung-in .overflow-x-auto {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  .hc-vung-in table {
+    min-width: 0 !important;
+    font-size: 10px;
+  }
+  .hc-vung-in thead,
+  .hc-vung-in tfoot {
+    position: static !important;
+  }
+  .hc-vung-in thead {
+    display: table-header-group;
+  }
+  .hc-vung-in tr {
+    break-inside: avoid;
+  }
+  .hc-vung-in a {
+    text-decoration: none !important;
+  }
+}

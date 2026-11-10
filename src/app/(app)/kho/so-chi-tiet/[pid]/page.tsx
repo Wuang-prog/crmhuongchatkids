@@ -11,6 +11,7 @@ import { PageHeader } from "@/components/page-header";
 import { NoProject } from "@/components/no-project";
 import { EmptyState } from "@/components/empty-state";
 import { PeriodFilter } from "@/components/period-filter";
+import { NutInXuat } from "@/components/nut-in-xuat";
 import { cn } from "@/lib/utils";
 import { ngayVnTu, soSo, thamSoKy } from "../../bao-cao-xnt";
 
@@ -51,13 +52,18 @@ export default async function SoChiTietPage({
 
   return (
     <div className="space-y-3">
-      <Link href={quayLai} className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm">
+      <Link href={quayLai} className="print:hidden text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm">
         <ArrowLeft className="size-4" /> Tổng hợp tồn kho
       </Link>
       <PageHeader icon={BookOpenText} title="Sổ chi tiết vật tư hàng hoá" description={`${project.name} · ${hang?.ma ?? `#${pid}`} · ${hang?.ten ?? ""}`} />
 
-      <section className="hc-panel space-y-3 p-3">
-        <PeriodFilter period={ky.key} from={sp.from} to={sp.to} />
+      <section className="hc-panel hc-vung-in space-y-3 p-3">
+        <div className="flex flex-wrap items-end gap-3 print:hidden">
+          <PeriodFilter period={ky.key} from={sp.from} to={sp.to} />
+          <div className="ml-auto">
+            <NutInXuat excel={`/api/kho/xnt?${new URLSearchParams({ project: String(project.id), pid: String(pid), ...thamSoKy(sp) })}`} />
+          </div>
+        </div>
         <header className="text-center">
           <h2 className="font-heading text-base font-bold tracking-wide uppercase">Sổ chi tiết vật tư hàng hoá</h2>
           <p className="text-sm">

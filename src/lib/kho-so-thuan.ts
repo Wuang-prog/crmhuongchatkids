@@ -129,3 +129,9 @@ export function lapSoChiTiet(ds: ButToanSo[], tu: Date, giaVon: number): SoChiTi
   const dau = { sl: tonSl - nhapSl + xuatSl, gt: tonGt - nhapGt + xuatGt };
   return { dau, dong, cuoi: { dauSl: dau.sl, dauGt: dau.gt, nhapSl, nhapGt, xuatSl, xuatGt, cuoiSl: tonSl, cuoiGt: tonGt } };
 }
+
+/** Lọc dòng báo cáo theo từ khoá mã / tên (không dấu) — trang Tổng hợp tồn kho và file Excel dùng chung. */
+export function locTheoTuKhoa<T extends { ma: string | null; ten: string }>(ds: T[], q: string, boDau: (s: string) => string): T[] {
+  const tim = boDau(q.trim().toLowerCase());
+  return tim ? ds.filter((r) => boDau(`${r.ma ?? ""} ${r.ten}`.toLowerCase()).includes(tim)) : ds;
+}
