@@ -31,6 +31,10 @@ import { NutMoThung } from "./mo-thung-client";
 import { dsCapThung } from "@/lib/kho-mo-thung";
 import { dsDaNhanHoan, dsDonHoan, type DonHoan } from "@/lib/kho-hoan";
 import { tenTrangThaiNhanh } from "@/lib/nhanh-trang-thai";
+import { FileBarChart } from "lucide-react";
+import { resolvePeriod } from "@/lib/format";
+import { PeriodFilter } from "@/components/period-filter";
+import { BangXnt, ngayVnTu, thamSoKy, type KyBaoCao } from "./bao-cao-xnt";
 
 export const metadata = { title: "Kho · Hương Chất Kids - CRM" };
 
@@ -59,14 +63,14 @@ const ngayHopLe = (s: string | undefined) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s)
 export default async function KhoPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; tu?: string; den?: string; tt?: string; q?: string; loc?: string; xep?: string; loai?: string; n?: string }>;
+  searchParams: Promise<{ tab?: string; tu?: string; den?: string; tt?: string; q?: string; loc?: string; xep?: string; loai?: string; n?: string; period?: string; from?: string; to?: string }>;
 }) {
   const user = await requireUser();
   requireRolePage(user, ["admin", "ql", "kho"]);
   const { project } = await getSelectedProject(user);
   if (!project) return <NoProject coTheTao={user.role === "admin"} />;
   const sp = await searchParams;
-  const tab = sp.tab === "don" ? "don" : sp.tab === "phieu" ? "phieu" : sp.tab === "hoan" ? "hoan" : sp.tab === "nhap" ? "nhap" : "ton";
+  const tab = sp.tab === "don" ? "don" : sp.tab === "phieu" ? "phieu" : sp.tab === "hoan" ? "hoan" : sp.tab === "nhap" ? "nhap" : sp.tab === "bao_cao" ? "bao_cao" : "ton";
   // GIÁ VỐN / GIÁ TRỊ TỒN / TIỀN PHIẾU NHẬP: CHỈ ADMIN (30/10/2026 — chủ: "giá vốn này chỉ tài khoản admin được
   // thấy còn các tài khoản khác không được nhìn"). Trước: mọi vai trò trừ kho. Ẩn bằng KHÔNG RENDER ở máy chủ.
   const xemTien = user.role === "admin";
@@ -101,6 +105,7 @@ export default async function KhoPage({
         {[
           { k: "ton", nhan: "Tồn kho", Icon: PackageSearch },
           { k: "nhap", nhan: "Tồn đầu & phiếu nhập", Icon: ClipboardPen },
+          { k: "bao_cao", nhan: "Báo cáo xuất nhập tồn", Icon: FileBarChart },
           { k: "phieu", nhan: "Xuất nhập kho", Icon: ArrowLeftRight },
           { k: "don", nhan: "Xuất bán (đơn hàng)", Icon: Package },
           ...(hoan ? [{ k: "hoan", nhan: "Hàng hoàn", Icon: Undo2 }] : []),
@@ -124,7 +129,9 @@ export default async function KhoPage({
         ))}
       </nav>
       {tab === "nhap" ? (
-        <BangNhapDau projectId={project.id} xemTien={xemTien} laAdmin={user.role === "admin"} />
+        <BangNhapDau projectId={project.id} xemTien={xemTien} laAdmin={user.role === "admin"} loc={{ period: sp.period, from: sp.from, to: sp.to, q }} />
+      ) : tab === "bao_cao" ? (
+        <BangXnt projectId={project.id} tenCuaHang={project.name} sp={{ period: sp.period, from: sp.from, to: sp.to }} q={q} xemTien={xemTien} />
       ) : tab === "hoan" && hoan && chKho ? (
         <BangHoan projectId={project.id} khoa={chKho.khoa} hoan={hoan} anKhach={user.role === "kho"} />
       ) : tab === "don" ? (
@@ -580,15 +587,17 @@ async function BangPhieu({ projectId, q, loai, xemTien, vaiTro }: { projectId: n
 
 /** Sổ nhập / điều chỉnh tồn CRM từ mốc reset (phiếu Nhanh đã cộng + nhập tay). */
 /** TỒN ĐẦU + PHIẾU NHẬP (05/11/2026, lib/kho-nhap-dau.ts). */
-async function BangNhapDau({ projectId, xemTien, laAdmin }: { projectId: number; xemTien: boolean; laAdmin: boolean }) {
+async function BangNhapDau({ projectId, xemTien, laAdmin, loc }: { projectId: number; xemTien: boolean; laAdmin: boolean; loc: KyBaoCao & { q: string } }) {
   const ch = await cuaHangCuaJob(projectId);
   const moc = ch ? await layMocKho(ch.khoa) : null;
   if (!ch || !moc) {
     return <EmptyState icon={PackageSearch} title="Cửa hàng chưa có mốc tồn kho" description="Admin bấm Reset tồn về 0 ở tab Tồn kho trước khi nhập tồn đầu." />;
   }
+  const kyPhieu = resolvePeriod(loc.period ?? "year", loc.from, loc.to);
   const [tonDau, phieu, sp, phieuNhanh] = await Promise.all([
     dsTonDau(ch.khoa),
-    dsPhieuNhap(ch.khoa),
+    // Danh sách chứng từ nhập (10/11/2026, như phần mềm kế toán): mặc định đầu năm tới nay.
+    dsPhieuNhap(ch.khoa, { tu: vnDateString(kyPhieu.from), den: vnDateString(kyPhieu.to), q: loc.q }),
     db
       .select({ nhanhId: nhanhProducts.nhanhId, ten: nhanhProducts.name, ma: nhanhProducts.code })
       .from(nhanhProducts)
@@ -632,6 +641,22 @@ async function BangNhapDau({ projectId, xemTien, laAdmin }: { projectId: number;
         laAdmin={laAdmin}
         mocNgay={mocNgay}
         homNay={homNay}
+        boLoc={
+          <div className="flex flex-wrap items-end gap-3">
+            <PeriodFilter period={kyPhieu.key} from={loc.from} to={loc.to} giuThem={{ tab: "nhap", q: loc.q || undefined }} />
+            <form method="GET" className="flex items-end gap-2">
+              <input type="hidden" name="tab" value="nhap" />
+              {Object.entries(thamSoKy({ period: loc.period ?? "year", from: loc.from, to: loc.to })).map(([k, v]) => (
+                <input key={k} type="hidden" name={k} value={v} />
+              ))}
+              <Input name="q" defaultValue={loc.q} placeholder="Số phiếu, NCC, diễn giải, mã hàng" className="h-9 w-64 pointer-coarse:h-11" />
+              <Button type="submit" size="sm" variant="outline" className="h-9 pointer-coarse:h-11">
+                <Search className="size-4" /> Tìm
+              </Button>
+            </form>
+            <span className="text-muted-foreground pb-2 text-xs">{kyPhieu.label}: {ngayVnTu(kyPhieu.from)} – {ngayVnTu(kyPhieu.to)}</span>
+          </div>
+        }
       />
     </>
   );

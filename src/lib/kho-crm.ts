@@ -35,7 +35,7 @@ export const MA_CHO_NHAN_HOAN = [72, 58];
 export const MA_DANG_HOAN = [61, 71, 74];
 /** Dòng sổ đang TRỪ kho (alias sổ g; cột mã Nhanh / trạng thái CRM của đơn). Đơn cũ (cho_giao) chỉ trừ khi giao xong;
  *  đơn mới trừ từ lúc đóng gói, thôi trừ nếu huỷ trước khi giao HVC. Hàng hoàn: cộng lại qua kho_nhap 'hoan'. */
-const dangTru = (ma: string, tt: string) =>
+export const dangTru = (ma: string, tt: string) =>
   sql.raw(`(case when g.cho_giao then ${tt} = 'da_giao' else coalesce(${ma}, 0) not in (${MA_HUY_TRUOC_GIAO.join(",")}) end)`);
 
 export type MocKho = { mocLuc: string; boi: string | null };

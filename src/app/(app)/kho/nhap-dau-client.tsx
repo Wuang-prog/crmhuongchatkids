@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CloudUpload, LoaderCircle, PackagePlus, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -16,7 +17,7 @@ import { boPhieuNhap, boTonDau, chotChuaRo, dayPhieuNhanh, lapPhieuNhap, luuTonD
 
 export type SpKho = { nhanhId: number; ten: string; ma: string | null };
 type DongTon = { pid: number; ten: string | null; ma: string | null; ngay: string; sl: number; giaTri: number; ghiChu: string | null; boi: string | null };
-type Phieu = {
+export type Phieu = {
   id: number;
   soPhieu: string;
   ngay: string;
@@ -28,11 +29,12 @@ type Phieu = {
   tienCk: number;
   giaTri: number;
   boi: string | null;
+  luc: string;
   nhanhTrangThai: string;
   nhanhBillId: number | null;
   nhanhLoi: string | null;
   thieuGia: boolean;
-  dong: { id: number; pid: number; ten: string | null; ma: string | null; sl: number; donGia: number; tyLeCk: number; tienCk: number; giaTri: number }[];
+  dong: { id: number; pid: number; ten: string | null; ma: string | null; dvt: string | null; sl: number; donGia: number; tyLeCk: number; tienCk: number; giaTri: number }[];
 };
 
 const ngayVn = (iso: string) => iso.split("-").reverse().join("/");
@@ -480,26 +482,10 @@ const NHAN_NHANH: Record<string, { nhan: string; mau: string }> = {
   da_day: { nhan: "Đã đẩy sang Nhanh", mau: "bg-emerald-500/15 text-emerald-700" },
 };
 
-export function PhieuNhapPanel({
-  projectId,
-  ds,
-  sanPham,
-  xemTien,
-  laAdmin,
-  mocNgay,
-  homNay,
-}: {
-  projectId: number;
-  ds: Phieu[];
-  sanPham: SpKho[];
-  xemTien: boolean;
-  laAdmin: boolean;
-  mocNgay: string;
-  homNay: string;
-}) {
+/** Nút thao tác của một phiếu (nhập / sửa giá, đẩy Nhanh, xoá, chốt phiếu chưa rõ) — dùng ở trang chi tiết phiếu. */
+export function ThaoTacPhieu({ projectId, phieu: p, laAdmin, sauKhiXoa }: { projectId: number; phieu: Phieu; laAdmin: boolean; sauKhiXoa?: string }) {
   const router = useRouter();
-  const [mo, setMo] = useState(false);
-  const [suaGia, setSuaGia] = useState<Phieu | null>(null);
+  const [suaGia, setSuaGia] = useState(false);
   const [dang, start] = useTransition();
   const chay = (viec: () => Promise<{ ok: true; tinNhan?: string } | { ok: false; loi: string }>, bao: string) =>
     start(async () => {
@@ -508,90 +494,164 @@ export function PhieuNhapPanel({
       else toast.success(r.tinNhan ?? bao);
       router.refresh();
     });
+  if (!laAdmin) return null;
+  const chuaDay = ["chua", "loi"].includes(p.nhanhTrangThai);
   return (
-    <section className="hc-panel space-y-2 p-3">
+    <div className="flex flex-wrap items-center gap-2">
+      {chuaDay && (
+        <Button size="sm" variant="outline" disabled={dang} onClick={() => setSuaGia(true)}>
+          <Pencil className="size-4" /> {p.thieuGia ? "Nhập giá" : "Sửa giá"}
+        </Button>
+      )}
+      {chuaDay && (
+        <Button
+          size="sm"
+          disabled={dang || p.thieuGia}
+          title={p.thieuGia ? "Nhập đủ đơn giá trước khi đẩy" : undefined}
+          onClick={() => {
+            if (!window.confirm(`Đẩy phiếu ${p.soPhieu} sang Nhanh? Tồn trên Nhanh sẽ tăng. Sau khi đẩy, muốn sửa hay xoá phải làm tay trên Nhanh.`)) return;
+            chay(() => dayPhieuNhanh(projectId, p.id), "Đã đẩy");
+          }}
+        >
+          {dang ? <LoaderCircle className="size-4 animate-spin" /> : <CloudUpload className="size-4" />} Đẩy sang Nhanh
+        </Button>
+      )}
+      {["chua_ro", "dang_day"].includes(p.nhanhTrangThai) && (
+        <>
+          <span className="text-muted-foreground text-xs">Đã kiểm tra trên Nhanh theo dấu [CRM:{p.soPhieu}]:</span>
+          <Button size="sm" variant="outline" disabled={dang} onClick={() => chay(() => chotChuaRo(projectId, p.id, true), "Đã ghi: phiếu có trên Nhanh")}>
+            Có phiếu trên Nhanh
+          </Button>
+          <Button size="sm" variant="outline" disabled={dang} onClick={() => chay(() => chotChuaRo(projectId, p.id, false), "Đã ghi: chưa có, có thể đẩy lại")}>
+            Chưa có, cho đẩy lại
+          </Button>
+        </>
+      )}
+      <Button
+        size="sm"
+        variant="ghost"
+        disabled={dang}
+        className="text-destructive"
+        onClick={() => {
+          if (!window.confirm(`Xoá phiếu ${p.soPhieu}? Số đã cộng vào tồn CRM sẽ bị bỏ.${chuaDay ? "" : " Phiếu trên Nhanh KHÔNG bị xoá, phải xoá tay trên Nhanh."}`)) return;
+          start(async () => {
+            const r = await boPhieuNhap(projectId, p.id);
+            if (!r.ok) return void toast.error(r.loi);
+            toast.success("Đã xoá phiếu");
+            if (sauKhiXoa) router.push(sauKhiXoa);
+            else router.refresh();
+          });
+        }}
+      >
+        <Trash2 className="size-4" /> Xoá phiếu
+      </Button>
+      {suaGia && <FormGia key={p.id} projectId={projectId} phieu={p} onDong={() => setSuaGia(false)} />}
+    </div>
+  );
+}
+
+export function NhanNhanh({ p }: { p: Pick<Phieu, "nhanhTrangThai" | "nhanhBillId"> }) {
+  const n = NHAN_NHANH[p.nhanhTrangThai] ?? NHAN_NHANH.chua;
+  return (
+    <span className={`rounded px-1.5 py-0.5 text-xs whitespace-nowrap ${n.mau}`}>
+      {n.nhan}
+      {p.nhanhBillId ? ` #${p.nhanhBillId}` : ""}
+    </span>
+  );
+}
+
+/**
+ * DANH SÁCH PHIẾU NHẬP (10/11/2026 — chủ gửi mẫu "Mua hàng" của phần mềm kế toán): bảng một phiếu một dòng, bấm số phiếu ra
+ * phiếu đầy đủ (/kho/phieu-nhap/[id]). Thao tác (giá, đẩy Nhanh, xoá) chuyển vào trang phiếu.
+ */
+export function PhieuNhapPanel({
+  projectId,
+  ds,
+  sanPham,
+  xemTien,
+  mocNgay,
+  homNay,
+  boLoc,
+}: {
+  projectId: number;
+  ds: Phieu[];
+  sanPham: SpKho[];
+  xemTien: boolean;
+  laAdmin: boolean;
+  mocNgay: string;
+  homNay: string;
+  boLoc?: React.ReactNode;
+}) {
+  const [mo, setMo] = useState(false);
+  const slPhieu = (p: Phieu) => p.dong.reduce((a, d) => a + d.sl, 0);
+  const tong = ds.reduce((t, p) => ({ tien: t.tien + p.tongTien, ck: t.ck + p.tienCk, tri: t.tri + p.giaTri, sl: t.sl + slPhieu(p) }), { tien: 0, ck: 0, tri: 0, sl: 0 });
+  const so = (n: number) => n.toLocaleString("vi-VN");
+  return (
+    <section className="hc-panel space-y-3 p-3">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="font-heading mr-auto text-sm font-semibold">Phiếu nhập kho CRM ({ds.length})</h2>
+        <h2 className="font-heading mr-auto text-sm font-semibold">Phiếu nhập kho ({ds.length})</h2>
         <Button size="sm" className="pointer-coarse:h-11" onClick={() => setMo(true)}>
           <Plus className="size-4" /> Lập phiếu nhập
         </Button>
       </div>
+      {boLoc}
       {ds.length === 0 ? (
-        <p className="text-muted-foreground py-4 text-center text-sm">Chưa có phiếu nhập nào.</p>
+        <p className="text-muted-foreground py-4 text-center text-sm">Không có phiếu nhập nào trong kỳ này.</p>
       ) : (
-        <ul>
-          {ds.map((p) => (
-            <li key={p.id} className="border-b py-2 text-sm last:border-0">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span className="font-mono font-semibold">{p.soPhieu}</span>
-                <span className="tabular-nums">{ngayVn(p.ngay)}</span>
-                <span>{p.ncc ?? "Chưa ghi nhà cung cấp"}</span>
-                <span className="text-muted-foreground text-xs">{p.boi ?? ""}</span>
-                <span className={`rounded px-1.5 py-0.5 text-xs ${(NHAN_NHANH[p.nhanhTrangThai] ?? NHAN_NHANH.chua).mau}`}>
-                  {(NHAN_NHANH[p.nhanhTrangThai] ?? NHAN_NHANH.chua).nhan}
-                  {p.nhanhBillId ? ` #${p.nhanhBillId}` : ""}
-                </span>
-                {xemTien && <span className="ml-auto font-semibold tabular-nums">{formatMoney(p.giaTri)}</span>}
-                {laAdmin && ["chua", "loi"].includes(p.nhanhTrangThai) && (
-                  <Button size="sm" variant="outline" disabled={dang} onClick={() => setSuaGia(p)}>
-                    {p.thieuGia ? "Nhập giá" : "Sửa giá"}
-                  </Button>
-                )}
-                {laAdmin && ["chua", "loi"].includes(p.nhanhTrangThai) && (
-                  <Button
-                    size="sm"
-                    disabled={dang || p.thieuGia}
-                    title={p.thieuGia ? "Nhập đủ đơn giá trước khi đẩy" : undefined}
-                    onClick={() => {
-                      if (!window.confirm(`Đẩy phiếu ${p.soPhieu} sang Nhanh? Tồn trên Nhanh sẽ tăng. Sau khi đẩy, muốn sửa hay xoá phải làm tay trên Nhanh.`)) return;
-                      chay(() => dayPhieuNhanh(projectId, p.id), "Đã đẩy");
-                    }}
-                  >
-                    {dang ? <LoaderCircle className="size-4 animate-spin" /> : <CloudUpload className="size-4" />} Đẩy sang Nhanh
-                  </Button>
-                )}
-                {laAdmin && (
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    disabled={dang}
-                    className="text-destructive"
-                    aria-label={`Xoá phiếu ${p.soPhieu}`}
-                    onClick={() => {
-                      if (!window.confirm(`Xoá phiếu ${p.soPhieu}? Số đã cộng vào tồn CRM sẽ bị bỏ.${p.nhanhTrangThai === "chua" || p.nhanhTrangThai === "loi" ? "" : " Phiếu trên Nhanh KHÔNG bị xoá, phải xoá tay trên Nhanh."}`)) return;
-                      start(async () => {
-                        const r = await boPhieuNhap(projectId, p.id);
-                        if (!r.ok) return void toast.error(r.loi);
-                        toast.success("Đã xoá phiếu");
-                        router.refresh();
-                      });
-                    }}
-                  >
-                    <Trash2 className="size-4" />
-                  </Button>
-                )}
-              </div>
-              {p.nhanhLoi && <p className="text-destructive mt-1 text-xs">{p.nhanhLoi}</p>}
-              {laAdmin && ["chua_ro", "dang_day"].includes(p.nhanhTrangThai) && (
-                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
-                  <span className="text-muted-foreground">Đã kiểm tra trên Nhanh theo dấu [CRM:{p.soPhieu}]:</span>
-                  <Button size="sm" variant="outline" disabled={dang} onClick={() => chay(() => chotChuaRo(projectId, p.id, true), "Đã ghi: phiếu có trên Nhanh")}>Có phiếu trên Nhanh</Button>
-                  <Button size="sm" variant="outline" disabled={dang} onClick={() => chay(() => chotChuaRo(projectId, p.id, false), "Đã ghi: chưa có, có thể đẩy lại")}>Chưa có, cho đẩy lại</Button>
-                </div>
-              )}
-              <ul className="text-muted-foreground mt-1 space-y-0.5 text-xs">
-                {p.dong.map((d, i) => (
-                  <li key={i}>
-                    {d.ten ?? `SP #${d.pid}`} × {d.sl.toLocaleString("vi-VN")}
-                    {xemTien && d.donGia ? ` · đơn giá ${d.donGia.toLocaleString("vi-VN")}${d.tyLeCk ? ` · CK ${d.tyLeCk}%` : ""}` : ""}
-                  </li>
-                ))}
-              </ul>
-            </li>
-          ))}
-        </ul>
+        <div className="max-h-[70vh] overflow-auto rounded-md border">
+          <table className="w-full min-w-[820px] border-collapse text-sm tabular-nums">
+            <thead className="bg-muted sticky top-0 z-10 text-xs">
+              <tr className="[&>th]:border [&>th]:px-2 [&>th]:py-2 [&>th]:font-semibold">
+                <th className="text-left">Ngày hạch toán</th>
+                <th className="text-left">Số chứng từ</th>
+                <th className="text-left">Nhà cung cấp</th>
+                <th className="text-left">Diễn giải</th>
+                <th className="text-right">Số lượng</th>
+                {xemTien && <th className="text-right">Tổng tiền hàng</th>}
+                {xemTien && <th className="text-right">Tiền chiết khấu</th>}
+                {xemTien && <th className="text-right">Giá trị nhập kho</th>}
+                <th className="text-left">Người lập</th>
+                <th className="text-left">Nhanh</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ds.map((p) => (
+                <tr key={p.id} className="hover:bg-muted/50 [&>td]:border [&>td]:px-2 [&>td]:py-1.5">
+                  <td className="whitespace-nowrap">{ngayVn(p.ngay)}</td>
+                  <td className="whitespace-nowrap">
+                    <Link href={`/kho/phieu-nhap/${p.id}`} className="text-primary font-mono font-semibold hover:underline">
+                      {p.soPhieu}
+                    </Link>
+                    {xemTien && p.thieuGia && <span className="ml-1.5 rounded bg-amber-500/15 px-1 text-[10px] text-amber-700">thiếu giá</span>}
+                  </td>
+                  <td>{p.ncc ?? <span className="text-muted-foreground">—</span>}</td>
+                  <td className="max-w-[320px]">
+                    <span className="line-clamp-2">{p.dienGiai || p.dong.map((d) => d.ten ?? `SP #${d.pid}`).join(", ")}</span>
+                  </td>
+                  <td className="text-right">{so(slPhieu(p))}</td>
+                  {xemTien && <td className="text-right">{so(p.tongTien)}</td>}
+                  {xemTien && <td className="text-right">{so(p.tienCk)}</td>}
+                  {xemTien && <td className="text-right font-semibold">{so(p.giaTri)}</td>}
+                  <td className="text-muted-foreground text-xs">{p.boi ?? ""}</td>
+                  <td>
+                    <NhanNhanh p={p} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot className="bg-muted sticky bottom-0 font-semibold">
+              <tr className="[&>td]:border [&>td]:px-2 [&>td]:py-1.5">
+                <td colSpan={4}>Tổng</td>
+                <td className="text-right">{so(tong.sl)}</td>
+                {xemTien && <td className="text-right">{so(tong.tien)}</td>}
+                {xemTien && <td className="text-right">{so(tong.ck)}</td>}
+                {xemTien && <td className="text-right">{so(tong.tri)}</td>}
+                <td colSpan={2} />
+              </tr>
+            </tfoot>
+          </table>
+        </div>
       )}
-      {suaGia && <FormGia key={suaGia.id} projectId={projectId} phieu={suaGia} onDong={() => setSuaGia(null)} />}
       {mo && <FormPhieu projectId={projectId} sanPham={sanPham} xemTien={xemTien} mocNgay={mocNgay} homNay={homNay} onDong={() => setMo(false)} />}
     </section>
   );

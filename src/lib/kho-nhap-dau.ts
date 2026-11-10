@@ -78,32 +78,53 @@ export type PhieuNhapCrm = {
   tienCk: number;
   giaTri: number;
   boi: string | null;
+  /** Lúc lập phiếu (khác ngày hạch toán `ngay`). */
+  luc: string;
   nhanhTrangThai: string;
   nhanhBillId: number | null;
   nhanhLoi: string | null;
   thieuGia: boolean;
-  dong: { id: number; pid: number; ten: string | null; ma: string | null; sl: number; donGia: number; tyLeCk: number; tienCk: number; giaTri: number }[];
+  dong: { id: number; pid: number; ten: string | null; ma: string | null; dvt: string | null; sl: number; donGia: number; tyLeCk: number; tienCk: number; giaTri: number }[];
 };
 
-export async function dsPhieuNhap(khoa: string, gioiHan = 100): Promise<PhieuNhapCrm[]> {
+/** Lọc như danh sách chứng từ mua hàng (10/11/2026): khoảng ngày hạch toán, tìm số phiếu / NCC / diễn giải / mã hàng. */
+export type LocPhieu = { id?: number; tu?: string; den?: string; q?: string };
+
+export async function dsPhieuNhap(khoa: string, loc: LocPhieu = {}, gioiHan = 500): Promise<PhieuNhapCrm[]> {
+  const q = (loc.q ?? "").trim();
+  const dk = sql.join(
+    [
+      sql`f.khoa = ${khoa}`,
+      ...(loc.id ? [sql`f.id = ${loc.id}`] : []),
+      ...(loc.tu ? [sql`f.ngay >= ${loc.tu}::date`] : []),
+      ...(loc.den ? [sql`f.ngay <= ${loc.den}::date`] : []),
+      ...(q
+        ? [sql`(f.so_phieu ilike ${`%${q}%`} or f.ncc ilike ${`%${q}%`} or f.dien_giai ilike ${`%${q}%`} or exists (
+            select 1 from kho_phieu_nhap_dong d2 join nhanh_products p2 on p2.business_id = f.khoa and p2.nhanh_id = d2.nhanh_product_id
+            where d2.phieu_id = f.id and (p2.code ilike ${`%${q}%`} or p2.name ilike ${`%${q}%`})))`]
+        : []),
+    ],
+    sql` and `,
+  );
   const r = await db.execute<{
     id: number; so_phieu: string; ngay: string; ncc: string | null; nguoi_giao: string | null; nv_mua: string | null; dien_giai: string | null;
     tong_tien: string; tien_ck: string; gia_tri: string; boi: string | null; nhanh_trang_thai: string; nhanh_bill_id: string | null; nhanh_loi: string | null;
-    dong: { id: number; pid: number; ten: string | null; ma: string | null; sl: number; don_gia: number; ty_le_ck: number; tien_ck: number; gia_tri: number }[] | null;
+    dong: { id: number; pid: number; ten: string | null; ma: string | null; dvt: string | null; sl: number; don_gia: number; ty_le_ck: number; tien_ck: number; gia_tri: number }[] | null;
+    luc: string;
   }>(sql`
-    select f.id, f.so_phieu, to_char(f.ngay, 'YYYY-MM-DD') as ngay, f.ncc, f.nguoi_giao, f.nv_mua, f.dien_giai, f.tong_tien, f.tien_ck, f.gia_tri, u.display_name as boi, f.nhanh_trang_thai, f.nhanh_bill_id, f.nhanh_loi,
-      (select jsonb_agg(jsonb_build_object('id', d.id, 'pid', d.nhanh_product_id, 'ten', p.name, 'ma', p.code, 'sl', d.sl, 'don_gia', d.don_gia, 'ty_le_ck', d.ty_le_ck, 'tien_ck', d.tien_ck, 'gia_tri', d.gia_tri) order by d.id)
+    select f.id, f.so_phieu, to_char(f.ngay, 'YYYY-MM-DD') as ngay, f.ncc, f.nguoi_giao, f.nv_mua, f.dien_giai, f.tong_tien, f.tien_ck, f.gia_tri, u.display_name as boi, f.luc, f.nhanh_trang_thai, f.nhanh_bill_id, f.nhanh_loi,
+      (select jsonb_agg(jsonb_build_object('id', d.id, 'pid', d.nhanh_product_id, 'ten', p.name, 'ma', p.code, 'dvt', p.raw->'units'->>'name', 'sl', d.sl, 'don_gia', d.don_gia, 'ty_le_ck', d.ty_le_ck, 'tien_ck', d.tien_ck, 'gia_tri', d.gia_tri) order by d.id)
          from kho_phieu_nhap_dong d left join nhanh_products p on p.business_id = f.khoa and p.nhanh_id = d.nhanh_product_id
         where d.phieu_id = f.id) as dong
     from kho_phieu_nhap f left join users u on u.id = f.boi
-    where f.khoa = ${khoa}
+    where ${dk}
     order by f.ngay desc, f.id desc limit ${gioiHan}`);
   return r.rows.map((x) => ({
     id: Number(x.id), soPhieu: x.so_phieu, ngay: x.ngay, ncc: x.ncc, nguoiGiao: x.nguoi_giao, nvMua: x.nv_mua, dienGiai: x.dien_giai,
-    tongTien: Number(x.tong_tien) || 0, tienCk: Number(x.tien_ck) || 0, giaTri: Number(x.gia_tri) || 0, boi: x.boi,
+    tongTien: Number(x.tong_tien) || 0, tienCk: Number(x.tien_ck) || 0, giaTri: Number(x.gia_tri) || 0, boi: x.boi, luc: new Date(x.luc).toISOString(),
     nhanhTrangThai: x.nhanh_trang_thai, nhanhBillId: x.nhanh_bill_id == null ? null : Number(x.nhanh_bill_id), nhanhLoi: x.nhanh_loi,
     thieuGia: (x.dong ?? []).some((d) => !(Number(d.don_gia) > 0)),
-    dong: (x.dong ?? []).map((d) => ({ id: Number(d.id), pid: Number(d.pid), ten: d.ten, ma: d.ma, sl: Number(d.sl), donGia: Number(d.don_gia) || 0, tyLeCk: Number(d.ty_le_ck) || 0, tienCk: Number(d.tien_ck) || 0, giaTri: Number(d.gia_tri) || 0 })),
+    dong: (x.dong ?? []).map((d) => ({ id: Number(d.id), pid: Number(d.pid), ten: d.ten, ma: d.ma, dvt: d.dvt, sl: Number(d.sl), donGia: Number(d.don_gia) || 0, tyLeCk: Number(d.ty_le_ck) || 0, tienCk: Number(d.tien_ck) || 0, giaTri: Number(d.gia_tri) || 0 })),
   }));
 }
 
