@@ -591,30 +591,10 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
       carrierId: input.carrierId ?? null,
       carrierServiceId: input.carrierServiceId ?? null,
       customerNote,
-      // TÊN SALE LÊN ĐƠN — 05/08/2026, đội vận hành báo đơn về Nhanh "không có tên
-      // sale" nên phải dò tay từng đơn. Nhanh chỉ nhận `saleId` (một tài khoản dùng
-      // chung "Telesale" cho cả nhóm) và API v3 KHÔNG cho lấy danh sách nhân viên để
-      // map từng người sang id riêng — nên tên người lên đơn được ghép vào ghi chú nội
-      // bộ, chỗ này in ra trên đơn cho kho đọc. Ghi chú sale tự nhập vẫn giữ nguyên
-      // phía sau. (Có mã nhân viên Nhanh của từng người thì thay bằng saleId riêng.)
-      internalNote:
-        [
-          `Sale: ${user.displayName || user.username}`,
-          // CK đã giảm THẲNG vào giá SP; ghi rõ % ở đây cho kho/kế toán đối chiếu.
-          // Nói rõ TỔNG chiết khấu cho kho/kế toán đối chiếu — nay CK có thể đến từ
-          // % cả đơn, tiền cả đơn, và CK riêng của từng dòng nên chỉ ghi % là thiếu.
-          chietKhau > 0
-            ? "CK " +
-              [pct > 0 ? pct + "%" : null, ckTienDon > 0 ? ckTienDon.toLocaleString("vi-VN") + "đ" : null]
-                .filter(Boolean)
-                .join(" + ") +
-              (pct > 0 || ckTienDon > 0 ? " " : "") +
-              "(tổng -" + chietKhau.toLocaleString("vi-VN") + "đ)"
-            : null,
-          input.internalNote?.trim(),
-        ]
-          .filter(Boolean)
-          .join(" — ") || undefined,
+      // GHI CHÚ NỘI BỘ = ĐÚNG chữ sale gõ (chủ 10/11/2026: ô này chỉ để lệnh chuyển khoản và
+      // lưu ý đặc biệt cho kho đi đơn). Bỏ phần tự ghép "Sale: …" + "CK … (tổng -…)" có từ
+      // 05/08/2026 — người lên đơn vẫn lưu ở CRM (created_by), CK đã nằm ở dòng SP trên Nhanh.
+      internalNote: input.internalNote?.trim() || undefined,
       // Nhãn khách tính ở SERVER theo tỉnh/TP thật của đơn (Hà Nội = nội, còn lại =
       // tỉnh) — không tin client gửi lên.
       customerTag: customerTag(input.cityId ?? null, input.cityName ?? null, input.carrierId ?? null),

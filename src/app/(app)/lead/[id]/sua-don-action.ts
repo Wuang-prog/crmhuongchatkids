@@ -292,17 +292,8 @@ export async function suaDonHang(input: SuaDonInput): Promise<SuaDonResult> {
       carrierId: input.carrierId ?? null,
       carrierServiceId: input.carrierServiceId ?? null,
       customerNote: (input.customerNote ?? input.note)?.trim() || undefined,
-      internalNote:
-        [
-          `Sale: ${user.displayName || user.username}`,
-          chietKhau > 0
-            ? `CK (tổng -${chietKhau.toLocaleString("vi-VN")}đ)`
-            : null,
-          `Sửa đơn lúc ${new Date().toLocaleString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" }).slice(0, 16)}`,
-          input.internalNote?.trim(),
-        ]
-          .filter(Boolean)
-          .join(" — ") || undefined,
+      // Chỉ chữ sale gõ (chủ 10/11/2026) — không tự ghép tên sale / CK / giờ sửa.
+      internalNote: input.internalNote?.trim() || undefined,
       customerTag: customerTag(input.cityId, input.cityName ?? null, input.carrierId ?? null),
       productList: items.map((it, i) => ({
         name: it.name.trim() || (lead.product ?? "Sản phẩm"),

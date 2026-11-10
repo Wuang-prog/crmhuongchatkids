@@ -81,16 +81,12 @@ function tagIdsTheoNhan(tag: string | null | undefined): number[] {
 }
 
 /**
- * Ghi chú nội bộ gửi Nhanh = "[Nhãn] ghi chú". VẪN giữ để kho đọc nhanh; field Nhãn
- * thật (tagIds) đã set riêng ở info nên đội vận hành thấy đúng nhãn.
+ * Ghi chú nội bộ gửi Nhanh = ĐÚNG chữ sale gõ (chủ 10/11/2026: ô này chỉ để lệnh chuyển khoản
+ * và lưu ý đặc biệt cho kho). Không tự ghép "[Khách tỉnh]", "Sale: …", "CK …" nữa — nhãn đã
+ * đi field Nhãn thật (tagIds), chiết khấu đã có ở dòng SP.
  */
-function privateNote(input: {
-  internalNote?: string | null;
-  customerTag?: string | null;
-}): string {
-  const tag = input.customerTag?.trim();
-  const note = input.internalNote?.trim() ?? "";
-  return tag ? `[${tag}]${note ? ` ${note}` : ""}` : note;
+function privateNote(input: { internalNote?: string | null }): string {
+  return input.internalNote?.trim() ?? "";
 }
 
 /** Tổng khối lượng đơn (gram). 0 = không biết → không gửi, để Nhanh tự áp mặc định. */
