@@ -1,3 +1,4 @@
+import { gopNhan } from "@/lib/don-ctv-thuan";
 // ════════════════════════════════════════════════════════════════════════════
 // LỚP MAP PAYLOAD NHANH.VN — TẤT CẢ tên field Nhanh gom Ở ĐÂY (không rải rác trong
 // UI). UI chỉ làm việc với `NhanhOrderInput` (khái niệm CRM); đổi sang API v3 sau
@@ -50,6 +51,8 @@ export type NhanhOrderInput = {
   internalNote?: string | null; // ghi chú nội bộ → privateDescription (kèm tên sale)
   /** Nhãn khách: "Khách nội" (Hà Nội) | "Khách tỉnh" — kho/VC nhìn để chọn tuyến. */
   customerTag?: string | null;
+  /** Nhãn Nhanh thêm (id) — đơn CTV: nhãn "CTV" + "CTV <MÃ>" (lib/don-ctv.ts, 10/11/2026). */
+  extraTagIds?: number[];
   // v3: mỗi dòng cần id = productId thật trên Nhanh (từ picker mã SP → nhanh_products).
   productList: {
     name: string;
@@ -143,8 +146,8 @@ export function buildNhanhV3Payload(
       description: input.customerNote ?? "",
       privateDescription: privateNote(input),
       // NHÃN KHÁCH thật (Khách nội / Khách tỉnh) — sửa lỗi "Thiếu nhãn khách".
-      ...(tagIdsTheoNhan(input.customerTag).length
-        ? { tagIds: tagIdsTheoNhan(input.customerTag) }
+      ...(gopNhan(tagIdsTheoNhan(input.customerTag), input.extraTagIds).length
+        ? { tagIds: gopNhan(tagIdsTheoNhan(input.customerTag), input.extraTagIds) }
         : {}),
     },
     // MÃ ĐƠN CỦA CRM nằm ở channel.appOrderId (theo apidocs.nhanh.vn/v3/order/add).

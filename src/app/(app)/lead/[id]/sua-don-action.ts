@@ -11,6 +11,7 @@ import {
 } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { customerTag } from "@/lib/customer-tag";
+import { nhanCtvNhanh } from "@/lib/don-ctv";
 import { blockedWholesale } from "@/lib/wholesale";
 import { getMemberProjectIds } from "@/lib/api";
 import {
@@ -295,6 +296,8 @@ export async function suaDonHang(input: SuaDonInput): Promise<SuaDonResult> {
       // Chỉ chữ sale gõ (chủ 10/11/2026) — không tự ghép tên sale / CK / giờ sửa.
       internalNote: input.internalNote?.trim() || undefined,
       customerTag: customerTag(input.cityId, input.cityName ?? null, input.carrierId ?? null),
+      // Đơn CTV giữ nhãn CTV khi sửa (order/edit gửi lại cả tagIds — thiếu là Nhanh gỡ nhãn).
+      extraTagIds: don.maCtv ? await nhanCtvNhanh(cauHinhNhanh, don.maCtv) : [],
       productList: items.map((it, i) => ({
         name: it.name.trim() || (lead.product ?? "Sản phẩm"),
         quantity: it.quantity,

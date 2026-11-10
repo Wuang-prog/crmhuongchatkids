@@ -122,35 +122,76 @@ export type ThongKeDoiTac = {
   hoanHuy: number;
 };
 
+/** Đơn Nhanh tối thiểu để ghép với đơn web. `webLeadId` = đơn web gốc CRM ghi lúc lên đơn (migration 0112), null = chưa ghi. */
+export type DonNhanhGhep = { id: number; trangThai: string; tien: number; webLeadId?: number | null };
+export type DonWebGhep<D extends DonNhanhGhep = DonNhanhGhep> = {
+  leadId?: number;
+  maDoiTac: string | null;
+  loai: string;
+  luc: string;
+  tong: number;
+  huy?: unknown;
+  donNhanh: D[];
+};
+
+const huyHoan = (t: string) => t === "huy" || t === "tra_hang";
+
 /**
- * THỐNG KÊ THEO ĐỐI TÁC. Đơn Nhanh được ghép với đơn web theo SĐT và thời gian, nên một khách mua nhiều lần sẽ thấy nhiều đơn:
- * mỗi đơn web chỉ tính MỘT đơn Nhanh (đơn sớm nhất còn hiệu lực) và không đơn Nhanh nào bị tính hai lần, để doanh thu không bị thổi lên.
+ * GHÉP ĐƠN WEB CTV ↔ ĐƠN NHANH (10/11/2026 — chủ chốt: chỉ tính ĐƠN ĐẦU lên từ đơn web khách đặt qua link CTV).
+ * Mỗi đơn web chỉ lấy MỘT đơn Nhanh, không đơn Nhanh nào tính cho hai đơn web:
+ *   ① đơn CRM đã ghi đúng đơn web này (`webLeadId`) — ưu tiên đơn còn hiệu lực;
+ *   ② chưa có đơn nào ghi đơn web này (đơn lên thẳng trên Nhanh, hoặc lên trước 10/11/2026) → đơn sớm nhất cùng SĐT
+ *      sau lúc đặt mà chưa thuộc đơn web nào, ưu tiên đơn còn hiệu lực.
+ * Trả Map: vị trí đơn web trong `ds` → đơn Nhanh được tính (không có = chưa lên đơn).
  */
-export function thongKeDoiTac(
-  ds: { maDoiTac: string | null; loai: string; luc: string; tong: number; huy?: unknown; donNhanh: { id: number; trangThai: string; tien: number }[] }[],
-): ThongKeDoiTac[] {
-  const theoMa = new Map<string, ThongKeDoiTac>();
+export function ghepDonCtv<D extends DonNhanhGhep>(ds: DonWebGhep<D>[]): Map<number, D> {
+  const kq = new Map<number, D>();
   const daDung = new Set<number>();
-  for (const d of [...ds].sort((a, b) => a.luc.localeCompare(b.luc))) {
-    if (!d.maDoiTac || d.loai === "callback" || d.huy) continue;
+  const thuTu = ds.map((d, i) => ({ d, i })).sort((a, b) => a.d.luc.localeCompare(b.d.luc));
+  const hopLe = ({ d }: { d: DonWebGhep<D> }) => d.maDoiTac && d.loai !== "callback" && !d.huy;
+  // Lượt 1: đơn đã ghi đúng đơn web — giữ trước để lượt 2 không lấy mất.
+  for (const x of thuTu.filter(hopLe)) {
+    const cua = x.d.donNhanh.filter((n) => x.d.leadId != null && n.webLeadId === x.d.leadId && !daDung.has(n.id));
+    const don = cua.find((n) => !huyHoan(n.trangThai)) ?? cua[0];
+    if (don) {
+      kq.set(x.i, don);
+      daDung.add(don.id);
+    }
+  }
+  for (const x of thuTu.filter(hopLe)) {
+    if (kq.has(x.i)) continue;
+    const conLai = x.d.donNhanh.filter((n) => n.webLeadId == null && !daDung.has(n.id));
+    const don = conLai.find((n) => !huyHoan(n.trangThai)) ?? conLai[0];
+    if (don) {
+      kq.set(x.i, don);
+      daDung.add(don.id);
+    }
+  }
+  return kq;
+}
+
+/**
+ * THỐNG KÊ THEO ĐỐI TÁC / CTV. Đơn Nhanh chọn bằng `ghepDonCtv` — một khách mua nhiều lần không thổi doanh thu.
+ * Doanh thu tính lương = tiền hàng đơn GIAO THÀNH CÔNG (chủ chốt 10/11/2026).
+ */
+export function thongKeDoiTac(ds: DonWebGhep[]): ThongKeDoiTac[] {
+  const theoMa = new Map<string, ThongKeDoiTac>();
+  const ghep = ghepDonCtv(ds);
+  ds.forEach((d, i) => {
+    if (!d.maDoiTac || d.loai === "callback" || d.huy) return;
     const t = theoMa.get(d.maDoiTac) ?? { ma: d.maDoiTac, soDon: 0, giaTriWeb: 0, doanhThuDaGiao: 0, chuaLen: 0, dangXuLy: 0, daGiao: 0, hoanHuy: 0 };
     theoMa.set(d.maDoiTac, t);
     t.soDon++;
     t.giaTriWeb += d.tong;
-    const conLai = d.donNhanh.filter((x) => !daDung.has(x.id));
-    const don = conLai.find((x) => x.trangThai !== "huy") ?? conLai[0];
-    if (!don) {
-      t.chuaLen++;
-      continue;
-    }
-    daDung.add(don.id);
-    if (don.trangThai === "da_giao") {
+    const don = ghep.get(i);
+    if (!don) t.chuaLen++;
+    else if (don.trangThai === "da_giao") {
       t.daGiao++;
       t.doanhThuDaGiao += don.tien;
-    } else if (don.trangThai === "huy" || don.trangThai === "tra_hang") t.hoanHuy++;
+    } else if (huyHoan(don.trangThai)) t.hoanHuy++;
     else t.dangXuLy++;
-  }
-  return [...theoMa.values()].sort((a, b) => b.soDon - a.soDon);
+  });
+  return [...theoMa.values()].sort((a, b) => b.doanhThuDaGiao - a.doanhThuDaGiao || b.soDon - a.soDon || a.ma.localeCompare(b.ma));
 }
 
 /** Dòng tổng cuối bảng đối tác. */

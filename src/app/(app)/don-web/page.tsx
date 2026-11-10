@@ -105,7 +105,12 @@ export default async function DonWebPage({ searchParams }: { searchParams: Promi
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="font-heading text-sm font-semibold">Doanh thu theo mã đối tác</h2>
-            <p className="text-muted-foreground text-xs">{ky.label} · tính theo ngày khách đặt trên web</p>
+            <p className="text-muted-foreground text-xs">
+              {ky.label} · tính theo ngày khách đặt trên web ·{" "}
+              <Link href="/doanh-thu-ctv" className="text-primary hover:underline">
+                Chi tiết từng đơn + Excel tính lương CTV →
+              </Link>
+            </p>
           </div>
           <PeriodFilter period={ky.key} from={sp.from} to={sp.to} giuThem={{ doiTac: doiTac || undefined }} />
         </div>

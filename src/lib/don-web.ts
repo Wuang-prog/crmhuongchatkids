@@ -13,7 +13,7 @@ import { docGhiChuDonWeb } from "@/lib/don-web-thuan";
 // web = kết quả xử lý (trạng thái Nhanh).
 // ════════════════════════════════════════════════════════════════════════════
 
-export type DonNhanhCuaWeb = { id: number; ma: string; trangThai: string; maTt: number | null; tien: number; luc: string };
+export type DonNhanhCuaWeb = { id: number; ma: string; trangThai: string; maTt: number | null; tien: number; luc: string; webLeadId: number | null };
 
 export type DongDonWeb = {
   leadId: number;
@@ -71,11 +71,17 @@ export async function dsDonWeb(projectId: number, opts: { q?: string; doiTac?: s
            (select a.content from lead_activities a where a.lead_id = l.id and a.type = 'note' and a.content like '🌐%'
              order by a.created_at limit 1) as ghi_chu,
            (select jsonb_agg(jsonb_build_object('id', s.id, 'ma', s.nhanh_order_id, 'trangThai', s.status::text,
-                     'maTt', s.nhanh_trang_thai, 'tien', ${tienHangDonSql("s")}, 'luc', s.created_at) order by s.created_at)
-              from shipping_orders s join leads o on o.id = s.lead_id
-              where o.project_id = l.project_id and s.is_mock = false and s.nhanh_order_id is not null
-                and right(regexp_replace(coalesce(o.phone, ''), '[^0-9]', '', 'g'), 9) = right(regexp_replace(coalesce(l.phone, ''), '[^0-9]', '', 'g'), 9)
-                and s.created_at >= l.created_at - interval '1 hour') as don
+                     'maTt', s.nhanh_trang_thai, 'tien', ${tienHangDonSql("s")}, 'luc', s.created_at, 'webLeadId', s.web_lead_id) order by s.created_at)
+              from shipping_orders s
+              -- Hai nhánh (đo 10/11/2026: gộp bằng OR thì Postgres bỏ chỉ mục SĐT, 25ms → 3,4s): đơn cùng SĐT lên sau lúc đặt web
+              -- + đơn CRM đã ghi đúng đơn web này (web_lead_id, migration 0112 — kể cả khi sale sửa SĐT lúc lên đơn).
+              where s.id in (
+                select s2.id from shipping_orders s2 join leads o on o.id = s2.lead_id
+                where o.project_id = l.project_id and s2.is_mock = false and s2.nhanh_order_id is not null
+                  and right(regexp_replace(coalesce(o.phone, ''), '[^0-9]', '', 'g'), 9) = right(regexp_replace(coalesce(l.phone, ''), '[^0-9]', '', 'g'), 9)
+                  and s2.created_at >= l.created_at - interval '1 hour'
+                union
+                select s3.id from shipping_orders s3 where s3.web_lead_id = l.id and s3.is_mock = false and s3.nhanh_order_id is not null)) as don
     from leads l
     join leads p on p.id = coalesce(l.gop_vao, l.id)
     left join users ua on ua.id = p.assigned_to
@@ -108,7 +114,7 @@ export async function dsDonWeb(projectId: number, opts: { q?: string; doiTac?: s
       ghiChu: x.ghi_chu,
       trangThaiKhach: x.status,
       phuTrach: x.phu_trach,
-      donNhanh: (x.don ?? []).map((d) => ({ ...d, id: Number(d.id), tien: Number(d.tien) || 0, maTt: d.maTt == null ? null : Number(d.maTt) })),
+      donNhanh: (x.don ?? []).map((d) => ({ ...d, id: Number(d.id), tien: Number(d.tien) || 0, maTt: d.maTt == null ? null : Number(d.maTt), webLeadId: d.webLeadId == null ? null : Number(d.webLeadId) })),
     };
   });
 }

@@ -14,6 +14,7 @@ import {
 } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { customerTag } from "@/lib/customer-tag";
+import { donWebCtvChoDon, nhanCtvNhanh } from "@/lib/don-ctv";
 import { blockedWholesale } from "@/lib/wholesale";
 import { laKhachNhanPage } from "@/lib/scope";
 import { getMemberProjectIds } from "@/lib/api";
@@ -561,6 +562,15 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
       }
     }
 
+    // ĐƠN CTV (10/11/2026): khách đặt web qua link CTV mà đơn web đó chưa có đơn Nhanh còn hiệu lực → đây là đơn đầu, tính cho CTV.
+    // Ghi mã vào vận đơn + gắn nhãn CTV trên Nhanh (nhãn chưa tạo trên Nhanh thì đơn vẫn lên, chỉ thiếu nhãn).
+    const ctv = await donWebCtvChoDon(lead.projectId, mobile).catch((e) => {
+      console.error(`${tag} không đọc được đơn web CTV`, e);
+      return null;
+    });
+    const nhanCtv = ctv ? await nhanCtvNhanh(cauHinhNhanh, ctv.ma) : [];
+    if (ctv) console.info(`${tag} đơn CTV ${ctv.ma} (đơn web lead ${ctv.webLeadId}) nhãn=${nhanCtv.join(",") || "chưa có"}`);
+
     console.info(
       `${tag} calling Nhanh appOrderId=${appOrderId} cod=${cod} goods=${goods} ship=${shipFee} deposit=${deposit}`,
     );
@@ -598,6 +608,7 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
       // Nhãn khách tính ở SERVER theo tỉnh/TP thật của đơn (Hà Nội = nội, còn lại =
       // tỉnh) — không tin client gửi lên.
       customerTag: customerTag(input.cityId ?? null, input.cityName ?? null, input.carrierId ?? null),
+      extraTagIds: nhanCtv,
       // productList: khách mua NHIỀU mã → mỗi dòng riêng (Nhanh trừ kho đúng từng mã).
       // 1 mã (hoặc client cũ) → giữ đường gộp 1 dòng: giá = TRỌN goods, qty 1.
       // Cả 2 nhánh gửi NGUYÊN GIÁ + `discount` (tiền CK cả dòng) để trên Nhanh hiện đúng
@@ -711,6 +722,8 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
       rawRequest: result.rawRequest as object,
       rawResponse: result.rawResponse as object,
       createdBy: user.id,
+      maCtv: ctv?.ma ?? null,
+      webLeadId: ctv?.webLeadId ?? null,
     });
 
     // ĐƠN TÁI MUA: ghi doanh thu trong CÙNG giao dịch với vận đơn. Cùng một lần bấm

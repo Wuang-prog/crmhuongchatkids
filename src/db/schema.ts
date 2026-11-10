@@ -425,6 +425,9 @@ export const shippingOrders = pgTable(
     }),
     /** MÃ trạng thái gốc Nhanh (54…74 — lib/nhanh-trang-thai.ts), migration 0081. */
     nhanhTrangThai: integer("nhanh_trang_thai"),
+    /** Đơn CTV (migration 0112): mã CTV + hồ sơ đơn web gốc — chỉ đơn ĐẦU lên từ đơn web qua link CTV (lib/don-ctv.ts). */
+    maCtv: text("ma_ctv"),
+    webLeadId: integer("web_lead_id"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

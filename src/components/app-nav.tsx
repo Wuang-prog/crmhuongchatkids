@@ -48,6 +48,7 @@ import {
   UserSquare2,
   Gift,
   Store,
+  Handshake,
   FilePlus2,
   Banknote,
   ShieldAlert,
@@ -154,6 +155,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/reports/monthly", label: "Doanh số", Icon: ChartColumn },
         // 05/10/2026 — doanh thu Shopee (đơn sàn kéo từ Nhanh), nguồn tách riêng.
         { href: "/doanh-thu-shopee", label: "Doanh thu Shopee", Icon: Store },
+        // 10/11/2026 — đơn web qua link CTV, doanh thu tính lương (lib/doanh-thu-ctv.ts).
+        { href: "/doanh-thu-ctv", label: "Doanh thu CTV", Icon: Handshake },
         // 25/09/2026 — chủ: "tag riêng Sale" + "tab marketing-chi phí".
         { href: "/sale", label: "Sale & CSKH", Icon: Contact },
         // 02/10/2026 — hồ sơ từng nhân viên: doanh thu theo kỳ, hoạt động từng ngày, hiệu quả chăm.
@@ -236,6 +239,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/reports/monthly", label: "Doanh số", Icon: ChartColumn },
         // 05/10/2026 — doanh thu Shopee (đơn sàn kéo từ Nhanh), nguồn tách riêng.
         { href: "/doanh-thu-shopee", label: "Doanh thu Shopee", Icon: Store },
+        // 10/11/2026 — đơn web qua link CTV, doanh thu tính lương (lib/doanh-thu-ctv.ts).
+        { href: "/doanh-thu-ctv", label: "Doanh thu CTV", Icon: Handshake },
         { href: "/sale", label: "Sale & CSKH", Icon: Contact },
         // 02/10/2026 — hồ sơ từng nhân viên: doanh thu theo kỳ, hoạt động từng ngày, hiệu quả chăm.
         { href: "/ho-so-sale", label: "Hồ sơ Sale", Icon: UserSquare2 },
@@ -358,6 +363,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/reports/monthly", label: "Doanh số", Icon: ChartColumn },
         // 05/10/2026 — doanh thu Shopee (đơn sàn kéo từ Nhanh), nguồn tách riêng.
         { href: "/doanh-thu-shopee", label: "Doanh thu Shopee", Icon: Store },
+        // 10/11/2026 — đơn web qua link CTV, doanh thu tính lương (lib/doanh-thu-ctv.ts).
+        { href: "/doanh-thu-ctv", label: "Doanh thu CTV", Icon: Handshake },
         { href: "/sales", label: "Bán hàng", Icon: ShoppingCart },
         { href: "/reconcile", label: "COD · đơn hàng", Icon: HandCoins },
         // 10/10/2026 — hoàn tiền: Sale gửi → Kho → Kế toán → Admin chi trả.
