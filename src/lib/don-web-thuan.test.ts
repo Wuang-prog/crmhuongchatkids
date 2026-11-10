@@ -90,6 +90,10 @@ describe("thống kê theo đối tác", () => {
     expect(t).toEqual({ ma: "A", soDon: 4, giaTriWeb: 2000, doanhThuDaGiao: 300, chuaLen: 1, dangXuLy: 1, daGiao: 1, hoanHuy: 1 });
   });
 
+  it("đơn đã hủy trong CRM không tính", () => {
+    expect(thongKeDoiTac([{ ...dong("A", "1", [don(1, "da_giao", 300)]), huy: { lyDo: "Đặt thử" } }])).toEqual([]);
+  });
+
   it("bỏ đơn không có đối tác và khách xin gọi lại", () => {
     expect(thongKeDoiTac([dong(null, "1"), dong("A", "2", [], "callback")])).toEqual([]);
   });

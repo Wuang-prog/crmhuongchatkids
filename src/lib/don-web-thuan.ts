@@ -127,12 +127,12 @@ export type ThongKeDoiTac = {
  * mỗi đơn web chỉ tính MỘT đơn Nhanh (đơn sớm nhất còn hiệu lực) và không đơn Nhanh nào bị tính hai lần, để doanh thu không bị thổi lên.
  */
 export function thongKeDoiTac(
-  ds: { maDoiTac: string | null; loai: string; luc: string; tong: number; donNhanh: { id: number; trangThai: string; tien: number }[] }[],
+  ds: { maDoiTac: string | null; loai: string; luc: string; tong: number; huy?: unknown; donNhanh: { id: number; trangThai: string; tien: number }[] }[],
 ): ThongKeDoiTac[] {
   const theoMa = new Map<string, ThongKeDoiTac>();
   const daDung = new Set<number>();
   for (const d of [...ds].sort((a, b) => a.luc.localeCompare(b.luc))) {
-    if (!d.maDoiTac || d.loai === "callback") continue;
+    if (!d.maDoiTac || d.loai === "callback" || d.huy) continue;
     const t = theoMa.get(d.maDoiTac) ?? { ma: d.maDoiTac, soDon: 0, giaTriWeb: 0, doanhThuDaGiao: 0, chuaLen: 0, dangXuLy: 0, daGiao: 0, hoanHuy: 0 };
     theoMa.set(d.maDoiTac, t);
     t.soDon++;

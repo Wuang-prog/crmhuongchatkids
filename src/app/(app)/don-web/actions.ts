@@ -5,6 +5,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { adminAudit, leadActivities, leads } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
+import { getProjectRole } from "@/lib/scope";
 import { normPhone } from "@/lib/nhanh-sync-utils";
 import { isValidVnPhone } from "@/lib/lead-quality";
 import { deleteLeads } from "@/app/(app)/leads/delete-actions";
@@ -188,4 +189,61 @@ export async function xoaDonWeb(leadId: number, lyDoVao: string): Promise<KetQua
   });
   revalidatePath("/don-web");
   return { ok: true, daXoaHan: false };
+}
+
+// ═════════════════════════════════════════════════
+// HỦY ĐƠN WEB (10/11/2026 — chủ: "phần đơn web, thêm một mục hủy đơn", chọn admin + quản lý). Ghi
+// `source_meta.web_huy` {luc, boi, ten, lyDo}: đơn sang mục "Đã hủy", không tính "Chưa xử lý", giá trị web,
+// doanh thu đối tác. Khôi phục = bỏ trường đó. Không đổi trạng thái khách, KHÔNG đụng đơn Nhanh.
+// ═════════════════════════════════════════════════
+
+async function quanLyDonWeb(leadId: number) {
+  const u = await requireUser();
+  const g = await layDonWeb(leadId);
+  if (!g) return { loi: "Không thấy đơn website." as const };
+  const vt = await getProjectRole(u, g.lead.projectId);
+  if (vt !== "admin" && vt !== "ql" && vt !== "project_admin") return { loi: "Chỉ admin và quản lý được hủy đơn website." as const };
+  return { u, ...g };
+}
+
+export async function huyDonWeb(leadId: number, lyDoVao: string): Promise<KetQua> {
+  const q = await quanLyDonWeb(leadId);
+  if ("loi" in q) return { ok: false, loi: q.loi! };
+  const lyDo = chuoi(lyDoVao, 300);
+  if (!lyDo) return { ok: false, loi: "Chọn hoặc ghi lý do hủy." };
+  if (q.meta.web_huy) return { ok: true };
+  await db.transaction(async (tx) => {
+    await tx
+      .update(leads)
+      .set({ sourceMeta: { ...q.meta, web_huy: { luc: new Date().toISOString(), boi: q.u.id, ten: q.u.displayName, lyDo } } })
+      .where(eq(leads.id, q.lead.id));
+    // Ghi ở hồ sơ chính: khách cũ thì đơn web là dòng phụ, người chăm xem hồ sơ chính.
+    await tx.insert(leadActivities).values({
+      leadId: q.lead.gopVao ?? q.lead.id,
+      userId: q.u.id,
+      type: "note",
+      content: `Hủy đơn web ${q.don.ma} — ${lyDo}`,
+    });
+  });
+  revalidatePath("/don-web");
+  return { ok: true };
+}
+
+export async function khoiPhucDonWeb(leadId: number): Promise<KetQua> {
+  const q = await quanLyDonWeb(leadId);
+  if ("loi" in q) return { ok: false, loi: q.loi! };
+  if (!q.meta.web_huy) return { ok: true };
+  const conLai = { ...q.meta };
+  delete conLai.web_huy;
+  await db.transaction(async (tx) => {
+    await tx.update(leads).set({ sourceMeta: conLai }).where(eq(leads.id, q.lead.id));
+    await tx.insert(leadActivities).values({
+      leadId: q.lead.gopVao ?? q.lead.id,
+      userId: q.u.id,
+      type: "note",
+      content: `Khôi phục đơn web ${q.don.ma} (bỏ hủy).`,
+    });
+  });
+  revalidatePath("/don-web");
+  return { ok: true };
 }

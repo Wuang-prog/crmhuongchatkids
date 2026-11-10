@@ -17,15 +17,18 @@ import { thongKeDoiTac, tongThongKeDoiTac, type ThongKeDoiTac, vanBanCopyDonWeb 
 import { laMaDoiTac } from "@/lib/web-ket-noi";
 import { SuaXoaDonWeb } from "./sua-xoa-don-web";
 import { NutCopyDon } from "./nut-copy-don";
+import { NutHuyDonWeb, NutKhoiPhucDonWeb } from "./huy-don-web";
 
 export const metadata = { title: "Đơn website · Hương Chất Kids - CRM" };
 
-type Loc = "tat_ca" | "chua" | "da_len" | "goi_lai";
+type Loc = "tat_ca" | "chua" | "da_len" | "goi_lai" | "da_huy";
 
 const daLen = (d: DongDonWeb) => d.donNhanh.some((x) => x.trangThai !== "huy");
 const goiLai = (d: DongDonWeb) => d.loai === "callback";
 /** Khách đã bị đánh dấu Bỏ (đơn thử, khách huỷ) — không còn là việc chờ xử lý. */
 const daBo = (d: DongDonWeb) => d.trangThaiKhach === "bo";
+/** Đã hủy trong CRM (10/11/2026): chỉ hiện ở mục "Đã hủy", không tính vào số liệu. */
+const daHuy = (d: DongDonWeb) => d.huy != null;
 
 /**
  * ĐƠN WEBSITE (15/10/2026 — chủ: "kéo phần đơn website ra 1 tab riêng và hiển thị hết các đơn
@@ -38,7 +41,7 @@ export default async function DonWebPage({ searchParams }: { searchParams: Promi
   const { projects, project } = await getSelectedProject(user);
   if (projects.length === 0 || !project) return <NoProject coTheTao={user.role === "admin"} />;
   const sp = await searchParams;
-  const loc: Loc = sp.loc === "chua" || sp.loc === "da_len" || sp.loc === "goi_lai" ? sp.loc : "tat_ca";
+  const loc: Loc = sp.loc === "chua" || sp.loc === "da_len" || sp.loc === "goi_lai" || sp.loc === "da_huy" ? sp.loc : "tat_ca";
   const q = (sp.q ?? "").trim();
   const doiTac = laMaDoiTac(sp.doiTac) ? sp.doiTac : "";
   // Kỳ chỉ áp cho doanh thu đối tác, và cho danh sách khi đang xem một đối tác. Danh sách chung vẫn hiện đủ để không sót đơn chờ xử lý cũ.
@@ -54,12 +57,15 @@ export default async function DonWebPage({ searchParams }: { searchParams: Promi
   const giuKy = { ...(sp.period ? { period: sp.period } : {}), ...(sp.from ? { from: sp.from } : {}), ...(sp.to ? { to: sp.to } : {}) };
   const hrefMa = (ma: string) => `/don-web?${new URLSearchParams({ ...giuKy, ...(ma ? { doiTac: ma } : {}) })}`;
 
-  const datHang = ds.filter((d) => !goiLai(d));
+  const conHieuLuc = ds.filter((d) => !daHuy(d));
+  const dsHuy = ds.filter(daHuy);
+  const datHang = conHieuLuc.filter((d) => !goiLai(d));
+  const goiLaiDs = conHieuLuc.filter(goiLai);
   const daLenDs = datHang.filter(daLen);
   const chua = datHang.filter((d) => !daLen(d) && !daBo(d));
   const soBo = datHang.filter((d) => !daLen(d) && daBo(d)).length;
   const tongTien = datHang.reduce((t, d) => t + d.tong, 0);
-  const hien = loc === "chua" ? chua : loc === "da_len" ? daLenDs : loc === "goi_lai" ? ds.filter(goiLai) : ds;
+  const hien = loc === "chua" ? chua : loc === "da_len" ? daLenDs : loc === "goi_lai" ? goiLaiDs : loc === "da_huy" ? dsHuy : conHieuLuc;
   const href = (l: Loc) => `/don-web?${new URLSearchParams({ ...(l !== "tat_ca" ? { loc: l } : {}), ...(q ? { q } : {}), ...(doiTac ? { doiTac } : {}), ...giuKy })}`;
 
   return (
@@ -67,7 +73,7 @@ export default async function DonWebPage({ searchParams }: { searchParams: Promi
       <PageHeader icon={Globe} title="Đơn website" description={`${project.name} · mọi đơn từ huongchatkids.vn đổ về CRM`} />
 
       <div className="hc-stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile icon={ShoppingCart} tone="primary" accent label="Đơn đặt hàng web" count={datHang.length} sub={`${ds.length - datHang.length} khách xin gọi lại`} />
+        <StatTile icon={ShoppingCart} tone="primary" accent label="Đơn đặt hàng web" count={datHang.length} sub={`${goiLaiDs.length} khách xin gọi lại`} />
         <StatTile icon={Wallet} tone="green" label="Tổng giá trị đơn web" value={formatMoney(tongTien)} sub="theo tổng web báo" />
         <StatTile icon={PackageCheck} label="Đã lên đơn Nhanh" count={daLenDs.length} sub={datHang.length ? `${Math.round((daLenDs.length / datHang.length) * 100)}% đơn web` : "—"} />
         <StatTile icon={PhoneCall} tone="red" label="Chưa xử lý" count={chua.length} sub={`chưa có đơn Nhanh${soBo ? ` · ${soBo} đơn đã bỏ` : ""}`} />
@@ -76,10 +82,11 @@ export default async function DonWebPage({ searchParams }: { searchParams: Promi
       <form className="hc-panel flex flex-wrap items-center gap-2 p-2" action="/don-web">
         {(
           [
-            ["tat_ca", `Tất cả (${ds.length})`],
+            ["tat_ca", `Tất cả (${conHieuLuc.length})`],
             ["chua", `Chưa xử lý (${chua.length})`],
             ["da_len", `Đã lên đơn (${daLenDs.length})`],
-            ["goi_lai", `Xin gọi lại (${ds.length - datHang.length})`],
+            ["goi_lai", `Xin gọi lại (${goiLaiDs.length})`],
+            ["da_huy", `Đã hủy (${dsHuy.length})`],
           ] as [Loc, string][]
         ).map(([v, n]) => (
           <Link key={v} href={href(v)} className={cn("rounded-md border px-2.5 py-1 text-xs font-medium", loc === v ? "border-primary bg-primary/10 text-primary" : "hover:bg-muted/50")}>
@@ -182,7 +189,14 @@ function TheDonWeb({ d, laAdmin }: { d: DongDonWeb; laAdmin: boolean }) {
   const ct = d.chiTiet && (d.chiTiet.sanPham.length || d.chiTiet.tong) ? d.chiTiet : null;
   const tt = STATUS_META[d.trangThaiKhach as LeadStatusValue];
   return (
-    <li className={cn("hc-panel space-y-2 p-3 text-sm", !goiLai(d) && !daLen(d) && !daBo(d) && "border-amber-500/50", daBo(d) && "opacity-60")}>
+    <li className={cn("hc-panel space-y-2 p-3 text-sm", !daHuy(d) && !goiLai(d) && !daLen(d) && !daBo(d) && "border-amber-500/50", (daBo(d) || daHuy(d)) && "opacity-70")}>
+      {d.huy && (
+        <p className="bg-destructive/10 text-destructive rounded px-2 py-1 text-xs">
+          Đã hủy{d.huy.lyDo ? ` — ${d.huy.lyDo}` : ""}
+          {d.huy.ten ? ` · ${d.huy.ten}` : ""}
+          {d.huy.luc ? ` · ${formatDateTime(d.huy.luc)}` : ""}
+        </p>
+      )}
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="font-mono text-xs">{d.ma || "—"}</p>
@@ -232,7 +246,7 @@ function TheDonWeb({ d, laAdmin }: { d: DongDonWeb; laAdmin: boolean }) {
           {tt?.label ?? d.trangThaiKhach}
         </span>
         <span className="text-muted-foreground">{d.phuTrach ? `· ${d.phuTrach}` : "· chưa chia"}</span>
-        {d.donNhanh.length === 0 && !goiLai(d) && !daBo(d) && <span className="font-medium text-amber-700 dark:text-amber-300">· chưa lên đơn Nhanh</span>}
+        {d.donNhanh.length === 0 && !goiLai(d) && !daBo(d) && !daHuy(d) && <span className="font-medium text-amber-700 dark:text-amber-300">· chưa lên đơn Nhanh</span>}
         {d.donNhanh.map((x) => (
           <Link key={x.id} href={`/tinh-trang-don/${x.id}`} className="bg-muted rounded px-1.5 py-0.5 hover:underline">
             #{x.ma} · {tenTrangThaiNhanh(x.maTt) ?? x.trangThai} · {formatMoney(x.tien)}
@@ -243,6 +257,7 @@ function TheDonWeb({ d, laAdmin }: { d: DongDonWeb; laAdmin: boolean }) {
       <div className="flex flex-wrap items-center gap-1.5 text-xs">
         <NutZalo phone={d.sdt} className="size-auto h-7 rounded-md px-2.5 text-xs pointer-coarse:size-auto pointer-coarse:h-9" />
         {!goiLai(d) && <NutCopyDon noiDung={vanBanCopyDonWeb(d)} />}
+        {daHuy(d) ? <NutKhoiPhucDonWeb leadId={d.leadId} ma={d.ma} /> : <NutHuyDonWeb leadId={d.leadId} ma={d.ma} />}
         {laAdmin && d.chiTiet && (
           <SuaXoaDonWeb leadId={d.leadId} don={d.chiTiet} coDon={d.donNhanh.length > 0 || d.trangThaiKhach === "chot" || d.trangThaiKhach === "len_don"} />
         )}

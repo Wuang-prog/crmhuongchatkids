@@ -21,6 +21,8 @@ export type DongDonWeb = {
   hoSoId: number;
   ma: string;
   maDoiTac: string | null;
+  /** Đơn đã hủy trong CRM (tab Đơn website), null nếu chưa. */
+  huy: { luc: string; ten: string | null; lyDo: string } | null;
   loai: string;
   luc: string;
   ten: string;
@@ -33,6 +35,12 @@ export type DongDonWeb = {
   phuTrach: string | null;
   donNhanh: DonNhanhCuaWeb[];
 };
+
+function docHuy(v: unknown): DongDonWeb["huy"] {
+  if (!v || typeof v !== "object") return null;
+  const h = v as Record<string, unknown>;
+  return { luc: String(h.luc ?? ""), ten: typeof h.ten === "string" ? h.ten : null, lyDo: String(h.lyDo ?? "") };
+}
 
 export async function dsDonWeb(projectId: number, opts: { q?: string; doiTac?: string; tu?: Date; den?: Date } = {}): Promise<DongDonWeb[]> {
   const q = (opts.q ?? "").trim();
@@ -89,6 +97,7 @@ export async function dsDonWeb(projectId: number, opts: { q?: string; doiTac?: s
       hoSoId: Number(x.ho_so),
       ma,
       maDoiTac: x.ma_doi_tac,
+      huy: docHuy(m.web_huy),
       loai,
       luc,
       ten: x.name,
