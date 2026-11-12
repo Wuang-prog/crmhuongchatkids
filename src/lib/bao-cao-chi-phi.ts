@@ -3,7 +3,8 @@ import type { User } from "@/db/schema";
 import { docGiaVonPhanTram, docSoChiPhi, tongChiPhiKy, type DongChiPhi } from "@/lib/chi-phi";
 import { laChiPhiPr, tinhTaiChinh, type KetQuaTaiChinh, type TongChiPhi } from "@/lib/tai-chinh";
 import { xemGiaVon } from "@/lib/quyen-tai-chinh";
-import { pageCuaDong, PAGE_KIDS, PAGE_MOMMY, PAGE_WEB, tongTheoLoai } from "@/lib/chi-phi-page";
+import { pageCuaDong, PAGE_KBHC, PAGE_KIDS, PAGE_MOMMY, PAGE_WEB, tongTheoLoai } from "@/lib/chi-phi-page";
+import { PAGE_GOP_CU } from "@/lib/tai-chinh";
 import type { ChiTieuMeta } from "@/lib/chi-tieu-meta";
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -40,10 +41,13 @@ export async function baoCaoChiPhi(projectId: number, tu: string, den: string, u
   const metaTuLay = !meta.ok ? null : !page ? meta.spend : page === PAGE_WEB ? 0 : (meta.theoPage[page] ?? 0);
   const tong: TongChiPhi = page ? { adsMeta: metaTuLay, theoLoai: tongTheoLoai(so) } : tongJob;
   const kq = tinhTaiChinh({ doanhThu: 0, giaVonPhanTram: giaVon, chiPhi: tong });
-  const metaTheoPage = [PAGE_KIDS, PAGE_MOMMY, null].map((p) => ({
-    page: p,
-    nhapTay: soDu.filter((r) => r.loai === "ads_meta" && (r.nguonPage ?? null) === p).reduce((t, r) => t + r.soTien, 0),
-    tuLay: meta.ok ? (meta.theoPage[p ?? ""] ?? 0) : null,
-  }));
+  const metaTheoPage = [PAGE_KIDS, PAGE_MOMMY, PAGE_KBHC, PAGE_GOP_CU, null]
+    .map((p) => ({
+      page: p,
+      nhapTay: soDu.filter((r) => r.loai === "ads_meta" && (r.nguonPage ?? null) === p).reduce((t, r) => t + r.soTien, 0),
+      tuLay: meta.ok ? (p === PAGE_GOP_CU ? 0 : (meta.theoPage[p ?? ""] ?? 0)) : null,
+    }))
+    // Dòng "Kids + Mommy (cũ)" chỉ hiện khi sổ kỳ này còn khoản chưa tách.
+    .filter((x) => x.page !== PAGE_GOP_CU || x.nhapTay > 0);
   return { so, soDu, tong, kq, meta, metaTuLay, metaTheoPage, giaVon, day, tongXem: day ? kq.tongChiPhi : kq.chiPhiPr };
 }

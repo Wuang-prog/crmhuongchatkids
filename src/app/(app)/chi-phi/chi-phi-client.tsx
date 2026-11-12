@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { canChonPage, LOAI_CHI_PHI, PAGE_CHI_PHI, PAGE_FB, type LoaiChiPhi } from "@/lib/tai-chinh";
 import { docSoTien } from "@/lib/doc-so-tien";
 import { formatMoney } from "@/lib/format";
-import { luuGiaVon, themChiPhi, xoaChiPhi } from "./actions";
+import { doiPageChiPhi, luuGiaVon, themChiPhi, xoaChiPhi } from "./actions";
 
 const oNhap =
   "border-input bg-card h-9 w-full rounded-lg border px-2 text-sm outline-none focus:border-ring focus:ring-3 focus:ring-ring/30 pointer-coarse:h-11";
@@ -174,5 +174,38 @@ export function NutXoaChiPhi({ projectId, id, moTa }: { projectId: number; id: n
     >
       {pending ? <LoaderCircle className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" aria-hidden />}
     </button>
+  );
+}
+
+/** Đổi page một khoản đã nhập (13/11/2026 — phân lại các khoản "Kids - Mommy" cũ). */
+export function ChonPageChiPhi({ projectId, id, loai, page }: { projectId: number; id: number; loai: string; page: string | null }) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const ds: readonly string[] = loai === "ads_meta" ? PAGE_FB : PAGE_CHI_PHI;
+  const cu = !!page && !ds.includes(page);
+  return (
+    <select
+      aria-label="Đổi page"
+      disabled={pending}
+      value={page ?? ""}
+      className={`border-input bg-card h-7 max-w-[11rem] rounded-md border px-1 text-xs disabled:opacity-50 pointer-coarse:h-9 ${cu ? "border-amber-500/60 text-amber-700 dark:text-amber-300" : ""}`}
+      onChange={(e) =>
+        startTransition(async () => {
+          const r = await doiPageChiPhi({ projectId, id, nguonPage: e.target.value });
+          if (r.ok) {
+            toast.success("Đã đổi page");
+            router.refresh();
+          } else toast.error(r.error);
+        })
+      }
+    >
+      {cu && <option value={page ?? ""}>Kids + Mommy (cũ) — chọn lại</option>}
+      {loai !== "ads_meta" && <option value="">{loai === "ads_web" ? "Website (mặc định)" : "Chung"}</option>}
+      {ds.map((p) => (
+        <option key={p} value={p}>
+          {p}
+        </option>
+      ))}
+    </select>
   );
 }

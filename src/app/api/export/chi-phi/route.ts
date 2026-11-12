@@ -9,7 +9,7 @@ import { getMemberProjectIds, jsonError, requireApiUser } from "@/lib/api";
 import { resolvePeriod } from "@/lib/format";
 import { kyThanhNgay } from "@/lib/chi-phi";
 import { baoCaoChiPhi } from "@/lib/bao-cao-chi-phi";
-import { bangLoaiPage, COT_PAGE, docLocPage, pageCuaDong, PAGE_WEB } from "@/lib/chi-phi-page";
+import { bangLoaiPage, docLocPage, nhanPage, pageCuaDong, PAGE_WEB } from "@/lib/chi-phi-page";
 import { LOAI_CHI_PHI, nhanLoaiChiPhi } from "@/lib/tai-chinh";
 import { taoExcelNhieuSheet, type SheetExcel } from "@/lib/xuat-excel";
 
@@ -54,16 +54,16 @@ export async function GET(req: NextRequest) {
         [],
         ["QUẢNG CÁO META / FACEBOOK THEO PAGE"],
         ["Page", "Nhập tay (sổ)", "Meta tự lấy", "Tính vào chi phí"],
-        ...bc.metaTheoPage.map((x) => [x.page ?? "Chưa chọn page", x.nhapTay, x.tuLay, metaTay ? x.nhapTay : (x.tuLay ?? 0)]),
-        ["Meta tự lấy chia page theo tên campaign: KBHC = Kids by HC, HCMAB = Kids - Mommy."],
+        ...bc.metaTheoPage.map((x) => [x.page ? nhanPage(x.page) : "Chưa chọn page", x.nhapTay, x.tuLay, metaTay ? x.nhapTay : (x.tuLay ?? 0)]),
+        ["Meta tự lấy chia page theo tên campaign: KBHC = Kids by HC, HCMAB = Mommy And Baby."],
       ],
     };
-    const bang = bangLoaiPage(bc.soDu);
+    const { cot: COT_PAGE, dong: bang } = bangLoaiPage(bc.soDu);
     const theoPage: SheetExcel = {
       ten: "Theo page",
       tieuDe: [...dau("SỔ NHẬP TAY THEO PAGE"), "Quảng cáo Web chưa chọn page tính vào Website."],
-      header: ["Loại", ...COT_PAGE.map((p) => p ?? "Chung"), "Tổng"],
-      kieuCot: ["chu", "tien", "tien", "tien", "tien", "tien"],
+      header: ["Loại", ...COT_PAGE.map((p) => nhanPage(p)), "Tổng"],
+      kieuCot: ["chu", ...COT_PAGE.map(() => "tien" as const), "tien"],
       rows: [
         ...bang.map((d) => [d.nhan, ...d.theoPage, d.tong]),
         ["TỔNG", ...COT_PAGE.map((_, i) => bang.reduce((t, d) => t + d.theoPage[i], 0)), bang.reduce((t, d) => t + d.tong, 0)],
@@ -79,7 +79,7 @@ export async function GET(req: NextRequest) {
           ngayVn(r.ngay),
           nhanLoaiChiPhi(r.loai),
           LOAI_CHI_PHI.find((l) => l.loai === r.loai)?.nhom === "pr" ? "PR" : "Vận hành",
-          pageCuaDong(r) ?? "Chung",
+          nhanPage(pageCuaDong(r)),
           r.ghiChu ?? "",
           r.nguoiNhap ?? "",
           r.soTien,

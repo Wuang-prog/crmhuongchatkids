@@ -6,14 +6,14 @@ import { getSelectedProject, requireRolePage } from "@/lib/scope";
 import { formatMoney, resolvePeriod, vnDateString } from "@/lib/format";
 import { kyThanhNgay } from "@/lib/chi-phi";
 import { baoCaoChiPhi } from "@/lib/bao-cao-chi-phi";
-import { bangLoaiPage, COT_PAGE, docLocPage, LOC_PAGE, pageCuaDong, PAGE_WEB } from "@/lib/chi-phi-page";
+import { bangLoaiPage, docLocPage, LOC_PAGE, nhanPage, pageCuaDong, PAGE_WEB } from "@/lib/chi-phi-page";
 import { LOAI_CHI_PHI } from "@/lib/tai-chinh";
 import { PageHeader } from "@/components/page-header";
 import { PeriodFilter } from "@/components/period-filter";
 import { StatTile } from "@/components/stat-tile";
 import { NoProject } from "@/components/no-project";
 import { Button } from "@/components/ui/button";
-import { ChiPhiForm, GiaVonForm, NutXoaChiPhi } from "./chi-phi-client";
+import { ChiPhiForm, ChonPageChiPhi, GiaVonForm, NutXoaChiPhi } from "./chi-phi-client";
 import { laVanPhong } from "@/lib/vai-tro";
 import { cn } from "@/lib/utils";
 
@@ -53,7 +53,8 @@ export default async function ChiPhiPage({ searchParams }: { searchParams: Promi
   const giuKy = { ...(sp.period ? { period: sp.period } : {}), ...(sp.from ? { from: sp.from } : {}), ...(sp.to ? { to: sp.to } : {}) };
   const hrefPage = (k: string | null) => `/chi-phi?${new URLSearchParams({ ...giuKy, ...(k ? { page: k } : {}) })}`;
   const excel = `/api/export/chi-phi?${new URLSearchParams({ project: String(project.id), ...giuKy, ...(loc ? { page: loc.khoa } : {}) })}`;
-  const bang = bangLoaiPage(bc.soDu);
+  const { cot: COT_PAGE, dong: bang } = bangLoaiPage(bc.soDu);
+  const conCu = bc.soDu.filter((r) => r.nguonPage === "Kids - Mommy").length;
 
   const dongLoai = [
     ...(loc?.page === PAGE_WEB
@@ -90,7 +91,7 @@ export default async function ChiPhiPage({ searchParams }: { searchParams: Promi
 
       <div className="hc-panel flex flex-wrap items-center gap-1.5 p-2">
         <span className="text-muted-foreground mr-1 text-xs">Lọc theo page:</span>
-        {[null, ...LOC_PAGE].map((x) => (
+        {[null, ...LOC_PAGE.filter((x) => x.khoa !== "gop_cu" || conCu > 0 || loc?.khoa === "gop_cu")].map((x) => (
           <Link
             key={x?.khoa ?? "tat-ca"}
             href={hrefPage(x?.khoa ?? null)}
@@ -100,7 +101,7 @@ export default async function ChiPhiPage({ searchParams }: { searchParams: Promi
               (loc?.khoa ?? null) === (x?.khoa ?? null) ? "border-primary bg-primary/10 text-primary" : "hover:bg-muted/50",
             )}
           >
-            {x ? `${x.nhan} (${x.page})` : "Tất cả"}
+            {x ? x.nhan : "Tất cả"}
           </Link>
         ))}
       </div>
@@ -144,7 +145,7 @@ export default async function ChiPhiPage({ searchParams }: { searchParams: Promi
               <tbody>
                 {bc.metaTheoPage.map((x) => (
                   <tr key={x.page ?? "chung"} className="border-border/60 border-b last:border-b-0">
-                    <td className="py-1.5 pr-2">{x.page ?? <span className="text-muted-foreground">Chưa chọn page</span>}</td>
+                    <td className="py-1.5 pr-2">{x.page ? nhanPage(x.page) : <span className="text-muted-foreground">Chưa chọn page</span>}</td>
                     <td className="py-1.5 pr-2 text-right">{tien(x.nhapTay)}</td>
                     <td className="py-1.5 pr-2 text-right">{x.tuLay == null ? <span className="text-muted-foreground">không lấy được</span> : tien(x.tuLay)}</td>
                     <td className="py-1.5 text-right font-semibold">{tien(metaTay ? x.nhapTay : (x.tuLay ?? 0))}</td>
@@ -155,7 +156,7 @@ export default async function ChiPhiPage({ searchParams }: { searchParams: Promi
           </div>
           <p className="text-muted-foreground mt-1.5 text-xs">
             Có nhập tay Quảng cáo Meta trong kỳ thì tính theo sổ, số tự lấy chỉ để đối chiếu. Meta tự lấy chia page theo tên campaign: KBHC = Kids by HC,
-            HCMAB = Kids - Mommy.
+            HCMAB = Mommy And Baby (camp của Hương Chất Kids chưa có tiền tố riêng → Chưa chọn page).
           </p>
           {!meta.ok && <p className="text-accent-warm mt-1 text-xs">{meta.loi}</p>}
         </section>
@@ -198,7 +199,7 @@ export default async function ChiPhiPage({ searchParams }: { searchParams: Promi
                       <th className="py-1.5 pr-2 text-left font-medium">Loại</th>
                       {COT_PAGE.map((p) => (
                         <th key={p ?? "chung"} className="py-1.5 pr-2 text-right font-medium">
-                          {p ?? "Chung"}
+                          {nhanPage(p)}
                         </th>
                       ))}
                       <th className="py-1.5 text-right font-medium">Tổng</th>
@@ -280,7 +281,13 @@ export default async function ChiPhiPage({ searchParams }: { searchParams: Promi
                   <tr key={r.id} className="border-border/60 border-b last:border-b-0">
                     <td className="py-1.5 pr-2 tabular-nums">{ngayVn(r.ngay)}</td>
                     <td className="py-1.5 pr-2">{LOAI_CHI_PHI.find((l) => l.loai === r.loai)?.nhan ?? r.loai}</td>
-                    <td className="py-1.5 pr-2">{pageCuaDong(r) ?? <span className="text-muted-foreground">Chung</span>}</td>
+                    <td className="py-1.5 pr-2">
+                      {!chiXem && (!laMarketing || r.nguoiNhapId === user.id) ? (
+                        <ChonPageChiPhi projectId={project.id} id={r.id} loai={r.loai} page={r.nguonPage} />
+                      ) : (
+                        nhanPage(pageCuaDong(r))
+                      )}
+                    </td>
                     <td className="text-muted-foreground py-1.5 pr-2">{r.ghiChu ?? ""}</td>
                     <td className="text-muted-foreground py-1.5 pr-2 text-xs">{r.nguoiNhap ?? ""}</td>
                     <td className="py-1.5 pr-2 text-right font-medium tabular-nums">{formatMoney(r.soTien)}</td>

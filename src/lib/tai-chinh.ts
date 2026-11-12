@@ -40,9 +40,16 @@ export const LOAI_CHI_PHI: { loai: LoaiChiPhi; nhan: string; nhom: "pr" | "van_h
  * NGUỒN PAGE của khoản chi (16/10/2026 — chủ: "thêm nguồn page nào Kids - Mommy hay Kids by HC").
  * Bắt buộc với chi phí PR (ads, KOL); vận hành được để "Chung".
  */
-export const PAGE_CHI_PHI = ["Kids - Mommy", "Kids by HC", "Website"] as const;
-/** Page Facebook — quảng cáo Meta chỉ chọn một trong hai (12/11/2026: thêm "Website" cho ads Web / chi phí web). */
-export const PAGE_FB = ["Kids - Mommy", "Kids by HC"] as const;
+/**
+ * 13/11/2026 — chủ: "Kids - Mommy tách riêng ra". Job HCMAB có 3 page Facebook (channel_accounts): Hương Chất Kids (nguồn Nhanh KT),
+ * Hương Chất - Mommy And Baby (KM), Kids by Hương Chất. Giá trị cũ "Kids - Mommy" (gộp 2 page đầu) vẫn đọc được — PAGE_GOP_CU — nhưng
+ * không chọn được cho khoản mới; admin / QL đổi page từng khoản cũ ở sổ.
+ */
+export const PAGE_CHI_PHI = ["Hương Chất Kids", "Mommy And Baby", "Kids by HC", "Website"] as const;
+/** Page Facebook — quảng cáo Meta chỉ chọn một trong ba (12/11/2026: thêm "Website" cho ads Web / chi phí web). */
+export const PAGE_FB = ["Hương Chất Kids", "Mommy And Baby", "Kids by HC"] as const;
+/** Giá trị cũ trước 13/11/2026, gộp Hương Chất Kids + Mommy And Baby. */
+export const PAGE_GOP_CU = "Kids - Mommy";
 
 /** Page hợp lệ cho loại chi phí: Meta phải là page Facebook; loại khác chọn page nào cũng được hoặc để trống. */
 export function pageHopLe(loai: string, page: string): boolean {

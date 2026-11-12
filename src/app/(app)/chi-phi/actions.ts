@@ -53,8 +53,8 @@ export async function themChiPhi(input: {
   if (q.chiPr && !laChiPhiPr(input.loai))
     return { ok: false, error: "Bạn chỉ nhập được chi phí quảng cáo / KOL (chi phí vận hành: admin)." };
   const nguonPage = (input.nguonPage ?? "").trim();
-  if (!nguonPage && canChonPage(input.loai)) return { ok: false, error: "Chọn nguồn page (Kids - Mommy / Kids by HC)." };
-  if (!pageHopLe(input.loai, nguonPage)) return { ok: false, error: input.loai === "ads_meta" ? "Quảng cáo Meta chọn page Kids - Mommy hoặc Kids by HC." : "Nguồn page không hợp lệ." };
+  if (!nguonPage && canChonPage(input.loai)) return { ok: false, error: "Chọn page Facebook (Hương Chất Kids / Mommy And Baby / Kids by HC)." };
+  if (!pageHopLe(input.loai, nguonPage)) return { ok: false, error: input.loai === "ads_meta" ? "Quảng cáo Meta chọn page Hương Chất Kids, Mommy And Baby hoặc Kids by HC." : "Nguồn page không hợp lệ." };
   // Nhận cả "1,5tr", "900k", "2 tỷ" như ô mục tiêu tháng.
   const soTien = docSoTien(input.soTien ?? "");
   if (soTien == null || !Number.isInteger(soTien) || soTien <= 0)
@@ -96,6 +96,26 @@ export async function xoaChiPhi(input: { projectId: number; id: number }): Promi
   if (!xoa.length) return { ok: false, error: q.laMarketing ? "Chỉ xoá được khoản chính bạn nhập." : "Không thấy khoản chi." };
   revalidatePath("/chi-phi");
   revalidatePath("/dashboard");
+  return { ok: true };
+}
+
+/**
+ * ĐỔI PAGE MỘT KHOẢN ĐÃ NHẬP (13/11/2026 — chủ tách "Kids - Mommy" thành Hương Chất Kids / Mommy And Baby; khoản cũ phải phân lại
+ * tay). Cùng quyền với xoá: marketing chỉ khoản mình nhập, QL chỉ khoản PR. Không đổi số tiền / ngày / loại.
+ */
+export async function doiPageChiPhi(input: { projectId: number; id: number; nguonPage: string }): Promise<KetQua> {
+  const projectId = Number(input.projectId);
+  const q = await kiemQuyen(projectId, true);
+  if ("error" in q) return { ok: false, error: q.error };
+  const dong = await db.query.chiPhi.findFirst({ where: and(eq(chiPhi.id, Number(input.id)), eq(chiPhi.projectId, projectId)) });
+  if (!dong) return { ok: false, error: "Không thấy khoản chi." };
+  if (q.laMarketing && dong.nguoiNhap !== q.userId) return { ok: false, error: "Chỉ đổi được khoản chính bạn nhập." };
+  if (q.chiPr && !laChiPhiPr(dong.loai)) return { ok: false, error: "Bạn chỉ sửa được chi phí quảng cáo / KOL." };
+  const page = (input.nguonPage ?? "").trim();
+  if (!page && canChonPage(dong.loai)) return { ok: false, error: "Quảng cáo Meta phải có page." };
+  if (!pageHopLe(dong.loai, page)) return { ok: false, error: "Page không hợp lệ cho loại chi phí này." };
+  await db.update(chiPhi).set({ nguonPage: page || null }).where(eq(chiPhi.id, dong.id));
+  revalidatePath("/chi-phi");
   return { ok: true };
 }
 
