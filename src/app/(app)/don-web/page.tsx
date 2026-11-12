@@ -13,15 +13,17 @@ import { StatTile } from "@/components/stat-tile";
 import { EmptyState } from "@/components/empty-state";
 import { cn } from "@/lib/utils";
 import { NutZalo } from "@/components/nut-zalo";
-import { thongKeDoiTac, tongThongKeDoiTac, type ThongKeDoiTac, vanBanCopyDonWeb } from "@/lib/don-web-thuan";
+import { chuaPhanHoi, nhanLienHe, thongKeDoiTac, tongThongKeDoiTac, type ThongKeDoiTac, vanBanCopyDonWeb } from "@/lib/don-web-thuan";
 import { laMaDoiTac } from "@/lib/web-ket-noi";
 import { SuaXoaDonWeb } from "./sua-xoa-don-web";
 import { NutCopyDon } from "./nut-copy-don";
 import { NutHuyDonWeb, NutKhoiPhucDonWeb } from "./huy-don-web";
+import { LienHeDonWeb, mauLienHe } from "./lien-he-don-web";
 
 export const metadata = { title: "Đơn website · Hương Chất Kids - CRM" };
 
-type Loc = "tat_ca" | "chua" | "da_len" | "goi_lai" | "da_huy";
+type Loc = "tat_ca" | "chua" | "da_len" | "goi_lai" | "da_huy" | "chua_phan_hoi" | "knm" | "thue_bao" | "xac_nhan";
+const LOC: Loc[] = ["tat_ca", "chua", "da_len", "goi_lai", "da_huy", "chua_phan_hoi", "knm", "thue_bao", "xac_nhan"];
 
 const daLen = (d: DongDonWeb) => d.donNhanh.some((x) => x.trangThai !== "huy");
 const goiLai = (d: DongDonWeb) => d.loai === "callback";
@@ -41,7 +43,7 @@ export default async function DonWebPage({ searchParams }: { searchParams: Promi
   const { projects, project } = await getSelectedProject(user);
   if (projects.length === 0 || !project) return <NoProject coTheTao={user.role === "admin"} />;
   const sp = await searchParams;
-  const loc: Loc = sp.loc === "chua" || sp.loc === "da_len" || sp.loc === "goi_lai" || sp.loc === "da_huy" ? sp.loc : "tat_ca";
+  const loc: Loc = LOC.includes(sp.loc as Loc) ? (sp.loc as Loc) : "tat_ca";
   const q = (sp.q ?? "").trim();
   const doiTac = laMaDoiTac(sp.doiTac) ? sp.doiTac : "";
   // Kỳ chỉ áp cho doanh thu đối tác, và cho danh sách khi đang xem một đối tác. Danh sách chung vẫn hiện đủ để không sót đơn chờ xử lý cũ.
@@ -65,7 +67,17 @@ export default async function DonWebPage({ searchParams }: { searchParams: Promi
   const chua = datHang.filter((d) => !daLen(d) && !daBo(d));
   const soBo = datHang.filter((d) => !daLen(d) && daBo(d)).length;
   const tongTien = datHang.reduce((t, d) => t + d.tong, 0);
-  const hien = loc === "chua" ? chua : loc === "da_len" ? daLenDs : loc === "goi_lai" ? goiLaiDs : loc === "da_huy" ? dsHuy : conHieuLuc;
+  // Kết quả gọi (12/11/2026). "Chưa phản hồi" = lần ghi gần nhất KNM / Thuê bao, gọi lâu nhất lên đầu để chăm tiếp.
+  const chuaPh = conHieuLuc.filter((d) => chuaPhanHoi(d.lienHe)).sort((a, b) => a.lienHe!.luc.localeCompare(b.lienHe!.luc));
+  const theoKq = (kq: string) => conHieuLuc.filter((d) => d.lienHe?.kq === kq);
+  const hien =
+    loc === "chua" ? chua
+    : loc === "da_len" ? daLenDs
+    : loc === "goi_lai" ? goiLaiDs
+    : loc === "da_huy" ? dsHuy
+    : loc === "chua_phan_hoi" ? chuaPh
+    : loc === "knm" || loc === "thue_bao" || loc === "xac_nhan" ? theoKq(loc)
+    : conHieuLuc;
   const href = (l: Loc) => `/don-web?${new URLSearchParams({ ...(l !== "tat_ca" ? { loc: l } : {}), ...(q ? { q } : {}), ...(doiTac ? { doiTac } : {}), ...giuKy })}`;
 
   return (
@@ -87,9 +99,21 @@ export default async function DonWebPage({ searchParams }: { searchParams: Promi
             ["da_len", `Đã lên đơn (${daLenDs.length})`],
             ["goi_lai", `Xin gọi lại (${goiLaiDs.length})`],
             ["da_huy", `Đã hủy (${dsHuy.length})`],
+            ["chua_phan_hoi", `Chưa phản hồi (${chuaPh.length})`],
+            ["knm", `KNM (${theoKq("knm").length})`],
+            ["thue_bao", `Thuê bao (${theoKq("thue_bao").length})`],
+            ["xac_nhan", `Đã xác nhận (${theoKq("xac_nhan").length})`],
           ] as [Loc, string][]
         ).map(([v, n]) => (
-          <Link key={v} href={href(v)} className={cn("rounded-md border px-2.5 py-1 text-xs font-medium", loc === v ? "border-primary bg-primary/10 text-primary" : "hover:bg-muted/50")}>
+          <Link
+            key={v}
+            href={href(v)}
+            className={cn(
+              "rounded-md border px-2.5 py-1 text-xs font-medium",
+              v === "chua_phan_hoi" && "border-amber-500/50",
+              loc === v ? "border-primary bg-primary/10 text-primary" : "hover:bg-muted/50",
+            )}
+          >
             {n}
           </Link>
         ))}
@@ -211,6 +235,16 @@ function TheDonWeb({ d, laAdmin }: { d: DongDonWeb; laAdmin: boolean }) {
           <span className="text-muted-foreground tabular-nums">· {d.sdt}</span>
           <p className="text-muted-foreground text-xs">Đặt lúc {formatDateTime(d.luc)}</p>
           {d.maDoiTac && <p className="text-primary text-xs font-medium">Nguồn: Đối tác – {d.maDoiTac}</p>}
+          {d.lienHe && (
+            <p className="mt-0.5 text-xs">
+              <span className={cn("rounded px-1.5 py-0.5 font-medium", mauLienHe(d.lienHe.kq))}>{nhanLienHe(d.lienHe)}</span>
+              <span className="text-muted-foreground">
+                {" "}
+                · {formatDateTime(d.lienHe.luc)}
+                {d.lienHe.ten ? ` · ${d.lienHe.ten}` : ""}
+              </span>
+            </p>
+          )}
         </div>
         <div className="shrink-0 text-right">
           {goiLai(d) ? (
@@ -258,6 +292,7 @@ function TheDonWeb({ d, laAdmin }: { d: DongDonWeb; laAdmin: boolean }) {
           </Link>
         ))}
       </div>
+      {!daHuy(d) && <LienHeDonWeb leadId={d.leadId} ma={d.ma} lienHe={d.lienHe} />}
       {/* 04/11/2026 — chủ: thêm nút Zalo nhắn trực tiếp cho khách + copy chi tiết đơn. */}
       <div className="flex flex-wrap items-center gap-1.5 text-xs">
         <NutZalo phone={d.sdt} className="size-auto h-7 rounded-md px-2.5 text-xs pointer-coarse:size-auto pointer-coarse:h-9" />

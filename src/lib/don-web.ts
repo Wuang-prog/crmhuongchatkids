@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import type { DonWeb } from "@/lib/web-ket-noi";
 import { tienHangDonSql } from "@/lib/tien-hang-don";
-import { docGhiChuDonWeb } from "@/lib/don-web-thuan";
+import { docGhiChuDonWeb, docLienHe, type LienHeDonWeb } from "@/lib/don-web-thuan";
 
 // ════════════════════════════════════════════════════════════════════════════
 // ĐƠN WEBSITE (15/10/2026 — chủ: "kéo cho tôi phần đơn website ra 1 tab riêng và hiển thị hết các
@@ -23,6 +23,8 @@ export type DongDonWeb = {
   maDoiTac: string | null;
   /** Đơn đã hủy trong CRM (tab Đơn website), null nếu chưa. */
   huy: { luc: string; ten: string | null; lyDo: string } | null;
+  /** Kết quả gọi gần nhất (KNM / Thuê bao / Xác nhận — 12/11/2026), null = chưa ghi. */
+  lienHe: LienHeDonWeb | null;
   loai: string;
   luc: string;
   ten: string;
@@ -104,6 +106,7 @@ export async function dsDonWeb(projectId: number, opts: { q?: string; doiTac?: s
       ma,
       maDoiTac: x.ma_doi_tac,
       huy: docHuy(m.web_huy),
+      lienHe: docLienHe(m.web_lien_he),
       loai,
       luc,
       ten: x.name,

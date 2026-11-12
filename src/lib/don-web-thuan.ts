@@ -210,3 +210,44 @@ export function tongThongKeDoiTac(ds: ThongKeDoiTac[]): ThongKeDoiTac {
     { ma: "Tổng", soDon: 0, giaTriWeb: 0, doanhThuDaGiao: 0, chuaLen: 0, dangXuLy: 0, daGiao: 0, hoanHuy: 0 },
   );
 }
+
+// ═════════════════════════════════════════════════
+// GHI KẾT QUẢ GỌI ĐƠN WEB (12/11/2026 — chủ: "từng đơn cho thêm các note: KNM, Thuê bao, Xác nhận và có bộ lọc để lọc ra các
+// đơn khách chưa phản hồi để chăm sóc tiếp"). Lưu ở `source_meta.web_lien_he`; "chưa phản hồi" = lần ghi gần nhất là KNM / Thuê bao.
+// ═════════════════════════════════════════════════
+
+export const KQ_LIEN_HE = { knm: "KNM", thue_bao: "Thuê bao", xac_nhan: "Xác nhận" } as const;
+export type KqLienHe = keyof typeof KQ_LIEN_HE;
+export const laKqLienHe = (v: unknown): v is KqLienHe => typeof v === "string" && v in KQ_LIEN_HE;
+
+export type LanLienHe = { kq: KqLienHe; luc: string; ten: string | null };
+/** `soLan` = số lần gọi không được liên tiếp tính tới lần gần nhất (KNM + Thuê bao), 0 khi đã xác nhận. */
+export type LienHeDonWeb = LanLienHe & { soLan: number; lichSu: LanLienHe[] };
+
+const khongDuoc = (k: KqLienHe) => k !== "xac_nhan";
+
+/** Thêm một lần gọi. Giữ 20 lần gần nhất. */
+export function themLanLienHe(cu: LienHeDonWeb | null, lan: LanLienHe): LienHeDonWeb {
+  const lichSu = [...(cu?.lichSu ?? []), lan].slice(-20);
+  let soLan = 0;
+  for (let i = lichSu.length - 1; i >= 0 && khongDuoc(lichSu[i].kq); i--) soLan++;
+  return { ...lan, soLan, lichSu };
+}
+
+/** Đọc lại từ jsonb; dữ liệu lạ → null. */
+export function docLienHe(v: unknown): LienHeDonWeb | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  if (!laKqLienHe(o.kq)) return null;
+  const lichSu = (Array.isArray(o.lichSu) ? o.lichSu : [])
+    .filter((x): x is Record<string, unknown> => !!x && typeof x === "object" && laKqLienHe((x as Record<string, unknown>).kq))
+    .map((x) => ({ kq: x.kq as KqLienHe, luc: String(x.luc ?? ""), ten: typeof x.ten === "string" ? x.ten : null }));
+  return { kq: o.kq, luc: String(o.luc ?? ""), ten: typeof o.ten === "string" ? o.ten : null, soLan: Number(o.soLan) || 0, lichSu };
+}
+
+/** Nhãn ngắn: "KNM lần 2", "Thuê bao", "Xác nhận". */
+export function nhanLienHe(l: Pick<LienHeDonWeb, "kq" | "soLan">): string {
+  return khongDuoc(l.kq) && l.soLan > 1 ? `${KQ_LIEN_HE[l.kq]} lần ${l.soLan}` : KQ_LIEN_HE[l.kq];
+}
+
+export const chuaPhanHoi = (l: LienHeDonWeb | null) => !!l && khongDuoc(l.kq);

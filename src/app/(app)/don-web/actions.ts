@@ -11,7 +11,7 @@ import { isValidVnPhone } from "@/lib/lead-quality";
 import { deleteLeads } from "@/app/(app)/leads/delete-actions";
 import { coDauVetTien } from "@/lib/khach-an-db";
 import { tenKhachWeb, type DonWeb } from "@/lib/web-ket-noi";
-import { docGhiChuDonWeb, tinhTongDonWeb } from "@/lib/don-web-thuan";
+import { docGhiChuDonWeb, docLienHe, laKqLienHe, nhanLienHe, themLanLienHe, tinhTongDonWeb } from "@/lib/don-web-thuan";
 
 // ════════════════════════════════════════════════════════════════════════════
 // ADMIN SỬA / XÓA ĐƠN WEBSITE (15/10/2026 — chủ: "cho admin quyền sửa và xóa đơn trong phần đơn
@@ -247,3 +247,40 @@ export async function khoiPhucDonWeb(leadId: number): Promise<KetQua> {
   revalidatePath("/don-web");
   return { ok: true };
 }
+
+// ═════════════════════════════════════════════════
+// GHI KẾT QUẢ GỌI (12/11/2026 — chủ: "từng đơn cho thêm các note: KNM, Thuê bao, Xác nhận và có bộ lọc"). Ai vào được tab Đơn website
+// (admin / quản lý) đều ghi được. `kq = null` = bỏ lần ghi gần nhất (bấm nhầm). Mỗi lần ghi một dòng nhật ký ở hồ sơ chính.
+// ═════════════════════════════════════════════════
+
+export async function ghiLienHeDonWeb(leadId: number, kq: string | null): Promise<KetQua> {
+  const u = await requireUser();
+  const g = await layDonWeb(leadId);
+  if (!g) return { ok: false, loi: "Không thấy đơn website." };
+  const vt = await getProjectRole(u, g.lead.projectId);
+  if (vt !== "admin" && vt !== "ql" && vt !== "project_admin") return { ok: false, loi: "Bạn không có quyền ghi đơn website này." };
+  if (kq !== null && !laKqLienHe(kq)) return { ok: false, loi: "Kết quả không hợp lệ." };
+  const cu = docLienHe(g.meta.web_lien_he);
+  let moi: ReturnType<typeof docLienHe>;
+  let noiDung: string;
+  if (kq === null) {
+    if (!cu) return { ok: true };
+    const truoc = cu.lichSu.slice(0, -1);
+    moi = truoc.reduce<ReturnType<typeof docLienHe>>((a, l) => themLanLienHe(a, l), null);
+    noiDung = `Đơn web ${g.don.ma}: bỏ ghi "${nhanLienHe(cu)}" (ghi nhầm).`;
+  } else {
+    moi = themLanLienHe(cu, { kq, luc: new Date().toISOString(), ten: u.displayName });
+    noiDung = `Đơn web ${g.don.ma}: ${kq === "xac_nhan" ? "khách đã xác nhận đơn" : `gọi khách — ${nhanLienHe(moi)}`}`;
+  }
+  await db.transaction(async (tx) => {
+    // Chỉ đổi khoá web_lien_he (jsonb_set) — không ghi đè cả source_meta, tránh mất thay đổi người khác vừa lưu.
+    await tx
+      .update(leads)
+      .set({ sourceMeta: moi ? sql`jsonb_set(coalesce(${leads.sourceMeta}, '{}'::jsonb), '{web_lien_he}', ${JSON.stringify(moi)}::jsonb)` : sql`${leads.sourceMeta} - 'web_lien_he'` })
+      .where(eq(leads.id, g.lead.id));
+    await tx.insert(leadActivities).values({ leadId: g.lead.gopVao ?? g.lead.id, userId: u.id, type: "note", content: noiDung });
+  });
+  revalidatePath("/don-web");
+  return { ok: true };
+}
+
