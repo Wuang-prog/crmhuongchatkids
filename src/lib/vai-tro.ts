@@ -59,6 +59,7 @@ export const TRANG_VAN_PHONG: Record<VaiTroVanPhong, string[]> = {
     "/sales",
     "/reconcile",
     "/chi-phi",
+    "/api/export/chi-phi",
     "/api/export/don-hang",
     "/api/export/sales",
     // 02/10/2026 — báo cáo tổng thể + file Excel.
@@ -83,6 +84,7 @@ export const TRANG_VAN_PHONG: Record<VaiTroVanPhong, string[]> = {
     "/ads",
     "/api/ads",
     "/chi-phi",
+    "/api/export/chi-phi",
     "/reports/overview",
     "/reports/funnel",
     "/reports/tin-nhan",

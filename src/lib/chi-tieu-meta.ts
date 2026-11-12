@@ -8,6 +8,7 @@ import {
   fetchCampaignList,
   resolveTermsToCampaignIds,
 } from "@/lib/meta-ads";
+import { chiMetaTheoPage } from "@/lib/chi-phi-page";
 
 /**
  * CHI TIÊU QUẢNG CÁO META CỦA MỘT JOB trong một khoảng ngày VN — cho tab Marketing · chi
@@ -22,7 +23,7 @@ import {
  */
 
 export type ChiTieuMeta =
-  | { ok: true; spend: number; soCamp: number; tuKhoa: string[] }
+  | { ok: true; spend: number; soCamp: number; tuKhoa: string[]; /** Chi theo page (tiền tố tên camp, lib/chi-phi-page.ts); "" = chưa rõ page. */ theoPage: Record<string, number> }
   | { ok: false; loi: string };
 
 const TTL_MS = 10 * 60_000;
@@ -91,7 +92,7 @@ async function layMoi(projectId: number, tu: string, den: string): Promise<ChiTi
     if (!list.ok) return { ok: false, loi: dichLoiMeta(list.error) };
     campaignIds = resolveTermsToCampaignIds(tuKhoa, list.campaigns).ids;
     // Từ khoá không khớp camp nào: chi tiêu kỳ này THẬT SỰ là 0 (không phải lỗi).
-    if (campaignIds.length === 0) return { ok: true, spend: 0, soCamp: 0, tuKhoa };
+    if (campaignIds.length === 0) return { ok: true, spend: 0, soCamp: 0, tuKhoa, theoPage: {} };
   } else {
     campaignIds = tuKhoa;
   }
@@ -107,5 +108,6 @@ async function layMoi(projectId: number, tu: string, den: string): Promise<ChiTi
     spend: Math.round(camps.reduce((t, c) => t + c.spend, 0)),
     soCamp: camps.filter((c) => c.spend > 0).length,
     tuKhoa,
+    theoPage: chiMetaTheoPage(camps),
   };
 }

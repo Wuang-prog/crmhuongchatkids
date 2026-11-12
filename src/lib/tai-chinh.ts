@@ -40,7 +40,15 @@ export const LOAI_CHI_PHI: { loai: LoaiChiPhi; nhan: string; nhom: "pr" | "van_h
  * NGUỒN PAGE của khoản chi (16/10/2026 — chủ: "thêm nguồn page nào Kids - Mommy hay Kids by HC").
  * Bắt buộc với chi phí PR (ads, KOL); vận hành được để "Chung".
  */
-export const PAGE_CHI_PHI = ["Kids - Mommy", "Kids by HC"] as const;
+export const PAGE_CHI_PHI = ["Kids - Mommy", "Kids by HC", "Website"] as const;
+/** Page Facebook — quảng cáo Meta chỉ chọn một trong hai (12/11/2026: thêm "Website" cho ads Web / chi phí web). */
+export const PAGE_FB = ["Kids - Mommy", "Kids by HC"] as const;
+
+/** Page hợp lệ cho loại chi phí: Meta phải là page Facebook; loại khác chọn page nào cũng được hoặc để trống. */
+export function pageHopLe(loai: string, page: string): boolean {
+  if (loai === "ads_meta") return (PAGE_FB as readonly string[]).includes(page);
+  return page === "" || laPageChiPhi(page);
+}
 
 export function laPageChiPhi(v: unknown): v is (typeof PAGE_CHI_PHI)[number] {
   return (PAGE_CHI_PHI as readonly unknown[]).includes(v);

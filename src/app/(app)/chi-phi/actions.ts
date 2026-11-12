@@ -8,7 +8,7 @@ import { requireUser } from "@/lib/auth";
 import { getProjectRole, QUAN_LY_JOB, vaiTroDat } from "@/lib/scope";
 import { docSoTien } from "@/lib/doc-so-tien";
 import { MAX_MONEY_VND } from "@/lib/money";
-import { canChonPage, laChiPhiPr, laLoaiChiPhi, laPageChiPhi, LOAI_CHI_PHI } from "@/lib/tai-chinh";
+import { canChonPage, laChiPhiPr, laLoaiChiPhi, LOAI_CHI_PHI, pageHopLe } from "@/lib/tai-chinh";
 import { suaGiaVon } from "@/lib/quyen-tai-chinh";
 
 type KetQua = { ok: true } | { ok: false; error: string };
@@ -53,8 +53,8 @@ export async function themChiPhi(input: {
   if (q.chiPr && !laChiPhiPr(input.loai))
     return { ok: false, error: "Bạn chỉ nhập được chi phí quảng cáo / KOL (chi phí vận hành: admin)." };
   const nguonPage = (input.nguonPage ?? "").trim();
-  if (nguonPage && !laPageChiPhi(nguonPage)) return { ok: false, error: "Nguồn page không hợp lệ." };
   if (!nguonPage && canChonPage(input.loai)) return { ok: false, error: "Chọn nguồn page (Kids - Mommy / Kids by HC)." };
+  if (!pageHopLe(input.loai, nguonPage)) return { ok: false, error: input.loai === "ads_meta" ? "Quảng cáo Meta chọn page Kids - Mommy hoặc Kids by HC." : "Nguồn page không hợp lệ." };
   // Nhận cả "1,5tr", "900k", "2 tỷ" như ô mục tiêu tháng.
   const soTien = docSoTien(input.soTien ?? "");
   if (soTien == null || !Number.isInteger(soTien) || soTien <= 0)

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { LoaderCircle, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { canChonPage, LOAI_CHI_PHI, PAGE_CHI_PHI, type LoaiChiPhi } from "@/lib/tai-chinh";
+import { canChonPage, LOAI_CHI_PHI, PAGE_CHI_PHI, PAGE_FB, type LoaiChiPhi } from "@/lib/tai-chinh";
 import { docSoTien } from "@/lib/doc-so-tien";
 import { formatMoney } from "@/lib/format";
 import { luuGiaVon, themChiPhi, xoaChiPhi } from "./actions";
@@ -48,7 +48,17 @@ export function ChiPhiForm({ projectId, homNay, chiPr }: { projectId: number; ho
         </label>
         <label className="space-y-1 text-xs">
           <span className="text-muted-foreground font-semibold">Loại</span>
-          <select className={oNhap} value={loai} onChange={(e) => setLoai(e.target.value as LoaiChiPhi)}>
+          <select
+            className={oNhap}
+            value={loai}
+            onChange={(e) => {
+              const l = e.target.value as LoaiChiPhi;
+              setLoai(l);
+              // Ads Web mặc định page Website; Meta chỉ nhận page Facebook.
+              if (l === "ads_web" && !nguonPage) setNguonPage("Website");
+              if (l === "ads_meta" && nguonPage === "Website") setNguonPage("");
+            }}
+          >
             {dsLoai.map((l) => (
               <option key={l.loai} value={l.loai}>
                 {l.nhan}
@@ -61,7 +71,7 @@ export function ChiPhiForm({ projectId, homNay, chiPr }: { projectId: number; ho
         <span className="text-muted-foreground font-semibold">Nguồn page{laPr ? "" : " (không bắt buộc)"}</span>
         <select className={oNhap} value={nguonPage} onChange={(e) => setNguonPage(e.target.value)} required={laPr}>
           <option value="">{laPr ? "— Chọn page —" : "Chung (không theo page)"}</option>
-          {PAGE_CHI_PHI.map((p) => (
+          {(laPr ? PAGE_FB : PAGE_CHI_PHI).map((p) => (
             <option key={p} value={p}>
               {p}
             </option>
