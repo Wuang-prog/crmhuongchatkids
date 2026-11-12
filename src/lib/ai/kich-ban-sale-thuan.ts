@@ -8,8 +8,14 @@ export const GIOI_HAN_USD = 50;
 /** Giữ lại cho bước gom kịch bản: bước đọc dừng sớm hơn hạn mức từng này. */
 export const DE_DANH_TONG_HOP_USD = 8;
 export const SO_THU = 1000;
-/** Mỗi batch bao nhiêu hội thoại: kiểm tra hạn mức giữa các batch. */
-export const HT_MOT_BATCH = 2000;
+/**
+ * Mỗi batch bao nhiêu hội thoại: kiểm tra hạn mức giữa các batch.
+ * 12/11/2026: 2000 → 300. Đợt "tất cả" (#3, 9.983 hội thoại) nạp 2.000 hội thoại = 154 nghìn tin một lượt → app HẾT BỘ NHỚ,
+ * sập mỗi 5 phút từ 10/11 11:15 (cron ai-phan-tich), con trỏ không tiến nên sập mãi. Xem thêm TIN_TOI_DA_MOT_HT.
+ */
+export const HT_MOT_BATCH = 300;
+/** Mỗi hội thoại chỉ nạp ngần này tin ĐẦU (mỗi tin ≤ 1.000 ký tự) — bản ghi gửi AI vốn cắt ở 15.000 ký tự đầu. */
+export const TIN_TOI_DA_MOT_HT = 150;
 export const MODEL_DOC = "claude-haiku-5-5";
 export const MODEL_GOM = "claude-sonnet-5-5";
 

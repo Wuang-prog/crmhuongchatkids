@@ -1,7 +1,7 @@
 import "server-only";
-import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { conversationMessages, khoKienThuc } from "@/db/schema";
+import { khoKienThuc } from "@/db/schema";
 import { aiTamTat, chuCua, clientClaude, laLoiHetCredit } from "@/lib/ai/claude";
 import { boKyTuHong, dungBanGhi, goiTheoKichThuoc, timTinHangLoat, type TinBanGhi } from "@/lib/ai/ban-ghi";
 import {
@@ -13,6 +13,7 @@ import {
   GIOI_HAN_USD,
   hopLeDoc,
   HT_MOT_BATCH,
+  TIN_TOI_DA_MOT_HT,
   MA_DO_TUOI,
   MA_TINH_HUONG,
   MODEL_DOC,
@@ -145,16 +146,21 @@ async function guiBatchDoc(dot: Dot): Promise<void> {
     await db.execute(sql`update kich_ban_dot set trang_thai = 'gom' where id = ${dot.id}`);
     return;
   }
-  const rows = await db
-    .select({
-      conversationId: conversationMessages.conversationId,
-      tuKhach: conversationMessages.tuKhach,
-      noiDung: conversationMessages.noiDung,
-      coDinhKem: sql<boolean>`false`,
-      guiLuc: conversationMessages.guiLuc,
-    })
-    .from(conversationMessages)
-    .where(and(inArray(conversationMessages.conversationId, lo), isNotNull(conversationMessages.noiDung)));
+  // Chỉ nạp phần sẽ dùng (12/11/2026 — nạp trọn tin của cả lô làm app hết bộ nhớ): tin đầu của từng hội thoại, cắt sẵn ở SQL.
+  const tho = await db.execute<{ conversation_id: number; tu_khach: boolean; noi_dung: string; gui_luc: string | Date }>(sql`
+    select conversation_id, tu_khach, left(noi_dung, 1000) as noi_dung, gui_luc from (
+      select m.conversation_id, m.tu_khach, m.noi_dung, m.gui_luc,
+             row_number() over (partition by m.conversation_id order by m.gui_luc) as stt
+      from conversation_messages m
+      where m.conversation_id = any(${sql.raw(`'{${lo.join(",")}}'::int[]`)}) and m.noi_dung is not null
+    ) x where stt <= ${TIN_TOI_DA_MOT_HT}`);
+  const rows = tho.rows.map((r) => ({
+    conversationId: Number(r.conversation_id),
+    tuKhach: r.tu_khach,
+    noiDung: r.noi_dung as string | null,
+    coDinhKem: false,
+    guiLuc: r.gui_luc instanceof Date ? r.gui_luc : new Date(r.gui_luc),
+  }));
   const hangLoat = timTinHangLoat(rows.map((r) => ({ ...r, nhanVien: null })));
   const theoHt = new Map<number, TinBanGhi[]>();
   for (const r of rows) {
