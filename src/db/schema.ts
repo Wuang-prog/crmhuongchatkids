@@ -431,6 +431,9 @@ export const shippingOrders = pgTable(
     /** Upsale trên đơn web (migration 0113): tiền các dòng sale đánh dấu Upsale (sau CK dòng) + người upsale (lib/upsale-thuan.ts). */
     tienUpsale: bigint("tien_upsale", { mode: "number" }),
     upsaleBy: integer("upsale_by"),
+    /** Admin gán upsale tay (migration 0114) — có thì sửa đơn không tính lại theo dòng. */
+    upsaleGanBoi: integer("upsale_gan_boi"),
+    upsaleGanLuc: timestamp("upsale_gan_luc", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

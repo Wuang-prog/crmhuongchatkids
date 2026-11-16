@@ -37,3 +37,28 @@ export function chenhChuaDanhDau(v: { tienHangDon: number; tienUpsale: number; t
   const chenh = v.tienHangDon - v.tienHangWeb;
   return chenh > 1000 ? chenh : 0;
 }
+
+export type DongDonUpsale = { id: string; ma: string | null; ten: string; sl: number; thanhTien: number; upsale: boolean };
+
+/**
+ * Dòng sản phẩm đơn Nhanh để đối chiếu (tab Upsale website, 16/11/2026): ưu tiên bản Nhanh đang ghi (raw_response — kho / sale có
+ * thể đã sửa trên Nhanh), không có thì bản CRM gửi. Thành tiền = totalAmount Nhanh (đã trừ CK) hoặc giá × SL − CK dòng.
+ * Cờ upsale: ghi chú dòng "Upsale…" ở chính dòng đó hoặc ở dòng cùng mã trong bản CRM gửi.
+ */
+export function dongDonUpsale(rawRequest: unknown, rawResponse: unknown): DongDonUpsale[] {
+  const ds = (v: unknown): Record<string, unknown>[] =>
+    v && typeof v === "object" && Array.isArray((v as Record<string, unknown>).products)
+      ? ((v as Record<string, unknown>).products as unknown[]).filter((x): x is Record<string, unknown> => !!x && typeof x === "object")
+      : [];
+  const yc = ds(rawRequest);
+  const nh = ds(rawResponse);
+  const so = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+  const idCua = (p: Record<string, unknown>) => String(p.id ?? p.productId ?? "");
+  const maUp = new Set([...yc, ...nh].filter((p) => laMoTaUpsale(p.description)).map(idCua));
+  return (nh.length ? nh : yc).map((p) => {
+    const sl = so(p.quantity) || 1;
+    const thanhTien = p.totalAmount != null ? so(p.totalAmount) : so(p.productMoney) || so(p.price) * sl - so(p.discount);
+    const ma = typeof (p.code ?? p.productCode) === "string" ? String(p.code ?? p.productCode) : null;
+    return { id: idCua(p), ma, ten: String(p.name ?? p.productName ?? `SP #${idCua(p)}`), sl, thanhTien: Math.round(thanhTien), upsale: maUp.has(idCua(p)) };
+  });
+}

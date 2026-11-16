@@ -375,8 +375,10 @@ export async function suaDonHang(input: SuaDonInput): Promise<SuaDonResult> {
         note: input.internalNote?.trim() || don.note,
         rawRequest: kq.rawRequest as object,
         rawResponse: (sau?.raw ?? kq.rawResponse) as object,
-        tienUpsale: tienUpsale > 0 ? tienUpsale : null,
-        upsaleBy: tienUpsale > 0 ? (don.upsaleBy ?? user.id) : null,
+        // Admin đã gán upsale tay ở tab Upsale website → giữ nguyên số admin gán, không tính lại theo dòng.
+        ...(don.upsaleGanBoi
+          ? {}
+          : { tienUpsale: tienUpsale > 0 ? tienUpsale : null, upsaleBy: tienUpsale > 0 ? (don.upsaleBy ?? user.id) : null }),
         updatedAt: now,
       })
       .where(eq(shippingOrders.id, don.id));

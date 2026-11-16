@@ -145,10 +145,18 @@ const huyHoan = (t: string) => t === "huy" || t === "tra_hang";
  * Trả Map: vị trí đơn web trong `ds` → đơn Nhanh được tính (không có = chưa lên đơn).
  */
 export function ghepDonCtv<D extends DonNhanhGhep>(ds: DonWebGhep<D>[]): Map<number, D> {
+  return ghepDonNhanh(ds, (d) => Boolean(d.maDoiTac));
+}
+
+/**
+ * Cùng luật ghép cho MỌI đơn web (16/11/2026 — tab Upsale website đối chiếu đơn web gốc ↔ đơn Nhanh), `chon` = lọc thêm đơn web nào
+ * được ghép (CTV: chỉ đơn có mã đối tác). Khách xin gọi lại / đơn đã huỷ trong CRM luôn bỏ.
+ */
+export function ghepDonNhanh<D extends DonNhanhGhep>(ds: DonWebGhep<D>[], chon: (d: DonWebGhep<D>) => boolean = () => true): Map<number, D> {
   const kq = new Map<number, D>();
   const daDung = new Set<number>();
   const thuTu = ds.map((d, i) => ({ d, i })).sort((a, b) => a.d.luc.localeCompare(b.d.luc));
-  const hopLe = ({ d }: { d: DonWebGhep<D> }) => d.maDoiTac && d.loai !== "callback" && !d.huy;
+  const hopLe = ({ d }: { d: DonWebGhep<D> }) => d.loai !== "callback" && !d.huy && chon(d);
   // Lượt 1: đơn đã ghi đúng đơn web — giữ trước để lượt 2 không lấy mất.
   for (const x of thuTu.filter(hopLe)) {
     const cua = x.d.donNhanh.filter((n) => x.d.leadId != null && n.webLeadId === x.d.leadId && !daDung.has(n.id));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chenhChuaDanhDau, laMoTaUpsale, moTaDongUpsale, tinhTienUpsale } from "@/lib/upsale-thuan";
+import { chenhChuaDanhDau, dongDonUpsale, laMoTaUpsale, moTaDongUpsale, tinhTienUpsale } from "@/lib/upsale-thuan";
 
 describe("tiền upsale theo dòng đánh dấu", () => {
   it("chỉ cộng dòng upsale, trừ chiết khấu dòng", () => {
@@ -34,5 +34,20 @@ describe("nhắc quên đánh dấu", () => {
     expect(chenhChuaDanhDau({ tienHangDon: 1_500_000, tienUpsale: 500_000, tienHangWeb: 1_000_000 })).toBe(0);
     expect(chenhChuaDanhDau({ tienHangDon: 1_000_500, tienUpsale: 0, tienHangWeb: 1_000_000 })).toBe(0);
     expect(chenhChuaDanhDau({ tienHangDon: 1_500_000, tienUpsale: 0, tienHangWeb: null })).toBe(0);
+  });
+});
+
+
+describe("dòng đơn Nhanh để đối chiếu", () => {
+  const yc = { products: [{ id: 1, name: "Canxi", quantity: 2, price: 500, discount: 100 }, { id: 2, name: "D3K2", quantity: 1, price: 300, description: "Upsale – Hồng Chúc" }] };
+  it("chưa có bản Nhanh → theo bản CRM gửi, cờ upsale theo ghi chú dòng", () => {
+    expect(dongDonUpsale(yc, null)).toEqual([
+      { id: "1", ma: null, ten: "Canxi", sl: 2, thanhTien: 900, upsale: false },
+      { id: "2", ma: null, ten: "D3K2", sl: 1, thanhTien: 300, upsale: true },
+    ]);
+  });
+  it("có bản Nhanh → theo Nhanh (totalAmount), cờ upsale lấy theo mã ở bản CRM gửi", () => {
+    const nh = { products: [{ id: 2, code: "TP2", name: "D3K2", quantity: 2, price: 300, totalAmount: 550 }] };
+    expect(dongDonUpsale(yc, nh)).toEqual([{ id: "2", ma: "TP2", ten: "D3K2", sl: 2, thanhTien: 550, upsale: true }]);
   });
 });

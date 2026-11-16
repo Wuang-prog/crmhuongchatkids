@@ -70,6 +70,9 @@ export const TRANG_VAN_PHONG: Record<VaiTroVanPhong, string[]> = {
     // 10/11/2026 — doanh thu CTV tính lương (lib/doanh-thu-ctv.ts).
     "/doanh-thu-ctv",
     "/api/export/doanh-thu-ctv",
+    // 16/11/2026 — upsale website (lib/upsale-web.ts).
+    "/upsale-web",
+    "/api/export/upsale-web",
     // 10/10/2026 — hoàn tiền: kế toán xác nhận (lib/hoan-tien.ts).
     "/hoan-tien",
     // 02/11/2026 — bảng lương (lib/luong.ts).
