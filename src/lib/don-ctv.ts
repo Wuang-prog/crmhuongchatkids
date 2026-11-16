@@ -2,7 +2,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { postV3, type NhanhCred } from "@/lib/nhanh";
-import { chonNhanCtv, type NhanNhanh } from "@/lib/don-ctv-thuan";
+import { chonNhanCtv, chonNhanTheoTen, type NhanNhanh } from "@/lib/don-ctv-thuan";
 
 // ════════════════════════════════════════════════════════════════════════════
 // ĐƠN CTV (10/11/2026 — chủ: "Đơn của CTV về từ web, làm thế nào để hiện được thông tin của CTV đơn đó ở trên Nhanh? Tôi cần tổng
@@ -46,20 +46,29 @@ export async function donWebCtvChoDon(projectId: number, sdt: string): Promise<D
 /** Nhãn đơn của từng cửa hàng Nhanh, nhớ 10 phút (anh tạo nhãn CTV mới trên Nhanh thì tối đa 10 phút sau CRM thấy). */
 const nhoNhan = new Map<string, { luc: number; ds: NhanNhanh[] }>();
 
+/** Danh sách nhãn đơn của cửa hàng (nhớ 10 phút). Nhanh lỗi → bản nhớ cũ hoặc []. */
+async function dsNhan(cred: NhanhCred): Promise<NhanNhanh[]> {
+  const khoa = cred.businessId;
+  const x = nhoNhan.get(khoa);
+  if (x && Date.now() - x.luc <= 10 * 60_000) return x.ds;
+  try {
+    const j = (await postV3("/order/tags", {}, cred)) as { code?: number; data?: NhanNhanh[] } | null;
+    if (j?.code !== 1 || !Array.isArray(j.data)) return x?.ds ?? [];
+    const ds = j.data.map((t) => ({ id: Number(t.id), name: String(t.name ?? ""), status: t.status }));
+    nhoNhan.set(khoa, { luc: Date.now(), ds });
+    return ds;
+  } catch (e) {
+    console.error("[don-ctv] không đọc được nhãn Nhanh", e instanceof Error ? e.message : e);
+    return x?.ds ?? [];
+  }
+}
+
 /** Id nhãn CTV trên Nhanh cho mã này. Nhanh lỗi / chưa tạo nhãn → [] (đơn vẫn lên bình thường, chỉ thiếu nhãn). */
 export async function nhanCtvNhanh(cred: NhanhCred, ma: string): Promise<number[]> {
-  const khoa = cred.businessId;
-  let x = nhoNhan.get(khoa);
-  if (!x || Date.now() - x.luc > 10 * 60_000) {
-    try {
-      const j = (await postV3("/order/tags", {}, cred)) as { code?: number; data?: NhanNhanh[] } | null;
-      if (j?.code !== 1 || !Array.isArray(j.data)) return x ? chonNhanCtv(x.ds, ma) : [];
-      x = { luc: Date.now(), ds: j.data.map((t) => ({ id: Number(t.id), name: String(t.name ?? ""), status: t.status })) };
-      nhoNhan.set(khoa, x);
-    } catch (e) {
-      console.error("[don-ctv] không đọc được nhãn Nhanh", e instanceof Error ? e.message : e);
-      return x ? chonNhanCtv(x.ds, ma) : [];
-    }
-  }
-  return chonNhanCtv(x.ds, ma);
+  return chonNhanCtv(await dsNhan(cred), ma);
+}
+
+/** Id nhãn "Upsale" trên Nhanh (16/11/2026) — chưa tạo nhãn thì [] (đơn vẫn lên, dòng upsale vẫn có ghi chú dòng). */
+export async function nhanUpsaleNhanh(cred: NhanhCred): Promise<number[]> {
+  return chonNhanTheoTen(await dsNhan(cred), "Upsale");
 }

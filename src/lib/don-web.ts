@@ -13,7 +13,7 @@ import { docGhiChuDonWeb, docLienHe, type LienHeDonWeb } from "@/lib/don-web-thu
 // web = kết quả xử lý (trạng thái Nhanh).
 // ════════════════════════════════════════════════════════════════════════════
 
-export type DonNhanhCuaWeb = { id: number; ma: string; trangThai: string; maTt: number | null; tien: number; luc: string; webLeadId: number | null };
+export type DonNhanhCuaWeb = { id: number; ma: string; trangThai: string; maTt: number | null; tien: number; luc: string; webLeadId: number | null; /** Phần upsale trong `tien` (16/11/2026). */ upsale: number };
 
 export type DongDonWeb = {
   leadId: number;
@@ -73,7 +73,7 @@ export async function dsDonWeb(projectId: number, opts: { q?: string; doiTac?: s
            (select a.content from lead_activities a where a.lead_id = l.id and a.type = 'note' and a.content like '🌐%'
              order by a.created_at limit 1) as ghi_chu,
            (select jsonb_agg(jsonb_build_object('id', s.id, 'ma', s.nhanh_order_id, 'trangThai', s.status::text,
-                     'maTt', s.nhanh_trang_thai, 'tien', ${tienHangDonSql("s")}, 'luc', s.created_at, 'webLeadId', s.web_lead_id) order by s.created_at)
+                     'maTt', s.nhanh_trang_thai, 'tien', ${tienHangDonSql("s")}, 'luc', s.created_at, 'webLeadId', s.web_lead_id, 'upsale', coalesce(s.tien_upsale, 0)) order by s.created_at)
               from shipping_orders s
               -- Hai nhánh (đo 10/11/2026: gộp bằng OR thì Postgres bỏ chỉ mục SĐT, 25ms → 3,4s): đơn cùng SĐT lên sau lúc đặt web
               -- + đơn CRM đã ghi đúng đơn web này (web_lead_id, migration 0112 — kể cả khi sale sửa SĐT lúc lên đơn).
@@ -117,7 +117,7 @@ export async function dsDonWeb(projectId: number, opts: { q?: string; doiTac?: s
       ghiChu: x.ghi_chu,
       trangThaiKhach: x.status,
       phuTrach: x.phu_trach,
-      donNhanh: (x.don ?? []).map((d) => ({ ...d, id: Number(d.id), tien: Number(d.tien) || 0, maTt: d.maTt == null ? null : Number(d.maTt), webLeadId: d.webLeadId == null ? null : Number(d.webLeadId) })),
+      donNhanh: (x.don ?? []).map((d) => ({ ...d, id: Number(d.id), tien: Number(d.tien) || 0, maTt: d.maTt == null ? null : Number(d.maTt), webLeadId: d.webLeadId == null ? null : Number(d.webLeadId), upsale: Math.min(Number(d.upsale) || 0, Number(d.tien) || 0) })),
     };
   });
 }

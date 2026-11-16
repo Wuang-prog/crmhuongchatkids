@@ -1,4 +1,5 @@
 import { docThanhToan } from "@/lib/tai-khoan-nhan";
+import { laMoTaUpsale } from "@/lib/upsale-thuan";
 /**
  * Dựng dữ liệu điền sẵn cho hộp thoại SỬA ĐƠN từ request v3 đã gửi Nhanh lúc tạo
  * (`shipping_orders.raw_request`, khuôn buildNhanhV3Payload). Thuần — không đụng DB.
@@ -14,7 +15,8 @@ export type BatDauSuaDon = {
   cityId: string;
   districtId: string;
   wardId: string;
-  lines: { productId: string; qty: string; price: string; ckTien: string }[];
+  /** `upsale` (16/11/2026): dòng CRM đã ghi chú "Upsale" lúc gửi (products[].description) — giữ đánh dấu khi sửa. */
+  lines: { productId: string; qty: string; price: string; ckTien: string; upsale?: boolean }[];
   shipFee: string;
   deposit: string;
   /** 02/10/2026 — "ck" chuyển khoản / "coc" đặt cọc + tài khoản nhận (id Nhanh, "" = chưa có). */
@@ -51,7 +53,13 @@ export function batDauSuaDonTuRequest(
       ? ((rawResponse as Record<string, unknown>).products as Record<string, unknown>[])
       : [];
   const n = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
-  const lines =
+  // Dòng upsale: ghi chú dòng trên Nhanh (nếu Nhanh trả) hoặc bản CRM đã gửi, khớp theo mã SP.
+  const maUpsale = new Set(
+    [...spNhanh, ...(sp as Record<string, unknown>[])]
+      .filter((p) => laMoTaUpsale(p.description))
+      .map((p) => String(p.id ?? p.productId)),
+  );
+  const linesGoc =
     spNhanh.length > 0
       ? spNhanh
           .filter((p) => n(p.id ?? p.productId) > 0)
@@ -70,6 +78,7 @@ export function batDauSuaDonTuRequest(
             price: String(p.price ?? 0),
             ckTien: coPct ? "" : s(p.discount),
           }));
+  const lines = linesGoc.map((l) => (maUpsale.has(l.productId) ? { ...l, upsale: true } : l));
   return {
     name: String(addr.name ?? ""),
     mobile: String(addr.mobile ?? ""),

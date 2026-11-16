@@ -68,6 +68,8 @@ export type NhanhOrderInput = {
     nhanhProductId?: number | null;
     /** KL 1 đơn vị (gram) từ danh mục Nhanh — hãng VC tính phí ship theo cân nặng. */
     weight?: number | null;
+    /** Ghi chú DÒNG trên Nhanh (products[].description) — dòng upsale ghi "Upsale – <NV>" (16/11/2026). */
+    description?: string | null;
   }[];
 };
 
@@ -230,6 +232,7 @@ export function buildNhanhV3Payload(
       price: p.price ?? 0,
       // Chiết khấu cả dòng — chỉ gửi khi có, để đơn không CK giữ payload y như cũ.
       ...(num(p.discount) > 0 ? { discount: num(p.discount) } : {}),
+      ...(p.description ? { description: p.description } : {}),
     })),
   };
 }

@@ -8,10 +8,13 @@ import {
   nhanhProducts,
   nhanhSettings,
   shippingOrders,
+  users,
 } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { customerTag } from "@/lib/customer-tag";
-import { nhanCtvNhanh } from "@/lib/don-ctv";
+import { nhanCtvNhanh, nhanUpsaleNhanh } from "@/lib/don-ctv";
+import { donWebDeUpsale } from "@/lib/upsale";
+import { moTaDongUpsale, tinhTienUpsale } from "@/lib/upsale-thuan";
 import { blockedWholesale } from "@/lib/wholesale";
 import { getMemberProjectIds } from "@/lib/api";
 import {
@@ -219,6 +222,15 @@ export async function suaDonHang(input: SuaDonInput): Promise<SuaDonResult> {
   const goodsSauCK = goods - chietKhau;
   const deposit = clampDeposit(dRes.val!, goodsSauCK, shipFee);
   const cod = computeCod(goodsSauCK, shipFee, dRes.val!);
+  // UPSALE (16/11/2026): giữ / đổi dòng upsale khi sửa. Đơn đã có upsale từ trước thì vẫn nhận cờ (khách có thể đã quá 30 ngày
+  // từ lúc đặt web); đơn chưa có thì chỉ nhận khi khách còn đơn web hiệu lực.
+  const nhanCoUpsale = items.some((it) => it.upsale) && ((don.tienUpsale ?? 0) > 0 || (await donWebDeUpsale(lead.id)) != null);
+  const coUpsale = (i: number) => nhanCoUpsale && Boolean(items[i]?.upsale);
+  const tienUpsale = nhanCoUpsale ? tinhTienUpsale(items.map((it, i) => ({ ...it, upsale: coUpsale(i) })), ckTungDong) : 0;
+  const nguoiUpsale =
+    don.upsaleBy && don.upsaleBy !== user.id
+      ? ((await db.query.users.findFirst({ where: eq(users.id, don.upsaleBy), columns: { displayName: true } }))?.displayName ?? user.displayName)
+      : user.displayName;
   // Tiền trả trước + tài khoản nhận (02/10/2026) — cùng luật với lên đơn mới.
   const traTruoc = await traTruocChoNhanh(cauHinhNhanh, deposit, input.hinhThucTraTruoc ?? "ck", input.taiKhoanNhanId);
   if (!traTruoc.ok) return fail("tai_khoan_nhan", traTruoc.loi);
@@ -296,8 +308,8 @@ export async function suaDonHang(input: SuaDonInput): Promise<SuaDonResult> {
       // Chỉ chữ sale gõ (chủ 10/11/2026) — không tự ghép tên sale / CK / giờ sửa.
       internalNote: input.internalNote?.trim() || undefined,
       customerTag: customerTag(input.cityId, input.cityName ?? null, input.carrierId ?? null),
-      // Đơn CTV giữ nhãn CTV khi sửa (order/edit gửi lại cả tagIds — thiếu là Nhanh gỡ nhãn).
-      extraTagIds: don.maCtv ? await nhanCtvNhanh(cauHinhNhanh, don.maCtv) : [],
+      // Đơn CTV giữ nhãn CTV khi sửa (order/edit gửi lại cả tagIds — thiếu là Nhanh gỡ nhãn); đơn có upsale giữ nhãn Upsale.
+      extraTagIds: [...(don.maCtv ? await nhanCtvNhanh(cauHinhNhanh, don.maCtv) : []), ...(tienUpsale > 0 ? await nhanUpsaleNhanh(cauHinhNhanh) : [])],
       productList: items.map((it, i) => ({
         name: it.name.trim() || (lead.product ?? "Sản phẩm"),
         quantity: it.quantity,
@@ -305,6 +317,8 @@ export async function suaDonHang(input: SuaDonInput): Promise<SuaDonResult> {
         discount: ckTungDong[i],
         nhanhProductId: it.nhanhProductId ?? null,
         weight: weightById.get(it.nhanhProductId ?? -1) ?? null,
+        // Giữ đúng tên người upsale lúc đầu nếu có; dòng mới đánh dấu khi sửa ghi tên người sửa.
+        description: coUpsale(i) ? moTaDongUpsale(nguoiUpsale) : null,
       })),
     },
     cauHinhNhanh,
@@ -361,6 +375,8 @@ export async function suaDonHang(input: SuaDonInput): Promise<SuaDonResult> {
         note: input.internalNote?.trim() || don.note,
         rawRequest: kq.rawRequest as object,
         rawResponse: (sau?.raw ?? kq.rawResponse) as object,
+        tienUpsale: tienUpsale > 0 ? tienUpsale : null,
+        upsaleBy: tienUpsale > 0 ? (don.upsaleBy ?? user.id) : null,
         updatedAt: now,
       })
       .where(eq(shippingOrders.id, don.id));

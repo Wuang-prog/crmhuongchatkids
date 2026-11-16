@@ -22,6 +22,12 @@ export function chonNhanCtv(tags: NhanNhanh[], ma: string): number[] {
   return [chung?.id, rieng?.id].filter((x): x is number => typeof x === "number");
 }
 
+/** Id nhãn Nhanh đúng tên (không phân biệt hoa thường / khoảng trắng), bỏ nhãn đã tắt — vd nhãn "Upsale" (16/11/2026). */
+export function chonNhanTheoTen(tags: NhanNhanh[], ten: string): number[] {
+  const t = tags.find((x) => (x.status == null || Number(x.status) === 1) && chuan(x.name) === chuan(ten));
+  return t ? [t.id] : [];
+}
+
 /** Gộp nhãn khách (Khách nội/tỉnh) với nhãn CTV, không trùng. */
 export function gopNhan(...ds: (number[] | undefined)[]): number[] {
   return [...new Set(ds.flatMap((x) => x ?? []))];

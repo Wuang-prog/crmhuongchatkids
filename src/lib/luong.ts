@@ -80,6 +80,8 @@ const LOTTE_THUNG = ["TP00017", "TP00017-2", "TP00017-3"];
 
 type SoJob = {
   dtTaiKhoan: Map<number, number>;
+  /** Upsale từng tài khoản (shipping_orders.upsale_by, 16/11/2026). */
+  upsaleTaiKhoan: Map<number, number>;
   lotteTaiKhoan: Map<number, number>;
   dtNguon: Map<string, number>;
   dtSan: number;
@@ -97,6 +99,15 @@ async function soCuaJob(projectId: number, from: Date, to: Date, lotteIds: numbe
     tongDoanhThuSan(projectId, from, to),
     tongChiPhiKy(projectId, tu, den),
   ]);
+  // Upsale từng người (16/11/2026): đơn lên trong tháng, trừ huỷ / hoàn, không vượt tiền hàng đơn.
+  const upR = await db.execute<{ uid: number; tien: string }>(sql`
+    select s.upsale_by as uid, sum(least(s.tien_upsale, greatest(${tienHangDonSql("s")}, 0)))::bigint::text as tien
+    from shipping_orders s
+    where s.project_id = ${projectId} and s.tien_upsale > 0 and s.upsale_by is not null
+      and s.nhanh_order_id is not null and s.is_mock = false and s.status not in ('huy', 'tra_hang')
+      and s.created_at between ${from} and ${to}
+    group by 1`);
+  const upsaleTaiKhoan = new Map(upR.rows.map((x) => [Number(x.uid), Number(x.tien) || 0]));
   const dtTaiKhoan = new Map<number, number>();
   const lotteTaiKhoan = new Map<number, number>();
   for (const [uid, x] of tk) {
@@ -110,6 +121,7 @@ async function soCuaJob(projectId: number, from: Date, to: Date, lotteIds: numbe
   const metaTay = (l.ads_meta ?? 0) > 0;
   const meta = metaTay ? (l.ads_meta ?? 0) : (cp.tong.adsMeta ?? 0);
   return {
+    upsaleTaiKhoan,
     dtTaiKhoan,
     lotteTaiKhoan,
     dtNguon,
@@ -204,6 +216,12 @@ export async function soTuDongThang(ds: NhanSuLuong[], from: Date, to: Date, opt
         // Theo ngày: không làm tròn (cộng các ngày lại mới ra số liệu trình của tháng).
         const thung = cong((j) => j.lotteTaiKhoan.get(n.userId!) ?? 0);
         so.lieuTrinh = opts.khongLamTron ? thung / 3 : Math.floor(thung / 3);
+      } else if (t.loai === "pt_upsale") {
+        if (n.userId == null) {
+          ghiChu.push("Chưa gắn tài khoản CRM — doanh thu upsale phải nhập tay.");
+          continue;
+        }
+        so.upsale = cong((j) => j.upsaleTaiKhoan.get(n.userId!) ?? 0);
       } else if (t.loai === "pt_doanh_thu_nguon") {
         so[khoaNguon(t.nguon)] = cong((j) => j.dtNguon.get(khoaNguon(t.nguon)) ?? 0);
       } else if (t.loai === "pt_loi_nhuan_nguon") {

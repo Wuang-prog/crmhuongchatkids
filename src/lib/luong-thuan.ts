@@ -13,7 +13,8 @@ export type ThanhPhan =
   | { loai: "pt_san"; pt: number }
   | { loai: "pt_ads"; pt: number }
   | { loai: "pt_loi_nhuan_nguon"; pt: number; nguon: string }
-  | { loai: "lieu_trinh"; donGia: number };
+  | { loai: "lieu_trinh"; donGia: number }
+  | { loai: "pt_upsale"; pt: number };
 
 export type LoaiThanhPhan = ThanhPhan["loai"];
 
@@ -27,6 +28,7 @@ export const NHAN_THANH_PHAN: Record<LoaiThanhPhan, string> = {
   pt_ads: "% tổng chi phí ads (chưa thuế)",
   pt_loi_nhuan_nguon: "% lợi nhuận một nguồn đơn (vd TLsale)",
   lieu_trinh: "Thưởng liệu trình (3 thùng Lotte)",
+  pt_upsale: "% doanh thu upsale của người này (đơn web, đã trừ hoàn huỷ)",
 };
 
 /** Mẫu mặc định khi thêm thành phần. */
@@ -50,6 +52,8 @@ export function thanhPhanMoi(loai: LoaiThanhPhan): ThanhPhan {
       return { loai, pt: 20, nguon: "TLsale" };
     case "lieu_trinh":
       return { loai, donGia: 20000 };
+    case "pt_upsale":
+      return { loai, pt: 5 };
   }
 }
 
@@ -97,6 +101,8 @@ export function chiSoCuaThanhPhan(t: ThanhPhan): ChiSo[] {
       ];
     case "lieu_trinh":
       return [{ khoa: "lieuTrinh", nhan: "Số liệu trình (3 thùng Lotte)", tien: false }];
+    case "pt_upsale":
+      return [{ khoa: "upsale", nhan: "Doanh thu upsale (trừ hoàn huỷ)", tien: true }];
   }
 }
 
@@ -200,6 +206,11 @@ export function tinhLuong(congThuc: ThanhPhan[], tuDong: Record<string, number |
         dong.push({ nhan: `${pt(t.pt)} lợi nhuận ${t.nguon}`, coSo, tien: Math.max(0, ln) * t.pt / 100 });
         break;
       }
+      case "pt_upsale": {
+        const dt = lay(cs[0]);
+        dong.push({ nhan: `${pt(t.pt)} upsale`, coSo: `${pt(t.pt)} × ${tien(dt)}`, tien: (dt * t.pt) / 100 });
+        break;
+      }
       case "lieu_trinh": {
         const n = lay(cs[0]);
         dong.push({ nhan: "Thưởng liệu trình", coSo: `${soDem(n)} liệu trình × ${tien(t.donGia)}`, tien: n * t.donGia });
@@ -235,7 +246,8 @@ export function docCongThuc(v: unknown): ThanhPhan[] | null {
       }
       case "pt_doanh_thu":
       case "pt_san":
-      case "pt_ads": {
+      case "pt_ads":
+      case "pt_upsale": {
         const a = so(t.pt, 100);
         if (a == null) return null;
         ra.push({ loai: t.loai, pt: a });

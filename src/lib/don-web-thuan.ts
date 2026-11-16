@@ -123,7 +123,7 @@ export type ThongKeDoiTac = {
 };
 
 /** Đơn Nhanh tối thiểu để ghép với đơn web. `webLeadId` = đơn web gốc CRM ghi lúc lên đơn (migration 0112), null = chưa ghi. */
-export type DonNhanhGhep = { id: number; trangThai: string; tien: number; webLeadId?: number | null };
+export type DonNhanhGhep = { id: number; trangThai: string; tien: number; webLeadId?: number | null; /** Phần upsale trong tien — KHÔNG tính cho CTV (16/11/2026). */ upsale?: number };
 export type DonWebGhep<D extends DonNhanhGhep = DonNhanhGhep> = {
   leadId?: number;
   maDoiTac: string | null;
@@ -187,7 +187,7 @@ export function thongKeDoiTac(ds: DonWebGhep[]): ThongKeDoiTac[] {
     if (!don) t.chuaLen++;
     else if (don.trangThai === "da_giao") {
       t.daGiao++;
-      t.doanhThuDaGiao += don.tien;
+      t.doanhThuDaGiao += don.tien - (don.upsale ?? 0);
     } else if (huyHoan(don.trangThai)) t.hoanHuy++;
     else t.dangXuLy++;
   });

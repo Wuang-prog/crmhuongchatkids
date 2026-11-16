@@ -428,6 +428,9 @@ export const shippingOrders = pgTable(
     /** Đơn CTV (migration 0112): mã CTV + hồ sơ đơn web gốc — chỉ đơn ĐẦU lên từ đơn web qua link CTV (lib/don-ctv.ts). */
     maCtv: text("ma_ctv"),
     webLeadId: integer("web_lead_id"),
+    /** Upsale trên đơn web (migration 0113): tiền các dòng sale đánh dấu Upsale (sau CK dòng) + người upsale (lib/upsale-thuan.ts). */
+    tienUpsale: bigint("tien_upsale", { mode: "number" }),
+    upsaleBy: integer("upsale_by"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

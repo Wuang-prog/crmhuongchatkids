@@ -17,10 +17,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { formatMoney } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { customerTag } from "@/lib/customer-tag";
 import { doDiaGioi } from "@/lib/do-dia-gioi";
 import { goiYTheoDiaChiMoi, timXa, type KetQuaTimXa } from "@/lib/tim-xa";
 import { tinhCkTungDong } from "@/lib/chiet-khau";
+import { chenhChuaDanhDau, tinhTienUpsale } from "@/lib/upsale-thuan";
 import { createShippingOrder } from "./ship-actions";
 import { suaDonHang } from "./sua-don-action";
 // SỬA ĐƠN ĐÃ LÊN NHANH (chị QL 15/09/2026): cùng một hộp thoại, điền sẵn từ đơn đã gửi
@@ -141,7 +143,13 @@ export function ShipOrderDialog({
   tongMua = 0,
   hangTvGhiDe = null,
   nguonPageId = null,
+  donWeb = null,
 }: {
+  /**
+   * ĐƠN WEB CÒN HIỆU LỰC của khách (16/11/2026, lib/upsale.ts) — có thì mỗi dòng có nút "Hàng web / Upsale" để tách nguồn tính lương
+   * (vẫn MỘT đơn Nhanh). null = không phải khách đặt web → không hiện.
+   */
+  donWeb?: { ma: string; tienHang: number | null; sanPham: { ten: string; sl: number; gia: number }[] } | null;
   /** Đơn từ hộp thư: biến thể nguồn page nhân viên chọn (máy chủ kiểm lại). */
   nguonPageId?: number | null;
   /** Tổng đã mua của khách (cùng SĐT) — HẠNG THÀNH VIÊN tự điền chiết khấu (29/09/2026). */
@@ -418,6 +426,8 @@ export function ShipOrderDialog({
     /** Đơn giá đang là GIÁ KHO tự điền (01/10/2026) — đổi mã SP thì được điền lại. Người
      *  gõ tay / giá chốt từ lead / đơn đang sửa → false, không bao giờ bị ghi đè. */
     giaKho?: boolean;
+    /** Dòng UPSALE trên đơn web (16/11/2026). */
+    upsale?: boolean;
   };
   // Giá bán trong danh mục Nhanh của một mã SP ("" = danh mục không có giá).
   const giaKhoCua = (id: string): string => {
@@ -434,6 +444,7 @@ export function ShipOrderDialog({
           ckTien: d.ckTien,
           qty: d.qty,
           price: d.price,
+          upsale: Boolean(d.upsale),
         }))
       : // Đến từ đơn tái mua vừa ghi → dựng đúng từng dòng khách đã mua (canxi + D3…).
         dongTaiMua && dongTaiMua.length > 0
@@ -570,6 +581,15 @@ export function ShipOrderDialog({
     ckTienDon,
   );
   const ckTien = ckTungDongXem.reduce((s, v) => s + v, 0);
+  // UPSALE (16/11/2026): tách phần hàng web / phần upsale theo dòng — cùng hàm máy chủ dùng.
+  const coUpsaleUi = Boolean(donWeb) && usePicker;
+  const tienUpsaleXem = coUpsaleUi
+    ? tinhTienUpsale(lines.map((l) => ({ upsale: l.upsale, price: Number(l.price) || 0, quantity: Number(l.qty) || 0 })), ckTungDongXem)
+    : 0;
+  const tienHangSauCk = lineTotal - ckTien;
+  const chenhQuen = coUpsaleUi
+    ? chenhChuaDanhDau({ tienHangDon: tienHangSauCk, tienUpsale: tienUpsaleXem, tienHangWeb: donWeb!.tienHang })
+    : 0;
   // COD khách trả khi nhận = tổng tiền hàng + phí ship − đã cọc − chiết khấu (Nhanh thu hộ).
   const codPreview = Math.max(
     0,
@@ -675,6 +695,7 @@ export function ShipOrderDialog({
                 // CK RIÊNG của dòng — rỗng thì để null để dòng ăn theo CK % cả đơn.
                 ckPhanTram: l.ckPct === "" ? null : Number(l.ckPct) || 0,
                 ckTien: l.ckTien === "" ? null : Number(l.ckTien) || 0,
+                upsale: coUpsaleUi && Boolean(l.upsale),
               };
             })
           : undefined,
@@ -697,6 +718,14 @@ export function ShipOrderDialog({
         }
         return;
       }
+      // Đơn web cao hơn giá khách đặt mà chưa dòng nào đánh dấu Upsale → hỏi lại một lần (không chặn).
+      if (
+        chenhQuen > 0 &&
+        !window.confirm(
+          `Đơn cao hơn đơn web ${donWeb!.ma} khoảng ${formatMoney(chenhQuen)} nhưng chưa dòng nào đánh dấu "Upsale".\n\nNếu khách lấy thêm sản phẩm, bấm Huỷ rồi gạt dòng đó sang Upsale. Vẫn lên đơn (tính hết là hàng web)?`,
+        )
+      )
+        return;
       let res = await createShippingOrder(duLieu);
       // 13/10/2026 — khách vừa có đơn trong 20 phút (hay lần bấm lỗi trước thực ra đã lên Nhanh):
       // máy chủ trả NGHI_TRUNG → hỏi lại, đồng ý mới tạo thêm.
@@ -1082,6 +1111,23 @@ export function ShipOrderDialog({
                         onChange={(id) => chonSanPham(l.key, id)}
                         goiY={iDong === 0 ? (goiY?.tuKhoa ?? "") : ""}
                       />
+                      {coUpsaleUi && (
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={Boolean(l.upsale)}
+                          onClick={() => setLine(l.key, { upsale: !l.upsale })}
+                          title="Dòng khách đặt trên web hay sale upsale thêm — tách nguồn để tính lương"
+                          className={cn(
+                            "shrink-0 rounded-md border px-2 py-1 text-[11px] font-semibold whitespace-nowrap pointer-coarse:py-2",
+                            l.upsale
+                              ? "border-violet-500/60 bg-violet-500/15 text-violet-700 dark:text-violet-300"
+                              : "text-muted-foreground hover:bg-muted",
+                          )}
+                        >
+                          {l.upsale ? "Upsale" : "Hàng web"}
+                        </button>
+                      )}
                       {lines.length > 1 && (
                         <button
                           type="button"
@@ -1223,6 +1269,28 @@ export function ShipOrderDialog({
                   {formatMoney(lineTotal)}
                 </span>
               </div>
+              {coUpsaleUi && (
+                <div className="rounded-md border border-violet-500/30 bg-violet-500/5 px-3 py-2 text-xs">
+                  <p className="font-medium">
+                    Đơn web {donWeb!.ma}
+                    {donWeb!.tienHang != null ? ` · khách đặt ${formatMoney(donWeb!.tienHang)} tiền hàng` : ""}
+                  </p>
+                  {donWeb!.sanPham.length > 0 && (
+                    <p className="text-muted-foreground">{donWeb!.sanPham.map((x) => `${x.ten} × ${x.sl}`).join(" · ")}</p>
+                  )}
+                  <p className="mt-1 tabular-nums">
+                    Hàng web <b>{formatMoney(tienHangSauCk - tienUpsaleXem)}</b> · Upsale{" "}
+                    <b className="text-violet-700 dark:text-violet-300">{formatMoney(tienUpsaleXem)}</b>
+                    <span className="text-muted-foreground"> (sau chiết khấu)</span>
+                  </p>
+                  <p className="text-muted-foreground">
+                    Sản phẩm sale bán thêm khi gọi xác minh: gạt dòng đó sang <b>Upsale</b>. Vẫn một đơn Nhanh, CRM tách nguồn Web / Upsale để tính lương.
+                  </p>
+                  {chenhQuen > 0 && (
+                    <p className="text-accent-warm mt-0.5">⚠ Đơn cao hơn đơn web {formatMoney(chenhQuen)} mà chưa dòng nào là Upsale.</p>
+                  )}
+                </div>
+              )}
               {/* Cảnh báo tổng LỆCH giá chốt — bắt lỗi nhập giá lẻ/thiếu dòng (COD sai). */}
               {defaultCod != null && lineTotal !== defaultCod && (
                 <p className="text-accent-warm text-xs">

@@ -289,6 +289,7 @@ function TheDonWeb({ d, laAdmin }: { d: DongDonWeb; laAdmin: boolean }) {
         {d.donNhanh.map((x) => (
           <Link key={x.id} href={`/tinh-trang-don/${x.id}`} className="bg-muted rounded px-1.5 py-0.5 hover:underline">
             #{x.ma} · {tenTrangThaiNhanh(x.maTt) ?? x.trangThai} · {formatMoney(x.tien)}
+            {x.upsale > 0 && <span className="text-violet-700 dark:text-violet-300"> · upsale {formatMoney(x.upsale)}</span>}
           </Link>
         ))}
       </div>

@@ -14,7 +14,9 @@ import {
 } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { customerTag } from "@/lib/customer-tag";
-import { donWebCtvChoDon, nhanCtvNhanh } from "@/lib/don-ctv";
+import { donWebCtvChoDon, nhanCtvNhanh, nhanUpsaleNhanh } from "@/lib/don-ctv";
+import { donWebDeUpsale } from "@/lib/upsale";
+import { moTaDongUpsale, tinhTienUpsale } from "@/lib/upsale-thuan";
 import { blockedWholesale } from "@/lib/wholesale";
 import { laKhachNhanPage } from "@/lib/scope";
 import { getMemberProjectIds } from "@/lib/api";
@@ -103,6 +105,8 @@ export type ShipInput = {
     ckPhanTram?: number | null;
     /** CK RIÊNG của dòng theo TIỀN (cả dòng), ưu tiên hơn cả ckPhanTram. */
     ckTien?: number | null;
+    /** Dòng UPSALE trên đơn web (16/11/2026) — máy chủ chỉ nhận khi khách có đơn web còn hiệu lực. */
+    upsale?: boolean;
   }[];
   /**
    * ĐƠN TÁI MUA — ghi doanh thu tái mua NGAY trong cùng lần lên đơn này.
@@ -569,6 +573,11 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
       return null;
     });
     const nhanCtv = ctv ? await nhanCtvNhanh(cauHinhNhanh, ctv.ma) : [];
+    // UPSALE (16/11/2026): dòng sale đánh dấu Upsale chỉ có nghĩa khi khách có đơn web còn hiệu lực — không thì bỏ cờ.
+    const coDonWeb = hasItems && input.items!.some((it) => it.upsale) ? await donWebDeUpsale(lead.id) : null;
+    const coUpsale = (i: number) => Boolean(coDonWeb && input.items![i]?.upsale);
+    const tienUpsale = coDonWeb ? tinhTienUpsale(input.items!.map((it, i) => ({ ...it, upsale: coUpsale(i) })), ckTungDong) : 0;
+    const nhanUp = tienUpsale > 0 ? await nhanUpsaleNhanh(cauHinhNhanh) : [];
     if (ctv) console.info(`${tag} đơn CTV ${ctv.ma} (đơn web lead ${ctv.webLeadId}) nhãn=${nhanCtv.join(",") || "chưa có"}`);
 
     console.info(
@@ -608,7 +617,7 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
       // Nhãn khách tính ở SERVER theo tỉnh/TP thật của đơn (Hà Nội = nội, còn lại =
       // tỉnh) — không tin client gửi lên.
       customerTag: customerTag(input.cityId ?? null, input.cityName ?? null, input.carrierId ?? null),
-      extraTagIds: nhanCtv,
+      extraTagIds: [...nhanCtv, ...nhanUp],
       // productList: khách mua NHIỀU mã → mỗi dòng riêng (Nhanh trừ kho đúng từng mã).
       // 1 mã (hoặc client cũ) → giữ đường gộp 1 dòng: giá = TRỌN goods, qty 1.
       // Cả 2 nhánh gửi NGUYÊN GIÁ + `discount` (tiền CK cả dòng) để trên Nhanh hiện đúng
@@ -623,6 +632,7 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
             nhanhProductId: it.nhanhProductId ?? null,
             // KL tra từ DB theo mã SP — KHÔNG tin client (phí ship theo cân nặng).
             weight: weightById.get(it.nhanhProductId ?? -1) ?? null,
+            description: coUpsale(i) ? moTaDongUpsale(user.displayName) : null,
           }))
         : [
             {
@@ -724,6 +734,8 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
       createdBy: user.id,
       maCtv: ctv?.ma ?? null,
       webLeadId: ctv?.webLeadId ?? null,
+      tienUpsale: tienUpsale > 0 ? tienUpsale : null,
+      upsaleBy: tienUpsale > 0 ? user.id : null,
     });
 
     // ĐƠN TÁI MUA: ghi doanh thu trong CÙNG giao dịch với vận đơn. Cùng một lần bấm

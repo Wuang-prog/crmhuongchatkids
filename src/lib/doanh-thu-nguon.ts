@@ -15,6 +15,12 @@ import { tienHangDonSql } from "@/lib/tien-hang-don";
 // ════════════════════════════════════════════════════════════════════════════
 
 export const CHUA_CHON_NGUON = "Chưa chọn nguồn";
+/**
+ * NGUỒN UPSALE (16/11/2026 — chủ: đơn web resale upsale thêm vẫn đi MỘT đơn Nhanh nguồn Web, nhưng phải tách hai nguồn để tính
+ * lương). Phần tiền các dòng sale đánh dấu Upsale (shipping_orders.tien_upsale) tách khỏi nguồn của đơn thành dòng riêng này;
+ * nguồn gốc (Web) chỉ còn phần hàng web. Số đơn của nguồn gốc giữ nguyên (vẫn một đơn).
+ */
+export const NGUON_UPSALE = "Upsale (đơn web)";
 /** Nguồn không theo dõi riêng (chủ 14/10/2026: "bỏ chị Duyên") — gộp vào "Khác". */
 const NGUON_GOP_KHAC = ["chị duyên"];
 
@@ -44,11 +50,17 @@ export async function doanhThuTheoNguon(
     ? sql``
     : sql`and not exists (select 1 from leads wl where wl.id = s.lead_id and wl.wholesale = true)`;
   const r = await db.execute<{ nguon: string; so_don: number; dt: string; so_don_t: number; dt_t: string; huy: number }>(sql`
-    with d as (
-      select ${NGUON_SQL} as nguon, s.status::text as st, s.created_at, ${tienHangDonSql("s")} as tien
+    with g as (
+      select ${NGUON_SQL} as nguon, s.status::text as st, s.created_at, ${tienHangDonSql("s")} as tien, coalesce(s.tien_upsale, 0) as up
       from shipping_orders s
       where s.project_id = ${projectId} and s.nhanh_order_id is not null and s.is_mock = false
         and s.created_at >= ${kyTruoc.from} and s.created_at <= ${ky.to} ${anSi}
+    ),
+    d as (
+      -- Upsale không vượt tiền hàng (đơn bị sửa bớt trên Nhanh sau khi lên).
+      select nguon, st, created_at, tien - least(up, greatest(tien, 0)) as tien from g
+      union all
+      select ${NGUON_UPSALE}, st, created_at, least(up, greatest(tien, 0)) from g where up > 0
     )
     select case when lower(nguon) in (${sql.join(NGUON_GOP_KHAC.map((x) => sql`${x}`), sql`, `)}) then 'Khác' else nguon end as nguon,
            (count(*) filter (where created_at >= ${ky.from} and st not in ('huy', 'tra_hang')))::int as so_don,

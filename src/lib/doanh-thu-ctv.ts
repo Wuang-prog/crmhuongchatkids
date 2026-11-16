@@ -20,7 +20,8 @@ export type DongCtv = {
   sdt: string;
   giaTriWeb: number;
   /** Đơn Nhanh được tính (null = chưa lên đơn). */
-  don: { id: number; ma: string; trangThai: string; tenTrangThai: string; tien: number; luc: string; ghiTuCrm: boolean } | null;
+  /** `tien` = phần hàng web (tính lương CTV); `upsale` = phần sale bán thêm, không tính cho CTV (16/11/2026). */
+  don: { id: number; ma: string; trangThai: string; tenTrangThai: string; tien: number; upsale: number; luc: string; ghiTuCrm: boolean } | null;
   tinhLuong: boolean;
 };
 
@@ -46,7 +47,8 @@ export async function baoCaoCtv(projectId: number, tu: Date, den: Date): Promise
             ma: n.ma,
             trangThai: n.trangThai,
             tenTrangThai: tenTrangThaiNhanh(n.maTt) ?? TRANG_THAI_DON[n.trangThai] ?? n.trangThai,
-            tien: n.tien,
+            tien: n.tien - n.upsale,
+            upsale: n.upsale,
             luc: n.luc,
             ghiTuCrm: n.webLeadId === d.leadId,
           }

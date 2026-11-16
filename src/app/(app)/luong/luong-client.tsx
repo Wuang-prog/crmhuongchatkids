@@ -43,6 +43,7 @@ function SuaThanhPhan({ t, onChange }: { t: ThanhPhan; onChange: (t: ThanhPhan) 
     case "pt_doanh_thu":
     case "pt_san":
     case "pt_ads":
+    case "pt_upsale":
       return <OSo value={t.pt} onChange={(n) => onChange({ ...t, pt: n })} dv="%" />;
     case "pt_doanh_thu_nguon":
     case "pt_loi_nhuan_nguon":
