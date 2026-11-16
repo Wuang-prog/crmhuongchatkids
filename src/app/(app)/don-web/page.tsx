@@ -132,8 +132,17 @@ export default async function DonWebPage({ searchParams }: { searchParams: Promi
             <p className="text-muted-foreground text-xs">
               {ky.label} · tính theo ngày khách đặt trên web ·{" "}
               <Link href="/doanh-thu-ctv" className="text-primary hover:underline">
-                Chi tiết từng đơn + Excel tính lương CTV →
-              </Link>
+                Chi tiết từng đơn →
+              </Link>{" "}
+              ·{" "}
+              {/* 16/11/2026 — chủ: "doanh thu của các CTV, đối tác hãy cho tôi công cụ xuất excel". */}
+              <a
+                href={`/api/export/doanh-thu-ctv?${new URLSearchParams({ project: String(project.id), ...giuKy, ...(doiTac ? { ctv: doiTac } : {}) })}`}
+                className="text-primary font-medium hover:underline"
+                download
+              >
+                Xuất Excel doanh thu đối tác
+              </a>
             </p>
           </div>
           <PeriodFilter period={ky.key} from={sp.from} to={sp.to} giuThem={{ doiTac: doiTac || undefined }} />

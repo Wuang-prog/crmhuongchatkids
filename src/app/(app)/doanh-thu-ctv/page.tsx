@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { BadgeDollarSign, Clock, Handshake, PackageCheck, PackageX, Tag } from "lucide-react";
+import { BadgeDollarSign, Clock, FileSpreadsheet, Handshake, PackageCheck, PackageX, Tag } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { requireUser } from "@/lib/auth";
 import { getSelectedProject, requireRolePage } from "@/lib/scope";
 import { baoCaoCtv } from "@/lib/doanh-thu-ctv";
@@ -38,6 +39,8 @@ export default async function DoanhThuCtvPage({ searchParams }: { searchParams: 
   const hrefMa = (ma: string) => `/doanh-thu-ctv?${new URLSearchParams({ ...giuKy, ...(ma ? { ctv: ma } : {}) })}`;
   const excel = `/api/export/doanh-thu-ctv?${new URLSearchParams({ project: String(project.id), ...giuKy, ...(ctv ? { ctv } : {}) })}`;
   const moHoSo = user.role !== "ke_toan";
+  // 16/11/2026 — một file cho mọi job (đơn đối tác đi job riêng, vd TAM → HC COS).
+  const excelTatCa = `/api/export/doanh-thu-ctv?${new URLSearchParams({ tatCaJob: "1", ...giuKy, ...(ctv ? { ctv } : {}) })}`;
 
   return (
     <div className="space-y-4">
@@ -50,7 +53,16 @@ export default async function DoanhThuCtvPage({ searchParams }: { searchParams: 
       <div className="flex flex-wrap items-end gap-3 print:hidden">
         <PeriodFilter period={ky.key} from={sp.from} to={sp.to} giuThem={{ ctv: ctv || undefined }} />
         <div className="ml-auto">
-          <NutInXuat excel={dong.length ? excel : undefined} />
+          <div className="flex flex-wrap items-center gap-2">
+            <NutInXuat excel={excel} />
+            {projects.length > 1 && (
+              <Button asChild size="sm" variant="outline" className="h-9 pointer-coarse:h-11">
+                <a href={excelTatCa} download>
+                  <FileSpreadsheet className="size-4" /> Excel tất cả job
+                </a>
+              </Button>
+            )}
+          </div>
         </div>
       </div>
 
