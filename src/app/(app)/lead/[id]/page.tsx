@@ -77,7 +77,7 @@ import { HoSoKhachCard } from "./ho-so-khach-card";
 import { HangThanhVienBadge } from "@/components/hang-thanh-vien-badge";
 import { layCauHinhNhanh } from "@/lib/nhanh-cred";
 import { lamHopThu } from "@/lib/vai-tro";
-import { donWebDeUpsale } from "@/lib/upsale";
+import { dsDonWebMo } from "@/lib/upsale";
 
 export const metadata = { title: "Chi tiết lead · Hương Chất Kids - CRM" };
 
@@ -328,7 +328,8 @@ export default async function LeadDetailPage({
   // đây hiện thành thẻ "Chờ xác nhận · COD —" như đơn thật → sale tưởng đơn treo, bấm lại → trùng.
   const shipOrders = (lead.shippingOrders ?? []).filter((o) => o.nhanhOrderId != null || o.isMock);
   // UPSALE (16/11/2026): khách còn đơn web hiệu lực → form lên đơn có nút "Hàng web / Upsale" từng dòng (lib/upsale.ts).
-  const donWebUp = user.role === "kho" ? null : await donWebDeUpsale(lead.id);
+  const dsWebMo = user.role === "kho" ? [] : await dsDonWebMo(lead.id);
+  const donWebUp = dsWebMo.length ? { ds: dsWebMo } : null;
   // Đơn Nhanh thật mới nhất chưa huỷ — nơi ô "Ghi chú nội bộ" ghi vào (02/11/2026).
   const donGhiChu = user.role === "kho" ? undefined : shipOrders.find((o) => o.nhanhOrderId && !o.isMock && o.status !== "huy");
   // Ẩn nút "Lên đơn Nhanh.vn" khi CHƯA cấu hình Nhanh thật (chế độ mock) để
@@ -512,7 +513,7 @@ export default async function LeadDetailPage({
                         batDau,
                       }}
                       // Đơn đã có upsale vẫn hiện nút dù đơn web quá 30 ngày (sửa vẫn giữ được phần upsale).
-                      donWeb={donWebUp ?? ((o.tienUpsale ?? 0) > 0 ? { ma: "", tienHang: null, sanPham: [] } : null)}
+                      donWeb={donWebUp ?? ((o.tienUpsale ?? 0) > 0 ? { ds: [] } : null)}
                     />
                   );
                 })()}

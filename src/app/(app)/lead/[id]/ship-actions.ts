@@ -15,7 +15,7 @@ import {
 import { requireUser } from "@/lib/auth";
 import { customerTag } from "@/lib/customer-tag";
 import { donWebCtvChoDon, nhanCtvNhanh, nhanUpsaleNhanh } from "@/lib/don-ctv";
-import { donWebDeUpsale } from "@/lib/upsale";
+import { donWebDeUpsale, dsDonWebMo } from "@/lib/upsale";
 import { moTaDongUpsale, tinhTienUpsale } from "@/lib/upsale-thuan";
 import { blockedWholesale } from "@/lib/wholesale";
 import { laKhachNhanPage } from "@/lib/scope";
@@ -108,6 +108,8 @@ export type ShipInput = {
     /** Dòng UPSALE trên đơn web (16/11/2026) — máy chủ chỉ nhận khi khách có đơn web còn hiệu lực. */
     upsale?: boolean;
   }[];
+  /** Các đơn web (hồ sơ tu_web) đơn Nhanh này GỘP (16/11/2026) — máy chủ chỉ giữ id thuộc đơn web còn mở của khách. */
+  webLeadIds?: number[];
   /**
    * ĐƠN TÁI MUA — ghi doanh thu tái mua NGAY trong cùng lần lên đơn này.
    *
@@ -578,6 +580,9 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
     const coUpsale = (i: number) => Boolean(coDonWeb && input.items![i]?.upsale);
     const tienUpsale = coDonWeb ? tinhTienUpsale(input.items!.map((it, i) => ({ ...it, upsale: coUpsale(i) })), ckTungDong) : 0;
     const nhanUp = tienUpsale > 0 ? await nhanUpsaleNhanh(cauHinhNhanh) : [];
+    // ĐƠN GỘP NHIỀU ĐƠN WEB (16/11/2026): sale tích các đơn web đơn này gồm → lưu web_lead_ids, đối chiếu ghép đúng thay vì đoán SĐT.
+    const moCuaKhach = input.webLeadIds?.length ? await dsDonWebMo(lead.id) : [];
+    const webGop = (input.webLeadIds ?? []).map(Number).filter((x) => moCuaKhach.some((w) => w.leadId === x));
     if (ctv) console.info(`${tag} đơn CTV ${ctv.ma} (đơn web lead ${ctv.webLeadId}) nhãn=${nhanCtv.join(",") || "chưa có"}`);
 
     console.info(
@@ -736,6 +741,7 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
       webLeadId: ctv?.webLeadId ?? null,
       tienUpsale: tienUpsale > 0 ? tienUpsale : null,
       upsaleBy: tienUpsale > 0 ? user.id : null,
+      webLeadIds: webGop.length ? [...new Set(webGop)] : null,
     });
 
     // ĐƠN TÁI MUA: ghi doanh thu trong CÙNG giao dịch với vận đơn. Cùng một lần bấm

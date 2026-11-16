@@ -59,3 +59,55 @@ export async function ganUpsale(input: { orderId: number; nguoiId: number | null
   revalidatePath("/upsale-web");
   return { ok: true };
 }
+
+/**
+ * ADMIN GHÉP ĐƠN WEB VÀO ĐƠN NHANH (16/11/2026 — chủ: khách đặt web 2 lần, sale gộp một đơn Nhanh → ghép 1-1 làm upsale sai). Ghi
+ * shipping_orders.web_lead_ids = các đơn web đơn Nhanh này gồm; đơn web đã khai ở đơn Nhanh khác thì gỡ khỏi đơn đó. Danh sách rỗng =
+ * bỏ khai (quay về ghép theo SĐT). Chỉ nhận đơn web cùng job, cùng SĐT (9 số cuối) với khách của đơn. CHỈ admin.
+ */
+export async function ghepDonWeb(input: { orderId: number; leadIds: number[] }): Promise<KetQua> {
+  const u = await requireUser();
+  if (u.role !== "admin") return { ok: false, loi: "Chỉ admin được ghép đơn web." };
+  const id = Number(input.orderId);
+  const leadIds = [...new Set((input.leadIds ?? []).map(Number).filter((x) => Number.isInteger(x) && x > 0))].slice(0, 20);
+  const r = await db.execute<{ project_id: number; lead_id: number | null; ma: string; sdt: string; cu: number[] | null }>(sql`
+    select s.project_id, s.lead_id, s.nhanh_order_id as ma, s.web_lead_ids as cu,
+           right(regexp_replace(coalesce(nullif(s.customer_mobile, ''), l.phone, ''), '[^0-9]', '', 'g'), 9) as sdt
+    from shipping_orders s left join leads l on l.id = s.lead_id
+    where s.id = ${id} and s.nhanh_order_id is not null and s.is_mock = false`);
+  const don = r.rows[0];
+  if (!don) return { ok: false, loi: "Không thấy đơn Nhanh." };
+  let maWeb: string[] = [];
+  if (leadIds.length) {
+    const w = await db.execute<{ id: number; ma: string | null }>(sql`
+      select l.id, l.source_meta->>'web_ma' as ma from leads l
+      where l.id = any(${sql.raw(`'{${leadIds.join(",")}}'::int[]`)}) and l.project_id = ${don.project_id}
+        and l.source_meta->>'tu_web' = 'true'
+        and right(regexp_replace(coalesce(l.phone, ''), '[^0-9]', '', 'g'), 9) = ${don.sdt}`);
+    if (w.rows.length !== leadIds.length) return { ok: false, loi: "Có đơn web không thuộc khách của đơn Nhanh này (khác SĐT hoặc khác job)." };
+    maWeb = w.rows.map((x) => x.ma ?? `#${x.id}`);
+  }
+  const mang = sql.raw(`'{${leadIds.join(",")}}'::int[]`);
+  await db.transaction(async (tx) => {
+    if (leadIds.length) {
+      // Một đơn web chỉ thuộc một đơn Nhanh: gỡ khỏi đơn khác đang khai nó.
+      await tx.execute(sql`
+        update shipping_orders set web_lead_ids = nullif(array(select x from unnest(web_lead_ids) x where x <> all(${mang})), '{}')
+        where id <> ${id} and web_lead_ids && ${mang}`);
+    }
+    await tx.update(shippingOrders).set({ webLeadIds: leadIds.length ? leadIds : null }).where(eq(shippingOrders.id, id));
+    if (don.lead_id) {
+      await tx.insert(leadActivities).values({
+        leadId: don.lead_id,
+        userId: u.id,
+        type: "note",
+        content: leadIds.length ? `Admin ghép đơn Nhanh ${don.ma} gồm đơn web: ${maWeb.join(", ")}.` : `Admin bỏ ghép đơn web của đơn Nhanh ${don.ma} (ghép lại theo SĐT).`,
+      });
+    }
+    await tx.insert(adminAudit).values({ actorUserId: u.id, action: "ghep_don_web", targetType: "shipping_order", targetId: id, detail: { truoc: don.cu, sau: leadIds } });
+  });
+  revalidatePath("/upsale-web");
+  revalidatePath("/don-web");
+  revalidatePath("/doanh-thu-ctv");
+  return { ok: true };
+}

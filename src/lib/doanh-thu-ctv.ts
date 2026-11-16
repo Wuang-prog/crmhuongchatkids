@@ -1,6 +1,6 @@
 import "server-only";
 import { dsDonWeb } from "@/lib/don-web";
-import { ghepDonCtv, thongKeDoiTac, type ThongKeDoiTac } from "@/lib/don-web-thuan";
+import { ghepDonNhanh, phanTienWeb, thongKeDoiTac, type ThongKeDoiTac } from "@/lib/don-web-thuan";
 import { tenTrangThaiNhanh } from "@/lib/nhanh-trang-thai";
 import { TRANG_THAI_DON } from "@/lib/bao-cao-tong-the";
 
@@ -27,7 +27,9 @@ export type DongCtv = {
 
 export async function baoCaoCtv(projectId: number, tu: Date, den: Date): Promise<{ tong: ThongKeDoiTac[]; dong: DongCtv[] }> {
   const ds = await dsDonWeb(projectId, { tu, den });
-  const ghep = ghepDonCtv(ds);
+  // Cùng luật thongKeDoiTac (16/11/2026): ghép mọi đơn web (đơn gộp nhiều đơn web), phần web chia theo tỷ lệ.
+  const ghep = ghepDonNhanh(ds);
+  const phan = phanTienWeb(ds, ghep);
   const dong: DongCtv[] = [];
   ds.forEach((d, i) => {
     if (!d.maDoiTac || d.loai === "callback" || d.huy) return;
@@ -47,7 +49,7 @@ export async function baoCaoCtv(projectId: number, tu: Date, den: Date): Promise
             ma: n.ma,
             trangThai: n.trangThai,
             tenTrangThai: tenTrangThaiNhanh(n.maTt) ?? TRANG_THAI_DON[n.trangThai] ?? n.trangThai,
-            tien: n.tien - n.upsale,
+            tien: phan.get(i) ?? 0,
             upsale: n.upsale,
             luc: n.luc,
             ghiTuCrm: n.webLeadId === d.leadId,

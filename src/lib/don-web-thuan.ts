@@ -122,8 +122,19 @@ export type ThongKeDoiTac = {
   hoanHuy: number;
 };
 
-/** Đơn Nhanh tối thiểu để ghép với đơn web. `webLeadId` = đơn web gốc CRM ghi lúc lên đơn (migration 0112), null = chưa ghi. */
-export type DonNhanhGhep = { id: number; trangThai: string; tien: number; webLeadId?: number | null; /** Phần upsale trong tien — KHÔNG tính cho CTV (16/11/2026). */ upsale?: number };
+/**
+ * Đơn Nhanh tối thiểu để ghép với đơn web. `webLeadId` = đơn web gốc CRM ghi lúc lên đơn CTV (migration 0112); `webLeadIds` = các đơn web
+ * đơn Nhanh này GỘP (migration 0115 — lên đơn tích "Gộp" hoặc admin ghép tay).
+ */
+export type DonNhanhGhep = {
+  id: number;
+  trangThai: string;
+  tien: number;
+  webLeadId?: number | null;
+  webLeadIds?: number[] | null;
+  /** Phần upsale trong tien — KHÔNG tính cho CTV (16/11/2026). */
+  upsale?: number;
+};
 export type DonWebGhep<D extends DonNhanhGhep = DonNhanhGhep> = {
   leadId?: number;
   maDoiTac: string | null;
@@ -135,13 +146,10 @@ export type DonWebGhep<D extends DonNhanhGhep = DonNhanhGhep> = {
 };
 
 const huyHoan = (t: string) => t === "huy" || t === "tra_hang";
+const coGop = (n: DonNhanhGhep) => (n.webLeadIds?.length ?? 0) > 0;
 
 /**
- * GHÉP ĐƠN WEB CTV ↔ ĐƠN NHANH (10/11/2026 — chủ chốt: chỉ tính ĐƠN ĐẦU lên từ đơn web khách đặt qua link CTV).
- * Mỗi đơn web chỉ lấy MỘT đơn Nhanh, không đơn Nhanh nào tính cho hai đơn web:
- *   ① đơn CRM đã ghi đúng đơn web này (`webLeadId`) — ưu tiên đơn còn hiệu lực;
- *   ② chưa có đơn nào ghi đơn web này (đơn lên thẳng trên Nhanh, hoặc lên trước 10/11/2026) → đơn sớm nhất cùng SĐT
- *      sau lúc đặt mà chưa thuộc đơn web nào, ưu tiên đơn còn hiệu lực.
+ * GHÉP ĐƠN WEB CTV ↔ ĐƠN NHANH (10/11/2026 — chủ chốt: chỉ tính ĐƠN ĐẦU lên từ đơn web khách đặt qua link CTV). Xem ghepDonNhanh.
  * Trả Map: vị trí đơn web trong `ds` → đơn Nhanh được tính (không có = chưa lên đơn).
  */
 export function ghepDonCtv<D extends DonNhanhGhep>(ds: DonWebGhep<D>[]): Map<number, D> {
@@ -149,18 +157,32 @@ export function ghepDonCtv<D extends DonNhanhGhep>(ds: DonWebGhep<D>[]): Map<num
 }
 
 /**
- * Cùng luật ghép cho MỌI đơn web (16/11/2026 — tab Upsale website đối chiếu đơn web gốc ↔ đơn Nhanh), `chon` = lọc thêm đơn web nào
- * được ghép (CTV: chỉ đơn có mã đối tác). Khách xin gọi lại / đơn đã huỷ trong CRM luôn bỏ.
+ * Luật ghép đơn web ↔ đơn Nhanh cho MỌI đơn web (tab Upsale website, Doanh thu CTV). `chon` lọc thêm đơn web nào được ghép.
+ * Khách xin gọi lại / đơn đã huỷ trong CRM luôn bỏ. Theo thứ tự:
+ *   ⓪ đơn Nhanh GỘP ghi rõ đơn web này trong `webLeadIds` (16/11/2026 — khách đặt web 2 lần, sale gộp một đơn): NHIỀU đơn web
+ *      được ghép cùng một đơn Nhanh; ưu tiên đơn còn hiệu lực;
+ *   ① đơn CRM đã ghi đúng đơn web này (`webLeadId`, đơn CTV);
+ *   ② còn lại → đơn sớm nhất cùng SĐT sau lúc đặt, chưa thuộc đơn web nào và không phải đơn gộp đã khai danh sách.
+ * Đơn ở ⓪ / ① đã thuộc đơn web của nó nên ② không lấy lại (một khách mua lại sau không thổi doanh thu).
  */
 export function ghepDonNhanh<D extends DonNhanhGhep>(ds: DonWebGhep<D>[], chon: (d: DonWebGhep<D>) => boolean = () => true): Map<number, D> {
   const kq = new Map<number, D>();
   const daDung = new Set<number>();
   const thuTu = ds.map((d, i) => ({ d, i })).sort((a, b) => a.d.luc.localeCompare(b.d.luc));
   const hopLe = ({ d }: { d: DonWebGhep<D> }) => d.loai !== "callback" && !d.huy && chon(d);
-  // Lượt 1: đơn đã ghi đúng đơn web — giữ trước để lượt 2 không lấy mất.
+  const chonDon = (cua: D[]) => cua.find((n) => !huyHoan(n.trangThai)) ?? cua[0];
+  // Lượt 0: đơn gộp đã khai danh sách đơn web — một đơn Nhanh nhận được nhiều đơn web.
   for (const x of thuTu.filter(hopLe)) {
-    const cua = x.d.donNhanh.filter((n) => x.d.leadId != null && n.webLeadId === x.d.leadId && !daDung.has(n.id));
-    const don = cua.find((n) => !huyHoan(n.trangThai)) ?? cua[0];
+    const don = x.d.leadId == null ? undefined : chonDon(x.d.donNhanh.filter((n) => n.webLeadIds?.includes(x.d.leadId!)));
+    if (don) {
+      kq.set(x.i, don);
+      daDung.add(don.id);
+    }
+  }
+  // Lượt 1: đơn đã ghi đúng đơn web (CTV) — giữ trước để lượt 2 không lấy mất.
+  for (const x of thuTu.filter(hopLe)) {
+    if (kq.has(x.i)) continue;
+    const don = chonDon(x.d.donNhanh.filter((n) => x.d.leadId != null && n.webLeadId === x.d.leadId && !coGop(n) && !daDung.has(n.id)));
     if (don) {
       kq.set(x.i, don);
       daDung.add(don.id);
@@ -168,8 +190,7 @@ export function ghepDonNhanh<D extends DonNhanhGhep>(ds: DonWebGhep<D>[], chon: 
   }
   for (const x of thuTu.filter(hopLe)) {
     if (kq.has(x.i)) continue;
-    const conLai = x.d.donNhanh.filter((n) => n.webLeadId == null && !daDung.has(n.id));
-    const don = conLai.find((n) => !huyHoan(n.trangThai)) ?? conLai[0];
+    const don = chonDon(x.d.donNhanh.filter((n) => n.webLeadId == null && !coGop(n) && !daDung.has(n.id)));
     if (don) {
       kq.set(x.i, don);
       daDung.add(don.id);
@@ -179,12 +200,35 @@ export function ghepDonNhanh<D extends DonNhanhGhep>(ds: DonWebGhep<D>[], chon: 
 }
 
 /**
- * THỐNG KÊ THEO ĐỐI TÁC / CTV. Đơn Nhanh chọn bằng `ghepDonCtv` — một khách mua nhiều lần không thổi doanh thu.
- * Doanh thu tính lương = tiền hàng đơn GIAO THÀNH CÔNG (chủ chốt 10/11/2026).
+ * Phần tiền hàng web (đã trừ upsale) của MỖI đơn web khi một đơn Nhanh gộp nhiều đơn web — chia theo tỷ lệ giá trị đơn web
+ * (`tong`), không có giá trị thì chia đều. Đơn không gộp: cả phần web. Trả Map vị trí đơn web → tiền.
+ */
+export function phanTienWeb<D extends DonNhanhGhep>(ds: DonWebGhep<D>[], ghep: Map<number, D>): Map<number, number> {
+  const theoDon = new Map<number, number[]>();
+  for (const [i, n] of ghep) theoDon.set(n.id, [...(theoDon.get(n.id) ?? []), i]);
+  const ra = new Map<number, number>();
+  for (const [, cacI] of theoDon) {
+    const n = ghep.get(cacI[0])!;
+    const phanWeb = n.tien - Math.min(n.upsale ?? 0, Math.max(0, n.tien));
+    const tongGt = cacI.reduce((t, i) => t + Math.max(0, ds[i].tong), 0);
+    let conLai = phanWeb;
+    cacI.forEach((i, k) => {
+      const v = k === cacI.length - 1 ? conLai : Math.round(tongGt > 0 ? (phanWeb * Math.max(0, ds[i].tong)) / tongGt : phanWeb / cacI.length);
+      ra.set(i, v);
+      conLai -= v;
+    });
+  }
+  return ra;
+}
+
+/**
+ * THỐNG KÊ THEO ĐỐI TÁC / CTV. Ghép bằng ghepDonNhanh trên MỌI đơn web (đơn gộp chia phần web theo tỷ lệ — phanTienWeb), rồi chỉ đếm
+ * đơn có mã đối tác. Doanh thu tính lương = phần hàng web của đơn GIAO THÀNH CÔNG (chủ chốt 10/11/2026), không gồm upsale.
  */
 export function thongKeDoiTac(ds: DonWebGhep[]): ThongKeDoiTac[] {
   const theoMa = new Map<string, ThongKeDoiTac>();
-  const ghep = ghepDonCtv(ds);
+  const ghep = ghepDonNhanh(ds);
+  const phan = phanTienWeb(ds, ghep);
   ds.forEach((d, i) => {
     if (!d.maDoiTac || d.loai === "callback" || d.huy) return;
     const t = theoMa.get(d.maDoiTac) ?? { ma: d.maDoiTac, soDon: 0, giaTriWeb: 0, doanhThuDaGiao: 0, chuaLen: 0, dangXuLy: 0, daGiao: 0, hoanHuy: 0 };
@@ -195,7 +239,7 @@ export function thongKeDoiTac(ds: DonWebGhep[]): ThongKeDoiTac[] {
     if (!don) t.chuaLen++;
     else if (don.trangThai === "da_giao") {
       t.daGiao++;
-      t.doanhThuDaGiao += don.tien - (don.upsale ?? 0);
+      t.doanhThuDaGiao += phan.get(i) ?? 0;
     } else if (huyHoan(don.trangThai)) t.hoanHuy++;
     else t.dangXuLy++;
   });

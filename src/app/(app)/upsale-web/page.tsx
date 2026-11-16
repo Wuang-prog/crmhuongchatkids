@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRightLeft, BadgeDollarSign, Globe, PackageCheck, TrendingUp, Wallet } from "lucide-react";
+import { ArrowRightLeft, BadgeDollarSign, Globe, PackageCheck, TrendingUp, TriangleAlert, Wallet } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { getSelectedProject, requireRolePage } from "@/lib/scope";
 import { baoCaoUpsaleWeb, nhanVienUpsale, type DongUpsaleWeb } from "@/lib/upsale-web";
@@ -12,11 +12,12 @@ import { EmptyState } from "@/components/empty-state";
 import { NutInXuat } from "@/components/nut-in-xuat";
 import { cn } from "@/lib/utils";
 import { GanUpsale } from "./gan-upsale";
+import { GhepDonWeb } from "./ghep-don-web";
 
 export const metadata = { title: "Upsale website · Hương Chất Kids - CRM" };
 
-type Loc = "tat_ca" | "co_chenh" | "da_gan" | "chua_gan" | "giam";
-const LOC: Loc[] = ["tat_ca", "co_chenh", "da_gan", "chua_gan", "giam"];
+type Loc = "tat_ca" | "co_chenh" | "da_gan" | "chua_gan" | "giam" | "gop" | "don_thua";
+const LOC: Loc[] = ["tat_ca", "co_chenh", "da_gan", "chua_gan", "giam", "gop", "don_thua"];
 const NGUONG = 1000;
 const coChenh = (d: DongUpsaleWeb) => (d.chenh ?? 0) > NGUONG;
 
@@ -43,11 +44,13 @@ export default async function UpsaleWebPage({ searchParams }: { searchParams: Pr
     da_gan: tatCa.filter((d) => d.upsale > 0),
     chua_gan: tatCa.filter((d) => coChenh(d) && d.upsale === 0 && !d.huyHoan),
     giam: tatCa.filter((d) => (d.chenh ?? 0) < -NGUONG),
+    gop: tatCa.filter((d) => d.webs.length > 1 || d.ungVien.length > d.webs.length),
+    don_thua: tatCa.filter((d) => d.donThua.length > 0 && !d.huyHoan),
   };
   const hien = theoLoc[loc];
   const tong = conHieuLuc.reduce(
     (t, d) => ({
-      web: t.web + (d.web.tienHang ?? 0),
+      web: t.web + d.tienHangWeb,
       nhanh: t.nhanh + d.don.tienHang,
       chenh: t.chenh + (d.chenh ?? 0),
       up: t.up + d.upsale,
@@ -73,6 +76,8 @@ export default async function UpsaleWebPage({ searchParams }: { searchParams: Pr
     da_gan: "Đã có upsale",
     chua_gan: "Cao hơn web, chưa gán upsale",
     giam: "Đơn Nhanh thấp hơn đơn web",
+    gop: "Khách đặt web nhiều lần",
+    don_thua: "Nghi trùng đơn Nhanh",
   };
 
   return (
@@ -119,7 +124,8 @@ export default async function UpsaleWebPage({ searchParams }: { searchParams: Pr
             aria-current={loc === l ? "true" : undefined}
             className={cn(
               "rounded-md border px-2.5 py-1 text-xs font-medium",
-              l === "chua_gan" && theoLoc.chua_gan.length > 0 && "border-amber-500/50",
+              (l === "chua_gan" || l === "gop") && theoLoc[l].length > 0 && "border-amber-500/50",
+              l === "don_thua" && theoLoc[l].length > 0 && "border-destructive/60 text-destructive",
               loc === l ? "border-primary bg-primary/10 text-primary" : "hover:bg-muted/50",
             )}
           >
@@ -142,7 +148,7 @@ export default async function UpsaleWebPage({ searchParams }: { searchParams: Pr
             <table className="w-full min-w-[1100px] border-collapse text-sm tabular-nums">
               <thead className="bg-muted sticky top-0 z-10 text-xs">
                 <tr className="[&>th]:border [&>th]:px-2 [&>th]:py-1.5 [&>th]:text-left [&>th]:font-semibold">
-                  <th>Đơn web gốc</th>
+                  <th>Đơn web gốc (khách đặt)</th>
                   <th>Đơn trên Nhanh (sau upsale)</th>
                   <th className="text-right!">Chênh lệch</th>
                   <th className="text-right!">Upsale</th>
@@ -154,33 +160,45 @@ export default async function UpsaleWebPage({ searchParams }: { searchParams: Pr
                 {hien.map((d) => (
                   <tr key={d.don.id} className={cn("align-top [&>td]:border [&>td]:px-2 [&>td]:py-1.5", d.huyHoan && "opacity-60")}>
                     <td className="w-[30%]">
-                      <p className="font-mono text-xs font-semibold">{d.web.ma || "—"}</p>
                       <p>
                         {user.role === "ke_toan" ? (
-                          d.web.ten
+                          d.webs[0].ten
                         ) : (
-                          <Link href={`/khach-hang/${d.web.hoSoId}`} className="hover:underline">
-                            {d.web.ten}
+                          <Link href={`/khach-hang/${d.webs[0].hoSoId}`} className="hover:underline">
+                            {d.webs[0].ten}
                           </Link>
                         )}
+                        {d.webs.length > 1 && (
+                          <span className="ml-1.5 rounded bg-sky-500/15 px-1.5 py-0.5 text-[11px] font-medium text-sky-700 dark:text-sky-300">gộp {d.webs.length} đơn web</span>
+                        )}
                       </p>
-                      <p className="text-muted-foreground text-xs">
-                        Đặt {formatDateTime(d.web.luc)}
-                        {d.web.maDoiTac ? ` · CTV ${d.web.maDoiTac}` : ""}
-                      </p>
-                      <ul className="mt-1 space-y-0.5 text-xs">
-                        {d.web.sanPham.map((p, i) => (
-                          <li key={i} className="flex justify-between gap-2">
-                            <span>
-                              {p.ten} × {p.sl}
-                            </span>
-                            <span>{p.gia ? formatMoney(p.gia * p.sl) : ""}</span>
-                          </li>
-                        ))}
-                      </ul>
+                      {d.webs.map((w) => (
+                        <div key={w.leadId} className={cn("mt-1", d.webs.length > 1 && "border-l-2 border-sky-500/40 pl-2")}>
+                          <p className="text-xs">
+                            <span className="font-mono font-semibold">{w.ma || "—"}</span>
+                            <span className="text-muted-foreground"> · đặt {formatDateTime(w.luc)}{w.maDoiTac ? ` · CTV ${w.maDoiTac}` : ""}</span>
+                          </p>
+                          <ul className="space-y-0.5 text-xs">
+                            {w.sanPham.map((p, i) => (
+                              <li key={i} className="flex justify-between gap-2">
+                                <span>
+                                  {p.ten} × {p.sl}
+                                </span>
+                                <span>{p.gia ? formatMoney(p.gia * p.sl) : ""}</span>
+                              </li>
+                            ))}
+                          </ul>
+                          {d.webs.length > 1 && <p className="text-muted-foreground text-xs">Tiền hàng: {w.tienHang == null ? "—" : formatMoney(w.tienHang)}</p>}
+                        </div>
+                      ))}
                       <p className="mt-0.5 border-t pt-0.5 text-xs font-semibold">
-                        Tiền hàng web: {d.web.tienHang == null ? "—" : formatMoney(d.web.tienHang)}
+                        Tiền hàng web{d.webs.length > 1 ? " (cộng)" : ""}: {d.thieuChiTiet && d.tienHangWeb === 0 ? "—" : formatMoney(d.tienHangWeb)}
                       </p>
+                      {d.ungVien.length > d.webs.length && (
+                        <p className="mt-0.5 text-xs text-amber-700 dark:text-amber-300">
+                          Khách còn {d.ungVien.length - d.webs.length} đơn web khác ({d.ungVien.filter((w) => !d.webs.some((x) => x.leadId === w.leadId)).map((w) => w.ma).join(", ")}) — nếu đã gộp vào đơn này, bấm &quot;Ghép đơn web&quot;.
+                        </p>
+                      )}
                     </td>
                     <td className="w-[34%]">
                       <p className="text-xs">
@@ -206,6 +224,24 @@ export default async function UpsaleWebPage({ searchParams }: { searchParams: Pr
                         ))}
                       </ul>
                       <p className="mt-0.5 border-t pt-0.5 text-xs font-semibold">Tiền hàng Nhanh: {formatMoney(d.don.tienHang)}</p>
+                      {d.donThua.length > 0 && !d.huyHoan && (
+                        <p className="bg-destructive/10 text-destructive mt-1 flex gap-1 rounded px-1.5 py-1 text-xs">
+                          <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
+                          <span>
+                            Khách còn đơn Nhanh{" "}
+                            {d.donThua.map((t, k) => (
+                              <span key={t.id}>
+                                {k > 0 && ", "}
+                                <Link href={`/tinh-trang-don/${t.id}`} className="font-mono font-semibold underline">
+                                  #{t.ma}
+                                </Link>{" "}
+                                ({t.tenTrangThai}, {formatMoney(t.tien)})
+                              </span>
+                            ))}{" "}
+                            đang chạy mà không ghép đơn web nào — kiểm tra trùng, huỷ trên Nhanh nếu thừa.
+                          </span>
+                        </p>
+                      )}
                     </td>
                     <td className={cn("text-right font-medium", (d.chenh ?? 0) > NGUONG && "text-emerald-700 dark:text-emerald-300", (d.chenh ?? 0) < -NGUONG && "text-destructive")}>
                       {d.chenh == null ? "—" : `${d.chenh > 0 ? "+" : ""}${formatMoney(d.chenh)}`}
@@ -225,7 +261,8 @@ export default async function UpsaleWebPage({ searchParams }: { searchParams: Pr
                     </td>
                     <td className="text-right">{formatMoney(d.don.tienHang - d.upsale)}</td>
                     {laAdmin && (
-                      <td className="print:hidden">
+                      <td className="space-y-1 print:hidden">
+                        <GhepDonWeb orderId={d.don.id} ma={d.don.ma} tienHang={d.don.tienHang} dangGhep={d.webs.map((w) => w.leadId)} ungVien={d.ungVien} />
                         <GanUpsale
                           orderId={d.don.id}
                           ma={d.don.ma}
@@ -243,7 +280,7 @@ export default async function UpsaleWebPage({ searchParams }: { searchParams: Pr
           </div>
         )}
         <p className="text-muted-foreground text-xs print:hidden">
-          Mỗi đơn web ghép với đơn Nhanh đầu tiên cùng SĐT lên sau lúc đặt. Chênh lệch = tiền hàng Nhanh − tiền hàng web (đều sau giảm, không gồm
+          Đơn Nhanh đã khai gộp (sale tích lúc lên đơn hoặc admin bấm &quot;Ghép đơn web&quot;) ghép đúng các đơn web đó; còn lại mỗi đơn web ghép đơn Nhanh đầu tiên cùng SĐT lên sau lúc đặt. Chênh lệch = tiền hàng Nhanh − tiền hàng web (đều sau giảm, không gồm
           ship). Upsale do sale đánh dấu dòng lúc lên đơn, hoặc admin gán ở đây; nguồn Web = tiền hàng Nhanh − upsale. Đơn huỷ / hoàn không tính.
         </p>
       </section>

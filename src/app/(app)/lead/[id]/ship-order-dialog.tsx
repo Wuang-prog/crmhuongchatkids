@@ -149,7 +149,10 @@ export function ShipOrderDialog({
    * ĐƠN WEB CÒN HIỆU LỰC của khách (16/11/2026, lib/upsale.ts) — có thì mỗi dòng có nút "Hàng web / Upsale" để tách nguồn tính lương
    * (vẫn MỘT đơn Nhanh). null = không phải khách đặt web → không hiện.
    */
-  donWeb?: { ma: string; tienHang: number | null; sanPham: { ten: string; sl: number; gia: number }[] } | null;
+  donWeb?: {
+    /** Đơn web còn mở của khách, cũ trước (lib/upsale.ts dsDonWebMo). Từ 2 đơn → ô tích "Gộp vào đơn này" (16/11/2026). */
+    ds: { leadId: number; ma: string; luc: string; tienHang: number | null; sanPham: { ten: string; sl: number; gia: number }[]; donDaLen: string | null }[];
+  } | null;
   /** Đơn từ hộp thư: biến thể nguồn page nhân viên chọn (máy chủ kiểm lại). */
   nguonPageId?: number | null;
   /** Tổng đã mua của khách (cùng SĐT) — HẠNG THÀNH VIÊN tự điền chiết khấu (29/09/2026). */
@@ -583,12 +586,20 @@ export function ShipOrderDialog({
   const ckTien = ckTungDongXem.reduce((s, v) => s + v, 0);
   // UPSALE (16/11/2026): tách phần hàng web / phần upsale theo dòng — cùng hàm máy chủ dùng.
   const coUpsaleUi = Boolean(donWeb) && usePicker;
+  // Đơn web gộp vào đơn này: mặc định các đơn chưa có đơn Nhanh; tất cả đều đã có thì lấy đơn mới nhất.
+  const dsWeb = donWeb?.ds ?? [];
+  const [chonWeb, setChonWeb] = useState<number[]>(() => {
+    const chua = dsWeb.filter((w) => !w.donDaLen).map((w) => w.leadId);
+    return chua.length ? chua : dsWeb.slice(-1).map((w) => w.leadId);
+  });
+  const webDaChon = dsWeb.filter((w) => chonWeb.includes(w.leadId));
+  const tienHangWebChon = webDaChon.length && webDaChon.every((w) => w.tienHang != null) ? webDaChon.reduce((t, w) => t + (w.tienHang ?? 0), 0) : null;
   const tienUpsaleXem = coUpsaleUi
     ? tinhTienUpsale(lines.map((l) => ({ upsale: l.upsale, price: Number(l.price) || 0, quantity: Number(l.qty) || 0 })), ckTungDongXem)
     : 0;
   const tienHangSauCk = lineTotal - ckTien;
   const chenhQuen = coUpsaleUi
-    ? chenhChuaDanhDau({ tienHangDon: tienHangSauCk, tienUpsale: tienUpsaleXem, tienHangWeb: donWeb!.tienHang })
+    ? chenhChuaDanhDau({ tienHangDon: tienHangSauCk, tienUpsale: tienUpsaleXem, tienHangWeb: tienHangWebChon })
     : 0;
   // COD khách trả khi nhận = tổng tiền hàng + phí ship − đã cọc − chiết khấu (Nhanh thu hộ).
   const codPreview = Math.max(
@@ -699,6 +710,7 @@ export function ShipOrderDialog({
               };
             })
           : undefined,
+        webLeadIds: coUpsaleUi && !suaDon ? chonWeb : undefined,
       };
       if (suaDon) {
         const r = await suaDonHang({ ...duLieu, orderId: suaDon.orderId });
@@ -722,7 +734,7 @@ export function ShipOrderDialog({
       if (
         chenhQuen > 0 &&
         !window.confirm(
-          `Đơn cao hơn đơn web ${donWeb!.ma} khoảng ${formatMoney(chenhQuen)} nhưng chưa dòng nào đánh dấu "Upsale".\n\nNếu khách lấy thêm sản phẩm, bấm Huỷ rồi gạt dòng đó sang Upsale. Vẫn lên đơn (tính hết là hàng web)?`,
+          `Đơn cao hơn đơn web ${webDaChon.map((w) => w.ma).join(" + ")} khoảng ${formatMoney(chenhQuen)} nhưng chưa dòng nào đánh dấu "Upsale".\n\nNếu khách lấy thêm sản phẩm, bấm Huỷ rồi gạt dòng đó sang Upsale. Vẫn lên đơn (tính hết là hàng web)?`,
         )
       )
         return;
@@ -1271,12 +1283,32 @@ export function ShipOrderDialog({
               </div>
               {coUpsaleUi && (
                 <div className="rounded-md border border-violet-500/30 bg-violet-500/5 px-3 py-2 text-xs">
-                  <p className="font-medium">
-                    Đơn web {donWeb!.ma}
-                    {donWeb!.tienHang != null ? ` · khách đặt ${formatMoney(donWeb!.tienHang)} tiền hàng` : ""}
-                  </p>
-                  {donWeb!.sanPham.length > 0 && (
-                    <p className="text-muted-foreground">{donWeb!.sanPham.map((x) => `${x.ten} × ${x.sl}`).join(" · ")}</p>
+                  {dsWeb.length > 1 && !suaDon && (
+                    <p className="font-medium text-sky-700 dark:text-sky-300">Khách có {dsWeb.length} đơn web — tích các đơn gộp vào đơn Nhanh này:</p>
+                  )}
+                  {dsWeb.map((w) => (
+                    <div key={w.leadId} className={dsWeb.length > 1 && !suaDon ? "flex items-start gap-2 py-0.5" : ""}>
+                      {dsWeb.length > 1 && !suaDon && (
+                        <input
+                          type="checkbox"
+                          aria-label={`Gộp đơn web ${w.ma}`}
+                          className="mt-0.5 size-4 shrink-0"
+                          checked={chonWeb.includes(w.leadId)}
+                          onChange={(e) => setChonWeb((c) => (e.target.checked ? [...c, w.leadId] : c.filter((x) => x !== w.leadId)))}
+                        />
+                      )}
+                      <div className="min-w-0">
+                        <p className="font-medium">
+                          Đơn web {w.ma}
+                          {w.tienHang != null ? ` · khách đặt ${formatMoney(w.tienHang)} tiền hàng` : ""}
+                          {w.donDaLen && <span className="font-normal text-amber-700 dark:text-amber-300"> · đã có đơn Nhanh #{w.donDaLen}</span>}
+                        </p>
+                        {w.sanPham.length > 0 && <p className="text-muted-foreground">{w.sanPham.map((x) => `${x.ten} × ${x.sl}`).join(" · ")}</p>}
+                      </div>
+                    </div>
+                  ))}
+                  {dsWeb.length > 1 && !suaDon && webDaChon.some((w) => w.donDaLen) && (
+                    <p className="text-accent-warm">⚠ Có đơn web đã lên đơn Nhanh rồi — gộp vào đây thì nhớ HUỶ đơn Nhanh cũ trên Nhanh, tránh giao trùng.</p>
                   )}
                   <p className="mt-1 tabular-nums">
                     Hàng web <b>{formatMoney(tienHangSauCk - tienUpsaleXem)}</b> · Upsale{" "}

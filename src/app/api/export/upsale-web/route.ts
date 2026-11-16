@@ -13,6 +13,8 @@ const gio = (iso: string) => new Date(iso).toLocaleString("vi-VN", { timeZone: "
 const ngay = (d: Date) => vnDateString(d).split("-").reverse().join("/");
 
 const LOC: Record<string, (d: DongUpsaleWeb) => boolean> = {
+  gop: (d) => d.webs.length > 1 || d.ungVien.length > d.webs.length,
+  don_thua: (d) => d.donThua.length > 0 && !d.huyHoan,
   co_chenh: (d) => (d.chenh ?? 0) > 1000,
   da_gan: (d) => d.upsale > 0,
   chua_gan: (d) => (d.chenh ?? 0) > 1000 && d.upsale === 0 && !d.huyHoan,
@@ -43,16 +45,16 @@ export async function GET(req: NextRequest) {
       {
         ten: "Doi chieu",
         tieuDe: dau("ĐỐI CHIẾU UPSALE WEBSITE"),
-        header: ["Ngày đặt web", "Mã đơn web", "Khách", "CTV", "SP đơn web", "Tiền hàng web", "Mã đơn Nhanh", "Trạng thái Nhanh", "Người lên đơn", "SP đơn Nhanh", "Tiền hàng Nhanh", "Chênh lệch", "Upsale", "Người upsale", "Admin gán", "Nguồn Web", "Tính doanh thu"],
-        kieuCot: ["chu", "chu", "chu", "chu", "chu", "tien", "chu", "chu", "chu", "chu", "tien", "tien", "tien", "chu", "chu", "tien", "chu"],
+        header: ["Ngày đặt web", "Mã đơn web", "Khách", "CTV", "SP đơn web", "Tiền hàng web", "Mã đơn Nhanh", "Trạng thái Nhanh", "Người lên đơn", "SP đơn Nhanh", "Tiền hàng Nhanh", "Chênh lệch", "Upsale", "Người upsale", "Admin gán", "Nguồn Web", "Tính doanh thu", "Cảnh báo"],
+        kieuCot: ["chu", "chu", "chu", "chu", "chu", "tien", "chu", "chu", "chu", "chu", "tien", "tien", "tien", "chu", "chu", "tien", "chu", "chu"],
         rows: [
           ...ds.map((d) => [
-            gio(d.web.luc),
-            d.web.ma,
-            d.web.ten,
-            d.web.maDoiTac ?? "",
-            d.web.sanPham.map((p) => `${p.ten} × ${p.sl}`).join("; "),
-            d.web.tienHang,
+            d.webs.map((w) => gio(w.luc)).join("; "),
+            d.webs.map((w) => w.ma).join(" + "),
+            d.webs[0].ten,
+            [...new Set(d.webs.map((w) => w.maDoiTac).filter(Boolean))].join(", "),
+            d.webs.flatMap((w) => w.sanPham.map((p) => `${p.ten} × ${p.sl}`)).join("; "),
+            d.tienHangWeb,
             d.don.ma,
             d.don.tenTrangThai,
             d.don.nguoiLen ?? "lên trên Nhanh",
@@ -64,16 +66,21 @@ export async function GET(req: NextRequest) {
             d.ganTay ? `${d.ganTay.boi ?? ""} ${gio(d.ganTay.luc)}` : "",
             d.don.tienHang - d.upsale,
             d.huyHoan ? "Không" : "Có",
+            [
+              d.donThua.length && !d.huyHoan ? `Khách còn đơn Nhanh ${d.donThua.map((t) => "#" + t.ma).join(", ")} không ghép đơn web — nghi trùng` : "",
+              d.ungVien.length > d.webs.length ? `Khách còn ${d.ungVien.length - d.webs.length} đơn web khác chưa ghép vào đơn này` : "",
+            ].filter(Boolean).join("; "),
           ]),
           [
             `TỔNG (${tinh.length} đơn tính)`, "", "", "", "",
-            tinh.reduce((t, d) => t + (d.web.tienHang ?? 0), 0),
+            tinh.reduce((t, d) => t + d.tienHangWeb, 0),
             "", "", "", "",
             tinh.reduce((t, d) => t + d.don.tienHang, 0),
             tinh.reduce((t, d) => t + (d.chenh ?? 0), 0),
             tinh.reduce((t, d) => t + d.upsale, 0),
             "", "",
             tinh.reduce((t, d) => t + d.don.tienHang - d.upsale, 0),
+            "",
             "",
           ],
         ],
@@ -84,8 +91,8 @@ export async function GET(req: NextRequest) {
         header: ["Mã đơn web", "Mã đơn Nhanh", "Bên", "Sản phẩm", "SL", "Thành tiền", "Loại"],
         kieuCot: ["chu", "chu", "chu", "chu", "so", "tien", "chu"],
         rows: ds.flatMap((d) => [
-          ...d.web.sanPham.map((p) => [d.web.ma, d.don.ma, "Đơn web", p.ten, p.sl, p.gia * p.sl, "Khách đặt web"]),
-          ...d.don.dong.map((p) => [d.web.ma, d.don.ma, "Đơn Nhanh", p.ten, p.sl, p.thanhTien, p.upsale ? "Upsale" : "Hàng web"]),
+          ...d.webs.flatMap((w) => w.sanPham.map((p) => [w.ma, d.don.ma, "Đơn web", p.ten, p.sl, p.gia * p.sl, "Khách đặt web"])),
+          ...d.don.dong.map((p) => [d.webs.map((w) => w.ma).join(" + "), d.don.ma, "Đơn Nhanh", p.ten, p.sl, p.thanhTien, p.upsale ? "Upsale" : "Hàng web"]),
         ]),
       },
     ]);
