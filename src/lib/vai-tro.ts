@@ -73,6 +73,9 @@ export const TRANG_VAN_PHONG: Record<VaiTroVanPhong, string[]> = {
     // 16/11/2026 — upsale website (lib/upsale-web.ts).
     "/upsale-web",
     "/api/export/upsale-web",
+    // 17/11/2026 — sản lượng theo tháng (lib/san-luong-thang.ts).
+    "/bao-cao-san-luong",
+    "/api/export/san-luong",
     // 10/10/2026 — hoàn tiền: kế toán xác nhận (lib/hoan-tien.ts).
     "/hoan-tien",
     // 02/11/2026 — bảng lương (lib/luong.ts).
@@ -81,7 +84,8 @@ export const TRANG_VAN_PHONG: Record<VaiTroVanPhong, string[]> = {
   // Đơn + tồn kho, không doanh thu.
   // + /hoan-tien (10/10/2026): kho xác nhận đã nhận hàng hoàn.
   // + /api/kho (19/10/2026): tải file mẫu nhập kho Excel.
-  kho: ["/kho", "/hoan-tien", "/api/kho"],
+  // + sản lượng theo tháng (17/11/2026) — chỉ số lượng, kho không thấy cột / sheet doanh thu.
+  kho: ["/kho", "/hoan-tien", "/api/kho", "/bao-cao-san-luong", "/api/export/san-luong"],
   // Quảng cáo & phễu — không thấy SĐT/tên khách.
   marketing: [
     "/ads",

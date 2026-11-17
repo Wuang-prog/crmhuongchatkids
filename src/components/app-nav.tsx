@@ -49,6 +49,7 @@ import {
   Gift,
   Store,
   Handshake,
+  BarChart3,
   ArrowRightLeft,
   FilePlus2,
   Banknote,
@@ -153,6 +154,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/bao-cao-tong-the", label: "Báo cáo tổng thể", Icon: ClipboardList },
         // 28/10/2026 — tháng này vs cùng kỳ tháng trước + đánh giá (lib/so-sanh-thang*.ts).
         { href: "/so-sanh-thang", label: "So sánh tháng", Icon: GitCompareArrows },
+        // 17/11/2026 — mỗi sản phẩm × 12 tháng, đội bán + Shopee (lib/san-luong-thang.ts).
+        { href: "/bao-cao-san-luong", label: "Sản lượng theo tháng", Icon: BarChart3 },
         { href: "/reports/monthly", label: "Doanh số", Icon: ChartColumn },
         // 05/10/2026 — doanh thu Shopee (đơn sàn kéo từ Nhanh), nguồn tách riêng.
         { href: "/doanh-thu-shopee", label: "Doanh thu Shopee", Icon: Store },
@@ -239,6 +242,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/bao-cao-tong-the", label: "Báo cáo tổng thể", Icon: ClipboardList },
         // 28/10/2026 — tháng này vs cùng kỳ tháng trước + đánh giá (lib/so-sanh-thang*.ts).
         { href: "/so-sanh-thang", label: "So sánh tháng", Icon: GitCompareArrows },
+        // 17/11/2026 — mỗi sản phẩm × 12 tháng, đội bán + Shopee (lib/san-luong-thang.ts).
+        { href: "/bao-cao-san-luong", label: "Sản lượng theo tháng", Icon: BarChart3 },
         { href: "/reports/monthly", label: "Doanh số", Icon: ChartColumn },
         // 05/10/2026 — doanh thu Shopee (đơn sàn kéo từ Nhanh), nguồn tách riêng.
         { href: "/doanh-thu-shopee", label: "Doanh thu Shopee", Icon: Store },
@@ -366,6 +371,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/dashboard", label: "Dashboard", Icon: LayoutDashboard },
         { href: "/bao-cao-tong-the", label: "Báo cáo tổng thể", Icon: ClipboardList },
         { href: "/reports/monthly", label: "Doanh số", Icon: ChartColumn },
+        // 17/11/2026 — mỗi sản phẩm × 12 tháng, đội bán + Shopee (lib/san-luong-thang.ts).
+        { href: "/bao-cao-san-luong", label: "Sản lượng theo tháng", Icon: BarChart3 },
         // 05/10/2026 — doanh thu Shopee (đơn sàn kéo từ Nhanh), nguồn tách riêng.
         { href: "/doanh-thu-shopee", label: "Doanh thu Shopee", Icon: Store },
         // 10/11/2026 — đơn web qua link CTV, doanh thu tính lương (lib/doanh-thu-ctv.ts).
@@ -388,6 +395,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/kho", label: "Kho", Icon: Warehouse },
         // 10/10/2026 — hoàn tiền: Sale gửi → Kho → Kế toán → Admin chi trả.
         { href: "/hoan-tien", label: "Hoàn tiền", Icon: Banknote },
+        // 17/11/2026 — mỗi sản phẩm × 12 tháng, đội bán + Shopee (lib/san-luong-thang.ts).
+        { href: "/bao-cao-san-luong", label: "Sản lượng theo tháng", Icon: BarChart3 },
         { href: "/thuong", label: "Thưởng", Icon: Gift },
       ],
     },
