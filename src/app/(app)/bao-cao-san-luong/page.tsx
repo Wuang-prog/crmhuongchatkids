@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { BarChart3, Boxes, CalendarRange, Gift, Package, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, BarChart3, Boxes, CalendarRange, Gift, Package, Search } from "lucide-react";
+import { bamCot, docSapXep, sapXepDong, SAP_XEP_MAC_DINH, type KhoaSapXep } from "@/lib/san-luong-sap-xep";
 import { requireUser } from "@/lib/auth";
 import { getSelectedProject, requireRolePage } from "@/lib/scope";
 import { sanLuongTheoThang, type NguonSanLuong } from "@/lib/san-luong-thang";
@@ -28,7 +29,7 @@ const gon = (n: number) => (n >= 1e9 ? `${(n / 1e9).toLocaleString("vi-VN", { ma
  * BÁO CÁO SẢN LƯỢNG THEO THÁNG (17/11/2026 — chủ: "thêm cho tôi phần báo cáo sản lượng theo tháng"). Mỗi sản phẩm × 12 tháng của năm,
  * lọc nguồn (đội bán / Shopee), tìm mã / tên, xem số lượng hoặc doanh thu (tiền chỉ admin / QL / kế toán), Excel. Số ở lib/san-luong-thang.ts.
  */
-export default async function BaoCaoSanLuongPage({ searchParams }: { searchParams: Promise<{ nam?: string; nguon?: string; xem?: string; q?: string }> }) {
+export default async function BaoCaoSanLuongPage({ searchParams }: { searchParams: Promise<{ nam?: string; nguon?: string; xem?: string; q?: string; sx?: string; chieu?: string }> }) {
   const user = await requireUser();
   requireRolePage(user, ["admin", "ql", "ke_toan", "kho"]);
   const { projects, project } = await getSelectedProject(user);
@@ -45,7 +46,10 @@ export default async function BaoCaoSanLuongPage({ searchParams }: { searchParam
 
   const bc = await sanLuongTheoThang(project.id, nam, nguon, user);
   const tim = boDau(q.toLowerCase());
-  const dong = tim ? bc.dong.filter((d) => boDau(`${d.maHang ?? ""} ${d.ten}`.toLowerCase()).includes(tim)) : bc.dong;
+  // Sắp xếp (17/11/2026): bấm tiêu đề cột — lib/san-luong-sap-xep.ts.
+  const sx = docSapXep(sp.sx, sp.chieu);
+  const laMacDinh = sx.khoa === SAP_XEP_MAC_DINH.khoa && sx.tang === SAP_XEP_MAC_DINH.tang;
+  const dong = sapXepDong(tim ? bc.dong.filter((d) => boDau(`${d.maHang ?? ""} ${d.ten}`.toLowerCase()).includes(tim)) : bc.dong, sx, xemTien);
   const cot = (d: { sl: number[]; tien: number[] }) => (xemTien ? d.tien : d.sl);
   const tongThang = Array.from({ length: 12 }, (_, i) => dong.reduce((s, d) => s + cot(d)[i], 0));
   const tongNam = tongThang.reduce((a, b) => a + b, 0);
@@ -54,12 +58,25 @@ export default async function BaoCaoSanLuongPage({ searchParams }: { searchParam
   const iMax = bc.tongSl.slice(0, soThangCo).reduce((m, v, i, a) => (v > a[m] ? i : m), 0);
   const maxCot = Math.max(1, ...tongThang);
 
-  const giu = { ...(nam !== namNay ? { nam: String(nam) } : {}), ...(nguon !== "tat_ca" ? { nguon } : {}), ...(xemTien ? { xem: "tien" } : {}), ...(q ? { q } : {}) };
+  const giu = {
+    ...(nam !== namNay ? { nam: String(nam) } : {}),
+    ...(nguon !== "tat_ca" ? { nguon } : {}),
+    ...(xemTien ? { xem: "tien" } : {}),
+    ...(q ? { q } : {}),
+    ...(laMacDinh ? {} : { sx: sx.khoa, chieu: sx.tang ? "tang" : "giam" }),
+  };
   const href = (doi: Record<string, string | undefined>) => {
     const p = { ...giu, ...doi };
     return `/bao-cao-san-luong?${new URLSearchParams(Object.entries(p).filter((e): e is [string, string] => Boolean(e[1])))}`;
   };
-  const excel = `/api/export/san-luong?${new URLSearchParams({ project: String(project.id), nam: String(nam), nguon, ...(xemTien ? { xem: "tien" } : {}), ...(q ? { q } : {}) })}`;
+  const excel = `/api/export/san-luong?${new URLSearchParams({ project: String(project.id), nam: String(nam), nguon, ...(xemTien ? { xem: "tien" } : {}), ...(q ? { q } : {}), sx: sx.khoa, chieu: sx.tang ? "tang" : "giam" })}`;
+  // Tiêu đề cột bấm được: đang xếp cột này thì đảo chiều.
+  const hrefCot = (k: KhoaSapXep) => {
+    const m = bamCot(sx, k);
+    const mac = m.khoa === SAP_XEP_MAC_DINH.khoa && m.tang === SAP_XEP_MAC_DINH.tang;
+    return href({ sx: mac ? undefined : m.khoa, chieu: mac ? undefined : m.tang ? "tang" : "giam" });
+  };
+  const cotProps = (k: KhoaSapXep) => ({ href: hrefCot(k), dang: sx.khoa === k, tang: sx.tang });
   const chip = (on: boolean) => cn("rounded-md border px-2.5 py-1 text-xs font-medium", on ? "border-primary bg-primary/10 text-primary" : "hover:bg-muted/50");
 
   return (
@@ -126,6 +143,7 @@ export default async function BaoCaoSanLuongPage({ searchParams }: { searchParam
           <p className="text-muted-foreground text-xs italic">
             {project.name} · {NGUON.find((x) => x.k === nguon)?.nhan} · {xemTien ? "doanh thu (đ)" : "số lượng sản phẩm"}
             {q ? ` · tìm "${q}"` : ""}
+            {laMacDinh ? "" : ` · xếp theo ${sx.khoa === "ma" ? "mã hàng" : sx.khoa === "ten" ? "tên hàng" : sx.khoa === "nam" ? "cả năm" : sx.khoa === "qua" ? "quà tặng" : `tháng ${sx.khoa.slice(1)}`} ${sx.tang ? "tăng dần" : "giảm dần"}`}
           </p>
         </header>
 
@@ -147,15 +165,25 @@ export default async function BaoCaoSanLuongPage({ searchParams }: { searchParam
             <table className="w-full min-w-[1100px] border-collapse text-xs tabular-nums">
               <thead className="bg-muted sticky top-0 z-10">
                 <tr className="[&>th]:border [&>th]:px-1.5 [&>th]:py-1.5 [&>th]:font-semibold">
-                  <th className="text-left">Mã hàng</th>
-                  <th className="min-w-[220px] text-left">Tên hàng</th>
+                  <OTieuDe {...cotProps("ma")} className="text-left">
+                    Mã hàng
+                  </OTieuDe>
+                  <OTieuDe {...cotProps("ten")} className="min-w-[220px] text-left">
+                    Tên hàng
+                  </OTieuDe>
                   {Array.from({ length: 12 }, (_, i) => (
-                    <th key={i} className={cn("text-right", i + 1 === thangNay && nam === namNay && "bg-primary/10")}>
+                    <OTieuDe key={i} {...cotProps(`t${i + 1}`)} className={cn("text-right", i + 1 === thangNay && nam === namNay && "bg-primary/10")}>
                       T{i + 1}
-                    </th>
+                    </OTieuDe>
                   ))}
-                  <th className="text-right">Cả năm</th>
-                  {!xemTien && <th className="text-right">Tặng</th>}
+                  <OTieuDe {...cotProps("nam")} className="text-right">
+                    Cả năm
+                  </OTieuDe>
+                  {!xemTien && (
+                    <OTieuDe {...cotProps("qua")} className="text-right">
+                      Tặng
+                    </OTieuDe>
+                  )}
                 </tr>
               </thead>
               <tbody>
@@ -194,5 +222,23 @@ export default async function BaoCaoSanLuongPage({ searchParams }: { searchParam
         </p>
       </section>
     </div>
+  );
+}
+
+/** Tiêu đề cột bấm để sắp xếp (17/11/2026). */
+function OTieuDe({ href, dang, tang, children, className }: { href: string; dang: boolean; tang: boolean; children: React.ReactNode; className?: string }) {
+  const Icon = !dang ? ArrowUpDown : tang ? ArrowUp : ArrowDown;
+  return (
+    <th className={className} aria-sort={dang ? (tang ? "ascending" : "descending") : undefined}>
+      <Link
+        href={href}
+        scroll={false}
+        title={dang ? (tang ? "Đang tăng dần — bấm để giảm dần" : "Đang giảm dần — bấm để tăng dần") : "Bấm để sắp xếp"}
+        className={cn("inline-flex items-center gap-0.5 hover:underline", dang && "text-primary")}
+      >
+        {children}
+        <Icon className={cn("size-3 shrink-0 print:hidden", !dang && "opacity-40")} />
+      </Link>
+    </th>
   );
 }

@@ -8,6 +8,7 @@ import { getMemberProjectIds, jsonError, requireApiUser } from "@/lib/api";
 import { vnDateString } from "@/lib/format";
 import { sanLuongTheoThang, type NguonSanLuong } from "@/lib/san-luong-thang";
 import { boDau } from "@/lib/ai/hoi-ai-thuan";
+import { docSapXep, sapXepDong } from "@/lib/san-luong-sap-xep";
 import { taoExcelNhieuSheet, type SheetExcel } from "@/lib/xuat-excel";
 
 const NHAN_NGUON: Record<NguonSanLuong, string> = { tat_ca: "Tất cả nguồn", doi_ban: "Đội bán (đơn Nhanh)", shopee: "Shopee" };
@@ -32,7 +33,12 @@ export async function GET(req: NextRequest) {
 
     const bc = await sanLuongTheoThang(projectId, nam, nguon, user);
     const tim = boDau(q.toLowerCase());
-    const dong = tim ? bc.dong.filter((d) => boDau(`${d.maHang ?? ""} ${d.ten}`.toLowerCase()).includes(tim)) : bc.dong;
+    // Đúng thứ tự đang xem trên trang (17/11/2026).
+    const dong = sapXepDong(
+      tim ? bc.dong.filter((d) => boDau(`${d.maHang ?? ""} ${d.ten}`.toLowerCase()).includes(tim)) : bc.dong,
+      docSapXep(sp.get("sx"), sp.get("chieu")),
+      coTien && sp.get("xem") === "tien",
+    );
     const xuatLuc = new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
     const dau = (t: string) => [
       `${t} — ${project.name} — năm ${nam}`,
