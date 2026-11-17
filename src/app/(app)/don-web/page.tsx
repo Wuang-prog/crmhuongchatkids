@@ -105,7 +105,9 @@ export default async function DonWebPage({ searchParams }: { searchParams: Promi
             ["xac_nhan", `Đã xác nhận (${theoKq("xac_nhan").length})`],
           ] as [Loc, string][]
         ).map(([v, n]) => (
-          <Link
+          // <a> thường (tải lại trang), KHÔNG next/link (17/11/2026): chuyển nhanh trong cùng trang sang kết quả lớn ("Tất cả" ~500KB)
+          // bị Next 16 bỏ dở — đo bằng Edge headless: tải xong mà URL không đổi, chủ thấy "không bấm được".
+          <a
             key={v}
             href={href(v)}
             className={cn(
@@ -115,7 +117,7 @@ export default async function DonWebPage({ searchParams }: { searchParams: Promi
             )}
           >
             {n}
-          </Link>
+          </a>
         ))}
         {loc !== "tat_ca" && <input type="hidden" name="loc" value={loc} />}
         {doiTac && <input type="hidden" name="doiTac" value={doiTac} />}
@@ -150,9 +152,9 @@ export default async function DonWebPage({ searchParams }: { searchParams: Promi
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-muted-foreground text-xs">Mã đối tác:</span>
           {["", ...cacMa].map((ma) => (
-            <Link key={ma || "tat-ca"} href={hrefMa(ma)} aria-current={doiTac === ma ? "true" : undefined} className={cn("rounded-md border px-2.5 py-1 text-xs font-medium", doiTac === ma ? "border-primary bg-primary/10 text-primary" : "hover:bg-muted")}>
+            <a key={ma || "tat-ca"} href={hrefMa(ma)} aria-current={doiTac === ma ? "true" : undefined} className={cn("rounded-md border px-2.5 py-1 text-xs font-medium", doiTac === ma ? "border-primary bg-primary/10 text-primary" : "hover:bg-muted")}>
               {ma || "Tất cả"}
-            </Link>
+            </a>
           ))}
         </div>
         {tkDoiTac.length === 0 ? (

@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { ArrowDown, ArrowUp, ArrowUpDown, BarChart3, Boxes, CalendarRange, Gift, Package, Search } from "lucide-react";
 import { bamCot, docSapXep, sapXepDong, SAP_XEP_MAC_DINH, type KhoaSapXep } from "@/lib/san-luong-sap-xep";
 import { requireUser } from "@/lib/auth";
@@ -91,25 +90,25 @@ export default async function BaoCaoSanLuongPage({ searchParams }: { searchParam
       <div className="hc-panel flex flex-wrap items-center gap-1.5 p-2 print:hidden">
         <CalendarRange className="text-muted-foreground size-4" />
         {Array.from({ length: Math.min(3, namNay - 2024 + 1) }, (_, i) => namNay - i).map((n) => (
-          <Link prefetch={false} key={n} href={href({ nam: n === namNay ? undefined : String(n) })} className={chip(n === nam)}>
+          <a key={n} href={href({ nam: n === namNay ? undefined : String(n) })} className={chip(n === nam)}>
             {n}
-          </Link>
+          </a>
         ))}
         <span className="bg-border mx-1 h-5 w-px" />
         {NGUON.filter((x) => x.k !== "shopee" || bc.coShopee).map((x) => (
-          <Link prefetch={false} key={x.k} href={href({ nguon: x.k === "tat_ca" ? undefined : x.k })} className={chip(x.k === nguon)}>
+          <a key={x.k} href={href({ nguon: x.k === "tat_ca" ? undefined : x.k })} className={chip(x.k === nguon)}>
             {x.nhan}
-          </Link>
+          </a>
         ))}
         {coTien && (
           <>
             <span className="bg-border mx-1 h-5 w-px" />
-            <Link prefetch={false} href={href({ xem: undefined })} className={chip(!xemTien)}>
+            <a href={href({ xem: undefined })} className={chip(!xemTien)}>
               Số lượng
-            </Link>
-            <Link prefetch={false} href={href({ xem: "tien" })} className={chip(xemTien)}>
+            </a>
+            <a href={href({ xem: "tien" })} className={chip(xemTien)}>
               Doanh thu
-            </Link>
+            </a>
           </>
         )}
         <form method="GET" className="ml-auto flex items-center gap-1.5">
@@ -226,22 +225,21 @@ export default async function BaoCaoSanLuongPage({ searchParams }: { searchParam
 }
 
 /**
- * Tiêu đề cột bấm để sắp xếp (17/11/2026). prefetch={false} cho MỌI liên kết trang này: Next tự tải trước mọi link đang hiện →
- * ~20 lần chạy truy vấn sản lượng cả năm cùng lúc, chiếm hết bể kết nối CSDL (5), cú bấm thật xếp hàng sau → chủ báo "không bấm được".
+ * Tiêu đề cột bấm để sắp xếp (17/11/2026). Mọi liên kết trang này là <a> thường (tải lại trang), KHÔNG next/link: chuyển nhanh trong cùng trang
+ * sang kết quả lớn (năm 2026 ~220KB) bị Next 16 bỏ dở — tải xong mà URL không đổi, chủ báo "không bấm được" (đo Edge headless 17/11/2026).
  */
 function OTieuDe({ href, dang, tang, children, className }: { href: string; dang: boolean; tang: boolean; children: React.ReactNode; className?: string }) {
   const Icon = !dang ? ArrowUpDown : tang ? ArrowUp : ArrowDown;
   return (
     <th className={className} aria-sort={dang ? (tang ? "ascending" : "descending") : undefined}>
-      <Link prefetch={false}
+      <a
         href={href}
-        scroll={false}
         title={dang ? (tang ? "Đang tăng dần — bấm để giảm dần" : "Đang giảm dần — bấm để tăng dần") : "Bấm để sắp xếp"}
         className={cn("inline-flex items-center gap-0.5 hover:underline", dang && "text-primary")}
       >
         {children}
         <Icon className={cn("size-3 shrink-0 print:hidden", !dang && "opacity-40")} />
-      </Link>
+      </a>
     </th>
   );
 }
