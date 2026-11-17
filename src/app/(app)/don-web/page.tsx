@@ -11,6 +11,7 @@ import { PageHeader } from "@/components/page-header";
 import { NoProject } from "@/components/no-project";
 import { StatTile } from "@/components/stat-tile";
 import { EmptyState } from "@/components/empty-state";
+import { docSoHien, HienThem } from "@/components/hien-them";
 import { cn } from "@/lib/utils";
 import { NutZalo } from "@/components/nut-zalo";
 import { chuaPhanHoi, nhanLienHe, thongKeDoiTac, tongThongKeDoiTac, type ThongKeDoiTac, vanBanCopyDonWeb } from "@/lib/don-web-thuan";
@@ -37,7 +38,7 @@ const daHuy = (d: DongDonWeb) => d.huy != null;
  * website đổ về"). Mọi đơn huongchatkids.vn gửi về CRM (webhook web-don): chi tiết đơn, người xử
  * lý, đơn Nhanh đã lên + trạng thái Nhanh. lib/don-web.ts.
  */
-export default async function DonWebPage({ searchParams }: { searchParams: Promise<{ loc?: string; q?: string; doiTac?: string; period?: string; from?: string; to?: string }> }) {
+export default async function DonWebPage({ searchParams }: { searchParams: Promise<{ loc?: string; q?: string; doiTac?: string; period?: string; from?: string; to?: string; n?: string }> }) {
   const user = await requireUser();
   requireRolePage(user, ["admin", "ql"]);
   const { projects, project } = await getSelectedProject(user);
@@ -78,7 +79,10 @@ export default async function DonWebPage({ searchParams }: { searchParams: Promi
     : loc === "chua_phan_hoi" ? chuaPh
     : loc === "knm" || loc === "thue_bao" || loc === "xac_nhan" ? theoKq(loc)
     : conHieuLuc;
-  const href = (l: Loc) => `/don-web?${new URLSearchParams({ ...(l !== "tat_ca" ? { loc: l } : {}), ...(q ? { q } : {}), ...(doiTac ? { doiTac } : {}), ...giuKy })}`;
+  const href = (l: Loc, n?: number) =>
+    `/don-web?${new URLSearchParams({ ...(l !== "tat_ca" ? { loc: l } : {}), ...(q ? { q } : {}), ...(doiTac ? { doiTac } : {}), ...giuKy, ...(n ? { n: String(n) } : {}) })}`;
+  // 50 thẻ trước, bấm Hiện thêm (17/11/2026): đổ cả ~500 thẻ làm trang ~2MB / RSC ~500KB — chuyển mục bằng next/link bị Next bỏ dở.
+  const soHien = docSoHien(sp.n, 1000);
 
   return (
     <div className="space-y-3">
@@ -105,9 +109,8 @@ export default async function DonWebPage({ searchParams }: { searchParams: Promi
             ["xac_nhan", `Đã xác nhận (${theoKq("xac_nhan").length})`],
           ] as [Loc, string][]
         ).map(([v, n]) => (
-          // <a> thường (tải lại trang), KHÔNG next/link (17/11/2026): chuyển nhanh trong cùng trang sang kết quả lớn ("Tất cả" ~500KB)
-          // bị Next 16 bỏ dở — đo bằng Edge headless: tải xong mà URL không đổi, chủ thấy "không bấm được".
-          <a
+          <Link
+            prefetch={false}
             key={v}
             href={href(v)}
             className={cn(
@@ -117,7 +120,7 @@ export default async function DonWebPage({ searchParams }: { searchParams: Promi
             )}
           >
             {n}
-          </a>
+          </Link>
         ))}
         {loc !== "tat_ca" && <input type="hidden" name="loc" value={loc} />}
         {doiTac && <input type="hidden" name="doiTac" value={doiTac} />}
@@ -152,9 +155,9 @@ export default async function DonWebPage({ searchParams }: { searchParams: Promi
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-muted-foreground text-xs">Mã đối tác:</span>
           {["", ...cacMa].map((ma) => (
-            <a key={ma || "tat-ca"} href={hrefMa(ma)} aria-current={doiTac === ma ? "true" : undefined} className={cn("rounded-md border px-2.5 py-1 text-xs font-medium", doiTac === ma ? "border-primary bg-primary/10 text-primary" : "hover:bg-muted")}>
+            <Link prefetch={false} key={ma || "tat-ca"} href={hrefMa(ma)} aria-current={doiTac === ma ? "true" : undefined} className={cn("rounded-md border px-2.5 py-1 text-xs font-medium", doiTac === ma ? "border-primary bg-primary/10 text-primary" : "hover:bg-muted")}>
               {ma || "Tất cả"}
-            </a>
+            </Link>
           ))}
         </div>
         {tkDoiTac.length === 0 ? (
@@ -189,11 +192,12 @@ export default async function DonWebPage({ searchParams }: { searchParams: Promi
         <EmptyState icon={Globe} title="Không có đơn" description="Chưa có đơn website nào trong mục này." />
       ) : (
         <ul className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(340px,1fr))]">
-          {hien.map((d) => (
+          {hien.slice(0, soHien).map((d) => (
             <TheDonWeb key={d.leadId} d={d} laAdmin={user.role === "admin"} />
           ))}
         </ul>
       )}
+      <HienThem dangHien={soHien} tong={hien.length} href={(n) => href(loc, n)} />
       <p className="text-muted-foreground text-xs">
         Đơn web về CRM từ 29/09/2026 (khi nối webhook). Đơn trước đó nằm ở Google Sheet cũ của web.
       </p>

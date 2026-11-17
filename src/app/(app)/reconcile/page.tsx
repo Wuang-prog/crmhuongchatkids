@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { docSoHien, HienThem } from "@/components/hien-them";
 import { and, desc, eq, gt, gte, inArray, isNotNull, lte, sql } from "drizzle-orm";
 import { CircleAlert, Coins, HandCoins, Truck, Wallet } from "lucide-react";
 import { db } from "@/db";
@@ -30,6 +31,8 @@ type SP = {
   moc?: string;
   /** Trạng thái cụ thể của đơn (một trong 6 giá trị shipping_status). */
   tt?: string;
+  /** Số đơn đang hiện trong bảng (HienThem, 17/11/2026). */
+  n?: string;
 };
 
 /**
@@ -158,6 +161,7 @@ export default async function ReconcilePage({
   const nLost = Number(a?.nLost ?? 0);
   const lostRate = nAll > 0 ? Math.round((nLost / nAll) * 100) : 0;
 
+  const soHien = docSoHien(sp.n, 500);
   const orders: ReconcileOrder[] = list.map((o) => ({
     id: o.id,
     nhanhOrderId: o.nhanhOrderId,
@@ -324,7 +328,10 @@ export default async function ReconcilePage({
       </div>
 
       <div className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
-        <ReconcileTable orders={orders} />
+        {/* 50 đơn trước, bấm Hiện thêm (17/11/2026): trả cả 500 đơn một lượt làm trang ~520KB — chuyển tab "Đã giao" bằng next/link
+            bị Next bỏ dở (rà soát bằng Edge headless), bảng cũng nặng trên điện thoại. */}
+        <ReconcileTable orders={orders.slice(0, soHien)} />
+        <HienThem dangHien={soHien} tong={orders.length} tran={500} href={(n) => linkVoi({ cod: sp.cod, tt: tt ?? undefined, n: String(n) })} />
       </div>
 
       {orders.length >= 500 && (
