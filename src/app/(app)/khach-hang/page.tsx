@@ -161,6 +161,7 @@ export default async function KhachHangListPage({
   ]);
   // Tra cứu = thấy trọn lịch sử mua trên thẻ khách (lib/scope.ts nguoiXemTraCuu).
   // 07/10/2026: gộp theo SĐT — khách có nhiều hồ sơ (page chat + đơn Nhanh) thẻ nào cũng đủ lịch sử.
+  // eslint-disable-next-line react-hooks/purity -- trang server, dựng lại mỗi lần mở: lấy giờ hiện tại là đúng ý
   const tk = await thongKeMuaTheoLead(rows.map((r) => r.id), nguoiXemTraCuu(user), Date.now(), { theoSdt: true });
   const soTheoHang = new Map<string, number>();
   for (const d of demHang) soTheoHang.set(d.hang ?? "tiem_nang", Number(d.n));

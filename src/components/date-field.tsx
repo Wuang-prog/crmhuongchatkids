@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { CalendarDays } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatDateTime } from "@/lib/format";
@@ -53,10 +53,12 @@ function NgayField({
   const lich = useRef<HTMLInputElement>(null);
 
   // Cha đổi value (controlled) → cập nhật chữ, trừ khi chữ đang gõ đã khớp ngày đó.
-  useEffect(() => {
-    if (!controlled) return;
-    setChu((c) => (isoTuGo(c) === (value ?? "") ? c : goTuIso(value)));
-  }, [controlled, value]);
+  // Làm ngay lúc render (mẫu React "cập nhật state khi prop đổi") thay vì useEffect — luật lint Next 16.4.
+  const [valueTruoc, setValueTruoc] = useState(value);
+  if (controlled && value !== valueTruoc) {
+    setValueTruoc(value);
+    if (isoTuGo(chu) !== (value ?? "")) setChu(goTuIso(value));
+  }
 
   const datIso = (v: string) => {
     if (!controlled) setInner(v);

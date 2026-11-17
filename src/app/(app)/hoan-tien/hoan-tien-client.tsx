@@ -224,7 +224,7 @@ function TheYeuCau({ y, role, userId }: { y: YeuCauHoanTien; role: string; userI
       )}
       {role === "admin" && y.trangThai === "da_chi_tra" && (
         <Button size="sm" variant="ghost" className="h-7 text-xs" disabled={dang} onClick={() => chay(() => veChoChiTra(y.id), "Đã chuyển về chờ chi trả")}>
-          <Undo2 /> Đưa về "Chờ chi trả"
+          <Undo2 /> Đưa về “Chờ chi trả”
         </Button>
       )}
       {huyDuoc && (
