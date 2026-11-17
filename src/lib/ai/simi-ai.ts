@@ -1,11 +1,14 @@
 import "server-only";
 import type Anthropic from "@anthropic-ai/sdk";
-import { type User } from "@/db/schema";
+import { eq } from "drizzle-orm";
+import { db } from "@/db";
+import { kienThucSucKhoe, type User } from "@/db/schema";
 import { DichVuHinhLoi, ungVienCoAnh } from "@/lib/ai/anh-san-pham";
 import { chuCua, clientClaude } from "@/lib/ai/claude";
 import { chiPhiHoiAi, chonTheSanPham, type TheSanPham } from "@/lib/ai/hoi-ai-thuan";
 import { HUONG_DAN_CRM } from "@/lib/ai/huong-dan-crm";
 import { timHoSo, timKichBan, type KetQuaSimi } from "@/lib/ai/simi-tim";
+import { baiChoSimi, timBaiSucKhoe } from "@/lib/ai/suc-khoe-thuan";
 import { ROLE_LABEL } from "@/lib/format";
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -21,7 +24,7 @@ const LOI_DAN = `Tên của bạn là SIMI AI, trợ lý nội bộ của Hươn
 NGUYÊN TẮC VỀ SẢN PHẨM
 - Hỏi về sản phẩm thì luôn gọi công cụ tim_san_pham trước, không trả lời theo trí nhớ.
 - CHỈ gợi ý, tư vấn sản phẩm có trong "khoKienThuc". Sản phẩm không có trong đó: nói "Kho kiến thức chưa có sản phẩm này, hãy hỏi quản lý", không tư vấn và không gợi ý hàng ngoài kho.
-- Công dụng, thành phần, độ tuổi, liều dùng, lưu ý: CHỈ nói đúng những gì có trong "noiDungDaDuyet". Không suy luận, không bổ sung kiến thức chung, không so sánh hiệu quả với thuốc.
+- Công dụng, thành phần, độ tuổi, liều dùng, lưu ý của SẢN PHẨM: CHỈ nói đúng những gì có trong "noiDungDaDuyet" của sản phẩm đó. Không suy luận, không gán kiến thức chung thành công dụng của sản phẩm, không so sánh hiệu quả với thuốc.
 - Nếu "noiDungDaDuyet" trống hoặc không có chi tiết được hỏi: nói rõ "Kho kiến thức chưa có thông tin này, hãy hỏi quản lý" và không đoán.
 - "goiYChuaChac" là các mục CHƯA xác nhận cùng sản phẩm: chỉ liệt kê tên để nhân viên chọn, không nói công dụng của chúng.
 - Tồn kho: đọc đúng "tinhTrangTon" trong "tonKho", không báo còn hàng hay hết hàng khi mục đó bảo phải kiểm tra. "tonKho" trống: nói sản phẩm chưa gắn mã Nhanh, hãy kiểm tra với kho.
@@ -29,6 +32,13 @@ NGUYÊN TẮC VỀ SẢN PHẨM
 - Khuyến mãi, phí ship, chính sách không có trong kết quả công cụ: bảo nhân viên kiểm tra mẫu tin nhắn nhanh hoặc hỏi quản lý.
 - Nhiều sản phẩm gần giống nhau: liệt kê để nhân viên chọn đúng, không tự chọn.
 - Khi nêu sản phẩm, viết đúng nguyên tên trong kết quả công cụ: khung chat dựa vào tên đó để tự hiện thẻ ảnh cho nhân viên đối chiếu. Bạn không thấy các ảnh thẻ này nên không mô tả chúng.
+
+KIẾN THỨC SỨC KHOẺ CHUNG (chiều cao, cân nặng, biếng ăn, đề kháng, dinh dưỡng, vi chất, giấc ngủ, vận động của trẻ)
+- Hỏi về kiến thức chung, chỉ số theo tuổi, hoặc nên tư vấn mẹ thế nào cho bé thấp còi, nhẹ cân, hay ốm: gọi tim_kien_thuc_suc_khoe trước. Đây là bài admin đã duyệt, tổng hợp từ nguồn y tế uy tín.
+- CHỈ dùng đúng nội dung trong "noiDungDaDuyet" của bài, không thêm kiến thức ngoài bài, không tự đưa con số. Khi nêu con số hoặc khuyến nghị, nói rõ theo nguồn nào (tên nguồn trong "nguon").
+- Không có bài phù hợp: nói "Kho chưa có bài kiến thức về chủ đề này, hãy báo admin soạn bài" và không trả lời theo trí nhớ.
+- Sau phần kiến thức có thể gợi ý sản phẩm phù hợp nhu cầu, nhưng phải gọi tim_san_pham và chỉ nói theo nội dung đã duyệt của sản phẩm. Không nói sản phẩm chữa hay phòng được bệnh.
+- Dấu hiệu cần đi khám có trong bài (chậm lớn rõ rệt, sụt cân, ốm kéo dài…): luôn nhắc sale khuyên mẹ đưa bé đi khám bác sĩ nhi.
 
 SỨC KHOẺ TRẺ EM
 - Không chẩn đoán, không khuyên dùng thay thuốc, không hứa hiệu quả.
@@ -78,6 +88,13 @@ const CONG_CU: Anthropic.Beta.BetaToolUnion[] = [
     input_schema: { type: "object", properties: TU_KHOA, required: ["tu_khoa"], additionalProperties: false },
   },
   {
+    name: "tim_kien_thuc_suc_khoe",
+    description:
+      "Tìm bài kiến thức sức khoẻ trẻ em đã được admin duyệt (tổng hợp từ nguồn y tế uy tín, có tên nguồn): tăng chiều cao, cân nặng, biếng ăn, đề kháng, dinh dưỡng, vi chất theo độ tuổi (ví dụ: 'tăng chiều cao 5 tuổi', 'bé biếng ăn chậm tăng cân', 'đề kháng hay ốm'). Gọi trước khi nói bất kỳ kiến thức sức khoẻ chung nào.",
+    strict: true,
+    input_schema: { type: "object", properties: TU_KHOA, required: ["tu_khoa"], additionalProperties: false },
+  },
+  {
     name: "tim_theo_hinh",
     description:
       "So ảnh sản phẩm nhân viên vừa gửi với ảnh mẫu trong kho, trả về ảnh các ứng viên gần giống. Chỉ dùng khi lượt này có ảnh bao bì sản phẩm mà không đọc được nhãn hoặc tim_san_pham không khớp.",
@@ -106,6 +123,27 @@ async function ketQuaTimSanPham(projectId: number, q: string, spDaTim: TheSanPha
     tonKho: hs.ton,
     ghiChu,
   });
+}
+
+/** Bài kiến thức sức khoẻ ĐÃ DUYỆT (dùng chung mọi job). Bảng nhỏ (vài chục bài) nên đọc hết rồi chấm điểm. */
+async function ketQuaSucKhoe(q: string): Promise<string> {
+  const ds = await db
+    .select({
+      id: kienThucSucKhoe.id,
+      chuDe: kienThucSucKhoe.chuDe,
+      doTuoi: kienThucSucKhoe.doTuoi,
+      tieuDe: kienThucSucKhoe.tieuDe,
+      noiDung: kienThucSucKhoe.noiDung,
+      nguon: kienThucSucKhoe.nguon,
+    })
+    .from(kienThucSucKhoe)
+    .where(eq(kienThucSucKhoe.trangThai, "da_duyet"));
+  const bai = timBaiSucKhoe(ds.map((d) => ({ ...d, nguon: d.nguon ?? [] })), q);
+  return JSON.stringify(
+    bai.length
+      ? { baiDaDuyet: bai.map(baiChoSimi) }
+      : { baiDaDuyet: [], ghiChu: "Chưa có bài kiến thức đã duyệt cho chủ đề này: không trả lời theo trí nhớ, bảo nhân viên báo admin soạn bài." },
+  );
 }
 
 async function ketQuaTheoHinh(anh: string, spDaTim: TheSanPham[]): Promise<NoiDungKetQua> {
@@ -186,6 +224,8 @@ export async function traLoiCoAi(v: {
         const tuKhoa = (b.input as { tu_khoa?: unknown }).tu_khoa;
         if (b.name === "tim_san_pham" && typeof tuKhoa === "string") {
           ketQua.push({ type: "tool_result", tool_use_id: b.id, content: await ketQuaTimSanPham(v.projectId, tuKhoa, spDaTim) });
+        } else if (b.name === "tim_kien_thuc_suc_khoe" && typeof tuKhoa === "string") {
+          ketQua.push({ type: "tool_result", tool_use_id: b.id, content: await ketQuaSucKhoe(tuKhoa) });
         } else if (b.name === "tim_kich_ban" && typeof tuKhoa === "string") {
           ketQua.push({ type: "tool_result", tool_use_id: b.id, content: JSON.stringify(await timKichBan(v.projectId, tuKhoa, 4)) });
         } else if (b.name === "tim_theo_hinh" && v.anh && !daSoHinh) {

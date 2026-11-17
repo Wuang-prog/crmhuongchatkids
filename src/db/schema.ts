@@ -1581,6 +1581,34 @@ export const khoKienThuc = pgTable(
   (t) => [uniqueIndex("kho_kien_thuc_web_uniq").on(t.projectId, t.maWeb), index("kho_kien_thuc_tt_idx").on(t.projectId, t.trangThai)],
 );
 
+/**
+ * KIẾN THỨC SỨC KHOẺ TRẺ EM (migration 0116, 17/11/2026): bài AI soạn từ nguồn y tế uy tín (kèm link), CHỈ ADMIN duyệt;
+ * SIMI chỉ dùng bài đã duyệt. Dùng chung mọi job. trang_thai: dang_soan | nhap | da_duyet | an | loi.
+ */
+export const kienThucSucKhoe = pgTable(
+  "kien_thuc_suc_khoe",
+  {
+    id: serial("id").primaryKey(),
+    chuDe: text("chu_de").notNull(),
+    doTuoi: text("do_tuoi").notNull().default(""),
+    tieuDe: text("tieu_de").notNull().default(""),
+    yeuCau: text("yeu_cau").notNull().default(""),
+    noiDung: text("noi_dung").notNull().default(""),
+    nguon: jsonb("nguon").$type<{ url: string; tieuDe: string }[]>().notNull().default(sql`'[]'::jsonb`),
+    trangThai: text("trang_thai").notNull().default("dang_soan"),
+    loi: text("loi"),
+    model: text("model"),
+    soLanTim: integer("so_lan_tim").notNull().default(0),
+    chiPhiUsd: numeric("chi_phi_usd", { precision: 10, scale: 4 }).notNull().default("0"),
+    taoBoi: integer("tao_boi").references(() => users.id),
+    taoLuc: timestamp("tao_luc", { withTimezone: true }).notNull().defaultNow(),
+    duyetBoi: integer("duyet_boi").references(() => users.id),
+    duyetLuc: timestamp("duyet_luc", { withTimezone: true }),
+    capNhatLuc: timestamp("cap_nhat_luc", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("kien_thuc_suc_khoe_tt_idx").on(t.trangThai)],
+);
+
 /** Nhật ký Hỏi AI: để tính chi phí, giới hạn lượt và xem câu trả lời bị đánh dấu sai. */
 export const hoiAiNhatKy = pgTable(
   "hoi_ai_nhat_ky",

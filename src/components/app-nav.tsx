@@ -58,6 +58,7 @@ import {
   Warehouse,
   MessageCircleMore,
   GitCompareArrows,
+  HeartPulse,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -175,6 +176,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         // 28/09/2026 — đọc hội thoại, phân tích cách trả lời, gợi ý trả lời (lib/ai).
         { href: "/ai-tro-ly", label: "Trợ lý AI", Icon: Bot },
         { href: "/kho-kien-thuc", label: "Kho kiến thức AI", Icon: BookOpenCheck },
+        // 17/11/2026 — AI soạn kiến thức sức khoẻ trẻ em từ nguồn uy tín, admin duyệt, SIMI dùng (lib/ai/soan-suc-khoe.ts).
+        { href: "/kien-thuc-suc-khoe", label: "Kiến thức sức khoẻ", Icon: HeartPulse },
         { href: "/kich-ban-sale", label: "Kịch bản sale AI", Icon: MessageSquareQuote },
       ],
     },

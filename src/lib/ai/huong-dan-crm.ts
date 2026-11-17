@@ -52,4 +52,5 @@ export const HUONG_DAN_CRM = `
 - Nối page chat: Kênh chat, Nối qua Pancake, dán token cá nhân, Lấy danh sách page, tick page, Nối. Page báo đỏ thường do khoá hết hạn: nối lại.
 - Kịch bản sale AI: chạy AI đọc hội thoại khách để lại SĐT và địa chỉ, đọc và duyệt kịch bản theo tình huống, sản phẩm, độ tuổi. SIMI AI chỉ dùng kịch bản đã duyệt.
 - Kho kiến thức AI: duyệt nội dung sản phẩm, thêm ảnh thật của sản phẩm để SIMI so hình (mở từng mục, chỉ mục đã duyệt mới được dùng), chọn người được dùng SIMI AI, xem câu trả lời bị đánh dấu sai.
+- Kiến thức sức khoẻ (chỉ admin): AI soạn bài về chiều cao, cân nặng, đề kháng, dinh dưỡng của trẻ từ các trang y tế uy tín, kèm nguồn; admin đọc, sửa, duyệt thì SIMI mới dùng. Sale thấy thiếu chủ đề nào thì báo admin soạn.
 `.trim();
