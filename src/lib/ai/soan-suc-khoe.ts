@@ -22,13 +22,15 @@ export async function chaySoanBai(id: number): Promise<void> {
     const client = await clientClaude();
     const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: yeuCauSoan(bai.chuDe, bai.doTuoi, bai.yeuCau) }];
     const tools: Anthropic.Beta.BetaToolUnion[] = [
-      { type: "web_search_20260209", name: "web_search", max_uses: SO_LAN_TIM_TOI_DA, allowed_domains: [...NGUON_UY_TIN] },
+      // allowed_callers "direct": tìm TRỰC TIẾP để bài có trích dẫn kèm link (đo 17/11/2026: chế độ lọc bằng code mặc định
+      // trả bài KHÔNG có link nguồn và tốn 3,8 USD / bài).
+      { type: "web_search_20260209", name: "web_search", max_uses: SO_LAN_TIM_TOI_DA, allowed_domains: [...NGUON_UY_TIN], allowed_callers: ["direct"] },
     ];
     let m: Anthropic.Beta.BetaMessage | null = null;
     for (let lan = 0; lan <= NOI_TIEP_TOI_DA; lan++) {
       m = await client.beta.messages
         .stream(
-          { model: MODEL_SOAN, max_tokens: 32000, system: loiDanSoan(), tools, messages, output_config: { effort: "high" } },
+          { model: MODEL_SOAN, max_tokens: 32000, system: loiDanSoan(), tools, messages, output_config: { effort: "medium" } },
           { timeout: 15 * 60 * 1000 },
         )
         .finalMessage();
@@ -41,6 +43,7 @@ export async function chaySoanBai(id: number): Promise<void> {
       // Lượt tìm dài bị tạm dừng: gửi lại nguyên văn phần đã có để máy chủ chạy tiếp.
       messages.push({ role: "assistant", content: m.content as Anthropic.Beta.BetaContentBlockParam[] });
     }
+    console.log("[suc-khoe] bài", id, "token", JSON.stringify(dem), "stop", m?.stop_reason);
     if (!m) throw new Error("Không nhận được trả lời.");
     if (m.stop_reason === "refusal") throw new Error("AI từ chối soạn bài này. Hãy đổi yêu cầu cụ thể hơn.");
     if (m.stop_reason === "pause_turn") throw new Error("Tìm quá lâu chưa xong. Hãy soạn lại hoặc thu hẹp yêu cầu.");

@@ -85,7 +85,7 @@ export function SoanForm({ chuDe, doTuoi, nguon }: { chuDe: { id: string; ten: s
         <Button size="sm" disabled={dang} onClick={soan}>
           {dang ? <LoaderCircle className="size-3.5 animate-spin" aria-hidden /> : <Sparkles className="size-3.5" aria-hidden />} Soạn bài
         </Button>
-        <span className="text-muted-foreground text-xs">Dùng Claude Fable 5.2, mỗi bài khoảng 0,3–1 USD, mất 2–5 phút.</span>
+        <span className="text-muted-foreground text-xs">Dùng Claude Fable 5.2, mỗi bài khoảng 1–3 USD, mất 2–5 phút.</span>
       </div>
       <details className="text-muted-foreground text-xs">
         <summary className="cursor-pointer">Chỉ tìm trong {nguon.length} trang y tế uy tín</summary>

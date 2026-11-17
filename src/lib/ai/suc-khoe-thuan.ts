@@ -11,7 +11,7 @@ import { diemKhop, tuKhoa } from "@/lib/ai/hoi-ai-thuan";
 export const MODEL_SOAN = "claude-fable-5-2";
 /** Giá Fable 5.2 (USD / 1 triệu token) + tìm web 10 USD / 1.000 lượt (bảng giá Anthropic 17/11/2026). */
 export const GIA_SOAN = { vao: 8, ra: 40, docCache: 0.025, ghiCache: 1.25, motLanTim: 0.01 } as const;
-export const SO_LAN_TIM_TOI_DA = 15;
+export const SO_LAN_TIM_TOI_DA = 8;
 /** Quá thời gian này mà vẫn "đang soạn" (máy chủ khởi động lại giữa chừng…) → coi như lỗi, cho soạn lại. */
 export const PHUT_SOAN_TOI_DA = 25;
 export const NOI_DUNG_BAI_TOI_DA = 30_000;
