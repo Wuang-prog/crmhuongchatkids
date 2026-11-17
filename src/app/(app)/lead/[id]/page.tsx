@@ -44,6 +44,7 @@ import { ResaleForm } from "./resale-form";
 import { ResaleOrderPanel, type ResaleOrderRow } from "./resale-order-panel";
 import { goiYMaSP } from "@/lib/goi-y-ma-sp";
 import { ShipOrderDialog } from "./ship-order-dialog";
+import { giaLanTruocCuaKhach } from "@/lib/gia-lan-truoc";
 import { batDauSuaDonTuRequest } from "@/lib/bat-dau-sua-don";
 import { goiYSanPhamCuaJob } from "@/lib/goi-y-san-pham";
 import { CapiStatus } from "./capi-status";
@@ -343,12 +344,14 @@ export default async function LeadDetailPage({
   // Cửa hàng Nhanh CỦA JOB này (30/09/2026 — HC COS có cửa hàng riêng): hãng VC + danh mục
   // SP lấy đúng cửa hàng; cửa hàng chung (HCMAB/HC3DO) = như cũ.
   const cuaHangJob = hasShipping ? await layCauHinhNhanh(lead.projectId) : null;
-  const [shipCarriers, shipProducts] = hasShipping
+  const [shipCarriers, shipProducts, shipGiaLanTruoc] = hasShipping
     ? await Promise.all([
         getNhanhCarriers(cuaHangJob && !cuaHangJob.dungChung ? cuaHangJob : undefined),
         getNhanhProductPicks(cuaHangJob && !cuaHangJob.dungChung ? cuaHangJob.businessId : ""),
+        // Giá khách này mua lần trước theo mã (17/11/2026) — gợi ý 1 chạm dưới ô đơn giá.
+        giaLanTruocCuaKhach(lead.projectId, lead.id, lead.phone),
       ])
-    : [[], []];
+    : [[], [], {}];
   // CÂY ĐỊA GIỚI KHÔNG CÒN NHÚNG VÀO TRANG NỮA (03/09/2026).
   // Đo thật trước khi sửa: trang này nặng 707 KB, tải 1.204 ms, `wardId` xuất hiện đúng
   // 10.554 lần — trong khi /my chỉ 79 KB / 110 ms. CSKH mở trang khách hàng trăm lượt mỗi
@@ -447,6 +450,7 @@ export default async function LeadDetailPage({
         carriers={shipCarriers}
         defaultSource={shipDefaultSource}
         products={shipProducts}
+        giaLanTruoc={shipGiaLanTruoc}
         goiY={shipGoiY}
         moSan={Boolean(donTaiMuaVuaGhi) || lenDon === "tm" || lenDon === "1"}
         /* ?lenDon=tm = bấm "Ghi đơn" ở khối tái mua → lên đơn NÀY là đơn tái mua. */
@@ -507,6 +511,7 @@ export default async function LeadDetailPage({
                       carriers={shipCarriers}
                       defaultSource={shipDefaultSource}
                       products={shipProducts}
+                      giaLanTruoc={shipGiaLanTruoc}
                       suaDon={{
                         orderId: o.id,
                         nhanhOrderId: o.nhanhOrderId,

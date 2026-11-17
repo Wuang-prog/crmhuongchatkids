@@ -37,6 +37,7 @@ import { UserAvatar } from "@/components/user-avatar";
 import { getNhanhCarriers, isNhanhMock } from "@/lib/nhanh";
 import { getNhanhProductPicks } from "@/lib/nhanh-catalog";
 import { goiYMaSP } from "@/lib/goi-y-ma-sp";
+import { giaLanTruocCuaKhach } from "@/lib/gia-lan-truoc";
 import { docDinhKem } from "@/lib/media-tin";
 import { keoTinCuaHoiThoai } from "@/lib/hop-thu-meta";
 import { getProjectTeam, vaiTroDat } from "@/lib/scope";
@@ -548,7 +549,7 @@ export default async function InboxPage({
     // Cửa hàng Nhanh CỦA JOB (30/09/2026): hãng VC + danh mục SP của đúng cửa hàng.
     const cuaHangJob = await layCauHinhNhanh(leadChat.projectId);
     const rieng = cuaHangJob && !cuaHangJob.dungChung ? cuaHangJob : undefined;
-    const [carriers, products, nSet, nguonRieng, soDon, nguonPage] = await Promise.all([
+    const [carriers, products, nSet, nguonRieng, soDon, nguonPage, giaLanTruoc] = await Promise.all([
       getNhanhCarriers(rieng),
       getNhanhProductPicks(rieng ? rieng.businessId : ""),
       db.query.nhanhSettings.findFirst({
@@ -567,6 +568,8 @@ export default async function InboxPage({
         ),
       // NGUỒN THEO PAGE (29/09/2026): "KT ads mới"… — cùng hàm máy chủ dùng lúc lên đơn.
       cuaHangJob ? nguonHopThuCuaKhach(leadChat.id, cuaHangJob).catch(() => null) : null,
+      // Giá khách này mua lần trước theo mã (17/11/2026) — gợi ý 1 chạm dưới ô đơn giá.
+      giaLanTruocCuaKhach(leadChat.projectId, leadChat.id, leadChat.phone),
     ]);
     // Tiền trên khách chỉ người chốt / admin thấy — người khác tự nhập COD khi lên đơn.
     const cod = xemTienLead(user, leadChat)
@@ -602,6 +605,7 @@ export default async function InboxPage({
       carriers,
       products,
       // Dò mã SP bằng GIÁ GỐC như trang khách (đo 88% đúng) — xem lib/goi-y-ma-sp.ts.
+      giaLanTruoc,
       goiY: goiYMaSP(
         leadChat.product,
         leadChat.value ?? leadChat.realValue,

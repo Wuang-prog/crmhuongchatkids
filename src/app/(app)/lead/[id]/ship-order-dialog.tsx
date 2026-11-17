@@ -35,6 +35,7 @@ import { ChonDiaChi2Cap, CongTacDiaChi, taiCayV2 } from "./dia-chi-2-cap";
 import { doDiaGioiV2, type TinhV2 } from "@/lib/do-dia-gioi-v2";
 import { hangHieuLuc } from "@/lib/hang-thanh-vien";
 import { useDsHangTv } from "@/components/hang-tv-context";
+import { dienGiaLanTruoc, type GiaLanTruoc } from "@/lib/gia-lan-truoc-thuan";
 
 export type ProductPick = {
   nhanhId: number;
@@ -135,6 +136,7 @@ export function ShipOrderDialog({
   products = [],
   locations = [],
   goiY,
+  giaLanTruoc,
   moSan = false,
   taiMua = false,
   tuHopThu = false,
@@ -189,6 +191,8 @@ export function ShipOrderDialog({
   // Mã SP máy đoán sẵn cho dòng đầu + chữ điền sẵn ô tìm (tính ở server, xem
   // lib/goi-y-ma-sp.ts). Không có = mở dialog với dòng trống như trước.
   goiY?: { nhanhId: number | null; tuKhoa: string; lyDo: string };
+  /** Giá KHÁCH NÀY mua lần trước theo mã SP Nhanh (17/11/2026, lib/gia-lan-truoc.ts) — chạm để dùng lại. */
+  giaLanTruoc?: Record<string, GiaLanTruoc>;
   /** Mở sẵn ngay khi vào trang — dùng khi vừa ghi đơn tái mua xong. */
   moSan?: boolean;
   /** Đây là đơn TÁI MUA — ghi doanh thu tái mua cùng lúc với vận đơn. */
@@ -1191,6 +1195,42 @@ export function ShipOrderDialog({
                     </div>
                     {/* Số tiền có dấu chấm (02/10/2026): ô số không có dấu phân cách — "2480000"
                         dễ gõ thiếu/thừa một số 0 trên điện thoại. */}
+                    {/* GIÁ KHÁCH NÀY MUA LẦN TRƯỚC (17/11/2026 — chủ chọn): mặc định vẫn là giá bán đã cài,
+                        đây chỉ là gợi ý 1 chạm điền lại nguyên giá + chiết khấu dòng khách quen đã hưởng. */}
+                    {(() => {
+                      const g = l.productId ? giaLanTruoc?.[l.productId] : undefined;
+                      if (!g) return null;
+                      const dien = dienGiaLanTruoc(g, Number(l.qty) || 1);
+                      const dangDung =
+                        Number(l.price) === Number(dien.price) &&
+                        (l.ckPct.trim() || "") === dien.ckPct &&
+                        (l.ckTien.trim() || "") === dien.ckTien;
+                      const ngay = new Date(g.ngay).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
+                      return (
+                        <p className="text-xs text-sky-700 dark:text-sky-400">
+                          Khách mua lần trước ({ngay}):{" "}
+                          <b className="tabular-nums">{formatMoney(g.gia - g.ckMotSp)}</b>
+                          {g.ckMotSp > 0 && (
+                            <span className="tabular-nums">
+                              {" "}
+                              (giá {formatMoney(g.gia)} − CK {formatMoney(g.ckMotSp)})
+                            </span>
+                          )}{" "}
+                          ·{" "}
+                          {dangDung ? (
+                            <span className="font-medium">đang dùng</span>
+                          ) : (
+                            <button
+                              type="button"
+                              className="font-medium underline underline-offset-2"
+                              onClick={() => setLine(l.key, { ...dien, giaKho: false, giaLead: false })}
+                            >
+                              Dùng giá này
+                            </button>
+                          )}
+                        </p>
+                      );
+                    })()}
                     {/* Đơn giá lệch GIÁ BÁN đã cài trên Nhanh (17/11/2026) → nhắc + 1 chạm dùng giá bán.
                         Không tự ghi đè: combo / giá thoả thuận vẫn là quyền của sale. */}
                     {(() => {

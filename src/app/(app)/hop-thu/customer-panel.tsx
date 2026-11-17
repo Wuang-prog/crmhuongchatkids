@@ -17,6 +17,7 @@ import {
   type ProductPick,
 } from "@/app/(app)/lead/[id]/ship-order-dialog";
 import type { GoiYMaSP } from "@/lib/goi-y-ma-sp";
+import type { GiaLanTruoc } from "@/lib/gia-lan-truoc-thuan";
 
 // Nhãn dán có sẵn (kiểu Pancake). Nhân viên bật/tắt để phân loại nhanh khi lướt hộp thư.
 // Bộ nhãn dùng CHUNG với lead — xem lib/nhan-khach.ts.
@@ -63,6 +64,8 @@ export type DonTrongChat = {
   carriers: { id: number; name: string }[];
   products: ProductPick[];
   goiY?: GoiYMaSP;
+  /** Giá khách này mua lần trước theo mã SP (17/11/2026). */
+  giaLanTruoc?: Record<string, GiaLanTruoc>;
 };
 
 export function CustomerPanel({
@@ -277,6 +280,7 @@ export function CustomerPanel({
                 }
                 products={don.products}
                 goiY={don.goiY}
+                giaLanTruoc={don.giaLanTruoc}
                 tuHopThu
               />
               <Link
