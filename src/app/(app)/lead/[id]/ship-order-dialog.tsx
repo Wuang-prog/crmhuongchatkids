@@ -429,6 +429,11 @@ export function ShipOrderDialog({
     /** Đơn giá đang là GIÁ KHO tự điền (01/10/2026) — đổi mã SP thì được điền lại. Người
      *  gõ tay / giá chốt từ lead / đơn đang sửa → false, không bao giờ bị ghi đè. */
     giaKho?: boolean;
+    /** Đơn giá đang là GIÁ CHỐT CỦA LEAD (17/11/2026 — chủ: lead chốt combo Canxi+D3 2.726.500, sale đổi
+     *  sang mã nghệ 1.290.000 mà giá vẫn 2.726.500). Đổi sang mã KHÁC mã lead gợi ý → điền giá bán đã cài. */
+    giaLead?: boolean;
+    /** Giá chốt lead vừa bị thay bằng giá bán (giữ lại để sale bấm "Dùng lại" nếu đó là giá thoả thuận). */
+    giaLeadCu?: string;
     /** Dòng UPSALE trên đơn web (16/11/2026). */
     upsale?: boolean;
   };
@@ -483,6 +488,7 @@ export function ShipOrderDialog({
                     : "",
               // Lead chưa có giá chốt mà đã chọn sẵn mã → giá lấy từ kho, đổi mã thì đổi theo.
               giaKho: defaultCod == null && !!goiY?.nhanhId,
+              giaLead: defaultCod != null,
             },
           ],
   );
@@ -622,9 +628,10 @@ export function ShipOrderDialog({
       prev.map((l) => {
         if (l.key !== key) return l;
         const gia = giaKhoCua(id);
-        const duocDien = l.price.trim() === "" || l.giaKho;
+        const duocDien =
+          l.price.trim() === "" || l.giaKho || (l.giaLead && id !== String(goiY?.nhanhId ?? ""));
         return duocDien && gia
-          ? { ...l, productId: id, price: gia, giaKho: true }
+          ? { ...l, productId: id, price: gia, giaKho: true, giaLead: false, giaLeadCu: l.giaLead ? l.price : l.giaLeadCu }
           : { ...l, productId: id };
       }),
     );
@@ -1177,13 +1184,47 @@ export function ShipOrderDialog({
                           step={1000}
                           value={l.price}
                           onChange={(e) =>
-                            setLine(l.key, { price: e.target.value, giaKho: false })
+                            setLine(l.key, { price: e.target.value, giaKho: false, giaLead: false })
                           }
                         />
                       </div>
                     </div>
                     {/* Số tiền có dấu chấm (02/10/2026): ô số không có dấu phân cách — "2480000"
                         dễ gõ thiếu/thừa một số 0 trên điện thoại. */}
+                    {/* Đơn giá lệch GIÁ BÁN đã cài trên Nhanh (17/11/2026) → nhắc + 1 chạm dùng giá bán.
+                        Không tự ghi đè: combo / giá thoả thuận vẫn là quyền của sale. */}
+                    {(() => {
+                      const cu = l.giaLeadCu;
+                      if (cu && Number(cu) > 0 && Number(cu) !== Number(l.price))
+                        return (
+                          <p className="text-xs text-amber-700 dark:text-amber-400">
+                            Đã điền giá bán đã cài. Giá chốt trên lead:{" "}
+                            <b className="tabular-nums">{formatMoney(Number(cu))}</b> ·{" "}
+                            <button
+                              type="button"
+                              className="font-medium underline underline-offset-2"
+                              onClick={() => setLine(l.key, { price: cu, giaKho: false, giaLead: false })}
+                            >
+                              Dùng lại giá chốt
+                            </button>
+                          </p>
+                        );
+                      const gk = l.productId ? giaKhoCua(l.productId) : "";
+                      if (!gk || Number(gk) === Number(l.price)) return null;
+                      return (
+                        <p className="text-xs text-amber-700 dark:text-amber-400">
+                          Giá bán đã cài: <b className="tabular-nums">{formatMoney(Number(gk))}</b>
+                          {Number(l.price) > 0 ? " — đơn giá đang khác" : ""} ·{" "}
+                          <button
+                            type="button"
+                            className="font-medium underline underline-offset-2"
+                            onClick={() => setLine(l.key, { price: gk, giaKho: true, giaLead: false })}
+                          >
+                            Dùng giá bán
+                          </button>
+                        </p>
+                      );
+                    })()}
                     {Number(l.price) > 0 && (
                       <p className="text-muted-foreground text-xs tabular-nums">
                         {Number(l.qty) || 0} × {formatMoney(Number(l.price))} ={" "}
