@@ -109,8 +109,9 @@ export default async function DonWebPage({ searchParams }: { searchParams: Promi
             ["xac_nhan", `Đã xác nhận (${theoKq("xac_nhan").length})`],
           ] as [Loc, string][]
         ).map(([v, n]) => (
-          <Link
-            prefetch={false}
+          // <a> tải lại trang (17/11/2026): trên trang này next/link chuyển nhanh bị bỏ dở ở các mục có thẻ đơn kèm chip đơn Nhanh
+          // ("Tất cả", "Đã lên đơn", "Đã huỷ" — không phụ thuộc kích thước, rà soát bằng Edge headless). Danh sách 50 thẻ nên tải lại nhanh.
+          <a
             key={v}
             href={href(v)}
             className={cn(
@@ -120,7 +121,7 @@ export default async function DonWebPage({ searchParams }: { searchParams: Promi
             )}
           >
             {n}
-          </Link>
+          </a>
         ))}
         {loc !== "tat_ca" && <input type="hidden" name="loc" value={loc} />}
         {doiTac && <input type="hidden" name="doiTac" value={doiTac} />}
@@ -155,9 +156,9 @@ export default async function DonWebPage({ searchParams }: { searchParams: Promi
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-muted-foreground text-xs">Mã đối tác:</span>
           {["", ...cacMa].map((ma) => (
-            <Link prefetch={false} key={ma || "tat-ca"} href={hrefMa(ma)} aria-current={doiTac === ma ? "true" : undefined} className={cn("rounded-md border px-2.5 py-1 text-xs font-medium", doiTac === ma ? "border-primary bg-primary/10 text-primary" : "hover:bg-muted")}>
+            <a key={ma || "tat-ca"} href={hrefMa(ma)} aria-current={doiTac === ma ? "true" : undefined} className={cn("rounded-md border px-2.5 py-1 text-xs font-medium", doiTac === ma ? "border-primary bg-primary/10 text-primary" : "hover:bg-muted")}>
               {ma || "Tất cả"}
-            </Link>
+            </a>
           ))}
         </div>
         {tkDoiTac.length === 0 ? (
@@ -197,7 +198,7 @@ export default async function DonWebPage({ searchParams }: { searchParams: Promi
           ))}
         </ul>
       )}
-      <HienThem dangHien={soHien} tong={hien.length} href={(n) => href(loc, n)} />
+      <HienThem taiLai dangHien={soHien} tong={hien.length} href={(n) => href(loc, n)} />
       <p className="text-muted-foreground text-xs">
         Đơn web về CRM từ 29/09/2026 (khi nối webhook). Đơn trước đó nằm ở Google Sheet cũ của web.
       </p>

@@ -21,12 +21,16 @@ export function HienThem({
   tong,
   href,
   tran = 1000,
+  taiLai = false,
 }: {
   dangHien: number;
   tong: number;
   href: (n: number) => string;
   tran?: number;
+  /** Tải lại cả trang (<a>) thay vì chuyển nhanh — trang Next bỏ dở chuyển nhanh (Đơn website, 17/11/2026). */
+  taiLai?: boolean;
 }) {
+  const L = taiLai ? "a" : Link;
   if (tong <= BUOC_HIEN) return null;
   const het = dangHien >= tong || dangHien >= tran;
   const nut =
@@ -38,18 +42,18 @@ export function HienThem({
       </span>
       {!het && (
         <>
-          <Link href={href(dangHien + BUOC_HIEN)} scroll={false} className={nut}>
+          <L href={href(dangHien + BUOC_HIEN)} {...(taiLai ? {} : { scroll: false })} className={nut}>
             <ChevronDown className="size-3.5" aria-hidden /> Hiện thêm {BUOC_HIEN}
-          </Link>
-          <Link href={href(Math.min(tong, tran))} scroll={false} className={nut}>
+          </L>
+          <L href={href(Math.min(tong, tran))} {...(taiLai ? {} : { scroll: false })} className={nut}>
             Hiện tất cả{tong > tran ? ` (tối đa ${tran.toLocaleString("vi-VN")})` : ""}
-          </Link>
+          </L>
         </>
       )}
       {dangHien > BUOC_HIEN && (
-        <Link href={href(BUOC_HIEN)} scroll={false} className={nut}>
+        <L href={href(BUOC_HIEN)} {...(taiLai ? {} : { scroll: false })} className={nut}>
           <ChevronUp className="size-3.5" aria-hidden /> Thu gọn
-        </Link>
+        </L>
       )}
     </div>
   );
