@@ -95,12 +95,12 @@ export async function BangXnt({ projectId, tenCuaHang, sp, q, xemTien }: { proje
               {ds.map((r) => (
                 <tr key={r.nhanhId} className="hover:bg-muted/50 [&>td]:border [&>td]:px-2 [&>td]:py-1.5">
                   <td className="whitespace-nowrap">
-                    <Link href={hrefSo(r.nhanhId)} className="text-primary font-mono text-xs font-medium hover:underline">
+                    <Link prefetch={false} href={hrefSo(r.nhanhId)} className="text-primary font-mono text-xs font-medium hover:underline">
                       {r.ma ?? `#${r.nhanhId}`}
                     </Link>
                   </td>
                   <td>
-                    <Link href={hrefSo(r.nhanhId)} className="text-primary hover:underline">
+                    <Link prefetch={false} href={hrefSo(r.nhanhId)} className="text-primary hover:underline">
                       {r.ten}
                     </Link>
                   </td>

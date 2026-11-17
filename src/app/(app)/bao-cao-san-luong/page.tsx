@@ -91,23 +91,23 @@ export default async function BaoCaoSanLuongPage({ searchParams }: { searchParam
       <div className="hc-panel flex flex-wrap items-center gap-1.5 p-2 print:hidden">
         <CalendarRange className="text-muted-foreground size-4" />
         {Array.from({ length: Math.min(3, namNay - 2024 + 1) }, (_, i) => namNay - i).map((n) => (
-          <Link key={n} href={href({ nam: n === namNay ? undefined : String(n) })} className={chip(n === nam)}>
+          <Link prefetch={false} key={n} href={href({ nam: n === namNay ? undefined : String(n) })} className={chip(n === nam)}>
             {n}
           </Link>
         ))}
         <span className="bg-border mx-1 h-5 w-px" />
         {NGUON.filter((x) => x.k !== "shopee" || bc.coShopee).map((x) => (
-          <Link key={x.k} href={href({ nguon: x.k === "tat_ca" ? undefined : x.k })} className={chip(x.k === nguon)}>
+          <Link prefetch={false} key={x.k} href={href({ nguon: x.k === "tat_ca" ? undefined : x.k })} className={chip(x.k === nguon)}>
             {x.nhan}
           </Link>
         ))}
         {coTien && (
           <>
             <span className="bg-border mx-1 h-5 w-px" />
-            <Link href={href({ xem: undefined })} className={chip(!xemTien)}>
+            <Link prefetch={false} href={href({ xem: undefined })} className={chip(!xemTien)}>
               Số lượng
             </Link>
-            <Link href={href({ xem: "tien" })} className={chip(xemTien)}>
+            <Link prefetch={false} href={href({ xem: "tien" })} className={chip(xemTien)}>
               Doanh thu
             </Link>
           </>
@@ -225,12 +225,15 @@ export default async function BaoCaoSanLuongPage({ searchParams }: { searchParam
   );
 }
 
-/** Tiêu đề cột bấm để sắp xếp (17/11/2026). */
+/**
+ * Tiêu đề cột bấm để sắp xếp (17/11/2026). prefetch={false} cho MỌI liên kết trang này: Next tự tải trước mọi link đang hiện →
+ * ~20 lần chạy truy vấn sản lượng cả năm cùng lúc, chiếm hết bể kết nối CSDL (5), cú bấm thật xếp hàng sau → chủ báo "không bấm được".
+ */
 function OTieuDe({ href, dang, tang, children, className }: { href: string; dang: boolean; tang: boolean; children: React.ReactNode; className?: string }) {
   const Icon = !dang ? ArrowUpDown : tang ? ArrowUp : ArrowDown;
   return (
     <th className={className} aria-sort={dang ? (tang ? "ascending" : "descending") : undefined}>
-      <Link
+      <Link prefetch={false}
         href={href}
         scroll={false}
         title={dang ? (tang ? "Đang tăng dần — bấm để giảm dần" : "Đang giảm dần — bấm để tăng dần") : "Bấm để sắp xếp"}

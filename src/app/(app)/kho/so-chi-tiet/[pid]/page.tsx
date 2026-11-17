@@ -52,7 +52,7 @@ export default async function SoChiTietPage({
 
   return (
     <div className="space-y-3">
-      <Link href={quayLai} className="print:hidden text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm">
+      <Link prefetch={false} href={quayLai} className="print:hidden text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm">
         <ArrowLeft className="size-4" /> Tổng hợp tồn kho
       </Link>
       <PageHeader icon={BookOpenText} title="Sổ chi tiết vật tư hàng hoá" description={`${project.name} · ${hang?.ma ?? `#${pid}`} · ${hang?.ten ?? ""}`} />
@@ -111,7 +111,7 @@ export default async function SoChiTietPage({
                         {d.chungTu}
                       </Link>
                     ) : d.donId && moDon ? (
-                      <Link href={`/tinh-trang-don/${d.donId}`} className="text-primary font-mono text-xs hover:underline">
+                      <Link prefetch={false} href={`/tinh-trang-don/${d.donId}`} className="text-primary font-mono text-xs hover:underline">
                         {d.chungTu}
                       </Link>
                     ) : (
