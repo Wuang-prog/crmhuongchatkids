@@ -3,11 +3,16 @@
 // đọc danh sách sản phẩm từ file dữ liệu website. Kho chỉ gồm nội dung người có trách nhiệm đã duyệt.
 // ════════════════════════════════════════════════════════════════════════════
 
-/** Ba model để thử trên câu hỏi thật rồi chủ chọn. Giá USD / 1 triệu token (bảng giá Anthropic, 10/2026). */
+/**
+ * Các model để chủ chọn cho SIMI. Giá USD / 1 triệu token; docCache = hệ số giá đọc cache so với giá vào
+ * (bảng giá Anthropic 17/11/2026: Fable 5.2 2,5%, Opus / Sonnet 5.5 5%, Haiku 10%).
+ * Fable 5.2 (17/11/2026 — chủ hỏi "SIMI có dùng fable 5.2 được không"): mạnh nhất, giá gấp đôi Opus 5.5.
+ */
 export const MODEL_HOI_AI = [
-  { id: "claude-opus-5-5", ten: "Claude Opus 5.5", vao: 4, ra: 20 },
-  { id: "claude-sonnet-5-5", ten: "Claude Sonnet 5.5", vao: 2, ra: 10 },
-  { id: "claude-haiku-5-5", ten: "Claude Haiku 5.5", vao: 0.1, ra: 0.5 },
+  { id: "claude-opus-5-5", ten: "Claude Opus 5.5", vao: 4, ra: 20, docCache: 0.05 },
+  { id: "claude-fable-5-2", ten: "Claude Fable 5.2", vao: 8, ra: 40, docCache: 0.025 },
+  { id: "claude-sonnet-5-5", ten: "Claude Sonnet 5.5", vao: 2, ra: 10, docCache: 0.05 },
+  { id: "claude-haiku-5-5", ten: "Claude Haiku 5.5", vao: 0.1, ra: 0.5, docCache: 0.1 },
 ] as const;
 export const MODEL_MAC_DINH = "claude-opus-5-5";
 
@@ -15,13 +20,13 @@ export function chonModel(v: string | null | undefined): string {
   return MODEL_HOI_AI.some((m) => m.id === v) ? (v as string) : MODEL_MAC_DINH;
 }
 
-/** Đọc cache tính 0,1 lần, ghi cache 1,25 lần giá vào. */
+/** Đọc cache theo hệ số từng model, ghi cache 1,25 lần giá vào. */
 export function chiPhiHoiAi(
   model: string,
   u: { vao: number; ra: number; docCache: number; ghiCache: number },
 ): number {
   const g = MODEL_HOI_AI.find((m) => m.id === model) ?? MODEL_HOI_AI[0];
-  return (u.vao * g.vao + u.docCache * g.vao * 0.1 + u.ghiCache * g.vao * 1.25 + u.ra * g.ra) / 1_000_000;
+  return (u.vao * g.vao + u.docCache * g.vao * g.docCache + u.ghiCache * g.vao * 1.25 + u.ra * g.ra) / 1_000_000;
 }
 
 export function boDau(s: string): string {
