@@ -101,6 +101,8 @@ export const users = pgTable("users", {
   /** Số CCCD đã mã hoá (lib/crypto.ts encryptSecret) — KHÔNG đọc thẳng ra màn hình. */
   cccdCipher: text("cccd_cipher"),
   hoSoLuc: timestamp("ho_so_luc", { withTimezone: true }),
+  /** Mốc đổi ảnh đại diện (migration 0118) — ảnh ở bảng anh_dai_dien_nv; null = dùng chữ cái đầu. */
+  anhDaiDienLuc: timestamp("anh_dai_dien_luc", { withTimezone: true }),
 });
 
 // VAI TRÒ TRONG TỪNG JOB (23/08/2026).

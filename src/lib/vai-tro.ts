@@ -48,7 +48,8 @@ export function laDoiBan(role: string | null | undefined): boolean {
 
 /** Trang/API MỌI vai trò văn phòng vào được (tài khoản, thông báo). */
 // + /thuong (04/10/2026): mọi tài khoản xem điểm thưởng + nhiệm vụ của mình.
-const CHUNG = ["/thong-bao", "/api/thong-bao", "/huong-dan", "/account", "/thuong", "/api/hoi-ai"];
+// + /api/account, /api/anh-nv (18/11/2026): mọi tài khoản đổi ảnh đại diện của mình + xem ảnh đồng nghiệp.
+const CHUNG = ["/thong-bao", "/api/thong-bao", "/huong-dan", "/account", "/thuong", "/api/hoi-ai", "/api/account", "/api/anh-nv"];
 
 /** Danh sách trang được vào theo từng vai trò văn phòng — theo lựa chọn của chủ 01/10/2026. */
 export const TRANG_VAN_PHONG: Record<VaiTroVanPhong, string[]> = {

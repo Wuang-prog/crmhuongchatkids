@@ -143,7 +143,7 @@ export function Topbar({
             </span>
           ) : null}
         </Link>
-        <AccountMenu displayName={user.displayName} role={user.role} chucDanh={user.chucDanh ?? null} />
+        <AccountMenu displayName={user.displayName} role={user.role} chucDanh={user.chucDanh ?? null} anh={user.anh ?? null} />
       </div>
     </header>
   );

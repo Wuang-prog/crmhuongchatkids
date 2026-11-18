@@ -24,11 +24,14 @@ export function AccountMenu({
   displayName,
   role,
   chucDanh = null,
+  anh = null,
 }: {
   displayName: string;
   role: string;
   /** Chức danh NS / PS / LS tháng này (18/11/2026). */
   chucDanh?: { ma: string; doanhThu: number } | null;
+  /** Ảnh đại diện (18/11/2026). */
+  anh?: string | null;
 }) {
   // Bậc kế tiếp: tháng NÀY đạt mốc đó thì THÁNG SAU lên bậc (chức danh tính theo doanh thu tháng trước).
   const lenBac = chucDanh ? (CHUC_DANH[CHUC_DANH.findIndex((c) => c.ma === chucDanh.ma) + 1] ?? null) : null;
@@ -45,7 +48,7 @@ export function AccountMenu({
             className="hover:bg-accent flex items-center gap-2 rounded-lg py-1 pr-1.5 pl-1 text-sm transition-colors"
             aria-label="Tài khoản"
           >
-            <UserAvatar name={displayName} className="size-7" />
+            <UserAvatar name={displayName} src={anh} className="size-7" />
             <span className="text-foreground hidden max-w-32 truncate font-semibold sm:inline">
               {displayName}
             </span>

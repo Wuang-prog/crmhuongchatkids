@@ -17,6 +17,8 @@ export type SidebarUser = {
   anHopThu?: boolean;
   /** Chức danh NS / PS / LS tháng này (18/11/2026) — chỉ đội bán, null = không có. */
   chucDanh?: { ma: string; doanhThu: number } | null;
+  /** Ảnh đại diện (18/11/2026, lib/anh-dai-dien-nv.ts) — null = chữ cái đầu. */
+  anh?: string | null;
 };
 export type SidebarProject = { id: number; name: string };
 
@@ -153,7 +155,7 @@ export function SidebarContent({
           )}
           title={`${user.displayName} · ${ROLE_LABEL[user.role] ?? user.role}`}
         >
-          <UserAvatar name={user.displayName} className="size-9 shrink-0" />
+          <UserAvatar name={user.displayName} src={user.anh} className="size-9 shrink-0" />
           <div className={cn("min-w-0 flex-1", rail && "max-xl:hidden")}>
             <p className="text-sidebar-foreground flex min-w-0 items-center gap-1.5 text-sm font-semibold">
               <span className="truncate">{user.displayName}</span>

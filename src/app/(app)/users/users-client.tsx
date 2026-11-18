@@ -56,6 +56,8 @@ type UserRow = {
   hoSo: CoHoSo;
   /** Chức danh NS / PS / LS tháng này (18/11/2026). */
   chucDanh: { ma: string; doanhThu: number } | null;
+  /** Ảnh đại diện (18/11/2026). */
+  anh: string | null;
 };
 type ProjectOpt = { id: number; name: string };
 
@@ -515,7 +517,7 @@ export function UsersClient({
             <li key={u.id} className="hc-panel p-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="flex min-w-0 items-center gap-2">
-                  <UserAvatar name={u.displayName} className="size-8 shrink-0" />
+                  <UserAvatar name={u.displayName} src={u.anh} className="size-8 shrink-0" />
                   <span className="min-w-0">
                     <span className="flex min-w-0 items-center gap-1.5 font-medium">
                       <span className="truncate">{u.displayName}</span>
@@ -601,7 +603,7 @@ export function UsersClient({
                   <TableCell className="font-mono text-sm">{u.username}</TableCell>
                   <TableCell className="font-medium">
                     <span className="flex items-center gap-2">
-                      <UserAvatar name={u.displayName} className="size-7" />
+                      <UserAvatar name={u.displayName} src={u.anh} className="size-7" />
                       {u.displayName}
                       {u.chucDanh && <ChucDanhBadge ma={u.chucDanh.ma} doanhThu={u.chucDanh.doanhThu} />}
                     </span>

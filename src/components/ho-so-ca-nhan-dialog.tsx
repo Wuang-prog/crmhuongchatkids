@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { DateField } from "@/components/date-field";
 import { formatDateTime } from "@/lib/format";
 import { docHoSoCuaToi, luuHoSoCuaToi } from "@/app/(app)/account/actions";
+import { DoiAnhDaiDien } from "@/components/doi-anh-dai-dien";
 
 /**
  * HỒ SƠ CÁ NHÂN (23/10/2026 — chủ: "tạo cho các tài khoản sale profile ghi ngày tháng năm sinh, địa
@@ -19,6 +20,7 @@ import { docHoSoCuaToi, luuHoSoCuaToi } from "@/app/(app)/account/actions";
 export function HoSoCaNhanDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const [f, setF] = useState({ ngaySinh: "", diaChi: "", cccd: "" });
   const [capNhat, setCapNhat] = useState<string | null>(null);
+  const [anh, setAnh] = useState<{ ten: string; anh: string | null } | null>(null);
   const [daTai, setDaTai] = useState(false);
   const [hien, setHien] = useState(false);
   const [dang, start] = useTransition();
@@ -31,6 +33,7 @@ export function HoSoCaNhanDialog({ open, onOpenChange }: { open: boolean; onOpen
         if (huy) return;
         setF({ ngaySinh: h.ngaySinh, diaChi: h.diaChi, cccd: h.cccd });
         setCapNhat(h.capNhat);
+        setAnh({ ten: h.ten, anh: h.anh });
         setDaTai(true);
       })
       .catch(() => toast.error("Không tải được hồ sơ — thử lại."));
@@ -55,7 +58,7 @@ export function HoSoCaNhanDialog({ open, onOpenChange }: { open: boolean; onOpen
           <DialogTitle className="font-heading">Hồ sơ cá nhân</DialogTitle>
           <DialogDescription className="flex items-start gap-1.5">
             <ShieldCheck className="mt-0.5 size-4 shrink-0 text-emerald-600" aria-hidden />
-            Chỉ bạn và admin xem được. Số CCCD được mã hoá khi lưu.
+            Ảnh đại diện cả công ty thấy. Ngày sinh, địa chỉ, CCCD chỉ bạn và admin xem được; số CCCD được mã hoá khi lưu.
           </DialogDescription>
         </DialogHeader>
         {!daTai ? (
@@ -63,6 +66,9 @@ export function HoSoCaNhanDialog({ open, onOpenChange }: { open: boolean; onOpen
             <LoaderCircle className="size-4 animate-spin" aria-hidden /> Đang tải…
           </p>
         ) : (
+          <>
+          {/* Ảnh đại diện (18/11/2026) — lưu ngay khi chọn ảnh, không chờ nút Lưu hồ sơ. */}
+          {anh && <DoiAnhDaiDien ten={anh.ten} anh={anh.anh} />}
           <form
             className="space-y-3"
             onSubmit={(e) => {
@@ -115,6 +121,7 @@ export function HoSoCaNhanDialog({ open, onOpenChange }: { open: boolean; onOpen
               </Button>
             </DialogFooter>
           </form>
+          </>
         )}
       </DialogContent>
     </Dialog>

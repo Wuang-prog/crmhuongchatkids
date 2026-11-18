@@ -7,6 +7,7 @@ import { hashPassword, requireUser, verifyPassword } from "@/lib/auth";
 import { clearFails, isRateLimited, recordFail } from "@/lib/rate-limit";
 import { decryptSecret, encryptSecret, isAdsCryptoReady } from "@/lib/crypto";
 import { kiemHoSo } from "@/lib/ho-so-ca-nhan";
+import { linkAnhNv } from "@/lib/anh-dai-dien-nv";
 import { GIAO_DIEN_MAC_DINH, laGiaoDien } from "@/lib/giao-dien";
 import { cookies } from "next/headers";
 import {
@@ -82,7 +83,7 @@ export async function changeMyPassword(input: {
 // xem ở /users (users/actions.ts docHoSoNhanVien). Số CCCD mã hoá trước khi lưu.
 // ════════════════════════════════════════════════════════════════════════════
 
-export type HoSoCuaToi = { ngaySinh: string; diaChi: string; cccd: string; capNhat: string | null };
+export type HoSoCuaToi = { ngaySinh: string; diaChi: string; cccd: string; capNhat: string | null; ten: string; anh: string | null };
 
 function giaiCccd(cipher: string | null): string {
   if (!cipher) return "";
@@ -100,6 +101,8 @@ export async function docHoSoCuaToi(): Promise<HoSoCuaToi> {
     diaChi: u.diaChi ?? "",
     cccd: giaiCccd(u.cccdCipher),
     capNhat: u.hoSoLuc ? u.hoSoLuc.toISOString() : null,
+    ten: u.displayName,
+    anh: linkAnhNv(u.id, u.anhDaiDienLuc),
   };
 }
 
