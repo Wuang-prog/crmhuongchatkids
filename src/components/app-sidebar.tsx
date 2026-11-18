@@ -6,6 +6,7 @@ import { AppNav, navItemCount, type NavBadges } from "@/components/app-nav";
 import { CommandPalette } from "@/components/command-palette";
 import { UserAvatar } from "@/components/user-avatar";
 import { ROLE_LABEL } from "@/lib/format";
+import { ChucDanhBadge } from "@/components/chuc-danh-badge";
 import { cn } from "@/lib/utils";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 
@@ -14,6 +15,8 @@ export type SidebarUser = {
   role: string;
   /** Đội TLsale — ẩn Hộp thư page (28/09/2026, lib/pham-vi-don.ts `xemHopThu`). */
   anHopThu?: boolean;
+  /** Chức danh NS / PS / LS tháng này (18/11/2026) — chỉ đội bán, null = không có. */
+  chucDanh?: { ma: string; doanhThu: number } | null;
 };
 export type SidebarProject = { id: number; name: string };
 
@@ -152,8 +155,9 @@ export function SidebarContent({
         >
           <UserAvatar name={user.displayName} className="size-9 shrink-0" />
           <div className={cn("min-w-0 flex-1", rail && "max-xl:hidden")}>
-            <p className="text-sidebar-foreground truncate text-sm font-semibold">
-              {user.displayName}
+            <p className="text-sidebar-foreground flex min-w-0 items-center gap-1.5 text-sm font-semibold">
+              <span className="truncate">{user.displayName}</span>
+              {user.chucDanh && <ChucDanhBadge ma={user.chucDanh.ma} doanhThu={user.chucDanh.doanhThu} />}
             </p>
             <p className="text-sidebar-foreground/62 flex items-center gap-1 text-[10px] font-semibold tracking-[0.04em] uppercase">
               <Headset className="size-3" aria-hidden />

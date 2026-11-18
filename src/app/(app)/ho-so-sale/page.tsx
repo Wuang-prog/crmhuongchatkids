@@ -11,6 +11,8 @@ import { NoProject } from "@/components/no-project";
 import { KyLocForm } from "@/components/ky-loc-form";
 import { pct } from "@/components/sale-page-ui";
 import { cn } from "@/lib/utils";
+import { docChucDanh } from "@/lib/chuc-danh";
+import { ChucDanhBadge } from "@/components/chuc-danh-badge";
 
 export const metadata = { title: "Hồ sơ Sale · Hương Chất Kids - CRM" };
 
@@ -32,11 +34,13 @@ export default async function HoSoSalePage({
   const ky = docKy(sp.ky, sp.v);
   const nhom = sp.nhom === "sale" || sp.nhom === "cham" ? sp.nhom : "";
 
-  const [ds, so, homNay, trongKy] = await Promise.all([
+  const [ds, so, homNay, trongKy, chucDanh] = await Promise.all([
     dsNhanVienBan(project.id),
     soLieuMoiNguoi(project.id, ky, user),
     tongHoatDong(project.id, vnDayStart(), vnEndOfToday()),
     tongHoatDong(project.id, ky.from, ky.to),
+    // Chức danh NS / PS / LS tháng này (18/11/2026).
+    docChucDanh().catch(() => new Map()),
   ]);
   const theoUser = new Map(so.nguoi.filter((n) => n.userId != null).map((n) => [n.userId!, n]));
   const dong = ds
@@ -96,6 +100,7 @@ export default async function HoSoSalePage({
                     <Link href={`/ho-so-sale/${u.id}?ky=${ky.kieu}&v=${ky.giaTri}`} className="font-medium hover:underline">
                       {u.ten}
                     </Link>
+                    {chucDanh.get(u.id) && <ChucDanhBadge ma={chucDanh.get(u.id)!.ma} doanhThu={chucDanh.get(u.id)!.doanhThu} className="ml-1.5 align-middle" />}
                     <span className="text-muted-foreground ml-1.5 text-xs">
                       {NHAN_VAI_TRO[u.role] ?? u.role}
                       {u.active ? "" : " · đã khoá"}

@@ -4,6 +4,7 @@ import { leads, nhanSuBanHang, projectMembers, users } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getProjectsForUser, requireRolePage } from "@/lib/scope";
 import { UsersClient } from "./users-client";
+import { docChucDanh } from "@/lib/chuc-danh";
 
 export const metadata = { title: "Người dùng · Hương Chất Kids - CRM" };
 
@@ -110,6 +111,9 @@ export default async function UsersPage() {
           .orderBy(asc(nhanSuBanHang.ten))
       : [];
 
+  // Chức danh NS / PS / LS tháng này (18/11/2026) — chỉ đội bán có.
+  const chucDanh = await docChucDanh(list.map((u) => u.id)).catch(() => new Map<number, { ma: string; doanhThu: number }>());
+
   return (
     <div>
       <UsersClient
@@ -128,6 +132,7 @@ export default async function UsersPage() {
             .filter((m) => m.userId === u.id)
             .map((m) => m.projectId),
           // Chỉ cờ có/không — số CCCD không rời máy chủ ở đây (admin bấm xem mới giải mã).
+          chucDanh: chucDanh.get(u.id) ?? null,
           hoSo: { ngaySinh: Boolean(u.ngaySinh), diaChi: Boolean(u.diaChi?.trim()), cccd: Boolean(u.cccdCipher) },
         }))}
         projects={visibleProjects.map((p) => ({ id: p.id, name: p.name }))}

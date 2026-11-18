@@ -30,6 +30,9 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { DonKhongTinh } from "@/components/don-khong-tinh";
+import { docChucDanh } from "@/lib/chuc-danh";
+import { ChucDanhBadge } from "@/components/chuc-danh-badge";
+import { tenChucDanh } from "@/lib/chuc-danh-thuan";
 
 export const metadata = { title: "Hồ sơ nhân viên · Hương Chất Kids - CRM" };
 
@@ -65,6 +68,7 @@ export default async function HoSoNhanVien({
   const { id } = await params;
   const sp = await searchParams;
   const nv = (await dsNhanVienBan(project.id)).find((u) => u.id === Number(id));
+  const cdNv = nv ? ((await docChucDanh([nv.id]).catch(() => new Map())).get(nv.id) ?? null) : null;
   if (!nv) notFound();
   const ky = docKy(sp.ky, sp.v);
   // Hoạt động chi tiết mặc định theo ngày đang xem khi kỳ là "ngày" (10/10/2026), không phải hôm nay.
@@ -119,9 +123,10 @@ export default async function HoSoNhanVien({
               <ArrowLeft className="size-4" />
             </Link>
             {nv.ten}
+            {cdNv && <ChucDanhBadge ma={cdNv.ma} doanhThu={cdNv.doanhThu} />}
           </span>
         }
-        description={`${NHAN_VAI_TRO[nv.role] ?? nv.role} · @${nv.username}${nv.active ? "" : " · đã khoá"} · ${project.name} · ${ky.nhan}`}
+        description={`${cdNv ? `${tenChucDanh(cdNv.ma)} (doanh thu tháng trước ${formatMoneyCompact(cdNv.doanhThu)}) · ` : ""}${NHAN_VAI_TRO[nv.role] ?? nv.role} · @${nv.username}${nv.active ? "" : " · đã khoá"} · ${project.name} · ${ky.nhan}`}
       />
       <KyLocForm kieu={ky.kieu} giaTri={ky.giaTri} />
 

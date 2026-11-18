@@ -17,14 +17,21 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ROLE_LABEL } from "@/lib/format";
+import { ChucDanhBadge } from "@/components/chuc-danh-badge";
+import { CHUC_DANH, tenChucDanh } from "@/lib/chuc-danh-thuan";
 
 export function AccountMenu({
   displayName,
   role,
+  chucDanh = null,
 }: {
   displayName: string;
   role: string;
+  /** Chức danh NS / PS / LS tháng này (18/11/2026). */
+  chucDanh?: { ma: string; doanhThu: number } | null;
 }) {
+  // Bậc kế tiếp: tháng NÀY đạt mốc đó thì THÁNG SAU lên bậc (chức danh tính theo doanh thu tháng trước).
+  const lenBac = chucDanh ? (CHUC_DANH[CHUC_DANH.findIndex((c) => c.ma === chucDanh.ma) + 1] ?? null) : null;
   const [pwOpen, setPwOpen] = useState(false);
   const [hsOpen, setHsOpen] = useState(false);
   const [gdOpen, setGdOpen] = useState(false);
@@ -42,6 +49,7 @@ export function AccountMenu({
             <span className="text-foreground hidden max-w-32 truncate font-semibold sm:inline">
               {displayName}
             </span>
+            {chucDanh && <ChucDanhBadge ma={chucDanh.ma} />}
             <ChevronDown className="text-muted-foreground size-4 shrink-0" aria-hidden />
           </button>
         </DropdownMenuTrigger>
@@ -51,6 +59,21 @@ export function AccountMenu({
             <span className="text-muted-foreground font-mono text-[10px] font-normal tracking-[0.06em] uppercase">
               {ROLE_LABEL[role] ?? role}
             </span>
+            {chucDanh && (
+              <span className="mt-1 flex flex-col gap-0.5 text-xs font-normal">
+                <span className="flex items-center gap-1.5">
+                  <ChucDanhBadge ma={chucDanh.ma} /> {tenChucDanh(chucDanh.ma)}
+                </span>
+                <span className="text-muted-foreground">
+                  Doanh thu tháng trước: {Math.round(chucDanh.doanhThu).toLocaleString("vi-VN")}₫
+                </span>
+                {lenBac && (
+                  <span className="text-muted-foreground">
+                    Tháng này đạt {(lenBac.tu / 1e6).toLocaleString("vi-VN")} triệu → tháng sau lên {lenBac.ma}
+                  </span>
+                )}
+              </span>
+            )}
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
           {/* Thông báo đẩy (28/09/2026) — bật trên từng máy + chọn loại. */}

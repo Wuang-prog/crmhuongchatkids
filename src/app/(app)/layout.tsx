@@ -21,6 +21,7 @@ import type { NavBadges } from "@/components/app-nav";
 import { HangTvProvider } from "@/components/hang-tv-context";
 import { layDsHangTv } from "@/lib/hang-thanh-vien-db";
 import { locKhachLamViec } from "@/lib/khach-an";
+import { chucDanhCuaToi } from "@/lib/chuc-danh";
 
 export default async function AppLayout({
   children,
@@ -32,13 +33,15 @@ export default async function AppLayout({
   const { projects, project } = await getSelectedProject(user);
 
   // Đội TLsale (Telesale + resale không khai nguồn CSKH) không vào hộp thư page.
-  const [anHopThu, dsHangTv, chAi] = await Promise.all([
+  const [anHopThu, dsHangTv, chAi, chucDanh] = await Promise.all([
     xemHopThu(user).then((x) => !x),
     layDsHangTv(),
     cauHinhHoiAi(),
+    // Chức danh NS / PS / LS theo doanh thu tháng trước (18/11/2026, lib/chuc-danh.ts) — lỗi thì thôi không hiện.
+    chucDanhCuaToi(user).catch(() => null),
   ]);
   const hienHoiAi = duocHoiAi(user, chAi.nguoi) && project != null;
-  const sidebarUser = { displayName: user.displayName, role: user.role, anHopThu };
+  const sidebarUser = { displayName: user.displayName, role: user.role, anHopThu, chucDanh };
   const sidebarProjects = projects.map((p) => ({ id: p.id, name: p.name }));
   const selectedProjectId = project?.id ?? null;
 

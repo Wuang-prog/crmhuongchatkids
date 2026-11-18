@@ -40,6 +40,7 @@ import { ROLE_LABEL } from "@/lib/format";
 import { createUser, deleteUser, updateUser } from "./actions";
 import { laDoiPage } from "@/lib/vai-tro";
 import { OHoSo, type CoHoSo } from "./ho-so-nhan-vien";
+import { ChucDanhBadge } from "@/components/chuc-danh-badge";
 
 type UserRow = {
   id: number;
@@ -53,6 +54,8 @@ type UserRow = {
   projectIds: number[];
   /** Hồ sơ cá nhân đã điền mục nào (23/10/2026) — chỉ admin thấy cột này. */
   hoSo: CoHoSo;
+  /** Chức danh NS / PS / LS tháng này (18/11/2026). */
+  chucDanh: { ma: string; doanhThu: number } | null;
 };
 type ProjectOpt = { id: number; name: string };
 
@@ -514,8 +517,9 @@ export function UsersClient({
                 <span className="flex min-w-0 items-center gap-2">
                   <UserAvatar name={u.displayName} className="size-8 shrink-0" />
                   <span className="min-w-0">
-                    <span className="block truncate font-medium">
-                      {u.displayName}
+                    <span className="flex min-w-0 items-center gap-1.5 font-medium">
+                      <span className="truncate">{u.displayName}</span>
+                      {u.chucDanh && <ChucDanhBadge ma={u.chucDanh.ma} doanhThu={u.chucDanh.doanhThu} />}
                     </span>
                     <span className="text-muted-foreground block truncate font-mono text-xs">
                       {u.username}
@@ -599,6 +603,7 @@ export function UsersClient({
                     <span className="flex items-center gap-2">
                       <UserAvatar name={u.displayName} className="size-7" />
                       {u.displayName}
+                      {u.chucDanh && <ChucDanhBadge ma={u.chucDanh.ma} doanhThu={u.chucDanh.doanhThu} />}
                     </span>
                   </TableCell>
                   <TableCell>
