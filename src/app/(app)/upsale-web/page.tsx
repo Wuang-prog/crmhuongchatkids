@@ -198,7 +198,7 @@ export default async function UpsaleWebPage({ searchParams }: { searchParams: Pr
                       </p>
                       {d.ungVien.length > d.webs.length && (
                         <p className="mt-0.5 text-xs text-amber-700 dark:text-amber-300">
-                          Khách còn {d.ungVien.length - d.webs.length} đơn web khác ({d.ungVien.filter((w) => !d.webs.some((x) => x.leadId === w.leadId)).map((w) => w.ma).join(", ")}) — nếu đã gộp vào đơn này, bấm &quot;Ghép đơn web&quot;.
+                          Khách còn {d.ungVien.length - d.webs.length} đơn web khác ({d.ungVien.filter((w) => !d.webs.some((x) => x.leadId === w.leadId)).map((w) => w.ma).join(", ")}) — nếu đã gộp vào đơn này, {laAdmin ? <>bấm &quot;Ghép đơn web&quot;.</> : "báo admin ghép đơn web."}
                         </p>
                       )}
                     </td>
