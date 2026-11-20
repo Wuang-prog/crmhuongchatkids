@@ -35,7 +35,9 @@ export default async function UpsaleWebPage({ searchParams }: { searchParams: Pr
   const loc: Loc = LOC.includes(sp.loc as Loc) ? (sp.loc as Loc) : "tat_ca";
   const ky = resolvePeriod(sp.period ?? "month", sp.from, sp.to);
   const laAdmin = user.role === "admin";
-  const [tatCa, nhanVien] = await Promise.all([baoCaoUpsaleWeb(project.id, ky.from, ky.to), laAdmin ? nhanVienUpsale(project.id) : Promise.resolve([])]);
+  // Gán upsale: admin + quản lý (20/11/2026). Ghép đơn web vẫn chỉ admin.
+  const ganDuoc = laAdmin || user.role === "ql";
+  const [tatCa, nhanVien] = await Promise.all([baoCaoUpsaleWeb(project.id, ky.from, ky.to), ganDuoc ? nhanVienUpsale(project.id) : Promise.resolve([])]);
 
   const conHieuLuc = tatCa.filter((d) => !d.huyHoan);
   const theoLoc: Record<Loc, DongUpsaleWeb[]> = {
@@ -153,7 +155,7 @@ export default async function UpsaleWebPage({ searchParams }: { searchParams: Pr
                   <th className="text-right!">Chênh lệch</th>
                   <th className="text-right!">Upsale</th>
                   <th className="text-right!">Nguồn Web</th>
-                  {laAdmin && <th className="print:hidden" />}
+                  {ganDuoc && <th className="print:hidden" />}
                 </tr>
               </thead>
               <tbody>
@@ -251,7 +253,7 @@ export default async function UpsaleWebPage({ searchParams }: { searchParams: Pr
                         <>
                           <p className="font-semibold text-violet-700 dark:text-violet-300">{formatMoney(d.upsale)}</p>
                           <p className="text-muted-foreground text-xs">{d.nguoiUpsale ?? "—"}</p>
-                          {d.ganTay && <p className="text-muted-foreground text-[11px]">admin gán · {d.ganTay.boi ?? ""}</p>}
+                          {d.ganTay && <p className="text-muted-foreground text-[11px]">gán tay · {d.ganTay.boi ?? ""}</p>}
                         </>
                       ) : coChenh(d) && !d.huyHoan ? (
                         <span className="text-xs text-amber-700 dark:text-amber-300">chưa gán</span>
@@ -260,9 +262,9 @@ export default async function UpsaleWebPage({ searchParams }: { searchParams: Pr
                       )}
                     </td>
                     <td className="text-right">{formatMoney(d.don.tienHang - d.upsale)}</td>
-                    {laAdmin && (
+                    {ganDuoc && (
                       <td className="space-y-1 print:hidden">
-                        <GhepDonWeb orderId={d.don.id} ma={d.don.ma} tienHang={d.don.tienHang} dangGhep={d.webs.map((w) => w.leadId)} ungVien={d.ungVien} />
+                        {laAdmin && <GhepDonWeb orderId={d.don.id} ma={d.don.ma} tienHang={d.don.tienHang} dangGhep={d.webs.map((w) => w.leadId)} ungVien={d.ungVien} />}
                         <GanUpsale
                           orderId={d.don.id}
                           ma={d.don.ma}
@@ -281,7 +283,7 @@ export default async function UpsaleWebPage({ searchParams }: { searchParams: Pr
         )}
         <p className="text-muted-foreground text-xs print:hidden">
           Đơn Nhanh đã khai gộp (sale tích lúc lên đơn hoặc admin bấm &quot;Ghép đơn web&quot;) ghép đúng các đơn web đó; còn lại mỗi đơn web ghép đơn Nhanh đầu tiên cùng SĐT lên sau lúc đặt. Chênh lệch = tiền hàng Nhanh − tiền hàng web (đều sau giảm, không gồm
-          ship). Upsale do sale đánh dấu dòng lúc lên đơn, hoặc admin gán ở đây; nguồn Web = tiền hàng Nhanh − upsale. Đơn huỷ / hoàn không tính.
+          ship). Upsale do sale đánh dấu dòng lúc lên đơn, hoặc admin / quản lý gán ở đây; nguồn Web = tiền hàng Nhanh − upsale. Đơn huỷ / hoàn không tính.
         </p>
       </section>
     </div>

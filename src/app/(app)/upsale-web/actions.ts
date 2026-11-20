@@ -7,23 +7,30 @@ import { adminAudit, leadActivities, shippingOrders, users } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { tienHangDonSql } from "@/lib/tien-hang-don";
 import { nhanVienUpsale } from "@/lib/upsale-web";
+import { getProjectRole } from "@/lib/scope";
 
 type KetQua = { ok: true } | { ok: false; loi: string };
 
 /**
  * ADMIN GÁN UPSALE (16/11/2026 — chủ: "admin có thể tự gán doanh thu upsale đó cho nhân viên CSKH, Resale"). Đặt người + số tiền upsale
  * của một đơn Nhanh; `nguoiId = null` = bỏ upsale (cả đơn tính là hàng web). Số tiền 0…tiền hàng đơn. Ghi upsale_gan_boi / _luc (sửa
- * đơn sau đó không tính lại theo dòng), nhật ký khách + admin_audit (trước / sau). CHỈ admin.
+ * đơn sau đó không tính lại theo dòng), nhật ký khách + admin_audit (trước / sau). Admin + QUẢN LÝ CỦA JOB đơn đó (20/11/2026 — chủ:
+ * "cấp quyền tài khoản quản lý có thể gán upsale trong mục upsale website").
  */
 export async function ganUpsale(input: { orderId: number; nguoiId: number | null; soTien: number }): Promise<KetQua> {
   const u = await requireUser();
-  if (u.role !== "admin") return { ok: false, loi: "Chỉ admin được gán doanh thu upsale." };
+  if (u.role !== "admin" && u.role !== "ql") return { ok: false, loi: "Chỉ admin / quản lý được gán doanh thu upsale." };
   const id = Number(input.orderId);
   const r = await db.execute<{ id: number; project_id: number; lead_id: number | null; ma: string | null; tien: string; up: string | null; up_by: number | null }>(sql`
     select s.id, s.project_id, s.lead_id, s.nhanh_order_id as ma, (${tienHangDonSql("s")})::bigint::text as tien, s.tien_upsale::text as up, s.upsale_by as up_by
     from shipping_orders s where s.id = ${id} and s.nhanh_order_id is not null and s.is_mock = false`);
   const don = r.rows[0];
   if (!don) return { ok: false, loi: "Không thấy đơn Nhanh." };
+  // QL chỉ gán đơn của job mình là quản lý.
+  if (u.role !== "admin") {
+    const vt = await getProjectRole(u, Number(don.project_id));
+    if (vt !== "ql" && vt !== "project_admin" && vt !== "admin") return { ok: false, loi: "Đơn này thuộc job bạn không quản lý." };
+  }
   const tienHang = Math.max(0, Number(don.tien) || 0);
   let soTien = 0;
   let nguoi: { id: number; ten: string } | null = null;
