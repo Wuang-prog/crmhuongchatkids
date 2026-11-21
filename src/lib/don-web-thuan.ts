@@ -272,6 +272,14 @@ export const KQ_LIEN_HE = { knm: "KNM", thue_bao: "Thuê bao", xac_nhan: "Xác n
 export type KqLienHe = keyof typeof KQ_LIEN_HE;
 export const laKqLienHe = (v: unknown): v is KqLienHe => typeof v === "string" && v in KQ_LIEN_HE;
 
+/** Màu nhãn kết quả gọi. Để ở file thuần: trang (server) lẫn nút (client) cùng dùng — 21/11/2026 để trong file "use client" làm trang Đơn website lỗi khi có đơn đã ghi liên hệ. */
+export const mauLienHe = (kq: KqLienHe) =>
+  kq === "xac_nhan"
+    ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+    : kq === "knm"
+      ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+      : "bg-orange-500/15 text-orange-700 dark:text-orange-300";
+
 export type LanLienHe = { kq: KqLienHe; luc: string; ten: string | null };
 /** `soLan` = số lần gọi không được liên tiếp tính tới lần gần nhất (KNM + Thuê bao), 0 khi đã xác nhận. */
 export type LienHeDonWeb = LanLienHe & { soLan: number; lichSu: LanLienHe[] };

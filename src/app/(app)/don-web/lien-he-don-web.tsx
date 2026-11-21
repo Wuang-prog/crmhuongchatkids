@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { CircleCheck, LoaderCircle, PhoneMissed, PhoneOff, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { KQ_LIEN_HE, nhanLienHe, type KqLienHe, type LienHeDonWeb } from "@/lib/don-web-thuan";
+import { KQ_LIEN_HE, mauLienHe, nhanLienHe, type KqLienHe, type LienHeDonWeb } from "@/lib/don-web-thuan";
 import { ghiLienHeDonWeb } from "./actions";
 
 const NUT: { kq: KqLienHe; Icon: typeof PhoneMissed; mau: string }[] = [
@@ -13,13 +13,6 @@ const NUT: { kq: KqLienHe; Icon: typeof PhoneMissed; mau: string }[] = [
   { kq: "thue_bao", Icon: PhoneOff, mau: "hover:border-orange-500/60 hover:bg-orange-500/10" },
   { kq: "xac_nhan", Icon: CircleCheck, mau: "hover:border-emerald-500/60 hover:bg-emerald-500/10" },
 ];
-
-export const mauLienHe = (kq: KqLienHe) =>
-  kq === "xac_nhan"
-    ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-    : kq === "knm"
-      ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
-      : "bg-orange-500/15 text-orange-700 dark:text-orange-300";
 
 /**
  * GHI KẾT QUẢ GỌI ĐƠN WEB (12/11/2026): một chạm KNM / Thuê bao / Xác nhận. Bấm KNM nữa = "KNM lần 2".
