@@ -192,7 +192,10 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
     // gọi/nhắn ngoài page vẫn lên đơn được, không mở cho khách người khác tạo.
     const meta = (lead.sourceMeta ?? {}) as Record<string, unknown>;
     const toiTaoDon = meta.tao_don_moi === true && Number(meta.nguoi_tao_don) === user.id;
-    if (!toiTaoDon && !(await laKhachNhanPage(lead.id, lead.projectId))) {
+    // + Khách ĐANG GIAO CHO CHÍNH HỌ (gọi / chăm) dù chưa nhắn page (23/11/2026 — Phan Hải CSKH page được
+    // giao chăm khách telesale cũ mà không thấy nút lên đơn).
+    const khachCuaToi = lead.assignedTo === user.id || lead.resaleUserId === user.id;
+    if (!toiTaoDon && !khachCuaToi && !(await laKhachNhanPage(lead.id, lead.projectId))) {
       return fail("cskh_khong_nhan_page", "Khách này chưa nhắn page — CSKH page chỉ lên đơn cho khách trong hộp thư.");
     }
   } else {

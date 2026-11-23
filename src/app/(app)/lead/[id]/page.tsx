@@ -321,6 +321,8 @@ export default async function LeadDetailPage({
     // CSKH page: mọi khách đã nhắn page, KHÔNG đòi trạng thái "Chốt" (khách nhắn page
     // không qua bước chốt của telesale — chốt trong chat là lên đơn luôn; server kiểm lại).
     (laCskhPage && khachNhanPage) ||
+    // Khách đang giao cho chính người đội page (gọi / chăm) dù chưa nhắn page (23/11/2026) — server kiểm lại.
+    (laCskhPage && (lead.assignedTo === user.id || lead.resaleUserId === user.id)) ||
     // Khách đội page tự tạo ở "Tạo đơn hàng" (06/10/2026) — ship-actions.ts kiểm lại.
     (laCskhPage &&
       (lead.sourceMeta as Record<string, unknown> | null)?.tao_don_moi === true &&
