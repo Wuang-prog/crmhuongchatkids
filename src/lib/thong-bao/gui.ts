@@ -32,6 +32,7 @@ const COT_CAI_DAT = {
   viec_hom_nay: thongBaoCaiDat.viecHomNay,
   hen_goi: thongBaoCaiDat.henGoi,
   don_hoan: thongBaoCaiDat.donHoan,
+  don_moi: thongBaoCaiDat.donMoi,
 } as const;
 
 type DangKy = typeof pushDangKy.$inferSelect;

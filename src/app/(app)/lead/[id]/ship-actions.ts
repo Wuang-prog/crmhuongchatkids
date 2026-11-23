@@ -33,6 +33,7 @@ import { maNvNhanhCuaNguoi } from "@/lib/nhanh-nv-tu-dong";
 import { traTruocChoNhanh } from "@/lib/tai-khoan-nhan-nhanh";
 import { xaV2HopLe } from "@/lib/dia-gioi-v2";
 import { maDonTiepTheo } from "@/lib/ma-don-crm";
+import { baoDonMoiChoAdmin } from "@/lib/thong-bao/don-moi";
 
 export type ShipInput = {
   leadId: number;
@@ -919,6 +920,21 @@ export async function createShippingOrder(input: ShipInput): Promise<ShipResult>
         console.error(`${tag} fireResalePurchase lỗi:`, err);
       }
     });
+  }
+
+  // BÁO ADMIN CÓ ĐƠN MỚI (23/11/2026 — chủ): đơn thật do tài khoản KHÁC admin lên → thông báo đẩy cho admin.
+  if (shipResult.ok && !shipResult.isMock && user.role !== "admin") {
+    const maDon = shipResult.nhanhOrderId;
+    after(() =>
+      baoDonMoiChoAdmin({
+        nguoiLenId: user.id,
+        nguoiLen: user.displayName,
+        projectId: lead.projectId,
+        maNhanh: maDon,
+        tenKhach: lead.name,
+        soSanPham: Array.isArray(input.items) ? input.items.filter((it) => (it.price ?? 0) > 0).length : 0,
+      }),
+    );
   }
   return shipResult;
 }

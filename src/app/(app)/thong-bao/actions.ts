@@ -7,12 +7,13 @@ import { pushDangKy, thongBaoCaiDat } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import type { LoaiThongBao } from "@/lib/thong-bao/noi-dung";
 
-const COT: Record<LoaiThongBao, "tinMoi" | "chiaKhach" | "viecHomNay" | "henGoi" | "donHoan"> = {
+const COT: Record<LoaiThongBao, "tinMoi" | "chiaKhach" | "viecHomNay" | "henGoi" | "donHoan" | "donMoi"> = {
   tin_moi: "tinMoi",
   chia_khach: "chiaKhach",
   viec_hom_nay: "viecHomNay",
   hen_goi: "henGoi",
   don_hoan: "donHoan",
+  don_moi: "donMoi",
 };
 
 export async function datLoaiThongBao(loai: LoaiThongBao, bat: boolean) {

@@ -1728,6 +1728,8 @@ export const thongBaoCaiDat = pgTable("thong_bao_cai_dat", {
   viecHomNay: boolean("viec_hom_nay").notNull().default(true),
   henGoi: boolean("hen_goi").notNull().default(true),
   donHoan: boolean("don_hoan").notNull().default(true),
+  /** Đơn mới lên CRM — chỉ admin nhận (migration 0119). */
+  donMoi: boolean("don_moi").notNull().default(true),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

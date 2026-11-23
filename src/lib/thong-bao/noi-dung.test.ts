@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ngayGioVn,
   tbChiaKhach,
+  tbDonMoi,
   tbDonHoan,
   tbHenGoi,
   tbTinMoi,
@@ -47,5 +48,16 @@ describe("giống Messenger", () => {
     const n = tbTinMoi({ id: 1, khachTen: "An", tinCuoi: "[Photo]", page: null, soTin: 3 });
     expect(n.tieuDe).toBe("An");
     expect(n.noiDung).toBe("(3) 📷 Đã gửi một ảnh");
+  });
+});
+
+describe("tbDonMoi (23/11/2026)", () => {
+  it("báo người lên + khách + mã đơn, mở chi tiết đơn, không SĐT / tiền", () => {
+    const t = tbDonMoi({ orderId: 33615, maNhanh: "890775200", nguoiLen: "Như Quỳnh Sale", tenKhach: "Chị Lan", job: "HC Kids", soSanPham: 2 });
+    expect(t.tieuDe).toBe("🛒 Đơn mới · Như Quỳnh Sale");
+    expect(t.noiDung).toBe("Chị Lan · 2 sản phẩm · đơn #890775200 · HC Kids");
+    expect(t.url).toBe("/tinh-trang-don/33615");
+    expect(t.tag).toBe("don-moi-33615");
+    expect(`${t.tieuDe} ${t.noiDung}`).not.toMatch(/₫|đồng|0\d{9}/);
   });
 });

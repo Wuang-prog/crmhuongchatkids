@@ -27,6 +27,7 @@ export default async function ThongBaoPage() {
     viec_hom_nay: caiDat?.viecHomNay ?? true,
     hen_goi: caiDat?.henGoi ?? true,
     don_hoan: caiDat?.donHoan ?? true,
+    don_moi: caiDat?.donMoi ?? true,
   };
   return (
     <div className="mx-auto max-w-2xl">
@@ -36,7 +37,7 @@ export default async function ThongBaoPage() {
       />
       <ThongBaoClient
         khoaCongKhai={process.env.VAPID_PUBLIC_KEY ?? ""}
-        loai={LOAI_THONG_BAO}
+        loai={LOAI_THONG_BAO.filter((l) => !l.chiAdmin || user.role === "admin")}
         bat={bat}
         dsMay={may.map((m) => ({
           id: m.id,

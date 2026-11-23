@@ -6,14 +6,17 @@
  * cũ (5 tin liên tiếp của một khách = 1 thông báo cập nhật, không phải 5 cái).
  */
 
-export type LoaiThongBao = "tin_moi" | "chia_khach" | "viec_hom_nay" | "hen_goi" | "don_hoan";
+export type LoaiThongBao = "tin_moi" | "chia_khach" | "viec_hom_nay" | "hen_goi" | "don_hoan" | "don_moi";
 
-export const LOAI_THONG_BAO: { khoa: LoaiThongBao; ten: string; moTa: string }[] = [
+/** `chiAdmin`: loại chỉ tài khoản admin nhận — trang Thông báo ẩn với người khác. */
+export const LOAI_THONG_BAO: { khoa: LoaiThongBao; ten: string; moTa: string; chiAdmin?: boolean }[] = [
   { khoa: "tin_moi", ten: "Khách nhắn tin mới", moTa: "Hội thoại bạn phụ trách; đội Page nhận cả tin chưa ai nhận." },
   { khoa: "chia_khach", ten: "Được chia khách mới", moTa: "Khách mới cần gọi, hoặc khách được giao chăm sóc." },
   { khoa: "viec_hom_nay", ten: "Việc chăm sóc hôm nay", moTa: "Nhắc một lần lúc 8 giờ sáng: số việc chăm D3/D7/D15/D30/D45/D60 cần làm." },
   { khoa: "hen_goi", ten: "Hẹn gọi lại tới giờ", moTa: "Đúng giờ hẹn gọi lại / hẹn chăm sóc khách." },
   { khoa: "don_hoan", ten: "Đơn bị huỷ / hoàn", moTa: "Đơn bạn lên bị huỷ hoặc hoàn về." },
+  // 23/11/2026 — chủ: đơn lên CRM từ tài khoản khác báo cho admin trên điện thoại + máy tính.
+  { khoa: "don_moi", ten: "Đơn mới lên CRM", moTa: "Mỗi khi nhân viên lên đơn Nhanh từ CRM (trừ đơn bạn tự lên).", chiAdmin: true },
 ];
 
 export type NoiDungThongBao = {
@@ -106,6 +109,20 @@ export function tbChiaKhach(
     noiDung: `${ten}${ds.length > 3 ? ` và ${ds.length - 3} khách khác` : ""} — ${viec}.`,
     url: "/my",
     tag: `chia-${loai}`,
+  };
+}
+
+/**
+ * ĐƠN MỚI LÊN CRM → báo admin (23/11/2026). Không SĐT, không số tiền (màn hình khoá). Bấm mở chi tiết đơn.
+ * tag riêng từng đơn: nhiều đơn liên tiếp hiện đủ, không đè nhau.
+ */
+export function tbDonMoi(d: { orderId: number; maNhanh: string; nguoiLen: string; tenKhach: string | null; job: string | null; soSanPham: number }): NoiDungThongBao {
+  const sp = d.soSanPham > 0 ? ` · ${d.soSanPham} sản phẩm` : "";
+  return {
+    tieuDe: `🛒 Đơn mới · ${cat(d.nguoiLen, 40) || "Nhân viên"}`,
+    noiDung: `${cat(d.tenKhach, 60) || "Khách"}${sp} · đơn #${d.maNhanh}${d.job ? ` · ${d.job}` : ""}`,
+    url: `/tinh-trang-don/${d.orderId}`,
+    tag: `don-moi-${d.orderId}`,
   };
 }
 
