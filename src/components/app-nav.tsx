@@ -62,6 +62,7 @@ import {
   GitCompareArrows,
   HeartPulse,
   Eye,
+  PackageX,
   EyeOff,
   Pencil,
   Check,
@@ -133,6 +134,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/sales", label: "Bán hàng", Icon: ShoppingCart },
         // 02/10/2026 — tình trạng TOÀN BỘ đơn (trạng thái Nhanh gửi về), lọc theo nhân viên.
         { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
+        { href: "/don-hoan-huy", label: "Đơn hoàn / huỷ", Icon: PackageX },
         { href: "/resale", label: "Chăm sóc", Icon: HeartHandshake },
         // 04/10/2026 — Thưởng: điểm (100 điểm = 100.000₫), nhiệm vụ; admin thưởng + phân tích.
         { href: "/thuong", label: "Thưởng", Icon: Gift },
@@ -236,6 +238,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/sales", label: "Bán hàng", Icon: ShoppingCart },
         // 02/10/2026 — tình trạng TOÀN BỘ đơn (trạng thái Nhanh gửi về), lọc theo nhân viên.
         { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
+        { href: "/don-hoan-huy", label: "Đơn hoàn / huỷ", Icon: PackageX },
         { href: "/resale", label: "Chăm sóc", Icon: HeartHandshake },
         // 04/10/2026 — Thưởng: điểm (100 điểm = 100.000₫), nhiệm vụ; admin thưởng + phân tích.
         { href: "/thuong", label: "Thưởng", Icon: Gift },
