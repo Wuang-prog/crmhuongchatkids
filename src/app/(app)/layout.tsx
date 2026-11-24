@@ -42,7 +42,7 @@ export default async function AppLayout({
     chucDanhCuaToi(user).catch(() => null),
   ]);
   const hienHoiAi = duocHoiAi(user, chAi.nguoi) && project != null;
-  const sidebarUser = { displayName: user.displayName, role: user.role, anHopThu, chucDanh, anh: linkAnhNv(user.id, user.anhDaiDienLuc) };
+  const sidebarUser = { displayName: user.displayName, role: user.role, anHopThu, chucDanh, anh: linkAnhNv(user.id, user.anhDaiDienLuc), menuAn: user.menuAn ?? [] };
   const sidebarProjects = projects.map((p) => ({ id: p.id, name: p.name }));
   const selectedProjectId = project?.id ?? null;
 

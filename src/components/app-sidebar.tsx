@@ -19,6 +19,8 @@ export type SidebarUser = {
   chucDanh?: { ma: string; doanhThu: number } | null;
   /** Ảnh đại diện (18/11/2026, lib/anh-dai-dien-nv.ts) — null = chữ cái đầu. */
   anh?: string | null;
+  /** Tab người này tự ẩn (24/11/2026, nút "Sửa menu" cuối thanh bên). */
+  menuAn?: string[];
 };
 export type SidebarProject = { id: number; name: string };
 
@@ -108,6 +110,7 @@ export function SidebarContent({
           <AppNav
             role={user.role}
             anHopThu={user.anHopThu}
+            menuAn={user.menuAn}
             badges={badges}
             onNavigate={onNavigate}
             dayDu={dayDu}

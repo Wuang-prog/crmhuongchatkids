@@ -103,6 +103,8 @@ export const users = pgTable("users", {
   hoSoLuc: timestamp("ho_so_luc", { withTimezone: true }),
   /** Mốc đổi ảnh đại diện (migration 0118) — ảnh ở bảng anh_dai_dien_nv; null = dùng chữ cái đầu. */
   anhDaiDienLuc: timestamp("anh_dai_dien_luc", { withTimezone: true }),
+  /** Tab thanh bên người này tự ẩn (migration 0120, components/app-nav.tsx) — chỉ giao diện, không đổi quyền. */
+  menuAn: jsonb("menu_an").$type<string[]>(),
 });
 
 // VAI TRÒ TRONG TỪNG JOB (23/08/2026).

@@ -133,3 +133,19 @@ export async function luuGiaoDien(id: string): Promise<{ ok: true } | { ok: fals
     .where(eq(users.id, u.id));
   return { ok: true };
 }
+
+/**
+ * SỬA MENU (24/11/2026): lưu các tab thanh bên mà CHÍNH người đang đăng nhập muốn ẩn.
+ * Chỉ là giao diện — trang ẩn vẫn vào được bằng link / Ctrl+K, quyền không đổi.
+ */
+export async function luuMenuAn(hrefs: unknown): Promise<Result> {
+  const user = await requireUser();
+  if (!Array.isArray(hrefs)) return { ok: false, error: "Dữ liệu không hợp lệ." };
+  const ds = [
+    ...new Set(
+      hrefs.filter((h): h is string => typeof h === "string" && h.startsWith("/") && h.length <= 120),
+    ),
+  ].slice(0, 200);
+  await db.update(users).set({ menuAn: ds.length ? ds : null }).where(eq(users.id, user.id));
+  return { ok: true };
+}

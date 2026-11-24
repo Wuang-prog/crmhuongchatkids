@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { luuMenuAn } from "@/app/(app)/account/actions";
 import {
   BadgeDollarSign,
   BookOpenCheck,
@@ -59,6 +61,11 @@ import {
   MessageCircleMore,
   GitCompareArrows,
   HeartPulse,
+  Eye,
+  EyeOff,
+  Pencil,
+  Check,
+  RotateCcw,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -472,6 +479,7 @@ export function navItemCount(role: string): number {
 export function AppNav({
   role,
   anHopThu = false,
+  menuAn,
   badges,
   onNavigate,
   dayDu = false,
@@ -479,6 +487,8 @@ export function AppNav({
   role: string;
   /** Đội TLsale (Telesale + resale) không vào hộp thư page — bỏ mục Hộp thư. */
   anHopThu?: boolean;
+  /** Tab người này tự ẩn (24/11/2026) — chỉ giao diện, trang vẫn vào được bằng link / Ctrl+K. */
+  menuAn?: string[];
   badges?: NavBadges;
   onNavigate?: () => void;
   /**
@@ -488,12 +498,43 @@ export function AppNav({
   dayDu?: boolean;
 }) {
   const pathname = usePathname();
-  const groups = (NAV_BY_ROLE[role] ?? [])
+  const router = useRouter();
+  // SỬA MENU (24/11/2026 — chủ: "chức năng edit có thể thêm hoặc ẩn các tab"): mỗi người tự ẩn / hiện lại tab.
+  const [an, setAn] = useState<Set<string>>(() => new Set(menuAn ?? []));
+  const [sua, setSua] = useState(false);
+  const [dangLuu, batDauLuu] = useTransition();
+  const nhomDu = (NAV_BY_ROLE[role] ?? [])
     .map((g) => ({
       ...g,
       items: anHopThu ? g.items.filter((i) => i.href !== "/hop-thu") : g.items,
     }))
     .filter((g) => g.items.length > 0);
+  // Đang sửa: bày ĐỦ tab (tab ẩn mờ đi, bấm để hiện lại). Bình thường: bỏ tab đã ẩn.
+  const groups = sua
+    ? nhomDu
+    : nhomDu
+        .map((g) => ({ ...g, items: g.items.filter((i) => !an.has(i.href)) }))
+        .filter((g) => g.items.length > 0);
+  const tongMuc = nhomDu.reduce((n, g) => n + g.items.length, 0);
+  const soAn = nhomDu.reduce((n, g) => n + g.items.filter((i) => an.has(i.href)).length, 0);
+  const doiAn = (href: string) =>
+    setAn((cu) => {
+      const moi = new Set(cu);
+      if (moi.has(href)) moi.delete(href);
+      else if (soAn >= tongMuc - 1) {
+        toast.error("Phải giữ lại ít nhất 1 tab.");
+        return cu;
+      } else moi.add(href);
+      return moi;
+    });
+  const xongSua = () =>
+    batDauLuu(async () => {
+      const r = await luuMenuAn([...an]);
+      if (!r.ok) return void toast.error(r.error);
+      setSua(false);
+      toast.success(soAn ? `Đã lưu menu · ẩn ${soAn} tab` : "Đã lưu menu · hiện đủ tab");
+      router.refresh();
+    });
   const [moThem, setMoThem] = useState(false);
   const dangO = (href: string) =>
     pathname === href || (href !== "/" && pathname.startsWith(href + "/"));
@@ -624,7 +665,7 @@ export function AppNav({
           ({ href }) => pathname === href || pathname.startsWith(href + "/"),
         );
         const Wrap: React.ElementType = group.thuGon ? "details" : "div";
-        const wrapProps = group.thuGon ? { open: dangTrong || undefined } : {};
+        const wrapProps = group.thuGon ? { open: sua || dangTrong || undefined } : {};
         return (
           <Wrap
             key={group.title ?? gi}
@@ -649,6 +690,32 @@ export function AppNav({
                 pathname === href ||
                 (href !== "/" && pathname.startsWith(href + "/"));
               const badge = badgeFor(href);
+              if (sua) {
+                const daAn = an.has(href);
+                return (
+                  <button
+                    key={href}
+                    type="button"
+                    onClick={() => doiAn(href)}
+                    aria-pressed={!daAn}
+                    title={daAn ? "Bấm để hiện lại tab này" : "Bấm để ẩn tab này"}
+                    className={cn(
+                      "flex items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm transition-all pointer-coarse:min-h-11",
+                      daAn
+                        ? "text-sidebar-foreground/40 hover:bg-white/[0.06]"
+                        : "text-sidebar-foreground/85 bg-white/[0.04] hover:bg-white/[0.09]",
+                    )}
+                  >
+                    <Icon className="size-4.5 shrink-0" aria-hidden />
+                    <span className={cn("min-w-0 flex-1 truncate", daAn && "line-through")}>{label}</span>
+                    {daAn ? (
+                      <EyeOff className="size-4 shrink-0" aria-label="Đang ẩn" />
+                    ) : (
+                      <Eye className="text-primary size-4 shrink-0" aria-label="Đang hiện" />
+                    )}
+                  </button>
+                );
+              }
               return (
                 <Link
                   key={href}
@@ -685,6 +752,51 @@ export function AppNav({
           </Wrap>
         );
       })}
+      <div className="mt-3 flex flex-wrap items-center gap-1.5 px-1 pb-2">
+        {sua ? (
+          <>
+            <button
+              type="button"
+              onClick={xongSua}
+              disabled={dangLuu}
+              className="bg-primary text-primary-foreground inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold disabled:opacity-60"
+            >
+              <Check className="size-3.5" aria-hidden /> {dangLuu ? "Đang lưu…" : "Xong"}
+            </button>
+            {soAn > 0 && (
+              <button
+                type="button"
+                onClick={() => setAn(new Set())}
+                className="text-sidebar-foreground/70 hover:text-sidebar-foreground inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs hover:bg-white/[0.08]"
+              >
+                <RotateCcw className="size-3.5" aria-hidden /> Hiện tất cả
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setAn(new Set(menuAn ?? []));
+                setSua(false);
+              }}
+              className="text-sidebar-foreground/60 hover:text-sidebar-foreground rounded-xl px-2.5 py-1.5 text-xs hover:bg-white/[0.08]"
+            >
+              Huỷ
+            </button>
+            <p className="text-sidebar-foreground/50 w-full px-1 pt-1 text-[11px] leading-snug">
+              Bấm vào tab để ẩn / hiện lại. Tab ẩn vẫn mở được bằng ô tìm (Ctrl+K).
+            </p>
+          </>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setSua(true)}
+            className="text-sidebar-foreground/55 hover:text-sidebar-foreground inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs hover:bg-white/[0.08]"
+          >
+            <Pencil className="size-3.5" aria-hidden /> Sửa menu
+            {soAn > 0 && <span className="text-sidebar-foreground/40">· {soAn} tab đang ẩn</span>}
+          </button>
+        )}
+      </div>
       </nav>
     </>
   );
