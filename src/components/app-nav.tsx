@@ -303,6 +303,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/chien-dich", label: "Chiến dịch Resale", Icon: Megaphone },
         // 10/10/2026 — hoàn tiền: Sale gửi → Kho → Kế toán → Admin chi trả.
         { href: "/hoan-tien", label: "Hoàn tiền", Icon: Banknote },
+        { href: "/don-hoan-huy", label: "Đơn hoàn / huỷ", Icon: PackageX },
         // 28/09/2026: Telesale không vào hộp thư page (lib/pham-vi-don.ts `xemHopThu`).
         // 01/10/2026: tra cứu mọi khách trong job (chỉ đọc — lib/scope.ts traCuuDuocKhach).
         { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
@@ -339,6 +340,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         // 10/10/2026 — hoàn tiền: Sale gửi → Kho → Kế toán → Admin chi trả.
         { href: "/hoan-tien", label: "Hoàn tiền", Icon: Banknote },
         { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
+        { href: "/don-hoan-huy", label: "Đơn hoàn / huỷ", Icon: PackageX },
         { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
         { href: "/khach-theo-san-pham", label: "Khách theo sản phẩm", Icon: PackageSearch },
         {
@@ -368,6 +370,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         // 10/10/2026 — hoàn tiền: Sale gửi → Kho → Kế toán → Admin chi trả.
         { href: "/hoan-tien", label: "Hoàn tiền", Icon: Banknote },
         { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
+        { href: "/don-hoan-huy", label: "Đơn hoàn / huỷ", Icon: PackageX },
         { href: "/doanh-thu-team", label: "Doanh thu team", Icon: UsersRound },
         { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
         { href: "/khach-theo-san-pham", label: "Khách theo sản phẩm", Icon: PackageSearch },
@@ -396,6 +399,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/reconcile", label: "COD · đơn hàng", Icon: HandCoins },
         // 10/10/2026 — hoàn tiền: Sale gửi → Kho → Kế toán → Admin chi trả.
         { href: "/hoan-tien", label: "Hoàn tiền", Icon: Banknote },
+        { href: "/don-hoan-huy", label: "Đơn hoàn / huỷ", Icon: PackageX },
         { href: "/chi-phi", label: "Marketing · chi phí", Icon: Receipt },
         { href: "/thuong", label: "Thưởng", Icon: Gift },
         { href: "/luong", label: "Bảng lương", Icon: Wallet },
@@ -408,6 +412,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/kho", label: "Kho", Icon: Warehouse },
         // 10/10/2026 — hoàn tiền: Sale gửi → Kho → Kế toán → Admin chi trả.
         { href: "/hoan-tien", label: "Hoàn tiền", Icon: Banknote },
+        { href: "/don-hoan-huy", label: "Đơn hoàn / huỷ", Icon: PackageX },
         // 17/11/2026 — mỗi sản phẩm × 12 tháng, đội bán + Shopee (lib/san-luong-thang.ts).
         { href: "/bao-cao-san-luong", label: "Sản lượng theo tháng", Icon: BarChart3 },
         { href: "/thuong", label: "Thưởng", Icon: Gift },
@@ -419,6 +424,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
       items: [
         { href: "/ads", label: "Quảng cáo", Icon: Megaphone },
         { href: "/chi-phi", label: "Marketing · chi phí", Icon: Receipt },
+        { href: "/don-hoan-huy", label: "Đơn hoàn / huỷ", Icon: PackageX },
         // 02/10/2026 — hộp thư đầy đủ như CSKH page (chủ chọn).
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
         { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
@@ -437,6 +443,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/dashboard-cskh", label: "Dashboard", Icon: Gauge },
         { href: "/viec-hom-nay", label: "Việc cần làm hôm nay", Icon: ListChecks },
         { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
+        { href: "/don-hoan-huy", label: "Đơn hoàn / huỷ", Icon: PackageX },
         { href: "/nhat-ky", label: "Nhật ký làm việc", Icon: NotebookPen },
         { href: "/my", label: "Chăm sóc", Icon: HeartHandshake },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },

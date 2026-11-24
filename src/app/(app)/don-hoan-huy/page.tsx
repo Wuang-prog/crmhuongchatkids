@@ -30,6 +30,9 @@ export const metadata = { title: "Đơn hoàn / huỷ · Hương Chất Kids - C
  * huỷ = 58 Hãng VC huỷ · 63 Khách huỷ · 64 Hệ thống huỷ · 68 Hết hàng.
  * "Hàng chưa về kho" = 61 / 71 / 74 — đơn cần theo dõi tới khi Nhanh báo Đã chuyển hoàn (72).
  * Phí VC mất = carrier.shipFee của đơn hoàn (hãng vẫn thu phí chiều đi).
+ * 24/11/2026 — chủ: "tất cả tài khoản đều có thể truy cập". Admin / QL / kế toán / kho / marketing
+ * xem cả job; đội bán (sale, resale, cskh, sale_page) chỉ đơn của mình (dkDonCuaNguoi như Tình trạng đơn).
+ * Kho + marketing KHÔNG thấy tên / SĐT khách; kho KHÔNG thấy tiền.
  */
 const MA_HOAN = [61, 71, 74, 72];
 const MA_HUY = [58, 63, 64, 68];
@@ -42,7 +45,7 @@ export default async function DonHoanHuyPage({
   searchParams: Promise<{ ky?: string; v?: string; nhom?: string; ma?: string; q?: string; ns?: string; n?: string }>;
 }) {
   const user = await requireUser();
-  requireRolePage(user, ["admin", "ql"]);
+  requireRolePage(user, ["admin", "ql", "sale", "resale", "cskh", "sale_page", "ke_toan", "kho", "marketing"]);
   const { project } = await getSelectedProject(user);
   if (!project) return <NoProject coTheTao={user.role === "admin"} />;
   const sp = await searchParams;
@@ -52,16 +55,27 @@ export default async function DonHoanHuyPage({
   const q = (sp.q ?? "").trim();
   const soHien = docSoHien(sp.n);
 
+  const xemHet = ["admin", "ql", "ke_toan", "kho", "marketing"].includes(user.role);
+  const anKhach = user.role === "kho" || user.role === "marketing";
+  const anTien = user.role === "kho";
+  const xemChiTiet = ["admin", "ql", "sale_page", "resale", "cskh"].includes(user.role); // = quyền /tinh-trang-don/[id]
   const ds = await docNhanSuBanHang(project.id);
-  const dong = ds.find((d) => d.id === Number(sp.ns));
-  const cuaAi = dong ? dkDonCuaNguoi([dong], "s") : sql`true`;
+  const dong = xemHet ? ds.find((d) => d.id === Number(sp.ns)) : undefined;
+  const dongMinh = ds.find((d) => d.userId === user.id);
+  const cuaAi = !xemHet
+    ? dkDonCuaNguoi(dongMinh ? [dongMinh] : [], "s", user.id)
+    : dong
+      ? dkDonCuaNguoi([dong], "s")
+      : sql`true`;
   const anSi = canSeeWholesale(user) ? sql`` : sql`and coalesce(l.wholesale, false) = false`;
   const timSo = q.replace(/[\s.\-#()]/g, "").replace(/^\+?84(?=\d{9}$)/, "0");
   const timTheo = /^\d+$/.test(timSo) ? timSo : q;
   const dangTim = timTheo.length >= 2;
-  const tim = dangTim
-    ? sql`and (s.nhanh_order_id ilike ${`%${timTheo}%`} or s.customer_mobile ilike ${`%${timTheo}%`} or s.customer_name ilike ${`%${timTheo}%`})`
-    : sql``;
+  const tim = !dangTim
+    ? sql``
+    : anKhach
+      ? sql`and s.nhanh_order_id ilike ${`%${timTheo}%`}`
+      : sql`and (s.nhanh_order_id ilike ${`%${timTheo}%`} or s.customer_mobile ilike ${`%${timTheo}%`} or s.customer_name ilike ${`%${timTheo}%`})`;
   const khoang = dangTim ? sql`` : sql`and s.created_at >= ${ky.from} and s.created_at <= ${ky.to}`;
   // Phạm vi chung (mọi trạng thái) — để tính tỷ lệ huỷ / hoàn trên tổng đơn kỳ.
   const pham = sql`s.project_id = ${project.id} and s.is_mock = false and s.nhanh_order_id is not null
@@ -163,19 +177,19 @@ export default async function DonHoanHuyPage({
       <PageHeader
         icon={PackageX}
         title="Đơn hoàn / huỷ"
-        description={`${project.name} · ${dong?.ten ?? "mọi người"} · ${dangTim ? `tìm “${q}” trong mọi thời gian` : `${ky.nhan} (theo ngày lên đơn)`} · trạng thái Nhanh gửi về`}
+        description={`${project.name} · ${!xemHet ? "đơn của tôi" : (dong?.ten ?? "mọi người")} · ${dangTim ? `tìm “${q}” trong mọi thời gian` : `${ky.nhan} (theo ngày lên đơn)`} · trạng thái Nhanh gửi về`}
       />
       <KyLocForm kieu={ky.kieu} giaTri={ky.giaTri} />
 
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-        <StatTile icon={Ban} tone="muted" label="Đơn huỷ" value={huy.n.toLocaleString("vi-VN")} sub={`${pct(huy.n)} tổng đơn · ${formatMoney(huy.tien)}`} />
-        <StatTile icon={Undo2} tone="red" label="Đơn hoàn" value={hoan.n.toLocaleString("vi-VN")} sub={`${pct(hoan.n)} tổng đơn · ${formatMoney(hoan.tien)}`} />
+        <StatTile icon={Ban} tone="muted" label="Đơn huỷ" value={huy.n.toLocaleString("vi-VN")} sub={`${pct(huy.n)} tổng đơn${anTien ? "" : ` · ${formatMoney(huy.tien)}`}`} />
+        <StatTile icon={Undo2} tone="red" label="Đơn hoàn" value={hoan.n.toLocaleString("vi-VN")} sub={`${pct(hoan.n)} tổng đơn${anTien ? "" : ` · ${formatMoney(hoan.tien)}`}`} />
         <StatTile icon={Truck} tone="amber" label="Hàng hoàn chưa về kho" value={chuaVe.n.toLocaleString("vi-VN")} sub="Thất bại · đang chuyển hoàn · xác nhận hoàn" />
         <StatTile
           icon={Percent}
           label="Tỷ lệ huỷ + hoàn"
           value={pct(huy.n + hoan.n)}
-          sub={`${(huy.n + hoan.n).toLocaleString("vi-VN")}/${tong.toLocaleString("vi-VN")} đơn · phí VC đơn hoàn ${formatMoney(hoan.phi)}`}
+          sub={`${(huy.n + hoan.n).toLocaleString("vi-VN")}/${tong.toLocaleString("vi-VN")} đơn${anTien ? "" : ` · phí VC đơn hoàn ${formatMoney(hoan.phi)}`}`}
         />
       </div>
 
@@ -189,10 +203,11 @@ export default async function DonHoanHuyPage({
           enterKeyHint="search"
           name="q"
           defaultValue={q}
-          aria-label="Tìm đơn theo mã đơn, tên hoặc SĐT khách"
-          placeholder="Mã đơn / tên / SĐT khách…"
+          aria-label={anKhach ? "Tìm theo mã đơn" : "Tìm đơn theo mã đơn, tên hoặc SĐT khách"}
+          placeholder={anKhach ? "Mã đơn…" : "Mã đơn / tên / SĐT khách…"}
           className="h-9 min-w-[60%] flex-1 pointer-coarse:h-11"
         />
+        {xemHet && (
         <select
           name="ns"
           defaultValue={dong ? String(dong.id) : ""}
@@ -208,6 +223,7 @@ export default async function DonHoanHuyPage({
               </option>
             ))}
         </select>
+        )}
         <Button type="submit" size="sm" variant="outline" className="pointer-coarse:h-11">
           <Search className="size-4" /> Tìm / lọc
         </Button>
@@ -236,7 +252,7 @@ export default async function DonHoanHuyPage({
           ))}
       </div>
 
-      {theoNv.rows.length > 0 && !dong && (
+      {xemHet && theoNv.rows.length > 0 && !dong && (
         <details className="hc-panel p-3 text-sm">
           <summary className="cursor-pointer font-semibold">Theo nhân viên lên đơn · {theoNv.rows.length} người</summary>
           <div className="mt-2 overflow-x-auto">
@@ -277,9 +293,13 @@ export default async function DonHoanHuyPage({
             return (
               <li key={r.id} className={cn("hc-panel space-y-1 p-3 text-sm", chuaVeKho && "ring-1 ring-amber-400/50")}>
                 <div className="flex items-center gap-2">
-                  <Link href={`/tinh-trang-don/${r.id}`} className="text-primary font-mono text-xs hover:underline" title="Xem chi tiết đơn như trên Nhanh">
-                    #{r.ma} · chi tiết
-                  </Link>
+                  {xemChiTiet ? (
+                    <Link href={`/tinh-trang-don/${r.id}`} className="text-primary font-mono text-xs hover:underline" title="Xem chi tiết đơn như trên Nhanh">
+                      #{r.ma} · chi tiết
+                    </Link>
+                  ) : (
+                    <span className="font-mono text-xs">#{r.ma}</span>
+                  )}
                   <span
                     className={cn(
                       "ml-auto rounded-full px-2 py-0.5 text-xs font-semibold",
@@ -291,14 +311,20 @@ export default async function DonHoanHuyPage({
                     {tenTrangThaiNhanh(r.ma_nhanh) ?? NHOM[r.status] ?? r.status}
                   </span>
                 </div>
-                <Link href={`/khach-hang/${r.lead_id}`} className="block font-medium hover:underline">
-                  {r.ten} · <span className="font-normal tabular-nums">{r.sdt}</span>
-                </Link>
+                {anKhach ? null : user.role === "ke_toan" ? (
+                  <p className="font-medium">
+                    {r.ten} · <span className="font-normal tabular-nums">{r.sdt}</span>
+                  </p>
+                ) : (
+                  <Link href={`/khach-hang/${r.lead_id}`} className="block font-medium hover:underline">
+                    {r.ten} · <span className="font-normal tabular-nums">{r.sdt}</span>
+                  </Link>
+                )}
                 {r.nv && <p className="text-muted-foreground text-xs">NV: {r.nv}</p>}
                 <p className="text-muted-foreground line-clamp-2 text-xs">{r.hang ?? "—"}</p>
                 <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
-                  <span className="font-semibold tabular-nums">Tiền hàng {formatMoney(Number(r.tien ?? 0))}</span>
-                  {Number(r.phi) > 0 && <span className="tabular-nums text-rose-600 dark:text-rose-300">Phí VC {formatMoney(Number(r.phi))}</span>}
+                  {!anTien && <span className="font-semibold tabular-nums">Tiền hàng {formatMoney(Number(r.tien ?? 0))}</span>}
+                  {!anTien && Number(r.phi) > 0 && <span className="tabular-nums text-rose-600 dark:text-rose-300">Phí VC {formatMoney(Number(r.phi))}</span>}
                   <span className="text-muted-foreground">
                     {r.carrier ?? "Chưa có hãng"}
                     {r.van_don ? ` · ${r.van_don}` : ""}
