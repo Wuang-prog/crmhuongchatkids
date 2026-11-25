@@ -12,9 +12,11 @@ import {
   tbTinMoi,
   tbTinMoiGop,
   tbViecHomNay,
+  tbTuVcTon,
   type NoiDungThongBao,
 } from "@/lib/thong-bao/noi-dung";
 import { MOC_CHAM } from "@/lib/viec-cham";
+import { demDonTuVcTon, SO_NGAY_TU_VC } from "@/lib/don-tu-van-chuyen";
 
 /**
  * QUÉT & GỬI THÔNG BÁO (28/09/2026) — cron mỗi phút (/api/cron/thong-bao). Mỗi loại một
@@ -316,6 +318,33 @@ async function quetViecHomNay(bayGio: Date) {
   );
 }
 
+// ── 7. ĐƠN TỰ VẬN CHUYỂN TỒN (25/11/2026 — chủ: "cảnh báo mỗi sáng nếu còn đơn tồn") ─────────
+/**
+ * 8 giờ sáng (bù tới 11h), 1 lần/ngày: còn đơn hãng Tự Vận Chuyển đứng ở Đã đóng gói / Đang chuyển quá
+ * SO_NGAY_TU_VC ngày → báo admin + kho / QL là thành viên job có đơn. Không tôn trọng công tắc từng loại
+ * (như báo page hỏng) — đây là việc vận hành bắt buộc.
+ */
+async function quetTuVcTon(bayGio: Date) {
+  const { ngay, gio } = ngayGioVn(bayGio);
+  if (gio < 8 || gio >= 11) return 0;
+  const moi = await danhDauMoi([`tu-vc:${ngay}`]);
+  if (!moi.has(`tu-vc:${ngay}`)) return 0;
+  const dem = (await demDonTuVcTon(SO_NGAY_TU_VC)).filter((d) => d.n > 0);
+  if (dem.length === 0) return 0;
+  const nguoi = await db.execute<{ id: number; role: string; jobs: number[] | null }>(sql`
+    select u.id, u.role::text as role, array_remove(array_agg(pm.project_id), null) as jobs
+    from users u left join project_members pm on pm.user_id = u.id
+    where u.active and u.role in ('admin', 'kho', 'ql')
+    group by u.id, u.role
+    having u.role = 'admin' or count(pm.project_id) > 0`);
+  const ds: { userId: number; noiDung: NoiDungThongBao }[] = [];
+  for (const u of nguoi.rows) {
+    const cua = u.role === "admin" ? dem : dem.filter((d) => (u.jobs ?? []).map(Number).includes(d.projectId));
+    if (cua.length) ds.push({ userId: Number(u.id), noiDung: tbTuVcTon(cua, SO_NGAY_TU_VC) });
+  }
+  return guiThongBao(ds, null);
+}
+
 // ── 6. PAGE NGỪNG ĐỒNG BỘ (báo admin + QL của job) ─────────────────────────────────
 /**
  * Sự cố 28/09: Pancake làm mới khoá page Kids 15:08, CRM im lặng 2 tiếng — không ai biết
@@ -385,6 +414,7 @@ export async function quetThongBao(bayGio = new Date()) {
   await datMoc("don_hoan", bayGio);
   await chay("viec_hom_nay", () => quetViecHomNay(bayGio));
   await chay("page_hong", () => quetPageHong(bayGio));
+  await chay("tu_vc_ton", () => quetTuVcTon(bayGio));
   // Dọn khoá chống trùng cũ (> 60 ngày).
   await db.execute(sql`delete from thong_bao_da_gui where luc < now() - interval '60 days'`);
   return kq;

@@ -6,8 +6,7 @@ import {
   tbDonHoan,
   tbHenGoi,
   tbTinMoi,
-  tbViecHomNay,
-} from "@/lib/thong-bao/noi-dung";
+  tbViecHomNay, tbTuVcTon } from "@/lib/thong-bao/noi-dung";
 
 describe("nội dung thông báo", () => {
   it("tin mới: tên khách + page, mở đúng hội thoại, tag theo hội thoại", () => {
@@ -59,5 +58,15 @@ describe("tbDonMoi (23/11/2026)", () => {
     expect(t.url).toBe("/tinh-trang-don/33615");
     expect(t.tag).toBe("don-moi-33615");
     expect(`${t.tieuDe} ${t.noiDung}`).not.toMatch(/₫|đồng|0\d{9}/);
+  });
+});
+
+describe("tbTuVcTon (25/11/2026)", () => {
+  it("chỉ số đơn theo job, không tiền / SĐT, mở danh sách kho", () => {
+    const t = tbTuVcTon([{ job: "HC Kids", n: 234 }, { job: "HC COS", n: 59 }], 3);
+    expect(t.tieuDe).toContain("293");
+    expect(t.noiDung).toContain("HC Kids: 234");
+    expect(t.noiDung).not.toMatch(/₫|đồng|0d{9}/);
+    expect(t.url).toBe("/kho/tu-van-chuyen");
   });
 });

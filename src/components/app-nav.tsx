@@ -63,6 +63,7 @@ import {
   HeartPulse,
   Eye,
   PackageX,
+  PackageCheck,
   EyeOff,
   Pencil,
   Check,
@@ -131,6 +132,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/hoan-tien", label: "Hoàn tiền", Icon: Banknote },
         // 19/10/2026 — Kho như Nhanh: tồn kho, xuất nhập kho, xuất bán (lib/kho.ts).
         { href: "/kho", label: "Kho", Icon: Warehouse },
+        // 25/11/2026 — đơn tự vận chuyển chưa bấm Thành công trên Nhanh (lib/don-tu-van-chuyen.ts).
+        { href: "/kho/tu-van-chuyen", label: "Đơn tự VC chưa bấm", Icon: PackageCheck },
         { href: "/sales", label: "Bán hàng", Icon: ShoppingCart },
         // 02/10/2026 — tình trạng TOÀN BỘ đơn (trạng thái Nhanh gửi về), lọc theo nhân viên.
         { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
@@ -235,6 +238,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/hoan-tien", label: "Hoàn tiền", Icon: Banknote },
         // 19/10/2026 — Kho như Nhanh: tồn kho, xuất nhập kho, xuất bán (lib/kho.ts).
         { href: "/kho", label: "Kho", Icon: Warehouse },
+        // 25/11/2026 — đơn tự vận chuyển chưa bấm Thành công trên Nhanh (lib/don-tu-van-chuyen.ts).
+        { href: "/kho/tu-van-chuyen", label: "Đơn tự VC chưa bấm", Icon: PackageCheck },
         { href: "/sales", label: "Bán hàng", Icon: ShoppingCart },
         // 02/10/2026 — tình trạng TOÀN BỘ đơn (trạng thái Nhanh gửi về), lọc theo nhân viên.
         { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
@@ -410,6 +415,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
     {
       items: [
         { href: "/kho", label: "Kho", Icon: Warehouse },
+        // 25/11/2026 — đơn tự vận chuyển chưa bấm Thành công trên Nhanh (lib/don-tu-van-chuyen.ts).
+        { href: "/kho/tu-van-chuyen", label: "Đơn tự VC chưa bấm", Icon: PackageCheck },
         // 10/10/2026 — hoàn tiền: Sale gửi → Kho → Kế toán → Admin chi trả.
         { href: "/hoan-tien", label: "Hoàn tiền", Icon: Banknote },
         { href: "/don-hoan-huy", label: "Đơn hoàn / huỷ", Icon: PackageX },

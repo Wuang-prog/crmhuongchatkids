@@ -165,6 +165,17 @@ export function tbDonHoan(d: {
   };
 }
 
+/** 25/11/2026 — đơn tự vận chuyển tồn chưa bấm Thành công (sáng mỗi ngày). KHÔNG tiền, KHÔNG SĐT. */
+export function tbTuVcTon(ds: { job: string; n: number }[], soNgay: number): NoiDungThongBao {
+  const tong = ds.reduce((a, d) => a + d.n, 0);
+  return {
+    tieuDe: `📦 Còn ${tong} đơn tự vận chuyển chưa bấm Thành công`,
+    noiDung: `${ds.map((d) => `${d.job}: ${d.n}`).join(" · ")} — đứng quá ${soNgay} ngày. Vào Nhanh bấm Thành công cho đơn khách đã nhận.`,
+    url: "/kho/tu-van-chuyen",
+    tag: "tu-vc-ton",
+  };
+}
+
 /** Ngày VN "YYYY-MM-DD" + giờ VN (0–23) của một mốc. */
 export function ngayGioVn(d: Date): { ngay: string; gio: number } {
   const p = new Intl.DateTimeFormat("en-CA", {
