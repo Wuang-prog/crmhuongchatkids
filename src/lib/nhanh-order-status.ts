@@ -37,10 +37,13 @@ const TRANG_THAI_KET = ["da_giao", "huy", "tra_hang"] as const;
 const CO_MOI_ME = 50;
 
 /**
- * Chỉ hỏi đơn trong N ngày gần đây. Đơn cũ hơn mà vẫn chưa kết thúc gần như chắc chắn
- * là đơn hỏng/bỏ dở — hỏi mãi chỉ tốn lượt gọi API mà không bao giờ đổi.
+ * Trần đơn mỗi lượt (cron 30 phút) = 10 lời gọi Nhanh. 25/11/2026 — TRƯỚC ĐÂY chỉ hỏi đơn trong
+ * 60 ngày, 500 đơn MỚI NHẤT: đơn tự vận chuyển cũ (giao xong mới bấm Thành công trên Nhanh) hay
+ * đơn thứ 501 trở đi KHÔNG BAO GIỜ được hỏi lại → lỡ webhook là kẹt mãi. Nay: mọi đơn chưa kết
+ * thúc, không giới hạn tuổi; đơn 3 ngày gần đây hỏi mọi lượt, còn lại XOAY VÒNG theo
+ * `nhanh_hoi_luc` (đơn lâu chưa hỏi nhất đi trước).
  */
-const SO_NGAY_TRUY = 60;
+const TRAN_MOI_LUOT = 500;
 
 export type KetQuaDongBoTrangThai = {
   ok: boolean;
@@ -149,7 +152,9 @@ async function hoiTrangThai(ids: string[], cred: NhanhCred): Promise<Map<string,
   }, cred)) as { code?: number; data?: DonNhanh[] } | null;
 
   const map = new Map<string, DonNhanh>();
-  if (!j || j.code !== 1 || !Array.isArray(j.data)) return map;
+  // 25/11/2026 — Nhanh trả lỗi (chặn tốc độ / token) thì NÉM: trước đây trả map rỗng → cả mẻ bị
+  // đếm "không còn trên Nhanh", và với cron xoay vòng còn bị đánh mốc "đã hỏi" oan.
+  if (!j || j.code !== 1 || !Array.isArray(j.data)) throw new Error(`Nhanh order/list lỗi (code ${j?.code ?? "?"})`);
   for (const o of j.data) {
     const id = o.info?.id ?? o.id;
     if (id != null) map.set(String(id), o);
@@ -275,7 +280,7 @@ export async function capNhatMotDonTuNhanh(
   if (!don) return "khong_co";
   const cred = await layCauHinhNhanh(don.projectId);
   if (!cred) return "khong_hoi_duoc";
-  const o = (await hoiTrangThai([nhanhOrderId], cred)).get(nhanhOrderId);
+  const o = (await hoiTrangThai([nhanhOrderId], cred).catch(() => new Map<string, DonNhanh>())).get(nhanhOrderId);
   if (!o) return "khong_hoi_duoc";
   return apDungBanNhanh(don, o, "webhook");
 }
@@ -313,11 +318,14 @@ export async function dongBoTrangThaiDon(): Promise<KetQuaDongBoTrangThai> {
         sql`(${shippingOrders.status} not in ('da_giao', 'huy', 'tra_hang')
           or (${shippingOrders.nhanhTrangThai} is not null and ${shippingOrders.nhanhTrangThai} not in (${sql.raw(MA_KET_THUC_NHANH.join(", "))}))
           or ${shippingOrders.nhanhTrangThai} is null)`,
-        sql`${shippingOrders.createdAt} >= now() - interval '${sql.raw(String(SO_NGAY_TRUY))} days'`,
       ),
     )
-    .orderBy(desc(shippingOrders.createdAt))
-    .limit(500);
+    .orderBy(
+      sql`(${shippingOrders.createdAt} >= now() - interval '3 days') desc`,
+      sql`${shippingOrders.nhanhHoiLuc} asc nulls first`,
+      desc(shippingOrders.createdAt),
+    )
+    .limit(TRAN_MOI_LUOT);
 
   if (canHoi.length === 0) return RONG;
 
@@ -336,6 +344,11 @@ export async function dongBoTrangThaiDon(): Promise<KetQuaDongBoTrangThai> {
       console.error("[dong bo trang thai] mẻ lỗi:", e);
       continue;
     }
+    // Mẻ hỏi được (kể cả đơn Nhanh không trả về) → đánh mốc để lượt sau nhường đơn khác.
+    await db
+      .update(shippingOrders)
+      .set({ nhanhHoiLuc: new Date() })
+      .where(inArray(shippingOrders.id, me.map((d) => d.id)));
 
     for (const don of me) {
       const o = ketQua.get(String(don.nhanhOrderId));
