@@ -7,7 +7,7 @@ import { isWholesalePhone } from "@/lib/wholesale";
 import { hangHieuLuc } from "@/lib/hang-thanh-vien";
 import { layDsHangTv } from "@/lib/hang-thanh-vien-db";
 import { noiVaoHoSo, timHoSoChinh, type KetQuaNoi } from "@/lib/mot-sdt";
-import { slugJobCuaDoiTac, cheTen, tenSach, duoiSdt, ghiChuDonWeb, maStt, namVn, tenKhachWeb, type DonWeb } from "@/lib/web-ket-noi";
+import { slugJobCuaDoiTac, cheTen, tenSach, duoiSdt, ghiChuDonWeb, maStt, namVn, tenKhachWeb, vanChuyenCua, type DonWeb } from "@/lib/web-ket-noi";
 
 /** Job nhận đơn web (mặc định HCMAB — Hương Chất Kids). */
 export async function duAnWeb() {
@@ -246,8 +246,9 @@ export async function hoSoChoWeb(projectId: number, sdt: string) {
       cod: string | null;
       raw_request: unknown;
       raw_response: unknown;
+      carrier: string | null;
     }>(sql`
-    select s.nhanh_order_id::text as ma, s.created_at as luc, s.cod_amount as tien, s.status::text as status,
+    select s.nhanh_order_id::text as ma, s.carrier, s.created_at as luc, s.cod_amount as tien, s.status::text as status,
            s.cod_amount as cod, s.raw_request, s.raw_response
     from shipping_orders s join leads l on l.id = s.lead_id
     where l.project_id = ${projectId} and s.is_mock = false and s.nhanh_order_id is not null
@@ -292,6 +293,8 @@ export async function hoSoChoWeb(projectId: number, sdt: string) {
       trangThai: TT[x.status] ?? x.status,
       ...sanPhamVaQua(x),
       thanhToan: thanhToanCua(x),
+      // 26/11/2026 — đơn vị vận chuyển theo Nhanh ("Tự vận chuyển", "JT Express"…), "" khi chưa rõ.
+      vanChuyen: vanChuyenCua(x),
     })),
   };
 }

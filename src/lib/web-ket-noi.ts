@@ -192,3 +192,23 @@ export function tenKhachWeb(ma: string, ten: string): string {
 export function namVn(d = new Date()): number {
   return new Date(d.getTime() + 7 * 3_600_000).getUTCFullYear();
 }
+
+/**
+ * ĐƠN VỊ VẬN CHUYỂN cho web (26/11/2026 — web: trường `donHang[].vanChuyen`; web coi đơn "Tự vận chuyển"
+ * đang "Đang giao" là đã giao). Ưu tiên bản NHANH (raw_response.carrier.name — v3 / .data.carrier.name —
+ * webhook) rồi cột `carrier`, cuối cùng mã hãng CRM gửi lúc lên đơn (12 / 24) — bản gửi đi có thể đã bị
+ * đổi hãng trên Nhanh (đo 26/11: 117 đơn gửi id 12 mà Nhanh ghi JT Express). "Tự Vận Chuyển" của Nhanh
+ * chuẩn về đúng chữ "Tự vận chuyển" web so khớp. Không rõ → "".
+ */
+export function vanChuyenCua(d: { carrier?: string | null; raw_request: unknown; raw_response: unknown }): string {
+  const o = (x: unknown) => (x && typeof x === "object" ? (x as Record<string, unknown>) : {});
+  const ten = (x: unknown) => (typeof o(x).name === "string" ? String(o(x).name).trim() : "");
+  const rs = o(d.raw_response);
+  const goc =
+    ten(rs.carrier) ||
+    ten(o(rs.data).carrier) ||
+    (d.carrier ?? "").trim() ||
+    ({ 12: "Tự vận chuyển", 24: "J&T Express" } as Record<number, string>)[Number(o(o(d.raw_request).carrier).id)] ||
+    "";
+  return /^tự vận chuyển$/i.test(goc.normalize("NFC")) ? "Tự vận chuyển" : goc;
+}

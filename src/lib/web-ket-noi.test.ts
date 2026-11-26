@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { docMaDoiTac, slugJobCuaDoiTac, cheTen, tenSach, docDonWeb, duoiSdt, ghiChuDonWeb, maStt, namVn, tenKhachWeb } from "@/lib/web-ket-noi";
+import { docMaDoiTac, slugJobCuaDoiTac, cheTen, tenSach, docDonWeb, duoiSdt, ghiChuDonWeb, maStt, namVn, tenKhachWeb, vanChuyenCua } from "@/lib/web-ket-noi";
 
 // Đúng khuôn web huongchatkids.vn gửi (js/app.js — submitOrder, loại "quick").
 const DON = {
@@ -122,5 +122,18 @@ describe("đơn web của đối tác", () => {
     expect(g).toContain("Nguồn: Đối tác – TAM");
     expect(g.endsWith("giao: Hà Nội")).toBe(true);
     expect(ghiChuDonWeb({ ...don(), loai: "quick" })).not.toContain("Đối tác");
+  });
+});
+
+describe("vanChuyenCua (26/11/2026 — web-khach donHang[].vanChuyen)", () => {
+  it("ưu tiên tên hãng Nhanh, chuẩn chữ Tự vận chuyển", () => {
+    expect(vanChuyenCua({ raw_request: { carrier: { id: 12 } }, raw_response: { carrier: { name: "JT Express" } } })).toBe("JT Express");
+    expect(vanChuyenCua({ raw_request: null, raw_response: { carrier: { name: "Tự Vận Chuyển" } } })).toBe("Tự vận chuyển");
+    expect(vanChuyenCua({ raw_request: null, raw_response: { data: { carrier: { name: "Giao Hàng Nhanh" } } } })).toBe("Giao Hàng Nhanh");
+  });
+  it("thiếu bản Nhanh → cột carrier → mã hãng CRM gửi → rỗng", () => {
+    expect(vanChuyenCua({ carrier: "Viettel Post", raw_request: null, raw_response: {} })).toBe("Viettel Post");
+    expect(vanChuyenCua({ raw_request: { carrier: { id: 12 } }, raw_response: null })).toBe("Tự vận chuyển");
+    expect(vanChuyenCua({ raw_request: null, raw_response: null })).toBe("");
   });
 });
