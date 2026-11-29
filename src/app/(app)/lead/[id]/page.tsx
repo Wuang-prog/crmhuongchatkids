@@ -77,7 +77,7 @@ import { lienKetNgoai } from "@/lib/lien-ket-hoi-thoai";
 import { HoSoKhachCard } from "./ho-so-khach-card";
 import { HangThanhVienBadge } from "@/components/hang-thanh-vien-badge";
 import { layCauHinhNhanh } from "@/lib/nhanh-cred";
-import { lamHopThu } from "@/lib/vai-tro";
+import { laDoiBan, lamHopThu } from "@/lib/vai-tro";
 import { dsDonWebMo } from "@/lib/upsale";
 
 export const metadata = { title: "Chi tiết lead · Hương Chất Kids - CRM" };
@@ -191,7 +191,8 @@ export default async function LeadDetailPage({
   const isManager = user.role === "admin" || user.role === "ql";
   // sale: xử lý lead mình gọi (assigned_to); chăm lead mình chăm (resale_user_id)
   const canWork =
-    isManager || (user.role === "sale" && lead.assignedTo === user.id);
+    // 29/11/2026: CSKH + Sale page nhận số chia ở hàng chờ (assigned_to) → xử lý như sale.
+    isManager || (laDoiBan(user.role) && lead.assignedTo === user.id);
   const canCare =
     (lead.status === "chot" || lead.status === "len_don") &&
     (isManager ||

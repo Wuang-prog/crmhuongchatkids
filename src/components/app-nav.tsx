@@ -333,6 +333,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
     {
       items: [
         { href: "/dashboard-cskh", label: "Dashboard", Icon: Gauge },
+        // 29/11/2026 — số QL/admin chia từ hàng chờ (assigned_to) nằm ở màn Việc.
+        { href: "/my", label: "Việc", Icon: PhoneCall },
         // 05/10/2026 — job chăm chung (HC COS): CSKH làm việc D3…D60 + D0.
         { href: "/viec-hom-nay", label: "Việc cần làm hôm nay", Icon: ListChecks },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
@@ -365,6 +367,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
     {
       items: [
         { href: "/sale-page", label: "Dashboard", Icon: Gauge },
+        // 29/11/2026 — số QL/admin chia từ hàng chờ (assigned_to) nằm ở màn Việc.
+        { href: "/my", label: "Việc", Icon: PhoneCall },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
         // 28/10/2026 — chat trên huongchatkids.vn (lib/web-chat*.ts).
         { href: "/chat-web", label: "Chat Website", Icon: MessageCircleMore },

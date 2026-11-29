@@ -80,11 +80,12 @@ describe("canViewLead — vai trò theo job", () => {
     expect(canViewLead(u, lead({ projectId: JOB_B, assignedTo: 99 }), tv)).toBe(false);
   });
 
-  it("resale chỉ thấy lead mình chăm, không thấy lead gọi", () => {
+  it("resale thấy lead mình chăm + số QL chia gọi cho mình (29/11/2026), không thấy lead người khác", () => {
     const u = nguoi(12, "resale");
     const tv = new Map([[JOB_A, "resale" as const]]);
     expect(canViewLead(u, lead({ resaleUserId: 12 }), tv)).toBe(true);
-    expect(canViewLead(u, lead({ assignedTo: 12 }), tv)).toBe(false);
+    expect(canViewLead(u, lead({ assignedTo: 12 }), tv)).toBe(true);
+    expect(canViewLead(u, lead({ assignedTo: 99 }), tv)).toBe(false);
   });
 
   it("KHÁCH SỈ chặn tất cả trừ admin hệ thống, kể cả quản trị job", () => {

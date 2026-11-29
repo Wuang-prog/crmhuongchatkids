@@ -225,7 +225,8 @@ export default async function MyLeadsPage({
   const user = await requireUser();
   // QL cũng trực tiếp gọi lead (nhận về mình) → dùng chung màn "Lead của tôi" với sale.
   // admin cũng vào được (tránh ngõ cụt nếu admin tự nhận lead).
-  requireRolePage(user, ["sale", "resale", "ql", "admin"]);
+  // 29/11/2026: Sale page + CSKH page nhận số chia ở hàng chờ → có màn Việc như sale.
+  requireRolePage(user, ["sale", "resale", "ql", "admin", "sale_page", "cskh"]);
   const sp = await searchParams;
   // BỘ LỌC CHĂM SÓC — đọc MỘT CHỖ (lib/loc-cham-soc.ts) để thanh "← Trước · Tiếp →"
   // ở trang khách dùng đúng bộ lọc này. 24/09/2026: lọc ra 97 khách mà thanh vẫn chạy
@@ -261,7 +262,10 @@ export default async function MyLeadsPage({
    */
   const { project: jobDangChon } = await getSelectedProject(user);
   // resale: chỉ chăm sóc, không có lead gọi (assigned_to) → bỏ hẳn query lead gọi.
-  const isResale = user.role === "resale";
+  // 29/11/2026: resale CÓ THỂ được chia số gọi ở hàng chờ → luôn đọc lead gọi; màn chỉ-chăm-sóc
+  // chỉ dùng khi resale KHÔNG giữ số gọi nào (xem `chiChamSoc` bên dưới).
+  const isResale = false;
+  const laResale = user.role === "resale";
   const endTodayCare = vnEndOfToday();
 
   // Chăm sóc: query TÁCH — resale có thể giữ hàng nghìn khách, không load hết 1 lần.
@@ -554,7 +558,8 @@ export default async function MyLeadsPage({
   });
 
   // resale: màn chỉ có danh sách khách chăm sóc (tái dùng CareTab của sale).
-  if (isResale) {
+  const chiChamSoc = laResale && Number(myTotalR?.[0]?.n ?? 0) === 0;
+  if (chiChamSoc) {
     return (
       <div className="lg:flex lg:h-[calc(100dvh-6.5rem)] lg:flex-col">
         <PageHeader

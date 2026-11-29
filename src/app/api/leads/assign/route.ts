@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { leadActivities, leads, users } from "@/db/schema";
 import { getMemberProjectIds, jsonError, requireApiUser } from "@/lib/api";
 import { blockedWholesale } from "@/lib/wholesale";
+import { laDoiBan } from "@/lib/vai-tro";
 
 const MAX_BATCH = 200;
 
@@ -39,7 +40,9 @@ export async function POST(req: NextRequest) {
       const telesale = await db.query.users.findFirst({
         where: eq(users.id, telesaleId as number),
       });
-      if (!telesale || telesale.role !== "sale" || !telesale.active) {
+      // 29/11/2026: người nhận = cả đội bán (sale · resale · sale_page · cskh) — HCMAB
+      // không còn tài khoản `sale`, hàng chờ chia cho CSKH + Sale page (lib/scope.ts getNguoiNhanChia).
+      if (!telesale || !laDoiBan(telesale.role) || !telesale.active) {
         return jsonError(400, "telesale_invalid_or_inactive");
       }
       assignee = telesale;

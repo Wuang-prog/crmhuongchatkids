@@ -34,7 +34,8 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const { user, error } = await requireApiUser("admin", "ql", "sale");
+    // 29/11/2026: CSKH + Sale page nhận số chia ở hàng chờ → đổi trạng thái số CỦA MÌNH (kiểm bên dưới).
+    const { user, error } = await requireApiUser("admin", "ql", "sale", "resale", "sale_page", "cskh");
     if (error) return error;
 
     const { id } = await params;
@@ -53,10 +54,15 @@ export async function PATCH(
     // MỌI lead trong job, kể cả lead của sale khác. Siết lại cho khớp các route
     // call/star/resale.
     if (
-      (user.role === "sale" || user.role === "resale") &&
+      user.role === "sale" &&
       lead.assignedTo !== user.id &&
       lead.resaleUserId !== user.id
     ) {
+      return jsonError(403, "not_your_lead");
+    }
+    // resale / Sale page / CSKH page (29/11/2026): CHỈ số được CHIA GỌI cho mình (assigned_to)
+    // — khách giao chăm (resale_user_id) vẫn không đổi trạng thái như luật cũ của resale.
+    if (user.role !== "admin" && user.role !== "ql" && user.role !== "sale" && lead.assignedTo !== user.id) {
       return jsonError(403, "not_your_lead");
     }
     // Bị gỡ khỏi project = mất quyền thao tác lead project đó ngay (kể cả lead đang gán cho mình)

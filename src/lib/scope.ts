@@ -189,6 +189,35 @@ export async function getProjectStaff(
     .orderBy(asc(users.id));
 }
 
+/**
+ * NGƯỜI NHẬN SỐ Ở HÀNG CHỜ (29/11/2026 — chủ: "tài khoản Đỗ Hoàng có thể phân chia công việc
+ * về cho các sale trong phần hàng chờ"; chọn "CSKH + Sale page"). HCMAB không còn tài khoản
+ * vai trò `sale` nên `getProjectStaff` rỗng → ô "Chia cho" trống. Nay = cả đội bán của job
+ * (sale · resale · sale_page · cskh, vai trò TRONG JOB), kèm nhãn vai trò để chọn đúng người.
+ * Route /api/leads/assign kiểm lại bằng `laDoiBan`.
+ */
+export async function getNguoiNhanChia(
+  projectId: number,
+): Promise<(Pick<User, "id" | "displayName" | "username"> & { vaiTro: string })[]> {
+  return db
+    .select({
+      id: users.id,
+      displayName: users.displayName,
+      username: users.username,
+      vaiTro: sql<string>`${projectMembers.role}::text`,
+    })
+    .from(users)
+    .innerJoin(projectMembers, eq(projectMembers.userId, users.id))
+    .where(
+      and(
+        eq(projectMembers.projectId, projectId),
+        inArray(projectMembers.role, ["sale", "resale", "sale_page", "cskh"]),
+        eq(users.active, true),
+      ),
+    )
+    .orderBy(asc(projectMembers.role), asc(users.displayName));
+}
+
 /** Toàn đội active của project (sale + resale + ql) kèm role — cho khối "Đội ngũ". */
 export async function getProjectTeam(
   projectId: number,
@@ -291,7 +320,8 @@ export function canViewLead(
 
   if (vaiTro === "project_admin" || vaiTro === "ql") return true;
   // resale: CHỈ thấy lead được giao chăm (resale_user_id) — không thấy lead gọi
-  if (vaiTro === "resale") return lead.resaleUserId === user.id;
+  // + số QL CHIA GỌI cho chính họ ở hàng chờ (assigned_to — 29/11/2026).
+  if (vaiTro === "resale") return lead.resaleUserId === user.id || lead.assignedTo === user.id;
   // cskh (25/09/2026): khách ĐÃ NHẮN PAGE của job — ai trực page cũng phục vụ được, như
   // Pancake. Không thấy khách telesale/resale đang giữ mà chưa từng nhắn page.
   // Marketing làm hộp thư như CSKH page (02/10/2026) — cùng phạm vi khách đã nhắn page.

@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { conversations, leads } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import {
-  getProjectStaff,
+  getNguoiNhanChia,
   getSelectedProject,
   requireRolePage,
 } from "@/lib/scope";
@@ -85,7 +85,7 @@ export default async function QueuePage({
     locKhachLamViec(user),
   );
 
-  const [rows, [{ total }], telesales, orphanRows, [{ total: orphanTotal }]] =
+  const [rows, [{ total }], nguoiNhan, orphanRows, [{ total: orphanTotal }]] =
     await Promise.all([
       db.query.leads.findMany({
         where,
@@ -94,7 +94,7 @@ export default async function QueuePage({
         offset: (page - 1) * PAGE_SIZE,
       }),
       db.select({ total: count() }).from(leads).where(where),
-      getProjectStaff(project.id),
+      getNguoiNhanChia(project.id),
       db.query.leads.findMany({
         where: orphanWhere,
         orderBy: desc(leads.createdAt),
@@ -103,6 +103,17 @@ export default async function QueuePage({
       db.select({ total: count() }).from(leads).where(orphanWhere),
     ]);
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  // Người nhận số = cả đội bán (29/11/2026, getNguoiNhanChia) — kèm nhãn vai trò trong ô chọn.
+  const NHAN_VAI_TRO: Record<string, string> = {
+    sale: "Telesale",
+    resale: "CSKH",
+    sale_page: "Sale page",
+    cskh: "CSKH page",
+  };
+  const telesales = nguoiNhan.map((t) => ({
+    id: t.id,
+    displayName: `${t.displayName} · ${NHAN_VAI_TRO[t.vaiTro] ?? t.vaiTro}`,
+  }));
 
   // NHẮN TIN CHO KHÁCH ngay ở hàng chờ (25/09/2026 — chủ: "thêm lựa chọn nhắn tin cho
   // khách"). Khách đã nhắn page → mở ĐÚNG hội thoại mới nhất của khách trong Hộp thư.
