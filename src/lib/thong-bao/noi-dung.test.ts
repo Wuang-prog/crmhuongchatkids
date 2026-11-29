@@ -6,7 +6,7 @@ import {
   tbDonHoan,
   tbHenGoi,
   tbTinMoi,
-  tbViecHomNay, tbTuVcTon } from "@/lib/thong-bao/noi-dung";
+  tbViecHomNay, tbTuVcTon, tbKhachCanCham } from "@/lib/thong-bao/noi-dung";
 
 describe("nội dung thông báo", () => {
   it("tin mới: tên khách + page, mở đúng hội thoại, tag theo hội thoại", () => {
@@ -68,5 +68,17 @@ describe("tbTuVcTon (25/11/2026)", () => {
     expect(t.noiDung).toContain("HC Kids: 234");
     expect(t.noiDung).not.toMatch(/₫|đồng|0d{9}/);
     expect(t.url).toBe("/kho/tu-van-chuyen");
+  });
+});
+
+describe("tbKhachCanCham (29/11/2026)", () => {
+  it("chỉ số khách, không tiền / SĐT, bỏ nhóm 0, mở danh sách", () => {
+    const t = tbKhachCanCham({ mua: 12, cham: 5, hang: 0 });
+    expect(t.noiDung).toContain("5 lâu chưa chăm");
+    expect(t.noiDung).toContain("12 lâu chưa mua");
+    expect(t.noiDung).not.toContain("sắp lên hạng");
+    expect(t.noiDung).not.toMatch(/₫|đồng|0d{9}/);
+    expect(t.url).toBe("/khach-can-cham");
+    expect(tbKhachCanCham({ mua: 1, cham: 0, hang: 2 }, "HC COS").tieuDe).toContain("HC COS");
   });
 });

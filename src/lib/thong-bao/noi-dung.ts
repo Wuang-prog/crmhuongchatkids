@@ -176,6 +176,24 @@ export function tbTuVcTon(ds: { job: string; n: number }[], soNgay: number): Noi
   };
 }
 
+/**
+ * Nhắc chăm khách hạng thành viên (29/11/2026, lib/nhac-cham-hang.ts) — chỉ SỐ KHÁCH,
+ * không tên / SĐT / tiền. `job` có khi gửi bản tóm tắt cho quản lý.
+ */
+export function tbKhachCanCham(d: { mua: number; cham: number; hang: number }, job?: string): NoiDungThongBao {
+  const phan = [
+    d.cham > 0 ? `${d.cham} lâu chưa chăm` : null,
+    d.mua > 0 ? `${d.mua} lâu chưa mua` : null,
+    d.hang > 0 ? `${d.hang} sắp lên hạng` : null,
+  ].filter(Boolean);
+  return {
+    tieuDe: job ? `👑 ${job}: khách hạng thành viên cần chăm` : "👑 Khách hạng thành viên của bạn cần chăm",
+    noiDung: `${phan.join(" · ")}. Mở danh sách để gọi / nhắn khách hôm nay.`,
+    url: "/khach-can-cham",
+    tag: "khach-can-cham",
+  };
+}
+
 /** Ngày VN "YYYY-MM-DD" + giờ VN (0–23) của một mốc. */
 export function ngayGioVn(d: Date): { ngay: string; gio: number } {
   const p = new Intl.DateTimeFormat("en-CA", {

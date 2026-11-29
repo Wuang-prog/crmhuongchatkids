@@ -13,10 +13,13 @@ import {
   tbTinMoiGop,
   tbViecHomNay,
   tbTuVcTon,
+  tbKhachCanCham,
   type NoiDungThongBao,
 } from "@/lib/thong-bao/noi-dung";
 import { MOC_CHAM } from "@/lib/viec-cham";
 import { demDonTuVcTon, SO_NGAY_TU_VC } from "@/lib/don-tu-van-chuyen";
+import { demTheoNguoi, dsKhachNhac } from "@/lib/nhac-cham-hang";
+import { NGUONG_MAC_DINH } from "@/lib/nhac-cham-hang-thuan";
 
 /**
  * QUÉT & GỬI THÔNG BÁO (28/09/2026) — cron mỗi phút (/api/cron/thong-bao). Mỗi loại một
@@ -345,6 +348,48 @@ async function quetTuVcTon(bayGio: Date) {
   return guiThongBao(ds, null);
 }
 
+// ── KHÁCH HẠNG THÀNH VIÊN CẦN CHĂM (29/11/2026, lib/nhac-cham-hang.ts) ─────────────
+/**
+ * 8h sáng (bù tới 11h), 1 lần/ngày: mỗi nhân viên nhận số khách MÌNH phụ trách đang lâu
+ * chưa mua / lâu chưa chăm / sắp lên hạng; admin + QL của job nhận bản tóm tắt cả job
+ * (gồm khách chưa ai phụ trách — job chăm chung như HC COS). Không tên, SĐT, tiền.
+ */
+async function quetKhachCanCham(bayGio: Date) {
+  const { ngay, gio } = ngayGioVn(bayGio);
+  if (gio < 8 || gio >= 11) return 0;
+  const khoa = `khach-can-cham:${ngay}`;
+  if (!(await danhDauMoi([khoa])).has(khoa)) return 0;
+  const jobs = await db.execute<{ id: number; name: string }>(sql`select id, name from projects order by id`);
+  const ds: { userId: number; noiDung: NoiDungThongBao }[] = [];
+  const quanLy = await db.execute<{ id: number; role: string; jobs: number[] | null }>(sql`
+    select u.id, u.role::text as role, array_remove(array_agg(pm.project_id), null) as jobs
+    from users u left join project_members pm on pm.user_id = u.id
+    where u.active and u.role in ('admin', 'ql')
+    group by u.id, u.role`);
+  for (const j of jobs.rows) {
+    const khach = await dsKhachNhac(Number(j.id), NGUONG_MAC_DINH);
+    if (khach.length === 0) continue;
+    const theoNguoi = demTheoNguoi(khach);
+    const nhanVien = await db.execute<{ id: number }>(sql`
+      select u.id from users u join project_members pm on pm.user_id = u.id and pm.project_id = ${j.id}
+      where u.active and u.role in ('sale', 'resale', 'cskh', 'sale_page')`);
+    for (const u of nhanVien.rows) {
+      const c = theoNguoi.get(Number(u.id));
+      if (c && c.mua + c.cham + c.hang > 0) ds.push({ userId: Number(u.id), noiDung: tbKhachCanCham(c) });
+    }
+    const tong = { mua: 0, cham: 0, hang: 0 };
+    for (const c of theoNguoi.values()) {
+      tong.mua += c.mua;
+      tong.cham += c.cham;
+      tong.hang += c.hang;
+    }
+    for (const u of quanLy.rows)
+      if (u.role === "admin" || (u.jobs ?? []).map(Number).includes(Number(j.id)))
+        ds.push({ userId: Number(u.id), noiDung: { ...tbKhachCanCham(tong, j.name), tag: `khach-can-cham-${j.id}` } });
+  }
+  return ds.length ? guiThongBao(ds, null) : 0;
+}
+
 // ── 6. PAGE NGỪNG ĐỒNG BỘ (báo admin + QL của job) ─────────────────────────────────
 /**
  * Sự cố 28/09: Pancake làm mới khoá page Kids 15:08, CRM im lặng 2 tiếng — không ai biết
@@ -415,6 +460,7 @@ export async function quetThongBao(bayGio = new Date()) {
   await chay("viec_hom_nay", () => quetViecHomNay(bayGio));
   await chay("page_hong", () => quetPageHong(bayGio));
   await chay("tu_vc_ton", () => quetTuVcTon(bayGio));
+  await chay("khach_can_cham", () => quetKhachCanCham(bayGio));
   // Dọn khoá chống trùng cũ (> 60 ngày).
   await db.execute(sql`delete from thong_bao_da_gui where luc < now() - interval '60 days'`);
   return kq;

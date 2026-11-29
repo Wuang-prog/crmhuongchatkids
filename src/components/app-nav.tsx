@@ -24,6 +24,7 @@ import {
   LayoutDashboard,
   LayoutGrid,
   ListChecks,
+  Crown,
   Link2,
   Lock,
   Megaphone,
@@ -116,6 +117,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
       items: [
         // 28/09/2026 — chăm sóc sau giao D3/D7/D15/D30/D45/D60 theo từng đơn.
         { href: "/viec-hom-nay", label: "Việc cần làm hôm nay", Icon: ListChecks },
+        // 29/11/2026 — khách hạng Bạc+ lâu chưa mua / chưa chăm / sắp lên hạng (lib/nhac-cham-hang.ts).
+        { href: "/khach-can-cham", label: "Khách hạng cần chăm", Icon: Crown },
         { href: "/nhat-ky", label: "Nhật ký làm việc", Icon: NotebookPen },
         { href: "/queue", label: "Hàng chờ", Icon: Inbox },
         // 15/10/2026 — mọi đơn huongchatkids.vn đổ về (lib/don-web.ts).
@@ -222,6 +225,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
       items: [
         { href: "/my", label: "Việc", Icon: PhoneCall },
         { href: "/viec-hom-nay", label: "Việc cần làm hôm nay", Icon: ListChecks },
+        // 29/11/2026 — khách hạng Bạc+ lâu chưa mua / chưa chăm / sắp lên hạng (lib/nhac-cham-hang.ts).
+        { href: "/khach-can-cham", label: "Khách hạng cần chăm", Icon: Crown },
         { href: "/nhat-ky", label: "Nhật ký làm việc", Icon: NotebookPen },
         { href: "/queue", label: "Hàng chờ", Icon: Inbox },
         // 15/10/2026 — mọi đơn huongchatkids.vn đổ về (lib/don-web.ts).
@@ -301,6 +306,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
       items: [
         { href: "/my", label: "Việc", Icon: PhoneCall },
         { href: "/viec-hom-nay", label: "Việc cần làm hôm nay", Icon: ListChecks },
+        // 29/11/2026 — khách hạng Bạc+ lâu chưa mua / chưa chăm / sắp lên hạng (lib/nhac-cham-hang.ts).
+        { href: "/khach-can-cham", label: "Khách hạng cần chăm", Icon: Crown },
         { href: "/nhat-ky", label: "Nhật ký làm việc", Icon: NotebookPen },
         // 06/10/2026 — tạo đơn cho khách MỚI chưa từng mua (kiểm SĐT trước, rồi mở form lên đơn).
         { href: "/tao-don", label: "Tạo đơn hàng", Icon: FilePlus2 },
@@ -337,6 +344,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/my", label: "Việc", Icon: PhoneCall },
         // 05/10/2026 — job chăm chung (HC COS): CSKH làm việc D3…D60 + D0.
         { href: "/viec-hom-nay", label: "Việc cần làm hôm nay", Icon: ListChecks },
+        // 29/11/2026 — khách hạng Bạc+ lâu chưa mua / chưa chăm / sắp lên hạng (lib/nhac-cham-hang.ts).
+        { href: "/khach-can-cham", label: "Khách hạng cần chăm", Icon: Crown },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
         // 28/10/2026 — chat trên huongchatkids.vn (lib/web-chat*.ts).
         { href: "/chat-web", label: "Chat Website", Icon: MessageCircleMore },
@@ -367,6 +376,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
     {
       items: [
         { href: "/sale-page", label: "Dashboard", Icon: Gauge },
+        { href: "/khach-can-cham", label: "Khách hạng cần chăm", Icon: Crown },
         // 29/11/2026 — số QL/admin chia từ hàng chờ (assigned_to) nằm ở màn Việc.
         { href: "/my", label: "Việc", Icon: PhoneCall },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
@@ -453,6 +463,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         // 02/10/2026 — Dashboard CSKH (doanh thu, data nhận / đã chăm / chưa chăm, SP bán tốt).
         { href: "/dashboard-cskh", label: "Dashboard", Icon: Gauge },
         { href: "/viec-hom-nay", label: "Việc cần làm hôm nay", Icon: ListChecks },
+        // 29/11/2026 — khách hạng Bạc+ lâu chưa mua / chưa chăm / sắp lên hạng (lib/nhac-cham-hang.ts).
+        { href: "/khach-can-cham", label: "Khách hạng cần chăm", Icon: Crown },
         { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
         { href: "/don-hoan-huy", label: "Đơn hoàn / huỷ", Icon: PackageX },
         { href: "/nhat-ky", label: "Nhật ký làm việc", Icon: NotebookPen },
