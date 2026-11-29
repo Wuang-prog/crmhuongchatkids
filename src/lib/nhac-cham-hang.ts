@@ -98,6 +98,8 @@ export async function dsKhachNhac(
           where o.is_mock = false and o.status not in ('huy', 'tra_hang')
         union all
         select t.s9, ro.closed_at from thanh t join resale_orders ro on ro.lead_id = t.id
+        union all
+        select t.s9, dc.ngay from thanh t join don_mua_cu dc on dc.lead_id = t.id
       ) x group by s9
     ),
     cham as (

@@ -74,7 +74,7 @@ export async function docLichSuMua(leadId: number): Promise<LichSuMua | null> {
       ? sql`l.project_id = ${g.project_id} and right(regexp_replace(coalesce(l.phone, ''), '[^0-9]', '', 'g'), 9) = ${g.duoi}`
       : sql`l.id = ${leadId}`;
 
-  const [donR, tmR, hsR] = await Promise.all([
+  const [donR, tmR, hsR, cuR] = await Promise.all([
     db.execute<{
       id: number;
       lead_id: number;
@@ -107,9 +107,42 @@ export async function docLichSuMua(leadId: number): Promise<LichSuMua | null> {
       order by r.closed_at desc
       limit 50`),
     db.execute<{ n: number }>(sql`select count(*)::int as n from leads l where ${cungKhach}`),
+    // Đơn mua TRƯỚC Nhanh nhập tay (29/11/2026, don_mua_cu) — hiện như đơn đã giao, mã "Đơn cũ".
+    db.execute<{ id: number; lead_id: number; ngay: string; san_pham: unknown; giam: string; tong: string; ghi_chu: string | null }>(sql`
+      select d.id, d.lead_id, d.ngay, d.san_pham, d.giam, d.tong, d.ghi_chu
+      from don_mua_cu d join leads l on l.id = d.lead_id
+      where ${cungKhach}
+      order by d.ngay desc
+      limit 100`),
   ]);
+  const donCu: DonLichSu[] = cuR.rows.map((d) => {
+    const hang = (Array.isArray(d.san_pham) ? d.san_pham : []).map((x) => {
+      const o = (x ?? {}) as Record<string, unknown>;
+      const sl = so(o.sl) || 1;
+      const tien = so(o.tien);
+      return { ma: null, ten: chuoi(o.ten) ?? "Sản phẩm", soLuong: sl, donGia: Math.round(tien / sl), thanhTien: tien };
+    });
+    return {
+      // Âm để không trùng id đơn Nhanh trong cùng danh sách (key React).
+      id: -d.id,
+      leadId: d.lead_id,
+      ma: "Đơn cũ (trước Nhanh)",
+      luc: new Date(d.ngay).toISOString(),
+      guiLuc: null,
+      trangThai: "da_giao" as ShippingStatusValue,
+      hang,
+      tienHang: so(d.tong),
+      chietKhau: so(d.giam),
+      phiShip: 0,
+      cod: so(d.tong),
+      nguoiBan: d.ghi_chu,
+      hangVc: null,
+      vanDon: null,
+      theoDoi: null,
+    };
+  });
 
-  const don: DonLichSu[] = donR.rows.map((d) => {
+  const donNhanh: DonLichSu[] = donR.rows.map((d) => {
     const rr = (d.raw_response ?? {}) as Record<string, unknown>;
     const rq = (d.raw_request ?? {}) as Record<string, unknown>;
     const info = (rr.info ?? {}) as Record<string, unknown>;
@@ -139,6 +172,7 @@ export async function docLichSuMua(leadId: number): Promise<LichSuMua | null> {
     };
   });
 
+  const don = [...donNhanh, ...donCu].sort((a, b) => (a.luc < b.luc ? 1 : a.luc > b.luc ? -1 : 0));
   const giao = don.filter((x) => x.trangThai === "da_giao");
   const daMua = giao.reduce((t, x) => t + x.tienHang, 0);
   const spMap = new Map<string, SanPhamDaMua>();

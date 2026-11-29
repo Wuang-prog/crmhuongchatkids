@@ -138,9 +138,20 @@ async function truyVanThongKe(where: ReturnType<typeof sql>, pham: PhamThongKe =
              coalesce(sum(s.cod_amount) filter (where s.status = 'da_giao'), 0) as tong_tien,
              min(coalesce(s.shipped_at, s.created_at)) filter (where s.status = 'da_giao') as don_dau,
              max(coalesce(s.shipped_at, s.created_at)) filter (where s.status = 'da_giao') as don_cuoi
-      from shipping_orders s
+      from (
+        select s.lead_id, s.status::text as status, s.cod_amount, s.shipped_at, s.created_at
+        from shipping_orders s
+        where s.is_mock = false ${donCuaToi}
+        union all
+        -- Đơn mua TRƯỚC Nhanh nhập tay (29/11/2026, don_mua_cu): coi như đơn đã giao. Không phải
+        -- admin/QL thì chỉ khi mình đang gọi / chăm khách (không phải doanh số của ai).
+        select d.lead_id, 'da_giao', d.tong, d.ngay, d.ngay
+        from don_mua_cu d
+        ${pham
+          ? sql`join leads dl on dl.id = d.lead_id where (dl.assigned_to = ${pham.uid} or dl.resale_user_id = ${pham.uid})`
+          : sql``}
+      ) s
       join nhom n on n.lead_id = s.lead_id
-      where s.is_mock = false ${donCuaToi}
       group by n.goc
     ),
     sp as (
@@ -290,10 +301,17 @@ async function capNhatTongMua(opts: { projectId?: number; leadIds?: number[] }):
       select x.id, x.project_id, ${sdt("x")} as p from leads x where ${pham}
     ),
     t as (
-      select l.project_id, ${sdt("l")} as p, sum(s.cod_amount)::bigint as tong
-      from shipping_orders s join leads l on l.id = s.lead_id
-      where s.status = 'da_giao' and s.is_mock = false
-        and (l.project_id, ${sdt("l")}) in (select project_id, p from k)
+      select project_id, p, sum(tien)::bigint as tong from (
+        select l.project_id, ${sdt("l")} as p, s.cod_amount as tien
+        from shipping_orders s join leads l on l.id = s.lead_id
+        where s.status = 'da_giao' and s.is_mock = false
+          and (l.project_id, ${sdt("l")}) in (select project_id, p from k)
+        union all
+        -- Đơn mua TRƯỚC Nhanh nhập tay (29/11/2026, bảng don_mua_cu — migration 0122).
+        select l.project_id, ${sdt("l")} as p, d.tong
+        from don_mua_cu d join leads l on l.id = d.lead_id
+        where (l.project_id, ${sdt("l")}) in (select project_id, p from k)
+      ) x
       group by 1, 2
     )
     update leads l set tong_mua = coalesce(t.tong, 0)

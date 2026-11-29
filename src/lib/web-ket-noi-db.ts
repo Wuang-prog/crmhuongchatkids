@@ -131,7 +131,8 @@ export async function thongTinSdt(projectId: number, sdt: string) {
     select (select max(tong_mua) from k) as tong,
            (select max(hang_tv_ghi_de) from k) as ghi_de,
            (select count(*) from shipping_orders s
-             where s.lead_id in (select id from k) and s.status = 'da_giao' and s.is_mock = false) as so_don,
+             where s.lead_id in (select id from k) and s.status = 'da_giao' and s.is_mock = false)
+           + (select count(*) from don_mua_cu d where d.lead_id in (select id from k)) as so_don,
            (select name from k order by created_at desc limit 1) as ten,
            exists (select 1 from k) as co`);
   const x = r.rows[0];
