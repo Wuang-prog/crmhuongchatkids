@@ -11,6 +11,31 @@ import { cn } from "@/lib/utils";
 
 type Luot = { hoi: string; dap: string; id?: number; loi?: boolean; danhGia?: 1 | -1; anh?: string; sanPham?: TheSanPham[]; cheDo?: string };
 
+/**
+ * Đường dẫn trang CRM trong câu trả lời (01/12/2026 — công cụ CRM trả "trangHoSo", "trangKiemTra"…)
+ * thành link bấm được, để nhân viên mở đúng màn kiểm lại số SIMI vừa nói. Chỉ nhận đường dẫn
+ * nội bộ bắt đầu bằng "/" thuộc danh sách trang dưới — không biến chữ khác thành link.
+ */
+const DUONG_DAN =
+  /(\/(?:khach-hang|tinh-trang-don|lead)\/\d+|\/(?:khach-can-cham|nhat-ky|dashboard|doanh-so-cua-toi|sale|kho\/tu-van-chuyen)(?:\?[\w=&.-]*)?(?![\w/-]))/g;
+
+function CoDuongDan({ text }: { text: string }) {
+  const phan = text.split(DUONG_DAN);
+  return (
+    <>
+      {phan.map((p, i) =>
+        i % 2 === 1 ? (
+          <a key={i} href={p} className="text-primary underline underline-offset-2">
+            {p}
+          </a>
+        ) : (
+          p
+        ),
+      )}
+    </>
+  );
+}
+
 /** Lý do câu này chạy dự phòng, để nhân viên biết vì sao SIMI chỉ hiện nguyên văn trong kho. */
 const NHAC_CHE_DO: Record<string, string> = {
   het_credit: "AI đang tạm tắt do hết credit, SIMI chỉ tìm trong kho.",
@@ -157,7 +182,9 @@ export function HoiAiNut() {
                   <img src={l.anh} alt="Ảnh đã gửi" className="ml-auto max-h-32 rounded-lg border object-contain" />
                 )}
                 <p className="bg-primary/10 ml-6 rounded-lg px-2.5 py-1.5 whitespace-pre-wrap">{l.hoi}</p>
-                <p className={cn("rounded-lg px-1 whitespace-pre-wrap", l.loi && "text-destructive")}>{l.dap}</p>
+                <p className={cn("rounded-lg px-1 whitespace-pre-wrap", l.loi && "text-destructive")}>
+                  <CoDuongDan text={l.dap} />
+                </p>
                 {l.cheDo && NHAC_CHE_DO[l.cheDo] && <p className="text-muted-foreground px-1 text-xs italic">{NHAC_CHE_DO[l.cheDo]}</p>}
                 {l.sanPham && l.sanPham.length > 0 && (
                   <div className="grid grid-cols-2 gap-1.5">
