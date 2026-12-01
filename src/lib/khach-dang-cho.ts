@@ -1,0 +1,75 @@
+import "server-only";
+import { sql } from "drizzle-orm";
+import { db } from "@/db";
+import { docNhanSuBanHang } from "@/lib/so-lieu-ban-hang";
+import { cteMapThe, THE_CHUAN } from "@/lib/the-pancake-nguoi";
+
+/**
+ * KHÁCH ĐANG CHỜ TRẢ LỜI (01/12/2026 — chủ: "cảnh báo hội thoại chưa có người nhận hoặc khách chờ quá lâu").
+ * Hội thoại có TIN CUỐI LÀ CỦA KHÁCH (`tin_cuoi_tu_khach`) = đang chờ shop. Người phụ trách:
+ * giao trong CRM (`conversations.assigned_to`) trước, không có thì thẻ tên Pancake → bảng nhân sự.
+ * Chỉ có thẻ trạng thái ("đã lên đơn"…) hoặc không thẻ = CHƯA AI NHẬN.
+ * Lưu ý: khách nhắn câu chốt ("ok cảm ơn") cũng là tin cuối của khách — nhân viên thả tim / trả
+ * một câu là ra khỏi danh sách.
+ */
+export type HoiThoaiCho = {
+  id: number;
+  projectId: number;
+  khach: string;
+  page: string | null;
+  tinCuoi: string;
+  tinCuoiAt: string;
+  phutCho: number;
+  /** Tài khoản CRM phụ trách (giao hoặc theo thẻ) — null khi chưa ai nhận hoặc người theo thẻ chưa có tài khoản. */
+  chuUid: number | null;
+  chuTen: string | null;
+  chuaAiNhan: boolean;
+};
+
+export async function dsKhachDangCho(
+  projectId: number,
+  opt: { tuPhut: number; toiDaGio: number; gioiHan?: number },
+): Promise<HoiThoaiCho[]> {
+  const ds = await docNhanSuBanHang(projectId);
+  const r = await db.execute<{
+    id: number;
+    project_id: number;
+    khach_ten: string | null;
+    tin_cuoi: string | null;
+    tin_cuoi_at: string;
+    page: string | null;
+    giao_uid: number | null;
+    giao_ten: string | null;
+    the_uid: number | null;
+    the_ten: string | null;
+  }>(sql`
+    with ${cteMapThe(ds)}
+    select c.id, c.project_id, c.khach_ten, c.tin_cuoi, c.tin_cuoi_at, ca.ten as page,
+           c.assigned_to as giao_uid, u.display_name as giao_ten,
+           (select mt.uid from unnest(c.nhan) x join map_the mt on mt.the = ${THE_CHUAN("x")} limit 1) as the_uid,
+           (select mt.ten from unnest(c.nhan) x join map_the mt on mt.the = ${THE_CHUAN("x")} limit 1) as the_ten
+    from conversations c
+    left join channel_accounts ca on ca.id = c.channel_account_id
+    left join users u on u.id = c.assigned_to
+    where c.project_id = ${projectId} and c.tin_cuoi_tu_khach
+      and c.tin_cuoi_at <= now() - make_interval(mins => ${opt.tuPhut})
+      and c.tin_cuoi_at >= now() - make_interval(hours => ${opt.toiDaGio})
+    order by c.tin_cuoi_at asc
+    limit ${opt.gioiHan ?? 300}`);
+  const bayGio = Date.now();
+  return r.rows.map((x) => {
+    const chuTen = x.giao_ten ?? x.the_ten;
+    return {
+      id: Number(x.id),
+      projectId: Number(x.project_id),
+      khach: x.khach_ten?.trim() || "Khách",
+      page: x.page,
+      tinCuoi: (x.tin_cuoi ?? "").replace(/\s+/g, " ").slice(0, 160),
+      tinCuoiAt: new Date(x.tin_cuoi_at).toISOString(),
+      phutCho: Math.max(0, Math.floor((bayGio - new Date(x.tin_cuoi_at).getTime()) / 60_000)),
+      chuUid: x.giao_uid != null ? Number(x.giao_uid) : x.the_uid != null ? Number(x.the_uid) : null,
+      chuTen,
+      chuaAiNhan: chuTen == null,
+    };
+  });
+}

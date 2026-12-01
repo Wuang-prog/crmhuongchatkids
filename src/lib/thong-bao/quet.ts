@@ -12,11 +12,14 @@ import {
   tbTinMoi,
   tbTinMoiGop,
   tbTuVcTon,
+  tbKhachCho,
+  tbKhachChoGop,
   type NoiDungThongBao,
 } from "@/lib/thong-bao/noi-dung";
 import { demDonTuVcTon, SO_NGAY_TU_VC } from "@/lib/don-tu-van-chuyen";
 import { canBanTinHomNay, danhDauDaBao, taoBanTin } from "@/lib/simi-goi-y";
 import { thongBaoSang } from "@/lib/simi-goi-y-thuan";
+import { dsKhachDangCho } from "@/lib/khach-dang-cho";
 
 /**
  * QUÉT & GỬI THÔNG BÁO (28/09/2026) — cron mỗi phút (/api/cron/thong-bao). Mỗi loại một
@@ -354,6 +357,60 @@ async function quetTuVcTon(bayGio: Date) {
   return guiThongBao(ds, null);
 }
 
+// ── KHÁCH ĐANG CHỜ TRẢ LỜI (01/12/2026, lib/khach-dang-cho.ts) ─────────────────────
+/**
+ * Mỗi phút, 7:00–22:59 giờ VN, mọi job. Mỗi LƯỢT CHỜ (khoá theo hội thoại + giờ tin cuối) báo tối đa
+ * một lần cho mỗi mức:
+ *  · chưa ai nhận ≥ 5 phút → đội page của job + QL job;
+ *  · có người phụ trách (tài khoản CRM) ≥ 15 phút → chính người đó;
+ *  · ≥ 30 phút (bất kể ai) → QL job + admin.
+ * Một người nhận > 3 khách trong một lượt → gộp một tin. Dùng công tắc "Khách nhắn tin mới".
+ * Chỉ xét khách chờ ≤ 6 giờ (tin tối hôm trước không réo cả buổi sáng).
+ */
+async function quetKhachCho(bayGio: Date) {
+  const { gio } = ngayGioVn(bayGio);
+  if (gio < 7 || gio >= 23) return 0;
+  const jobs = await db.execute<{ id: number }>(sql`
+    select distinct project_id as id from channel_accounts where active`);
+  const nhan = new Map<number, NoiDungThongBao[]>();
+  const them = (uid: number, nd: NoiDungThongBao) => nhan.set(uid, [...(nhan.get(uid) ?? []), nd]);
+  for (const j of jobs.rows) {
+    const pid = Number(j.id);
+    const ds = await dsKhachDangCho(pid, { tuPhut: 5, toiDaGio: 6, gioiHan: 200 });
+    if (ds.length === 0) continue;
+    const moc = (h: (typeof ds)[number]) => new Date(h.tinCuoiAt).getTime();
+    const khoa = ds.flatMap((h) => [
+      h.chuaAiNhan ? `cho-nhan:${h.id}:${moc(h)}` : null,
+      !h.chuaAiNhan && h.chuUid != null && h.phutCho >= 15 ? `cho15:${h.id}:${moc(h)}` : null,
+      h.phutCho >= 30 ? `cho30:${h.id}:${moc(h)}` : null,
+    ]).filter((k): k is string => k != null);
+    const moi = await danhDauMoi(khoa);
+    const nguoi = await db.execute<{ id: number; ql: boolean }>(sql`
+      select u.id, (u.role in ('admin', 'ql')) as ql from users u
+      where u.active and (u.role = 'admin' or exists (
+        select 1 from project_members pm where pm.user_id = u.id and pm.project_id = ${pid}
+          and (u.role = 'ql' or ${SQL_DOI_PAGE})))`);
+    const doiPage = nguoi.rows.filter((u) => !u.ql).map((u) => Number(u.id));
+    const quanLy = nguoi.rows.filter((u) => u.ql).map((u) => Number(u.id));
+    const qlJob = (
+      await db.execute<{ id: number }>(sql`
+        select u.id from users u join project_members pm on pm.user_id = u.id and pm.project_id = ${pid}
+        where u.active and u.role = 'ql'`)
+    ).rows.map((u) => Number(u.id));
+    for (const h of ds) {
+      if (moi.has(`cho-nhan:${h.id}:${moc(h)}`)) for (const uid of [...doiPage, ...qlJob]) them(uid, tbKhachCho(h, "chua_nhan"));
+      if (moi.has(`cho15:${h.id}:${moc(h)}`) && h.chuUid != null) them(h.chuUid, tbKhachCho(h, "cho_lau"));
+      if (moi.has(`cho30:${h.id}:${moc(h)}`)) for (const uid of quanLy) them(uid, tbKhachCho(h, "qua_30"));
+    }
+  }
+  const ds: { userId: number; noiDung: NoiDungThongBao }[] = [];
+  for (const [userId, cua] of nhan) {
+    if (cua.length > 3) ds.push({ userId, noiDung: tbKhachChoGop(cua.length) });
+    else for (const noiDung of cua) ds.push({ userId, noiDung });
+  }
+  return guiThongBao(ds, "tin_moi");
+}
+
 // ── 6. PAGE NGỪNG ĐỒNG BỘ (báo admin + QL của job) ─────────────────────────────────
 /**
  * Sự cố 28/09: Pancake làm mới khoá page Kids 15:08, CRM im lặng 2 tiếng — không ai biết
@@ -423,6 +480,7 @@ export async function quetThongBao(bayGio = new Date()) {
   await datMoc("don_hoan", bayGio);
   await chay("page_hong", () => quetPageHong(bayGio));
   await chay("tu_vc_ton", () => quetTuVcTon(bayGio));
+  await chay("khach_cho", () => quetKhachCho(bayGio));
   await chay("simi_sang", () => quetSimiSang(bayGio));
   // Dọn khoá chống trùng cũ (> 60 ngày).
   await db.execute(sql`delete from thong_bao_da_gui where luc < now() - interval '60 days'`);

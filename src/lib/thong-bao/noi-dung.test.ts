@@ -6,7 +6,7 @@ import {
   tbDonHoan,
   tbHenGoi,
   tbTinMoi,
-  tbViecHomNay, tbTuVcTon, tbKhachCanCham } from "@/lib/thong-bao/noi-dung";
+  tbViecHomNay, tbTuVcTon, tbKhachCanCham, tbKhachCho, tbKhachChoGop } from "@/lib/thong-bao/noi-dung";
 
 describe("nội dung thông báo", () => {
   it("tin mới: tên khách + page, mở đúng hội thoại, tag theo hội thoại", () => {
@@ -80,5 +80,17 @@ describe("tbKhachCanCham (29/11/2026)", () => {
     expect(t.noiDung).not.toMatch(/₫|đồng|0d{9}/);
     expect(t.url).toBe("/khach-can-cham");
     expect(tbKhachCanCham({ mua: 1, cham: 0, hang: 2 }, "HC COS").tieuDe).toContain("HC COS");
+  });
+});
+
+describe("tbKhachCho (01/12/2026)", () => {
+  it("ba mức, mở đúng hội thoại, không SĐT/tiền", () => {
+    const h = { id: 9, khach: "Mẹ Bin", page: "Kids by HC", phutCho: 7, chuTen: null };
+    expect(tbKhachCho(h, "chua_nhan").tieuDe).toBe("👋 Mẹ Bin nhắn 7 phút chưa ai nhận");
+    expect(tbKhachCho({ ...h, phutCho: 16 }, "cho_lau").url).toBe("/hop-thu?c=9");
+    const q = tbKhachCho({ ...h, phutCho: 31, chuTen: "Thắm" }, "qua_30");
+    expect(q.noiDung).toContain("phụ trách: Thắm");
+    expect(`${q.tieuDe} ${q.noiDung}`).not.toMatch(/₫|d{9}/);
+    expect(tbKhachChoGop(5).url).toBe("/khach-dang-cho");
   });
 });

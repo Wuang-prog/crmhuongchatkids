@@ -26,6 +26,7 @@ import {
   ListChecks,
   Crown,
   Sparkles,
+  MessageCircleWarning,
   Link2,
   Lock,
   Megaphone,
@@ -121,6 +122,9 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         // 29/11/2026 — khách hạng Bạc+ lâu chưa mua / chưa chăm / sắp lên hạng (lib/nhac-cham-hang.ts).
         // 01/12/2026 — bản tin SIMI: việc hôm nay + khách nên chăm để tăng doanh thu (lib/simi-goi-y.ts).
         { href: "/tang-doanh-thu", label: "Tăng doanh thu cùng SIMI", Icon: Sparkles },
+        // 01/12/2026 — khách nhắn page đang chờ trả lời / chưa ai nhận (lib/khach-dang-cho.ts).
+        { href: "/khach-dang-cho", label: "Khách đang chờ", Icon: MessageCircleWarning },
+        { href: "/bang-diem-tuan", label: "Bảng điểm tuần", Icon: Trophy },
         { href: "/khach-can-cham", label: "Khách hạng cần chăm", Icon: Crown },
         { href: "/nhat-ky", label: "Nhật ký làm việc", Icon: NotebookPen },
         { href: "/queue", label: "Hàng chờ", Icon: Inbox },
@@ -231,6 +235,9 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         // 29/11/2026 — khách hạng Bạc+ lâu chưa mua / chưa chăm / sắp lên hạng (lib/nhac-cham-hang.ts).
         // 01/12/2026 — bản tin SIMI: việc hôm nay + khách nên chăm để tăng doanh thu (lib/simi-goi-y.ts).
         { href: "/tang-doanh-thu", label: "Tăng doanh thu cùng SIMI", Icon: Sparkles },
+        // 01/12/2026 — khách nhắn page đang chờ trả lời / chưa ai nhận (lib/khach-dang-cho.ts).
+        { href: "/khach-dang-cho", label: "Khách đang chờ", Icon: MessageCircleWarning },
+        { href: "/bang-diem-tuan", label: "Bảng điểm tuần", Icon: Trophy },
         { href: "/khach-can-cham", label: "Khách hạng cần chăm", Icon: Crown },
         { href: "/nhat-ky", label: "Nhật ký làm việc", Icon: NotebookPen },
         { href: "/queue", label: "Hàng chờ", Icon: Inbox },
@@ -355,6 +362,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         // 29/11/2026 — khách hạng Bạc+ lâu chưa mua / chưa chăm / sắp lên hạng (lib/nhac-cham-hang.ts).
         // 01/12/2026 — bản tin SIMI: việc hôm nay + khách nên chăm để tăng doanh thu (lib/simi-goi-y.ts).
         { href: "/tang-doanh-thu", label: "Tăng doanh thu cùng SIMI", Icon: Sparkles },
+        // 01/12/2026 — khách nhắn page đang chờ trả lời / chưa ai nhận (lib/khach-dang-cho.ts).
+        { href: "/khach-dang-cho", label: "Khách đang chờ", Icon: MessageCircleWarning },
         { href: "/khach-can-cham", label: "Khách hạng cần chăm", Icon: Crown },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
         // 28/10/2026 — chat trên huongchatkids.vn (lib/web-chat*.ts).
@@ -389,6 +398,9 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/sale-page", label: "Dashboard", Icon: Gauge },
         // 01/12/2026 — bản tin SIMI: việc hôm nay + khách nên chăm để tăng doanh thu (lib/simi-goi-y.ts).
         { href: "/tang-doanh-thu", label: "Tăng doanh thu cùng SIMI", Icon: Sparkles },
+        // 01/12/2026 — khách nhắn page đang chờ trả lời / chưa ai nhận (lib/khach-dang-cho.ts).
+        { href: "/khach-dang-cho", label: "Khách đang chờ", Icon: MessageCircleWarning },
+        { href: "/bang-diem-tuan", label: "Bảng điểm tuần", Icon: Trophy },
         { href: "/khach-can-cham", label: "Khách hạng cần chăm", Icon: Crown },
         // 29/11/2026 — số QL/admin chia từ hàng chờ (assigned_to) nằm ở màn Việc.
         { href: "/my", label: "Việc", Icon: PhoneCall },
@@ -480,6 +492,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         // 29/11/2026 — khách hạng Bạc+ lâu chưa mua / chưa chăm / sắp lên hạng (lib/nhac-cham-hang.ts).
         // 01/12/2026 — bản tin SIMI: việc hôm nay + khách nên chăm để tăng doanh thu (lib/simi-goi-y.ts).
         { href: "/tang-doanh-thu", label: "Tăng doanh thu cùng SIMI", Icon: Sparkles },
+        // 01/12/2026 — khách nhắn page đang chờ trả lời / chưa ai nhận (lib/khach-dang-cho.ts).
+        { href: "/khach-dang-cho", label: "Khách đang chờ", Icon: MessageCircleWarning },
         { href: "/khach-can-cham", label: "Khách hạng cần chăm", Icon: Crown },
         { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
         { href: "/don-hoan-huy", label: "Đơn hoàn / huỷ", Icon: PackageX },

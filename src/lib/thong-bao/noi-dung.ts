@@ -165,6 +165,38 @@ export function tbDonHoan(d: {
   };
 }
 
+/**
+ * 01/12/2026 — khách đang chờ trả lời (lib/khach-dang-cho.ts): chưa ai nhận ≥ 5 phút · chờ người
+ * phụ trách ≥ 15 phút · chờ ≥ 30 phút (báo quản lý). Tên khách như tin mới; không SĐT, không tiền.
+ */
+export function tbKhachCho(
+  h: { id: number; khach: string; page: string | null; phutCho: number; chuTen?: string | null },
+  muc: "chua_nhan" | "cho_lau" | "qua_30",
+): NoiDungThongBao {
+  const tieuDe =
+    muc === "chua_nhan"
+      ? `👋 ${h.khach} nhắn ${h.phutCho} phút chưa ai nhận`
+      : muc === "cho_lau"
+        ? `⏰ ${h.khach} chờ bạn trả lời ${h.phutCho} phút`
+        : `🚨 ${h.khach} chờ ${h.phutCho} phút chưa được trả lời`;
+  const ai = muc === "qua_30" ? (h.chuTen ? ` · phụ trách: ${h.chuTen}` : " · chưa ai nhận") : "";
+  return {
+    tieuDe,
+    noiDung: `${h.page ? `${h.page}${ai}. ` : ai ? `${ai.slice(3)}. ` : ""}Bấm để mở hội thoại và trả lời.`,
+    url: `/hop-thu?c=${h.id}`,
+    tag: `cho-${h.id}`,
+  };
+}
+
+export function tbKhachChoGop(n: number): NoiDungThongBao {
+  return {
+    tieuDe: `⏰ ${n} khách đang chờ trả lời`,
+    noiDung: "Có khách chưa ai nhận hoặc chờ quá lâu. Mở danh sách để xử lý.",
+    url: "/khach-dang-cho",
+    tag: "khach-cho-gop",
+  };
+}
+
 /** 25/11/2026 — đơn tự vận chuyển tồn chưa bấm Thành công (sáng mỗi ngày). KHÔNG tiền, KHÔNG SĐT. */
 export function tbTuVcTon(ds: { job: string; n: number }[], soNgay: number): NoiDungThongBao {
   const tong = ds.reduce((a, d) => a + d.n, 0);
