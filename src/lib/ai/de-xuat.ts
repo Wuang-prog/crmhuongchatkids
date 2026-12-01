@@ -65,12 +65,17 @@ const TAT_CA: Record<string, Anthropic.Beta.BetaTool> = {
           items: { type: "string" },
           description: "Tên người nhận (tên hiển thị). Mảng rỗng = mọi người trong đội bán của job.",
         },
+        nhom: {
+          type: "string",
+          enum: ["tat_ca", "sale_page", "cskh_page", "resale", "sale"],
+          description: "Chỉ chia cho một nhóm vai trò (tat_ca = cả đội bán). Dùng khi người hỏi nói 'đội Sale page', 'CSKH'…",
+        },
         can_bang: {
           type: "boolean",
           description: "true = người đang giữ ít số cần gọi nhận nhiều hơn cho ngang tải; false = chia đều vòng tròn",
         },
       },
-      required: ["so_luong", "ten_nguoi", "can_bang"],
+      required: ["so_luong", "ten_nguoi", "nhom", "can_bang"],
       additionalProperties: false,
     },
   },
@@ -142,12 +147,14 @@ export async function chayDeXuat(
 async function chiaHangChoDeXuat(input: Record<string, unknown>, ctx: { user: NguoiHoi; projectId: number }): Promise<KetQua> {
   const soLuong = Math.min(200, Math.max(1, Math.floor(Number(input.so_luong) || 0)));
   const tenMuon = (Array.isArray(input.ten_nguoi) ? input.ten_nguoi : []).map((x) => chuanHoaTen(String(x))).filter(Boolean);
-  const doi = await getNguoiNhanChia(ctx.projectId);
+  const VAI: Record<string, string> = { sale_page: "sale_page", cskh_page: "cskh", resale: "resale", sale: "sale" };
+  const vai = VAI[String(input.nhom)];
+  const doi = (await getNguoiNhanChia(ctx.projectId)).filter((u) => !vai || u.vaiTro === vai);
   const nhan = tenMuon.length
     ? doi.filter((u) => tenMuon.some((t) => chuanHoaTen(u.displayName).includes(t) || chuanHoaTen(u.username) === t))
     : doi;
   if (nhan.length === 0) {
-    return loi(`Không khớp người nhận nào. Đội bán của job: ${doi.map((u) => u.displayName).join(", ") || "(trống)"}.`);
+    return loi(`Không khớp người nhận nào. Người nhận được trong nhóm đã chọn: ${doi.map((u) => u.displayName).join(", ") || "(trống)"}.`);
   }
   const [cho, tai] = await Promise.all([
     db

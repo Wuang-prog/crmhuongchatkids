@@ -203,7 +203,9 @@ Viết:
 - nhanXet: 0–4 ý nhận xét CÓ CĂN CỨ trên số liệu (ví dụ nguyên nhân có thể của doanh thu giảm khi dữ liệu gợi ý, mức độ của bất thường). Không lặp lại nguyên văn danh sách bất thường.
 - viecNenLam: 1–4 việc cụ thể nên làm hôm nay (ai/cái gì), xếp việc gấp trước.
 
-QUY TẮC: Chỉ dựa trên số được đưa, không bịa số, không đoán lý do ngoài dữ liệu (nói "cần kiểm tra" nếu chưa rõ). Tiền viết dạng 1.234.000đ. Không markdown.`;
+QUY TẮC: Chỉ dựa trên số được đưa, không bịa số, không đoán lý do ngoài dữ liệu (nói "cần kiểm tra" nếu chưa rõ). Tiền viết dạng 1.234.000đ. Không markdown.
+- Thẻ Pancake trạng thái (đã lên đơn, đang tư vấn, chưa vào đơn…) KHÔNG phải người: đừng bảo nối vào bảng nhân sự, chỉ nhắc đội gắn thêm thẻ tên người nhận.
+- Hàng chờ lớn có thể gồm khách nhắn page cũ chưa từng chia: gợi ý chia phần mới nhất trước, không bảo chia hết.`;
 
 export async function docBaoCaoSang(projectId: number, ngay: string): Promise<BaoCao | null> {
   const r = await db.execute(sql`select * from simi_bao_cao where project_id = ${projectId} and user_id is null and loai = 'sang' and ky = ${ngay}::date`);

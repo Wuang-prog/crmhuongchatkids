@@ -84,7 +84,9 @@ export function canRa(d: DuLieuSang): string[] {
   if (b.tenNhanhChuaNoi.length > 0)
     ra.push(`Đơn Nhanh hôm qua mang tên NV chưa nối bảng nhân sự: ${b.tenNhanhChuaNoi.map((x) => `${x.ten} (${x.soDon})`).join(", ")}.`);
   if (b.theChuaNoi.length > 0)
-    ra.push(`Thẻ Pancake chưa nối người: ${b.theChuaNoi.map((x) => `${x.ten} (${x.soHoiThoai})`).join(", ")}.`);
+    ra.push(
+      `Thẻ Pancake chưa thuộc ai: ${b.theChuaNoi.map((x) => `${x.ten} (${x.soHoiThoai})`).join(", ")} — thẻ nào là tên nhân viên thì nối ở Sale & CSKH; thẻ trạng thái (đã lên đơn, đang tư vấn…) thì bỏ qua, nên nhắc đội gắn thêm thẻ tên.`,
+    );
   return ra;
 }
 
