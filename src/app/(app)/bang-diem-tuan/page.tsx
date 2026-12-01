@@ -95,7 +95,7 @@ export default async function BangDiemTuanPage({ searchParams }: { searchParams:
 
       {quanLy && (nay.chuaAiNhan.hoiThoai > 0 || nay.chuaAiNhan.boSot > 0) && (
         <p className="hc-panel border-amber-500/40 border p-3 text-sm">
-          <b>{nay.chuaAiNhan.hoiThoai.toLocaleString("vi-VN")}</b> hội thoại có khách nhắn trong tuần nhưng <b>không mang thẻ tên ai</b>
+          <b>{nay.chuaAiNhan.hoiThoai.toLocaleString("vi-VN")}</b> hội thoại có khách nhắn trong tuần nhưng <b>chưa ai nhận</b> (không thẻ tên, hoặc thẻ của người đã nghỉ)
           {nay.chuaAiNhan.boSot > 0 && (
             <>
               , trong đó <b>{nay.chuaAiNhan.boSot}</b> lượt khách bị bỏ quá 24 giờ

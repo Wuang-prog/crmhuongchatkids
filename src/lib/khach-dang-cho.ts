@@ -30,7 +30,8 @@ export async function dsKhachDangCho(
   projectId: number,
   opt: { tuPhut: number; toiDaGio: number; gioiHan?: number },
 ): Promise<HoiThoaiCho[]> {
-  const ds = await docNhanSuBanHang(projectId);
+  // Người đã nghỉ (dang_lam = false) không còn nhận khách → hội thoại mang thẻ của họ tính "chưa ai nhận".
+  const ds = (await docNhanSuBanHang(projectId)).filter((d) => d.dangLam);
   const r = await db.execute<{
     id: number;
     project_id: number;
