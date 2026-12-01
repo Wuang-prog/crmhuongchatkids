@@ -127,6 +127,7 @@ Khi nào khuyên hỏi bác sĩ:
 Chỉ dùng nội dung hai agent đưa; không thêm công dụng, liều, giá, khuyến mãi.${CHUNG}`;
 
 type Kho = { id: number; ten: string; noiDung: string; maNhanh: string[] };
+const mang = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
 async function khoDaDuyet(): Promise<Kho[]> {
   return db
@@ -154,23 +155,72 @@ async function tenDocTheoKho(projectId: number, kho: Kho[]): Promise<Map<number,
   return ra;
 }
 
-/** Tên dòng SP trên đơn 180 ngày → mục kho (khớp chắc chắn như SIMI tra tồn). */
-async function tenDonTheoKho(projectId: number, kho: Kho[]): Promise<Map<number, { ten: string[]; soDon: number }>> {
+/** Tên dòng SP khác nhau trên đơn 365 ngày của job (kèm số đơn). */
+async function tenDongDon(projectId: number) {
   const r = await db.execute<{ ten: string; n: number }>(sql`
     select ${tenDongSql("p")} as ten, count(distinct s.id)::int as n
     from shipping_orders s cross join lateral jsonb_array_elements(coalesce(nullif(s.raw_response->'products', '[]'::jsonb), s.raw_request->'products', '[]'::jsonb)) p
-    where s.project_id = ${projectId} and s.is_mock = false and s.created_at >= now() - interval '180 days'
+    where s.project_id = ${projectId} and s.is_mock = false and s.created_at >= now() - interval '365 days'
       and s.status::text not in ('huy', 'tra_hang')
     group by 1`);
+  return r.rows.filter((x) => x.ten).map((x) => ({ ten: x.ten, n: Number(x.n) }));
+}
+
+const SCHEMA_GHEP_TEN = obj({ ghep: { type: "array", items: obj({ stt: { type: "integer" }, khoId: { type: "integer" } }) } });
+
+/**
+ * SIMI ghép tên hàng trên đơn ↔ mục kho, lưu ở kho_ghep_ten_don (chỉ ghép tên CHƯA có; tên ≥ 2 đơn). Một lượt AI / 150 tên.
+ * Cùng sản phẩm khác quy cách (hộp / gói lẻ / thùng / KM) → cùng mục; khác vị mà kho tách vị → mục đúng vị; không chắc → 0.
+ */
+export async function ghepTenDon(projectId: number): Promise<number> {
+  const [ten, daCo, kho] = await Promise.all([
+    tenDongDon(projectId),
+    db.execute<{ ten: string }>(sql`select ten from kho_ghep_ten_don where project_id = ${projectId}`),
+    khoDaDuyet(),
+  ]);
+  const co = new Set(daCo.rows.map((x) => x.ten));
+  const moi = ten.filter((x) => x.n >= 2 && !co.has(x.ten)).sort((a, b) => b.n - a.n).slice(0, 600);
+  if (!moi.length || !kho.length) return 0;
+  const hopLe = new Set(kho.map((k) => k.id));
+  let so = 0;
+  for (let i = 0; i < moi.length; i += 150) {
+    const lo = moi.slice(i, i + 150);
+    const j = await goi(
+      `Ghép tên hàng trên đơn Nhanh của shop Hương Chất Kids với danh mục Kho kiến thức. Với MỖI tên (theo stt), trả khoId của mục kho là CÙNG sản phẩm đó; cùng sản phẩm khác quy cách (hộp, gói lẻ, thùng, combo khuyến mãi "KM") vẫn tính là cùng mục. Kho tách theo vị/màu thì chọn đúng vị/màu. Không chắc hoặc không có trong kho (quà tặng, phụ kiện, hàng khác) → khoId = 0. Không đoán.`,
+      { kho: kho.map((k) => ({ khoId: k.id, ten: k.ten })), tenHang: lo.map((x, k) => ({ stt: k, ten: x.ten })) },
+      SCHEMA_GHEP_TEN,
+      { v: 0 },
+    );
+    const map = new Map<number, number>();
+    for (const g of mang(j.ghep)) {
+      const x = g as { stt: number; khoId: number };
+      if (Number.isInteger(x.stt) && x.stt >= 0 && x.stt < lo.length) map.set(x.stt, hopLe.has(x.khoId) ? x.khoId : 0);
+    }
+    await db.execute(sql`
+      insert into kho_ghep_ten_don (project_id, ten, kho_id)
+      values ${sql.join(lo.map((x, k) => sql`(${projectId}, ${x.ten}, ${map.get(k) ? map.get(k)! : null})`), sql`, `)}
+      on conflict do nothing`);
+    so += lo.length;
+  }
+  return so;
+}
+
+/** Tên dòng SP trên đơn 365 ngày → mục kho: bảng ghép của SIMI trước, rồi khớp chắc chắn như SIMI tra tồn. */
+async function tenDonTheoKho(projectId: number, kho: Kho[]): Promise<Map<number, { ten: string[]; soDon: number }>> {
+  const [rows, ghep] = await Promise.all([
+    tenDongDon(projectId),
+    db.execute<{ ten: string; kho_id: number | null }>(sql`select ten, kho_id from kho_ghep_ten_don where project_id = ${projectId}`),
+  ]);
+  const daGhep = new Map(ghep.rows.map((x) => [x.ten, x.kho_id == null ? null : Number(x.kho_id)]));
   const chiMuc = lapChiMucKho(kho);
   const ra = new Map<number, { ten: string[]; soDon: number }>();
-  for (const x of r.rows) {
-    if (!x.ten) continue;
-    const k = khoCuaSp({ ten: x.ten, ma: null }, chiMuc);
-    if (!k) continue;
+  for (const x of rows) {
+    const id = daGhep.has(x.ten) ? daGhep.get(x.ten) : (khoCuaSp({ ten: x.ten, ma: null }, chiMuc)?.id ?? null);
+    if (id == null) continue;
+    const k = { id };
     const m = ra.get(k.id) ?? { ten: [], soDon: 0 };
     m.ten.push(x.ten);
-    m.soDon += Number(x.n);
+    m.soDon += x.n;
     ra.set(k.id, m);
   }
   return ra;
@@ -178,7 +228,7 @@ async function tenDonTheoKho(projectId: number, kho: Kho[]): Promise<Map<number,
 
 export type UngVienAgent = { khoId: number; ten: string; soHt: number; soHtCoDon: number; soDon180: number; daCo: string | null };
 
-/** Sản phẩm nên lập agent: có trong hội thoại đã đọc hoặc có đơn, xếp theo độ "nóng". */
+/** Sản phẩm nên lập agent: có trong hội thoại đã đọc hoặc có đơn (365 ngày; trường soDon180 giữ tên cũ), xếp theo độ "nóng". */
 export async function ungVienAgent(projectId: number): Promise<UngVienAgent[]> {
   const kho = await khoDaDuyet();
   const [doc, don, co] = await Promise.all([
@@ -426,6 +476,16 @@ export async function dayAgentSanPham(): Promise<{ daChay: number }> {
   await db.execute(sql`update agent_san_pham set trang_thai = 'cho' where trang_thai = 'dang_chay' and chay_luc < now() - interval '20 minutes'`);
   const batDau = Date.now();
   let daChay = 0;
+  // Trước khi chạy: ghép tên hàng mới trên đơn ↔ kho cho các job có agent đang chờ (để số liệu đơn đúng).
+  const jobCho = await db.execute<{ project_id: number }>(sql`select distinct project_id from agent_san_pham where trang_thai = 'cho'`);
+  for (const j of jobCho.rows) {
+    try {
+      await ghepTenDon(Number(j.project_id));
+    } catch (e) {
+      if (laLoiHetCredit(e)) return { daChay: 0 };
+      console.error("agent sản phẩm: ghép tên đơn lỗi:", e instanceof Error ? e.message.slice(0, 200) : e);
+    }
+  }
   while (Date.now() - batDau < 8 * 60_000) {
     const r = await db.execute<DongAgent>(sql`
       update agent_san_pham set trang_thai = 'dang_chay', chay_luc = now()

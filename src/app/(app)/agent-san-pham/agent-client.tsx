@@ -68,7 +68,7 @@ export function ChonChay({ projectId, ds, laAdmin }: { projectId: number; ds: Un
                 <input type="checkbox" checked={chon.has(d.khoId)} onChange={() => bat(d.khoId)} className="size-4" />
                 <span className="min-w-0 flex-1 truncate">{d.ten}</span>
                 <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
-                  {d.soHt} hội thoại · {d.soHtCoDon} có đơn · {d.soDon180} đơn/180 ngày
+                  {d.soHt} hội thoại · {d.soHtCoDon} có đơn · {d.soDon180} đơn/năm
                   {d.daCo && ` · ${NHAN_TT[d.daCo] ?? d.daCo}`}
                 </span>
               </label>
