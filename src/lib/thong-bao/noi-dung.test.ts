@@ -4,6 +4,7 @@ import {
   tbChiaKhach,
   tbDonMoi,
   tbDonHoan,
+  tbDonSapHoan,
   tbHenGoi,
   tbTinMoi,
   tbViecHomNay, tbTuVcTon, tbKhachCanCham, tbKhachCho, tbKhachChoGop } from "@/lib/thong-bao/noi-dung";
@@ -28,6 +29,13 @@ describe("nội dung thông báo", () => {
     expect(JSON.stringify(d)).not.toMatch(/0\d{9}/);
     expect(tbHenGoi("goi", { leadId: 2, ten: "C" }).tieuDe).toBe("⏰ Đến giờ gọi lại");
     expect(tbViecHomNay(12, 3).noiDung).toContain("3 việc đã quá hạn");
+  });
+  it("đơn sắp hoàn: nói rõ việc cần làm, không SĐT / tiền", () => {
+    const d = tbDonSapHoan({ leadId: 5, ten: "Lan", maDon: "861740924", ma: 61 });
+    expect(d.tieuDe).toBe("🚨 Đơn 861740924 giao thất bại");
+    expect(d.noiDung).toContain("gọi khách ngay");
+    expect(d.url).toBe("/lead/5");
+    expect(JSON.stringify(d)).not.toMatch(/0d{9}|₫|đ/);
   });
   it("giờ VN", () => {
     expect(ngayGioVn(new Date("2026-09-28T01:30:00Z"))).toEqual({ ngay: "2026-09-28", gio: 8 });

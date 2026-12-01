@@ -8,6 +8,8 @@ import {
   ngayGioVn,
   tbChiaKhach,
   tbDonHoan,
+  tbDonSapHoan,
+  VIEC_DON_SAP_HOAN,
   tbHenGoi,
   tbTinMoi,
   tbTinMoiGop,
@@ -292,6 +294,8 @@ async function quetDonHoan(lanDau: boolean) {
     from shipping_orders s
     left join leads l on l.id = s.lead_id
     where s.status::text in ('huy', 'tra_hang')
+      -- Mã Nhanh còn cứu được (61/71/74/58) do quetDonSapHoan báo; ở đây chỉ báo khi đã kết thúc.
+      and (s.nhanh_trang_thai is null or s.nhanh_trang_thai not in (${sql.raw(MA_SAP_HOAN.join(","))}))
       and s.is_mock = false
       and s.created_at > now() - interval '45 days'`);
   const moi = await danhDauMoi(r.rows.map((x) => `don:${x.id}:${x.status}`));
@@ -303,6 +307,53 @@ async function quetDonHoan(lanDau: boolean) {
         userId: x.nguoi!,
         noiDung: tbDonHoan({ leadId: x.lead_id, ten: x.ten, maDon: x.ma, trangThai: x.status }),
       })),
+    "don_hoan",
+  );
+}
+
+// ── 4b. ĐƠN SẮP HOÀN / HUỶ (01/12/2026) ─────────────────────────────────────────────
+/**
+ * Đơn Nhanh đứng ở mã còn cứu được (VIEC_DON_SAP_HOAN: 57 chờ khách xác nhận · 58 hãng huỷ · 61 giao thất bại ·
+ * 71 đang chuyển hoàn · 74 xác nhận hoàn) → báo NGAY lượt cron sau khi CRM cập nhật trạng thái (webhook Nhanh /
+ * cron sync-order-status), mỗi đơn × mã một lần (71 và 74 tính chung một lần). Người nhận: người lên đơn (CRM / tên
+ * NV Nhanh) + người đang chăm (resale_user_id) + người giữ số gọi (assigned_to); không ai → QL job. Lần đầu chỉ đánh dấu.
+ */
+const MA_SAP_HOAN = Object.keys(VIEC_DON_SAP_HOAN).map(Number);
+async function quetDonSapHoan(lanDau: boolean) {
+  const r = await db.execute<{ id: number; ma: number; lead_id: number | null; ten: string | null; so: string | null; nguoi: number[] | null }>(sql`
+    with d as (
+      select s.id, s.project_id, s.nhanh_trang_thai as ma, s.lead_id, l.name as ten, s.nhanh_order_id::text as so,
+             l.resale_user_id, l.assigned_to,
+             coalesce(s.created_by, (
+               select ns.user_id from nhan_su_ban_hang ns
+               where ns.user_id is not null and ns.project_id = s.project_id
+                 and exists (
+                   select 1 from unnest(ns.ten_nhanh) t
+                   where lower(regexp_replace(btrim(t), '[[:space:]]+', ' ', 'g'))
+                       = lower(regexp_replace(btrim(coalesce(s.raw_response->'info'->>'saleName', '')), '[[:space:]]+', ' ', 'g')))
+               limit 1)) as nguoi_len
+      from shipping_orders s left join leads l on l.id = s.lead_id
+      where s.nhanh_trang_thai in (${sql.raw(MA_SAP_HOAN.join(","))})
+        and s.is_mock = false and s.created_at > now() - interval '45 days'
+    )
+    select d.id, d.ma, d.lead_id, d.ten, d.so,
+      coalesce(
+        (select array_agg(distinct u.id) from users u where u.active and u.id in (d.nguoi_len, d.resale_user_id, d.assigned_to)),
+        (select array_agg(u.id) from users u join project_members pm on pm.user_id = u.id and pm.project_id = d.project_id
+          where u.active and u.role = 'ql')) as nguoi
+    from d`);
+  const khoa = (x: { id: number; ma: number }) => `donsap:${x.id}:${Number(x.ma) === 74 ? 71 : Number(x.ma)}`;
+  const moi = await danhDauMoi(r.rows.map(khoa));
+  if (lanDau) return 0;
+  return guiThongBao(
+    r.rows
+      .filter((x) => moi.has(khoa(x)))
+      .flatMap((x) =>
+        (x.nguoi ?? []).map((u) => ({
+          userId: Number(u),
+          noiDung: tbDonSapHoan({ leadId: x.lead_id, ten: x.ten, maDon: x.so, ma: Number(x.ma) }),
+        })),
+      ),
     "don_hoan",
   );
 }
@@ -554,6 +605,9 @@ export async function quetThongBao(bayGio = new Date()) {
   ).rows.length > 0;
   await chay("don_hoan", () => quetDonHoan(!daCoMocDon));
   await datMoc("don_hoan", bayGio);
+  const daCoMocSap = (await db.execute(sql`select 1 from thong_bao_moc where khoa = 'don_sap_hoan'`)).rows.length > 0;
+  await chay("don_sap_hoan", () => quetDonSapHoan(!daCoMocSap));
+  await datMoc("don_sap_hoan", bayGio);
   await chay("page_hong", () => quetPageHong(bayGio));
   await chay("tu_vc_ton", () => quetTuVcTon(bayGio));
   await chay("khach_cho", () => quetKhachCho(bayGio));

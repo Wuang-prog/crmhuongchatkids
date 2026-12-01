@@ -14,7 +14,7 @@ export const LOAI_THONG_BAO: { khoa: LoaiThongBao; ten: string; moTa: string; ch
   { khoa: "chia_khach", ten: "Được chia khách mới", moTa: "Khách mới cần gọi, hoặc khách được giao chăm sóc." },
   { khoa: "viec_hom_nay", ten: "Bản tin sáng của SIMI", moTa: "Bản tin SIMI lúc 8 giờ sáng: việc chăm, khách cần gọi và khách nên chăm để tăng doanh thu." },
   { khoa: "hen_goi", ten: "Hẹn gọi lại tới giờ", moTa: "Đúng giờ hẹn gọi lại / hẹn chăm sóc khách." },
-  { khoa: "don_hoan", ten: "Đơn bị huỷ / hoàn", moTa: "Đơn bạn lên bị huỷ hoặc hoàn về." },
+  { khoa: "don_hoan", ten: "Đơn sắp hoàn / bị huỷ, hoàn", moTa: "Đơn của bạn hoặc của khách bạn phụ trách giao thất bại, đang chuyển hoàn, bị huỷ — để liên lạc khách." },
   // 23/11/2026 — chủ: đơn lên CRM từ tài khoản khác báo cho admin trên điện thoại + máy tính.
   { khoa: "don_moi", ten: "Đơn mới lên CRM", moTa: "Mỗi khi nhân viên lên đơn Nhanh từ CRM (trừ đơn bạn tự lên).", chiAdmin: true },
 ];
@@ -147,6 +147,28 @@ export function tbHenGoi(
     noiDung: `${cat(h.ten, 60) || "Khách"} — bấm để mở hồ sơ.`,
     url: `/lead/${h.leadId}`,
     tag: `hen-${h.leadId}`,
+  };
+}
+
+/**
+ * 01/12/2026 — chủ: "các đơn sắp hoàn, hủy khi cập nhật thông tin cần phải thông báo cho các sale, để các sale
+ * liên lạc với khách". Đơn còn cứu được (Nhanh chưa kết thúc): giao thất bại, đang chuyển hoàn, hãng huỷ, chờ khách xác nhận.
+ */
+export const VIEC_DON_SAP_HOAN: Record<number, { nhan: string; viec: string }> = {
+  57: { nhan: "chờ khách xác nhận", viec: "gọi khách xác nhận để đơn được giao" },
+  58: { nhan: "bị hãng vận chuyển huỷ", viec: "liên hệ khách, kiểm tra địa chỉ / SĐT rồi lên lại đơn" },
+  61: { nhan: "giao thất bại", viec: "gọi khách ngay, hẹn giao lại trước khi đơn bị hoàn" },
+  71: { nhan: "đang chuyển hoàn", viec: "gọi khách ngay — còn kịp báo hãng giao lại" },
+  74: { nhan: "đã xác nhận hoàn", viec: "gọi khách hỏi lý do, giữ khách cho đơn sau" },
+};
+
+export function tbDonSapHoan(d: { leadId: number | null; ten: string | null; maDon: string | null; ma: number }): NoiDungThongBao {
+  const v = VIEC_DON_SAP_HOAN[d.ma] ?? { nhan: "có nguy cơ hoàn", viec: "liên hệ khách" };
+  return {
+    tieuDe: `🚨 Đơn ${d.maDon ?? ""} ${v.nhan}`.replace(/s+/g, " "),
+    noiDung: `Khách ${cat(d.ten, 60) || "?"} — ${v.viec}.`,
+    url: d.leadId ? `/lead/${d.leadId}` : "/tinh-trang-don",
+    tag: `don-${d.maDon ?? d.leadId}`,
   };
 }
 
