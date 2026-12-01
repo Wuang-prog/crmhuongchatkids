@@ -6,6 +6,7 @@ import { clientClaude, chiPhiUsd, chuCua } from "@/lib/ai/claude";
 import { cauHinhHoiAi } from "@/lib/ai/hoi-ai";
 import { laChamChung } from "@/lib/cham-chung";
 import { layDsHangTv } from "@/lib/hang-thanh-vien-db";
+import { s9KhachCuaToi } from "@/lib/khach-cua-toi";
 import { homNayVn } from "@/lib/ky-loc";
 import {
   chonGoiY,
@@ -56,12 +57,14 @@ async function ungVien(
   projectId: number,
   pham: { userId: number; chiaChung: { idx: number; n: number } | null } | "chuaAi",
 ): Promise<KhachUngVien[]> {
+  // Khách của tôi gồm cả khách từng mua đơn của mình / chat page mang thẻ tên mình (lib/khach-cua-toi.ts).
+  const cuaToi = pham === "chuaAi" ? null : await s9KhachCuaToi(projectId, pham.userId);
   const loc: SQL =
     pham === "chuaAi"
       ? sql`n.phu_trach is null`
       : pham.chiaChung
-        ? sql`(n.phu_trach = ${pham.userId} or (n.phu_trach is null and mod(hashtext(n.s9)::bigint + 2147483648, ${pham.chiaChung.n}) = ${pham.chiaChung.idx}))`
-        : sql`n.phu_trach = ${pham.userId}`;
+        ? sql`(n.phu_trach = ${pham.userId} or n.s9 in (${cuaToi}) or (n.phu_trach is null and mod(hashtext(n.s9)::bigint + 2147483648, ${pham.chiaChung.n}) = ${pham.chiaChung.idx}))`
+        : sql`(n.phu_trach = ${pham.userId} or n.s9 in (${cuaToi}))`;
   const uid = pham === "chuaAi" ? null : pham.userId;
   const r = await db.execute<{
     lead_id: number;

@@ -21,7 +21,8 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { CreateLeadDialog } from "@/app/(app)/leads/create-lead-dialog";
 import { HangThanhVienBadge } from "@/components/hang-thanh-vien-badge";
-import { Download, Gem } from "lucide-react";
+import { Download, Gem, UserRoundCheck } from "lucide-react";
+import { s9KhachCuaToi, S9_LEADS } from "@/lib/khach-cua-toi";
 import { hangHieuLuc, khoangHangTv, timHangTv, type HangTv } from "@/lib/hang-thanh-vien";
 import { layDsHangTv, tongHieuLucSql } from "@/lib/hang-thanh-vien-db";
 import { MAU_TV } from "@/lib/mau-hang-tv";
@@ -41,7 +42,7 @@ const PAGE_SIZE = 30;
 export default async function KhachHangListPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; hang?: string; tv?: string; page?: string; an?: string; kho?: string; xep?: string }>;
+  searchParams: Promise<{ q?: string; hang?: string; tv?: string; page?: string; an?: string; kho?: string; xep?: string; cua?: string }>;
 }) {
   const user = await requireUser();
   const sp = await searchParams;
@@ -81,6 +82,13 @@ export default async function KhachHangListPage({
       sql`exists (select 1 from conversations c where c.lead_id = ${leads.id} and c.project_id = ${leads.projectId})`,
     );
   }
+  // KHÁCH CỦA TÔI (01/12/2026, lib/khach-cua-toi.ts) — MẶC ĐỊNH với đội bán để chủ động chăm;
+  // "Tất cả khách" (?cua=tat) vẫn tra cứu cả job như trước. Đang tìm SĐT/tên thì tìm cả job
+  // (gõ số là muốn ra khách, kể cả khách chưa thuộc ai) trừ khi chủ động chọn ?cua=toi.
+  const coCuaToi = laDoiBan(user.role) || user.role === "ql";
+  const cuaToi =
+    coCuaToi && !xemAn && (sp.cua === "toi" || (laDoiBan(user.role) && sp.cua !== "tat" && q.length < 2));
+  if (cuaToi) conds.push(sql`${S9_LEADS} in (${await s9KhachCuaToi(project.id, user.id)})`);
   if (q.length >= 2) {
     const t = `%${q}%`;
     conds.push(or(ilike(leads.phone, t), ilike(leads.name, t))!);
@@ -105,8 +113,9 @@ export default async function KhachHangListPage({
   // SẮP XẾP (01/10/2026 — chủ: "sắp xếp từ mới nhất đến cũ"). Mặc định MỚI NHẤT (khách nhập
   // từ Nhanh: ngày tạo = đơn đầu); đang lọc hạng thành viên thì mặc định mua nhiều nhất.
   // "VIP trước" chỉ cho người xem được hạng khách (xemHang).
-  const xep: "moi" | "mua" | "tong" | "hang" =
-    sp.xep === "mua" || sp.xep === "tong" || sp.xep === "moi"
+  // + "lau" (01/12/2026): LÂU CHƯA MUA trước — khách đã từng nhận hàng, ngày giao cuối cũ nhất lên đầu.
+  const xep: "moi" | "mua" | "tong" | "hang" | "lau" =
+    sp.xep === "mua" || sp.xep === "tong" || sp.xep === "moi" || sp.xep === "lau"
       ? sp.xep
       : sp.xep === "hang" && xemHang
         ? "hang"
@@ -123,7 +132,9 @@ export default async function KhachHangListPage({
             ? [thuTuHang, desc(leads.createdAt)]
             : xep === "mua"
               ? [sql`${leads.deliveredAt} desc nulls last`, desc(leads.createdAt)]
-              : [desc(leads.createdAt), desc(leads.id)],
+              : xep === "lau"
+                ? [sql`${leads.deliveredAt} asc nulls last`, desc(leads.createdAt)]
+                : [desc(leads.createdAt), desc(leads.id)],
       limit: PAGE_SIZE,
       offset: (page - 1) * PAGE_SIZE,
     }),
@@ -166,12 +177,14 @@ export default async function KhachHangListPage({
   const soTheoHang = new Map<string, number>();
   for (const d of demHang) soTheoHang.set(d.hang ?? "tiem_nang", Number(d.n));
   const totalPages = Math.max(1, Math.ceil(Number(total) / PAGE_SIZE));
-  const href = (over: { q?: string; hang?: string; tv?: string; page?: number; xep?: string }) => {
+  const href = (over: { q?: string; hang?: string; tv?: string; page?: number; xep?: string; cua?: string }) => {
     const p = new URLSearchParams();
     const qq = over.q ?? q;
     const hh = over.hang ?? hang;
     const tt = over.tv ?? tv;
     const xx = over.xep ?? (sp.xep ? xep : "");
+    const cc = over.cua ?? (sp.cua === "toi" || sp.cua === "tat" ? sp.cua : "");
+    if (cc) p.set("cua", cc);
     if (qq) p.set("q", qq);
     if (hh) p.set("hang", hh);
     if (tt) p.set("tv", tt);
@@ -188,8 +201,8 @@ export default async function KhachHangListPage({
       <PageHeader
         className="mb-3 lg:flex-none"
         icon={IdCard}
-        title="Thông tin khách hàng"
-        description={`${project.name} · ${Number(total).toLocaleString("vi-VN")} khách${hang ? ` · ${HANG_META[hang as HangKhach].label}` : ""}${tvHang ? ` · ${tvHang.ten}` : ""}`}
+        title={cuaToi ? "Khách của tôi" : "Thông tin khách hàng"}
+        description={`${project.name} · ${Number(total).toLocaleString("vi-VN")} khách${cuaToi ? " bạn phụ trách / từng bán / chat page" : ""}${hang ? ` · ${HANG_META[hang as HangKhach].label}` : ""}${tvHang ? ` · ${tvHang.ten}` : ""}`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button asChild variant="outline" size="sm" className="h-9 pointer-coarse:min-h-11">
@@ -205,7 +218,29 @@ export default async function KhachHangListPage({
         }
       />
 
+      {coCuaToi && !xemAn && (
+        <div className="mb-2 flex flex-wrap gap-1.5 lg:flex-none">
+          <Link
+            href={href({ cua: "toi", q: "", page: 1 })}
+            className={chipCls(cuaToi)}
+            aria-current={cuaToi ? "page" : undefined}
+            title="Khách được giao gọi / chăm cho bạn, khách từng mua đơn của bạn, khách chat page mang thẻ tên bạn"
+          >
+            <UserRoundCheck className="size-3.5" aria-hidden /> Khách của tôi
+          </Link>
+          <Link href={href({ cua: "tat", page: 1 })} className={chipCls(!cuaToi)} aria-current={!cuaToi ? "page" : undefined}>
+            Tất cả khách (tra cứu)
+          </Link>
+          {cuaToi && (
+            <Link href="/khach-can-cham" className="text-primary ml-1 self-center text-xs hover:underline">
+              Khách hạng cần chăm →
+            </Link>
+          )}
+        </div>
+      )}
+
       <form method="GET" className="hc-panel mb-3 flex flex-wrap items-center gap-2 p-2.5 lg:flex-none">
+        {cuaToi && <input type="hidden" name="cua" value="toi" />}
         {hang && <input type="hidden" name="hang" value={hang} />}
         {tv && <input type="hidden" name="tv" value={tv} />}
         <Input
@@ -243,6 +278,7 @@ export default async function KhachHangListPage({
             ["moi", "Mới nhất"],
             ["mua", "Mua gần nhất"],
             ["tong", "Mua nhiều nhất"],
+            ["lau", "Lâu chưa mua"],
             ...(xemHang ? ([["hang", "VIP trước"]] as const) : []),
           ] as const
         ).map(([k, nhan]) => (

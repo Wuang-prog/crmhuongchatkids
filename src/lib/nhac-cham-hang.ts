@@ -2,6 +2,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { layDsHangTv } from "@/lib/hang-thanh-vien-db";
+import { s9KhachCuaToi } from "@/lib/khach-cua-toi";
 import { tongToiThieuXet, xepNhac, type KetQuaNhac, type NguongNhac } from "@/lib/nhac-cham-hang-thuan";
 
 /**
@@ -56,12 +57,15 @@ export async function dsKhachNhac(
   const ds = await layDsHangTv();
   const toiThieu = tongToiThieuXet(ds, nguong.tyLeGan);
   const ghiDeTu = ds.map((h) => sql`when ${h.khoa} then ${h.tu}::bigint`);
+  // 01/12/2026: "của tôi" gồm cả khách từng mua đơn của mình / chat page mang thẻ tên mình
+  // (lib/khach-cua-toi.ts) — Sale page hầu như không có khách được giao nên trước đây thấy 0.
+  const cuaToi = opt.chiCua == null ? null : await s9KhachCuaToi(projectId, opt.chiCua);
   const locNguoi =
     opt.chiCua == null
       ? sql``
       : opt.kemChuaAi
-        ? sql`where (d.phu_trach = ${opt.chiCua} or d.phu_trach is null)`
-        : sql`where d.phu_trach = ${opt.chiCua}`;
+        ? sql`where (d.phu_trach = ${opt.chiCua} or d.phu_trach is null or d.s9 in (${cuaToi}))`
+        : sql`where (d.phu_trach = ${opt.chiCua} or d.s9 in (${cuaToi}))`;
   const r = await db.execute<Dong>(sql`
     with hs as (
       select l.id, l.name, l.phone, l.tong_mua, l.hang_tv_ghi_de, l.resale_user_id, l.assigned_to,

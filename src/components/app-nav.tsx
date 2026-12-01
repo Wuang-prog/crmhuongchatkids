@@ -325,7 +325,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/don-hoan-huy", label: "Đơn hoàn / huỷ", Icon: PackageX },
         // 28/09/2026: Telesale không vào hộp thư page (lib/pham-vi-don.ts `xemHopThu`).
         // 01/10/2026: tra cứu mọi khách trong job (chỉ đọc — lib/scope.ts traCuuDuocKhach).
-        { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
+        // 01/12/2026 — mặc định mở "Khách của tôi" (lib/khach-cua-toi.ts), chip "Tất cả khách" để tra cứu.
+        { href: "/khach-hang", label: "Khách của tôi", Icon: IdCard },
         { href: "/khach-theo-san-pham", label: "Khách theo sản phẩm", Icon: PackageSearch },
         { href: "/thuong", label: "Thưởng", Icon: Gift },
         { href: "/phat", label: "Phạt", Icon: ShieldAlert },
@@ -366,7 +367,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/hoan-tien", label: "Hoàn tiền", Icon: Banknote },
         { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
         { href: "/don-hoan-huy", label: "Đơn hoàn / huỷ", Icon: PackageX },
-        { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
+        // 01/12/2026 — mặc định mở "Khách của tôi" (lib/khach-cua-toi.ts), chip "Tất cả khách" để tra cứu.
+        { href: "/khach-hang", label: "Khách của tôi", Icon: IdCard },
         { href: "/khach-theo-san-pham", label: "Khách theo sản phẩm", Icon: PackageSearch },
         {
           href: "/doanh-so-cua-toi",
@@ -402,7 +404,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
         { href: "/don-hoan-huy", label: "Đơn hoàn / huỷ", Icon: PackageX },
         { href: "/doanh-thu-team", label: "Doanh thu team", Icon: UsersRound },
-        { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
+        // 01/12/2026 — mặc định mở "Khách của tôi" (lib/khach-cua-toi.ts), chip "Tất cả khách" để tra cứu.
+        { href: "/khach-hang", label: "Khách của tôi", Icon: IdCard },
         { href: "/khach-theo-san-pham", label: "Khách theo sản phẩm", Icon: PackageSearch },
         { href: "/thuong", label: "Thưởng", Icon: Gift },
         { href: "/phat", label: "Phạt", Icon: ShieldAlert },
@@ -490,7 +493,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         // 10/10/2026 — hoàn tiền: Sale gửi → Kho → Kế toán → Admin chi trả.
         { href: "/hoan-tien", label: "Hoàn tiền", Icon: Banknote },
 
-        { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
+        // 01/12/2026 — mặc định mở "Khách của tôi" (lib/khach-cua-toi.ts), chip "Tất cả khách" để tra cứu.
+        { href: "/khach-hang", label: "Khách của tôi", Icon: IdCard },
         { href: "/khach-theo-san-pham", label: "Khách theo sản phẩm", Icon: PackageSearch },
         {
           href: "/doanh-so-cua-toi",
