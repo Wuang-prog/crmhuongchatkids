@@ -1,3 +1,5 @@
+import { cauHinhHoiAi, duocHoiAi } from "@/lib/ai/hoi-ai";
+import { SimiTuVanKhach } from "@/components/simi-tu-van-khach";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { and, desc, eq, ne, sql } from "drizzle-orm";
@@ -193,6 +195,9 @@ export default async function LeadDetailPage({
   const canWork =
     // 29/11/2026: CSKH + Sale page nhận số chia ở hàng chờ (assigned_to) → xử lý như sale.
     isManager || (laDoiBan(user.role) && lead.assignedTo === user.id);
+  // SIMI tư vấn khách (agent giai đoạn 2, 01/12/2026): người đang gọi / chăm khách này.
+  const coSimi =
+    (canWork || lead.resaleUserId === user.id) && duocHoiAi(user, (await cauHinhHoiAi()).nguoi);
   const canCare =
     (lead.status === "chot" || lead.status === "len_don") &&
     (isManager ||
@@ -710,6 +715,8 @@ export default async function LeadDetailPage({
           )}
         </div>
       </div>
+
+      {coSimi && <SimiTuVanKhach leadId={lead.id} />}
 
       {/* Mobile: 1 cột theo thứ tự thao tác. Desktop: thông tin/nhật ký bên trái,
           panel xử lý dính (sticky) bên phải — tận dụng bề ngang. */}

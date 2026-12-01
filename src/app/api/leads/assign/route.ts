@@ -12,6 +12,8 @@ const MAX_BATCH = 200;
  * QL/Admin chia số TAY. Body: { leadIds: number[], telesaleId: number }
  * - telesaleId = id 1 sale → chia cho sale đó.
  * - telesaleId = chính mình (QL/admin) → "Nhận về tôi" (QL vừa quản vừa gọi).
+ * - chiHangCho: true (01/12/2026, phương án chia của SIMI) → CHỈ gán lead còn ở hàng chờ (cho_chia);
+ *   phương án lập trước vài phút, lead đã có người chia tay trong lúc đó thì bỏ qua, không cướp.
  */
 export async function POST(req: NextRequest) {
   try {
@@ -21,6 +23,7 @@ export async function POST(req: NextRequest) {
     const body = await req.json().catch(() => null);
     const rawIds: unknown = body?.leadIds;
     const telesaleId: unknown = body?.telesaleId;
+    const chiHangCho = body?.chiHangCho === true;
     if (
       !Array.isArray(rawIds) ||
       rawIds.length === 0 ||
@@ -99,7 +102,7 @@ export async function POST(req: NextRequest) {
         .where(
           and(
             inArray(leads.id, leadIds),
-            notInArray(leads.status, ["chot", "len_don"]),
+            chiHangCho ? eq(leads.status, "cho_chia") : notInArray(leads.status, ["chot", "len_don"]),
           ),
         )
         .returning({ id: leads.id });
@@ -109,7 +112,7 @@ export async function POST(req: NextRequest) {
       await tx
         .update(leads)
         .set({ status: "moi" })
-        .where(and(inArray(leads.id, leadIds), eq(leads.status, "cho_chia")));
+        .where(and(inArray(leads.id, assignedIds.length ? assignedIds : [-1]), eq(leads.status, "cho_chia")));
       if (assignedIds.length > 0) {
         await tx.insert(leadActivities).values(
           assignedIds.map((id) => ({

@@ -1,4 +1,5 @@
 import "server-only";
+import type { DeXuat } from "@/lib/ai/de-xuat-thuan";
 import { and, eq, gte, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { aiCauHinh, hoiAiNhatKy, type User } from "@/db/schema";
@@ -38,7 +39,7 @@ export function duocHoiAi(user: Pick<User, "id" | "role">, nguoi: number[]): boo
 }
 
 /** Chỉ đếm câu thật sự dùng AI: tra kho không tốn tiền nên không bị giới hạn. */
-async function soCauAiHomNay(userId: number): Promise<number> {
+export async function soCauAiHomNay(userId: number): Promise<number> {
   const r = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(hoiAiNhatKy)
@@ -63,7 +64,7 @@ export async function traLoiSimi(v: {
   model: string;
   /** Sản phẩm của câu trước, để câu chỉ hỏi "công dụng" biết đang nói về hàng nào khi chạy dự phòng. */
   truoc?: string;
-}): Promise<KetQuaSimi & { id: number; cheDo: CheDoSimi }> {
+}): Promise<KetQuaSimi & { id: number; cheDo: CheDoSimi; deXuat: DeXuat[] }> {
   let coAi: KetQuaCoAi | null = null;
   let cheDo: CheDoSimi = "ai";
   if ((await soCauAiHomNay(v.user.id)) >= GIOI_HAN_NGAY) cheDo = "het_luot";
@@ -95,5 +96,5 @@ export async function traLoiSimi(v: {
       chiPhiUsd: coAi?.chiPhiUsd ?? "0",
     })
     .returning({ id: hoiAiNhatKy.id });
-  return { id: dong.id, traLoi: kq.traLoi, sanPham: kq.sanPham, tiepTheo: kq.tiepTheo, cheDo };
+  return { id: dong.id, traLoi: kq.traLoi, sanPham: kq.sanPham, tiepTheo: kq.tiepTheo, cheDo, deXuat: coAi?.deXuat ?? [] };
 }

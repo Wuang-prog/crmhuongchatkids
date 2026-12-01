@@ -7,9 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ANH_BYTE_TOI_DA, BUOC_THU_NHO_HOI, type TheSanPham } from "@/lib/ai/hoi-ai-thuan";
 import { thuNhoAnh } from "@/lib/thu-nho-anh";
+import type { DeXuat } from "@/lib/ai/de-xuat-thuan";
+import { TheDeXuat } from "@/components/the-de-xuat";
 import { cn } from "@/lib/utils";
 
-type Luot = { hoi: string; dap: string; id?: number; loi?: boolean; danhGia?: 1 | -1; anh?: string; sanPham?: TheSanPham[]; cheDo?: string };
+type Luot = { hoi: string; dap: string; id?: number; loi?: boolean; danhGia?: 1 | -1; anh?: string; sanPham?: TheSanPham[]; cheDo?: string; deXuat?: DeXuat[] };
 
 /**
  * Đường dẫn trang CRM trong câu trả lời (01/12/2026 — công cụ CRM trả "trangHoSo", "trangKiemTra"…)
@@ -68,7 +70,7 @@ function TheSp({ sp, tatBam, onChon }: { sp: TheSanPham; tatBam: boolean; onChon
   );
 }
 
-const GOI_Y = ["Vitamin D3K2 dùng cho bé mấy tuổi, giá bao nhiêu?", "Khách chê đắt thì trả lời thế nào?", "Lên đơn Nhanh ở đâu?"];
+const GOI_Y = ["Vitamin D3K2 dùng cho bé mấy tuổi, giá bao nhiêu?", "Khách chê đắt thì trả lời thế nào?", "Hôm nay em nên chăm khách nào trước?"];
 
 /**
  * NÚT HỎI AI (05/11/2026): góc dưới bên phải mọi trang, trên điện thoại nằm trên thanh tab. Tải lại trang là cuộc hỏi mới.
@@ -119,7 +121,7 @@ export function HoiAiNut() {
       });
       const j = await r.json().catch(() => null);
       if (r.ok && j?.ok && j.tiepTheo) spVuaXem.current = j.tiepTheo;
-      if (r.ok && j?.ok) setDs((d) => [...d, { hoi: hienHoi, dap: j.traLoi, id: j.id, anh: anhGui ?? undefined, sanPham: j.sanPham, cheDo: j.cheDo }]);
+      if (r.ok && j?.ok) setDs((d) => [...d, { hoi: hienHoi, dap: j.traLoi, id: j.id, anh: anhGui ?? undefined, sanPham: j.sanPham, cheDo: j.cheDo, deXuat: j.deXuat }]);
       else setDs((d) => [...d, { hoi: hienHoi, dap: r.status === 413 ? "Ảnh quá lớn, hãy chụp lại gần hơn." : j?.message ?? j?.error ?? "SIMI AI đang lỗi, thử lại sau ít phút.", loi: true, anh: anhGui ?? undefined }]);
     } catch {
       setDs((d) => [...d, { hoi: hienHoi, dap: "Không kết nối được, kiểm tra mạng rồi thử lại.", loi: true, anh: anhGui ?? undefined }]);
@@ -186,6 +188,7 @@ export function HoiAiNut() {
                   <CoDuongDan text={l.dap} />
                 </p>
                 {l.cheDo && NHAC_CHE_DO[l.cheDo] && <p className="text-muted-foreground px-1 text-xs italic">{NHAC_CHE_DO[l.cheDo]}</p>}
+                {l.deXuat?.map((dx, k) => <TheDeXuat key={k} dx={dx} />)}
                 {l.sanPham && l.sanPham.length > 0 && (
                   <div className="grid grid-cols-2 gap-1.5">
                     {l.sanPham.map((sp) => (

@@ -58,6 +58,8 @@ import { NangHangButton } from "./nang-hang-button";
 import { KhachDangAn, SuaXoaKhach } from "./sua-xoa-khach";
 import { coDauVetTien } from "@/lib/khach-an-db";
 import { lamHopThu } from "@/lib/vai-tro";
+import { cauHinhHoiAi, duocHoiAi } from "@/lib/ai/hoi-ai";
+import { SimiTuVanKhach } from "@/components/simi-tu-van-khach";
 
 export const metadata = { title: "Thông tin khách hàng · Hương Chất Kids - CRM" };
 
@@ -109,6 +111,8 @@ export default async function KhachHang360Page({
   }
   const hs = await docHoSo360(lead, nguoiXem);
   const tk = hs.thongKe;
+  // SIMI tư vấn khách (agent giai đoạn 2, 01/12/2026): chỉ khách của mình (không ở chế độ tra cứu chỉ đọc).
+  const coSimi = !chiDoc && duocHoiAi(user, (await cauHinhHoiAi()).nguoi);
   const isManager = user.role === "admin" || user.role === "ql";
   const coQuyenThe =
     !chiDoc &&
@@ -170,6 +174,7 @@ export default async function KhachHang360Page({
           daAn={!!lead.anLuc}
         />
       )}
+      {coSimi && <SimiTuVanKhach leadId={lead.id} />}
 
       {/* HÀNG 1 — hai cột KÉO BẰNG NHAU, không hở.
           Trái: hồ sơ + giá trị & tiềm năng + phân loại. Phải: 4 KPI 2×2 + tương tác | sản

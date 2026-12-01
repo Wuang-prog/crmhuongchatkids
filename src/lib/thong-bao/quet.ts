@@ -20,6 +20,16 @@ import { demDonTuVcTon, SO_NGAY_TU_VC } from "@/lib/don-tu-van-chuyen";
 import { canBanTinHomNay, danhDauDaBao, taoBanTin } from "@/lib/simi-goi-y";
 import { thongBaoSang } from "@/lib/simi-goi-y-thuan";
 import { dsKhachDangCho } from "@/lib/khach-dang-cho";
+import {
+  canBaoCaoTuan,
+  danhDauBaoCao,
+  jobCanBaoCaoSang,
+  nguoiNhanBaoCaoSang,
+  taoBaoCaoSang,
+  taoBaoCaoTuan,
+} from "@/lib/simi-bao-cao";
+import { thongBaoSangBaoCao, thongBaoTuan, type DuLieuSang, type DuLieuTuan } from "@/lib/simi-bao-cao-thuan";
+import { tuanCua, tuanTruoc } from "@/lib/bang-diem-tuan-thuan";
 
 /**
  * QUÉT & GỬI THÔNG BÁO (28/09/2026) — cron mỗi phút (/api/cron/thong-bao). Mỗi loại một
@@ -309,9 +319,12 @@ const SIMI_MOI_LUOT = 3;
 // chạy khi lượt sau tới. Một tiến trình Node duy nhất nên cờ trong bộ nhớ đủ chặn hai lượt chồng nhau
 // (chồng = gọi AI 2 lần, báo 2 lần cho cùng người). Dừng nhận người mới sau 40s.
 let simiDangChay = false;
+/** Lúc một việc AI của SIMI vừa xong trong lượt cron — việc AI sau đợi lượt sau (một lượt ≤ 55s). */
+let simiAiLuc = 0;
+const simiConBan = () => simiDangChay || Date.now() - simiAiLuc < 45_000;
 async function quetSimiSang(bayGio: Date) {
   const { gio } = ngayGioVn(bayGio);
-  if (gio < 8 || gio >= 11 || simiDangChay) return 0;
+  if (gio < 8 || gio >= 11 || simiConBan()) return 0;
   simiDangChay = true;
   const batDau = Date.now();
   let n = 0;
@@ -326,6 +339,69 @@ async function quetSimiSang(bayGio: Date) {
     }
   } finally {
     simiDangChay = false;
+    if (n > 0) simiAiLuc = Date.now();
+  }
+  return n;
+}
+
+// ── SIMI TỰ CHẠY THEO LỊCH (agent giai đoạn 3, 01/12/2026, lib/simi-bao-cao.ts) ─────────────
+/**
+ * Báo cáo sáng: 7:00–10:59 giờ VN, mỗi lượt 1 job (một lần gọi AI ~10s), báo chủ + QL của job.
+ * Dùng chung cờ simiDangChay với bản tin sáng để mỗi phút cron chỉ một việc AI chạy (curl -m 55).
+ */
+async function quetSimiBaoCaoSang(bayGio: Date) {
+  const { ngay, gio } = ngayGioVn(bayGio);
+  if (gio < 7 || gio >= 11 || simiConBan()) return 0;
+  simiDangChay = true;
+  let n = 0;
+  try {
+    const homQua = new Date(Date.parse(`${ngay}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+    const [job] = await jobCanBaoCaoSang(homQua, 1);
+    if (!job) return 0;
+    const { bc, moi } = await taoBaoCaoSang(job.projectId, homQua);
+    if (moi) simiAiLuc = Date.now();
+    await danhDauBaoCao(bc.id);
+    const nhan = await nguoiNhanBaoCaoSang(job.projectId);
+    const nd = thongBaoSangBaoCao(bc.duLieu as DuLieuSang, bc.batThuong, job.ten);
+    n = await guiThongBao(nhan.map((userId) => ({ userId, noiDung: { ...nd, tag: `simi-bc-${job.projectId}` } })), "viec_hom_nay");
+  } finally {
+    simiDangChay = false;
+    if (n > 0) simiAiLuc = Date.now();
+  }
+  return n;
+}
+
+/** Người không có dòng nào trong bảng điểm tuần (vd chưa nối bảng nhân sự) — khỏi hỏi lại mỗi phút. */
+const khongCoBangDiem = new Map<string, Set<string>>();
+
+/** Tổng kết tuần: THỨ HAI 9:00–11:59 giờ VN, tối đa 3 người / lượt, cho tuần T2–CN vừa qua. */
+async function quetSimiTuan(bayGio: Date) {
+  const { ngay, gio } = ngayGioVn(bayGio);
+  if (new Date(`${ngay}T00:00:00Z`).getUTCDay() !== 1 || gio < 9 || gio >= 12 || simiConBan()) return 0;
+  simiDangChay = true;
+  const batDau = Date.now();
+  let n = 0;
+  try {
+    const tu = tuanTruoc(tuanCua(ngay).tu);
+    const boQua = khongCoBangDiem.get(tu) ?? new Set<string>();
+    khongCoBangDiem.clear();
+    khongCoBangDiem.set(tu, boQua);
+    for (const c of await canBaoCaoTuan(tu, SIMI_MOI_LUOT, boQua)) {
+      if (Date.now() - batDau > 40_000) break;
+      const kq = await taoBaoCaoTuan(c.user, c.projectId, tu);
+      if (!kq) {
+        boQua.add(`${c.user.id}:${c.projectId}`);
+        continue;
+      }
+      await danhDauBaoCao(kq.bc.id);
+      n += await guiThongBao(
+        [{ userId: c.user.id, noiDung: { ...thongBaoTuan(kq.bc.duLieu as DuLieuTuan), tag: `simi-tuan-${c.projectId}` } }],
+        "viec_hom_nay",
+      );
+    }
+  } finally {
+    simiDangChay = false;
+    if (n > 0) simiAiLuc = Date.now();
   }
   return n;
 }
@@ -481,7 +557,9 @@ export async function quetThongBao(bayGio = new Date()) {
   await chay("page_hong", () => quetPageHong(bayGio));
   await chay("tu_vc_ton", () => quetTuVcTon(bayGio));
   await chay("khach_cho", () => quetKhachCho(bayGio));
+  await chay("simi_bao_cao", () => quetSimiBaoCaoSang(bayGio));
   await chay("simi_sang", () => quetSimiSang(bayGio));
+  await chay("simi_tuan", () => quetSimiTuan(bayGio));
   // Dọn khoá chống trùng cũ (> 60 ngày).
   await db.execute(sql`delete from thong_bao_da_gui where luc < now() - interval '60 days'`);
   return kq;
