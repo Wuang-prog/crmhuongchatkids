@@ -43,7 +43,7 @@ export async function bangDiemTuan(
         select m.conversation_id as cid, m.tu_khach, m.gui_luc,
                lag(m.tu_khach) over (partition by m.conversation_id order by m.gui_luc) as truoc
         from conversation_messages m join c on c.id = m.conversation_id
-        where m.gui_luc >= ${from} - interval '1 day' and m.gui_luc <= ${to} + interval '1 day'
+        where m.gui_luc >= ${from}::timestamptz - interval '1 day' and m.gui_luc <= ${to}::timestamptz + interval '1 day'
       ),
       luot as (
         select t.cid from tin t
