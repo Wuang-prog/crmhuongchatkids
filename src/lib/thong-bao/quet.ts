@@ -301,17 +301,28 @@ async function quetDonHoan(lanDau: boolean) {
  * (mỗi phút) làm tối đa SIMI_MOI_LUOT người vì mỗi bản tin có một lần gọi AI. Tôn trọng công tắc
  * "viec_hom_nay" ở trang Thông báo. Không tiền, không SĐT, không tên khách trên màn hình khoá.
  */
-const SIMI_MOI_LUOT = 4;
+const SIMI_MOI_LUOT = 3;
+// Đo 01/12: một bản tin 15–30s (truy vấn + AI) mà cron gọi route với `curl -m 55` → route có thể còn
+// chạy khi lượt sau tới. Một tiến trình Node duy nhất nên cờ trong bộ nhớ đủ chặn hai lượt chồng nhau
+// (chồng = gọi AI 2 lần, báo 2 lần cho cùng người). Dừng nhận người mới sau 40s.
+let simiDangChay = false;
 async function quetSimiSang(bayGio: Date) {
   const { gio } = ngayGioVn(bayGio);
-  if (gio < 8 || gio >= 11) return 0;
-  const can = await canBanTinHomNay(SIMI_MOI_LUOT);
+  if (gio < 8 || gio >= 11 || simiDangChay) return 0;
+  simiDangChay = true;
+  const batDau = Date.now();
   let n = 0;
-  for (const c of can) {
-    const { banTin } = await taoBanTin(c.user, c.projectId);
-    const nd = thongBaoSang(c.user.displayName, banTin.viec, banTin.goiY.length, c.soJob > 1 ? c.job : undefined);
-    n += await guiThongBao([{ userId: c.user.id, noiDung: { ...nd, tag: `simi-sang-${c.projectId}` } }], "viec_hom_nay");
-    await danhDauDaBao(c.user.id, c.projectId);
+  try {
+    const can = await canBanTinHomNay(SIMI_MOI_LUOT);
+    for (const c of can) {
+      if (Date.now() - batDau > 40_000) break;
+      const { banTin } = await taoBanTin(c.user, c.projectId);
+      const nd = thongBaoSang(c.user.displayName, banTin.viec, banTin.goiY.length, c.soJob > 1 ? c.job : undefined);
+      await danhDauDaBao(c.user.id, c.projectId);
+      n += await guiThongBao([{ userId: c.user.id, noiDung: { ...nd, tag: `simi-sang-${c.projectId}` } }], "viec_hom_nay");
+    }
+  } finally {
+    simiDangChay = false;
   }
   return n;
 }
