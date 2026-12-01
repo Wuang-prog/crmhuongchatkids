@@ -515,3 +515,8 @@ Phase 2: cron nhắc quá hạn (CHƯA có kênh gửi — Zalo notify vẫn Pha
 - Một khách = SĐT 9 số trong job; người phụ trách = `resale_user_id`, không có thì `assigned_to`. Chăm cuối = nhật ký do người ghi + `care_tasks.done_at` + tin nhân viên nhắn page. ⚠️ Viết bằng bảng phẳng (s9, id) + nối gộp — `lead_id = any(mảng)` trên care_tasks quét cả bảng (12s → 0,45s).
 - Nhân viên chỉ khách mình (job chăm chung: + chưa ai phụ trách); admin/QL cả job + lọc người. Thông báo 8h sáng (`quetKhachCanCham`): nhân viên số khách của mình, admin/QL tóm tắt job — không tiền/SĐT.
 - Hàng chờ (29/11/2026): ô chia lấy `getNguoiNhanChia` (sale/resale/sale_page/cskh) — HCMAB không còn tài khoản `sale`; người nhận làm số ở `/my`.
+
+## SIMI AGENT GIAI ĐOẠN 1 — ĐỌC DỮ LIỆU CRM (01/12/2026, `lib/ai/cong-cu-crm*.ts`)
+- 8 công cụ CHỈ ĐỌC gắn vào vòng lặp SIMI (`simi-ai.ts`, 6 vòng): tra_khach · lich_su_mua · tinh_trang_don · doanh_thu · doanh_so_nhan_vien · khach_can_cham · nhat_ky_lam_viec · don_tu_vc_ton. Mỗi công cụ gọi LẠI hàm của màn tương ứng (soLieuKyNhanh, soLieuMoiNguoi, docLichSuMua, dsKhachNhac, docNhatKy, dsDonTuVcTon) để số khớp màn hình.
+- Quyền (`vaiTroCongCu`, có test): admin/QL mọi thứ · đội bán: tra khách cả job, đơn của mình/khách mình chăm, doanh số CỦA MÌNH · kế toán: doanh thu + bảng NV · marketing: doanh thu · kho: đơn (không tên/tiền) + đơn tự VC. Công cụ không đủ quyền KHÔNG đưa vào yêu cầu (`congCuChoVaiTro`) và vẫn kiểm lại khi chạy.
+- SĐT gửi sang AI luôn che còn 3 số cuối (`sdtChe`). Đường dẫn trang trong câu trả lời bấm được (`CoDuongDan` ở hoi-ai-nut.tsx). Giai đoạn 2 (đề xuất ghi chú/hẹn/soạn tin, người bấm duyệt) CHƯA làm — không thêm công cụ ghi vào đây.

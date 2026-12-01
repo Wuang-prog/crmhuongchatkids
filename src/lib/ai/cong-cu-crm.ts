@@ -257,6 +257,8 @@ async function lichSuMua(leadId: number, ctx: { user: NguoiHoi; projectId: numbe
       sanPham: d.hang.map((h) => `${h.soLuong} × ${h.ten}`).join(", "),
     })),
     taiMuaGhiTay: ls.taiMua.slice(0, 5).map((t) => ({ ngay: ngayVn(t.luc), sanPham: t.sanPham, tien: t.tien })),
+    ghiChu:
+      "daMua = tiền hàng (sau chiết khấu) các đơn đã giao. Tổng mua dùng xếp hạng thành viên (tongDaMua ở tra_khach) tính theo tiền thu COD nên có thể lệch nhẹ (phí ship, cọc) — đó là bình thường, không phải lỗi.",
     trangHoSo: `/khach-hang/${leadId}`,
   });
 }
@@ -324,7 +326,8 @@ async function doanhThu(input: Record<string, unknown>, ctx: { user: NguoiHoi; p
       tongDonLen: s.tongDonLen,
       donHuyHoan: s.soDonHuyHoan,
       shopee: s.san,
-      ghiChu: "Doanh thu = tiền hàng đơn Nhanh lên trong kỳ, trừ huỷ/hoàn (cùng số Dashboard).",
+      ghiChu:
+        "doanhThu = tiền hàng đơn Nhanh của đội bán lên trong kỳ, trừ huỷ/hoàn (cùng số Dashboard). shopee là nguồn RIÊNG, KHÔNG nằm trong doanhThu — muốn tổng hai nguồn thì nói rõ là cộng doanhThu với doanh thu Shopee.",
       trangKiemTra: "/dashboard",
     });
   }
