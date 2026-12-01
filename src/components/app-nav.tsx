@@ -364,6 +364,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/tang-doanh-thu", label: "Tăng doanh thu cùng SIMI", Icon: Sparkles },
         // 01/12/2026 — khách nhắn page đang chờ trả lời / chưa ai nhận (lib/khach-dang-cho.ts).
         { href: "/khach-dang-cho", label: "Khách đang chờ", Icon: MessageCircleWarning },
+        { href: "/bang-diem-tuan", label: "Bảng điểm tuần", Icon: Trophy },
         { href: "/khach-can-cham", label: "Khách hạng cần chăm", Icon: Crown },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
         // 28/10/2026 — chat trên huongchatkids.vn (lib/web-chat*.ts).
@@ -494,6 +495,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/tang-doanh-thu", label: "Tăng doanh thu cùng SIMI", Icon: Sparkles },
         // 01/12/2026 — khách nhắn page đang chờ trả lời / chưa ai nhận (lib/khach-dang-cho.ts).
         { href: "/khach-dang-cho", label: "Khách đang chờ", Icon: MessageCircleWarning },
+        { href: "/bang-diem-tuan", label: "Bảng điểm tuần", Icon: Trophy },
         { href: "/khach-can-cham", label: "Khách hạng cần chăm", Icon: Crown },
         { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
         { href: "/don-hoan-huy", label: "Đơn hoàn / huỷ", Icon: PackageX },

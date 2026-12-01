@@ -1,10 +1,11 @@
 import "server-only";
-import { sql } from "drizzle-orm";
+import { inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
+import { users } from "@/db/schema";
 import { dkDonCuaNguoi } from "@/lib/doanh-thu-team";
 import { docNhanSuBanHang, soLieuBanHang } from "@/lib/so-lieu-ban-hang";
 import { cteMapThe, THE_CHUAN } from "@/lib/the-pancake-nguoi";
-import type { DongDiem } from "@/lib/bang-diem-tuan-thuan";
+import type { DongDiem, DongDiemCskh } from "@/lib/bang-diem-tuan-thuan";
 
 /**
  * BẢNG ĐIỂM TUẦN SALE PAGE (01/12/2026 — chủ chọn từ đề xuất cải tổ đội page). Một tuần = T2 00:00 →
@@ -86,4 +87,76 @@ export async function bangDiemTuan(
   });
   const chua = ht.get(null);
   return { dong, chuaAiNhan: { hoiThoai: Number(chua?.hoi_thoai ?? 0), boSot: Number(chua?.bo_sot ?? 0) } };
+}
+
+/** Đơn huỷ/hoàn lên trong kỳ của từng dòng nhân sự (luật chủ đơn = dkDonCuaNguoi). */
+async function demHuyHoan(projectId: number, from: Date, to: Date, ds: Awaited<ReturnType<typeof docNhanSuBanHang>>) {
+  const r = await Promise.all(
+    ds.map(async (d) => {
+      const x = await db.execute<{ n: number }>(sql`
+        select count(*)::int as n from shipping_orders s
+        where s.project_id = ${projectId} and s.is_mock = false and s.created_at >= ${from} and s.created_at <= ${to}
+          and s.status in ('huy', 'tra_hang') and ${dkDonCuaNguoi([d], "s")}`);
+      return [d.id, Number(x.rows[0]?.n ?? 0)] as const;
+    }),
+  );
+  return new Map(r);
+}
+
+/**
+ * BẢNG ĐIỂM TUẦN ĐỘI CSKH & RESALE (01/12/2026). Người = dòng nhân sự nhóm "cskh" đang làm (tài khoản
+ * resale + CSKH page). Khách nhận / đã chăm / đơn / doanh thu = `soLieuBanHang` (khớp tab Sale & CSKH);
+ * việc D đến hạn trong tuần + đúng hạn = cùng định nghĩa Hồ sơ Sale (xong trước hạn + 1 ngày, khách
+ * đang do người đó phụ trách); khách đã chăm = khách khác nhau có nhật ký chăm của người đó hoặc việc D
+ * người đó làm xong trong tuần.
+ */
+export async function bangDiemCskhTuan(projectId: number, from: Date, to: Date): Promise<DongDiemCskh[]> {
+  const ds = (await docNhanSuBanHang(projectId)).filter((d) => d.nhom === "cskh" && d.dangLam);
+  const uids = ds.map((d) => d.userId).filter((x): x is number => x != null);
+  const dsUid = uids.length ? sql.join(uids.map((u) => sql`${u}`), sql`, `) : sql`null`;
+  const [so, viec, cham, huy, vt] = await Promise.all([
+    soLieuBanHang(projectId, from, to, { role: "admin" }),
+    db.execute<{ uid: number; den_han: number; dung_han: number }>(sql`
+      select l.resale_user_id as uid, count(*)::int as den_han,
+             count(*) filter (where t.status = 'xong' and t.done_at < t.due_at + interval '1 day')::int as dung_han
+      from care_tasks t join leads l on l.id = t.lead_id
+      where t.project_id = ${projectId} and l.resale_user_id in (${dsUid})
+        and t.due_at >= ${from} and t.due_at <= least(${to}::timestamptz, now())
+      group by 1`),
+    db.execute<{ uid: number; khach: number }>(sql`
+      select uid, count(distinct lead_id)::int as khach from (
+        select a.user_id as uid, a.lead_id from lead_activities a join leads l on l.id = a.lead_id
+        where l.project_id = ${projectId} and a.user_id in (${dsUid})
+          and a.created_at >= ${from} and a.created_at <= ${to}
+          and a.type::text in ('cham_soc', 'goi', 'note', 'len_don', 'tai_mua')
+        union all
+        select t.done_by, t.lead_id from care_tasks t
+        where t.project_id = ${projectId} and t.done_by in (${dsUid})
+          and t.done_at >= ${from} and t.done_at <= ${to}
+      ) x group by uid`),
+    demHuyHoan(projectId, from, to, ds),
+    uids.length ? db.select({ id: users.id, role: users.role }).from(users).where(inArray(users.id, uids)) : Promise.resolve([]),
+  ]);
+  const viecMap = new Map(viec.rows.map((r) => [Number(r.uid), r]));
+  const chamMap = new Map(cham.rows.map((r) => [Number(r.uid), Number(r.khach)]));
+  const vtMap = new Map(vt.map((u) => [u.id, u.role as string]));
+  const soMap = new Map(so.cskh.map((s) => [s.id, s]));
+  return ds.map((d) => {
+    const s = soMap.get(d.id);
+    const v = d.userId != null ? viecMap.get(d.userId) : undefined;
+    return {
+      nsId: d.id,
+      ten: d.ten,
+      userId: d.userId,
+      vaiTro: d.userId != null ? (vtMap.get(d.userId) ?? null) : null,
+      nhan: s?.nhan ?? 0,
+      daCham: s?.daCham ?? 0,
+      viecDenHan: Number(v?.den_han ?? 0),
+      viecDungHan: Number(v?.dung_han ?? 0),
+      khachCham: d.userId != null ? (chamMap.get(d.userId) ?? 0) : 0,
+      soDon: s?.soDon ?? 0,
+      doanhThu: s?.doanhThu ?? 0,
+      huyHoan: huy.get(d.id) ?? 0,
+    };
+  });
 }

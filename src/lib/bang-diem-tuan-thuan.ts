@@ -83,3 +83,66 @@ export function xuHuong(nay: number | null, truoc: number | null): "tang" | "gia
   if (nay < truoc) return "giam";
   return "bang";
 }
+
+/* ───────────────────────────── ĐỘI CSKH & RESALE (01/12/2026) ─────────────────────────────
+ * Chủ: "Bảng điểm tuần không chỉ có sale page mà còn có cả CSKH và resale". Đội này làm việc
+ * bằng KHÁCH ĐƯỢC GIAO CHĂM + lịch D3…D60, không bằng thẻ hội thoại → bộ chỉ số riêng, xếp hạng riêng.
+ *
+ * ĐIỂM (0–100): doanh thu 40 (so người cao nhất) · việc D đúng hạn 25 (% việc đến hạn trong tuần
+ * làm xong trước hạn + 1 ngày) · khách đã chăm trong tuần 20 (so người cao nhất) · % khách nhận
+ * trong tuần đã chăm 15. Thành phần KHÔNG có số (không việc đến hạn / không nhận khách) thì bỏ ra,
+ * chia lại theo phần còn lại — không phạt người không được giao. Trừ −2 mỗi đơn huỷ/hoàn (tối đa −10).
+ */
+export type DongDiemCskh = {
+  nsId: number;
+  ten: string;
+  userId: number | null;
+  /** "resale" | "cskh" (CSKH page) | null — vai trò tài khoản, để hiện nhãn. */
+  vaiTro: string | null;
+  /** Khách được giao chăm trong tuần. */
+  nhan: number;
+  /** Trong số đó đã có hoạt động của chính người được giao. */
+  daCham: number;
+  viecDenHan: number;
+  viecDungHan: number;
+  /** Khách khác nhau có hoạt động chăm của người này trong tuần. */
+  khachCham: number;
+  soDon: number;
+  doanhThu: number;
+  huyHoan: number;
+};
+
+export type DongDiemCskhDayDu = DongDiemCskh & {
+  pctDungHan: number | null;
+  pctChamNhan: number | null;
+  giaTriTb: number | null;
+  diem: number;
+};
+
+export function tinhDiemCskh(ds: DongDiemCskh[]): DongDiemCskhDayDu[] {
+  const maxDt = Math.max(0, ...ds.map((d) => d.doanhThu));
+  const maxKc = Math.max(0, ...ds.map((d) => d.khachCham));
+  return ds
+    .map((d) => {
+      const pctDungHan = pct(d.viecDungHan, d.viecDenHan);
+      const pctChamNhan = pct(d.daCham, d.nhan);
+      const phan: [number, number | null][] = [
+        [40, maxDt > 0 ? d.doanhThu / maxDt : null],
+        [25, pctDungHan == null ? null : Math.min(pctDungHan, 100) / 100],
+        [20, maxKc > 0 ? d.khachCham / maxKc : null],
+        [15, pctChamNhan == null ? null : Math.min(pctChamNhan, 100) / 100],
+      ];
+      const co = phan.filter(([, v]) => v != null) as [number, number][];
+      const tongW = co.reduce((t, [w]) => t + w, 0);
+      const goc = tongW > 0 ? (100 * co.reduce((t, [w, v]) => t + w * v, 0)) / tongW : 0;
+      const diem = Math.max(0, Math.min(100, Math.round(goc - Math.min(10, d.huyHoan * 2))));
+      return {
+        ...d,
+        pctDungHan,
+        pctChamNhan,
+        giaTriTb: d.soDon > 0 ? Math.round(d.doanhThu / d.soDon) : null,
+        diem,
+      };
+    })
+    .sort((a, b) => b.diem - a.diem || b.doanhThu - a.doanhThu);
+}

@@ -63,3 +63,41 @@ describe("bảng điểm tuần", () => {
     expect(xuHuong(null, 2)).toBeNull();
   });
 });
+
+import { tinhDiemCskh, type DongDiemCskh } from "@/lib/bang-diem-tuan-thuan";
+
+const c = (o: Partial<DongDiemCskh>): DongDiemCskh => ({
+  nsId: 1,
+  ten: "C",
+  userId: 1,
+  vaiTro: "resale",
+  nhan: 10,
+  daCham: 10,
+  viecDenHan: 20,
+  viecDungHan: 20,
+  khachCham: 30,
+  soDon: 5,
+  doanhThu: 10_000_000,
+  huyHoan: 0,
+  ...o,
+});
+
+describe("bảng điểm tuần — CSKH & resale", () => {
+  it("tốt nhất mọi mặt → 100", () => {
+    expect(tinhDiemCskh([c({})])[0].diem).toBe(100);
+  });
+  it("không có việc đến hạn / không nhận khách thì không bị phạt", () => {
+    const [r] = tinhDiemCskh([c({ viecDenHan: 0, viecDungHan: 0, nhan: 0, daCham: 0 })]);
+    expect(r.pctDungHan).toBeNull();
+    expect(r.diem).toBe(100);
+  });
+  it("đúng hạn 50% mất nửa phần 25 điểm; huỷ/hoàn trừ 2/đơn tối đa 10", () => {
+    expect(tinhDiemCskh([c({ viecDungHan: 10 })])[0].diem).toBe(88);
+    expect(tinhDiemCskh([c({ huyHoan: 9 })])[0].diem).toBe(90);
+  });
+  it("xếp theo điểm, doanh thu so người cao nhất", () => {
+    const r = tinhDiemCskh([c({ nsId: 1, doanhThu: 5_000_000 }), c({ nsId: 2 })]);
+    expect(r.map((x) => x.nsId)).toEqual([2, 1]);
+    expect(r[1].diem).toBe(80);
+  });
+});
