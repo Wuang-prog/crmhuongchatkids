@@ -6,7 +6,7 @@ import { BookOpen, CheckCircle2, LoaderCircle, Play, RotateCcw, Search, Sparkles
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { DO_TUOI_AGENT, NHU_CAU, UOC_MOT_SP_USD } from "@/lib/ai/agent-san-pham-thuan";
+import { DO_TUOI_AGENT, NHU_CAU, UOC_BAN_KEM_USD, UOC_MOT_SP_USD } from "@/lib/ai/agent-san-pham-thuan";
 import type { AgentSanPham, UngVienAgent } from "@/lib/ai/agent-san-pham";
 import { cn } from "@/lib/utils";
 import { chayAgent, luuKichBanAgent } from "./actions";
@@ -25,7 +25,7 @@ const tenTuoi = (m: string) => DO_TUOI_AGENT.find((x) => x[0] === m)?.[1] ?? m;
 const mang = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const chu = (v: unknown) => (typeof v === "string" ? v : "");
 
-export function ChonChay({ projectId, ds, laAdmin }: { projectId: number; ds: UngVienAgent[]; laAdmin: boolean }) {
+export function ChonChay({ projectId, ds, laAdmin, thieuBanKem }: { projectId: number; ds: UngVienAgent[]; laAdmin: boolean; thieuBanKem: number[] }) {
   const router = useRouter();
   const [dang, start] = useTransition();
   const [mo, setMo] = useState(ds.every((d) => d.daCo == null));
@@ -38,6 +38,15 @@ export function ChonChay({ projectId, ds, laAdmin }: { projectId: number; ds: Un
       else n.add(id);
       return n;
     });
+  const themBanKem = () => {
+    if (!window.confirm(`Thêm phần gợi ý mua kèm (upsell) cho ${thieuBanKem.length} kịch bản, ước khoảng ${(thieuBanKem.length * UOC_BAN_KEM_USD).toFixed(1)} USD? Dùng lại phần nghiên cứu + kiến thức đã có, kịch bản được ghép lại và về Chờ duyệt.`)) return;
+    start(async () => {
+      const r = await chayAgent(projectId, thieuBanKem, true);
+      if (!r.ok) return void toast.error(r.loi);
+      toast.success(r.tinNhan ?? "Đã xếp hàng.");
+      router.refresh();
+    });
+  };
   const chay = () => {
     if (!chon.size) return void toast.error("Chọn ít nhất một sản phẩm.");
     if (!window.confirm(`Chạy agent cho ${chon.size} sản phẩm, ước khoảng ${(chon.size * UOC_MOT_SP_USD).toFixed(1)} USD? Dữ liệu gửi Anthropic đã che tên, SĐT, địa chỉ.`)) return;
@@ -60,6 +69,14 @@ export function ChonChay({ projectId, ds, laAdmin }: { projectId: number; ds: Un
           Chạy agent cho {chon.size} sản phẩm (~{(chon.size * UOC_MOT_SP_USD).toFixed(1)} USD)
         </Button>
       </div>
+      {thieuBanKem.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed p-2 text-xs">
+          <span>{thieuBanKem.length} kịch bản chưa có phần gợi ý mua kèm (upsell).</span>
+          <Button size="sm" variant="outline" className="h-7" onClick={themBanKem} disabled={dang}>
+            <Sparkles className="size-3.5" aria-hidden /> Thêm phần bán kèm (~{(thieuBanKem.length * UOC_BAN_KEM_USD).toFixed(1)} USD)
+          </Button>
+        </div>
+      )}
       {mo && (
         <ul className="max-h-96 divide-y overflow-y-auto rounded-lg border">
           {ds.map((d) => (
@@ -78,7 +95,7 @@ export function ChonChay({ projectId, ds, laAdmin }: { projectId: number; ds: Un
       )}
       <p className="text-muted-foreground text-xs">
         Mỗi sản phẩm: agent Nghiên cứu sản phẩm (thông tin đã duyệt, giá, đơn hàng, câu khách hỏi) → agent Kiến thức tư vấn (cách đội đã chốt được đơn,
-        bài kiến thức sức khoẻ đã duyệt) → SIMI ghép kịch bản sale. Dùng kết quả SIMI đã đọc hội thoại ở mục Kịch bản sale AI, không đọc lại.
+        bài kiến thức sức khoẻ đã duyệt) → agent Bán kèm (sản phẩm nên dùng cùng: theo công bố / bài đã duyệt / khách thật mua cùng) → SIMI ghép kịch bản sale. Dùng kết quả SIMI đã đọc hội thoại ở mục Kịch bản sale AI, không đọc lại.
       </p>
     </section>
   );
@@ -142,6 +159,9 @@ function NghienCuu({ a }: { a: AgentSanPham }) {
         </p>
         {!!sl.muaKem?.length && <p className="text-xs">Hay mua kèm: {sl.muaKem.map((m) => `${m.ten} (${m.soDon})`).join(", ")}</p>}
       </Khoi>
+      <Khoi tieuDe="Gợi ý mua kèm (agent bán kèm)">
+        <BanKem v={a.kienThuc.banKem} />
+      </Khoi>
       <Khoi tieuDe="Lưu ý an toàn">
         <DsChu v={n.luuY} />
       </Khoi>
@@ -152,6 +172,31 @@ function NghienCuu({ a }: { a: AgentSanPham }) {
         </div>
       )}
     </div>
+  );
+}
+
+const NHAN_CO_SO: Record<string, string> = { cong_bo: "theo công bố", bai_da_duyet: "theo bài đã duyệt", so_lieu_mua_kem: "khách thật hay mua cùng" };
+
+function BanKem({ v }: { v: unknown }) {
+  const ds = mang(v) as { ten?: string; vaiTro?: string; lyDo?: string; coSo?: string; nguon?: string; khiNao?: string; cauMau?: string; soDonMuaCung?: number }[];
+  if (!ds.length) return <p className="text-muted-foreground text-xs">Chưa có (bấm &ldquo;Thêm phần bán kèm&rdquo; ở trên, hoặc chạy lại agent).</p>;
+  return (
+    <ul className="space-y-1.5">
+      {ds.map((x, i) => (
+        <li key={i}>
+          <b>{x.ten}</b> — {x.vaiTro}
+          <span className="text-muted-foreground text-xs">
+            {" "}
+            ({NHAN_CO_SO[x.coSo ?? ""] ?? x.coSo}
+            {x.nguon ? `: ${x.nguon}` : ""}
+            {x.soDonMuaCung ? ` · ${x.soDonMuaCung} đơn mua cùng/180 ngày` : ""})
+          </span>
+          <p className="text-xs">{x.lyDo}</p>
+          {x.khiNao && <p className="text-muted-foreground text-xs">Khi nào: {x.khiNao}</p>}
+          {x.cauMau && <p className="text-xs italic">“{x.cauMau}”</p>}
+        </li>
+      ))}
+    </ul>
   );
 }
 

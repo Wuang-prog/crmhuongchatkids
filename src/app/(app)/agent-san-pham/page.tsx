@@ -48,7 +48,12 @@ export default async function AgentSanPhamPage() {
             <StatTile icon={Bot} tone="amber" label="Chờ duyệt" count={ds.filter((a) => a.trangThai === "nhap").length} sub={dangChay ? "agent đang chạy…" : "đọc kỹ trước khi duyệt"} />
             <StatTile icon={Bot} tone="amber" label="Đã chi" value={`${daChi.toFixed(2)} USD`} sub={`hạn mức ${HAN_MUC_AGENT_USD} USD · ~${UOC_MOT_SP_USD} USD/sản phẩm`} />
           </div>
-          <ChonChay projectId={project.id} ds={uv} laAdmin={user.role === "admin"} />
+          <ChonChay
+            projectId={project.id}
+            ds={uv}
+            laAdmin={user.role === "admin"}
+            thieuBanKem={ds.filter((a) => ["nhap", "da_duyet"].includes(a.trangThai) && !Array.isArray(a.kienThuc.banKem)).map((a) => a.khoId)}
+          />
         </>
       )}
       <DanhSachAgent projectId={project.id} ds={ds} quanLy={quanLy} laAdmin={user.role === "admin"} />

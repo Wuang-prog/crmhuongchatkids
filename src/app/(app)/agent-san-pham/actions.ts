@@ -11,13 +11,13 @@ type KetQua = { ok: true; tinNhan?: string } | { ok: false; loi: string };
 const DUONG = "/agent-san-pham";
 
 /** Chạy agent cho các sản phẩm đã chọn — tốn tiền API nên CHỈ admin (như Kịch bản sale AI). */
-export async function chayAgent(projectId: number, khoIds: number[]): Promise<KetQua> {
+export async function chayAgent(projectId: number, khoIds: number[], chiBanKem = false): Promise<KetQua> {
   const u = await requireUser();
   if (u.role !== "admin") return { ok: false, loi: "Chỉ admin được chạy agent." };
   const ids = [...new Set((Array.isArray(khoIds) ? khoIds : []).map(Number).filter(Number.isInteger))].slice(0, 40);
-  const r = await xepHangAgent(projectId, ids, u.id);
+  const r = await xepHangAgent(projectId, ids, u.id, chiBanKem === true);
   if (!r.ok) return r;
-  await db.insert(adminAudit).values({ actorUserId: u.id, action: "chay_agent_san_pham", targetType: "project", targetId: projectId, detail: { khoIds: ids } });
+  await db.insert(adminAudit).values({ actorUserId: u.id, action: "chay_agent_san_pham", targetType: "project", targetId: projectId, detail: { khoIds: ids, chiBanKem: chiBanKem === true } });
   revalidatePath(DUONG);
   return { ok: true, tinNhan: `Đã xếp ${r.so} sản phẩm. Agent chạy nền, mỗi sản phẩm khoảng 1–2 phút; trang tự cập nhật.` };
 }

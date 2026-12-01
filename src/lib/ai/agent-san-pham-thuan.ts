@@ -11,6 +11,8 @@ export const MODEL_AGENT = "claude-sonnet-5-5";
 export const HAN_MUC_AGENT_USD = 40;
 /** Ước tính một sản phẩm (3 lượt gọi AI). Đo thật sau lần chạy đầu thì sửa lại. */
 export const UOC_MOT_SP_USD = 0.6;
+/** Chỉ chạy thêm phần bán kèm + ghép lại kịch bản (dùng lại nghiên cứu + kiến thức đã có). */
+export const UOC_BAN_KEM_USD = 0.2;
 /** Tối thiểu hội thoại đã đọc nhắc tới sản phẩm, hoặc đơn 180 ngày, để đáng lập agent. */
 export const TOI_THIEU_HT = 5;
 
