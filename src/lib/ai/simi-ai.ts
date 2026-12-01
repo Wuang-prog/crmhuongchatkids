@@ -8,6 +8,8 @@ import { chuCua, clientClaude } from "@/lib/ai/claude";
 import { chiPhiHoiAi, chonTheSanPham, type TheSanPham } from "@/lib/ai/hoi-ai-thuan";
 import { chayCongCuCrm, congCuChoVaiTro, laCongCuCrm } from "@/lib/ai/cong-cu-crm";
 import { chayDeXuat, congCuDeXuat, laCongCuDeXuat } from "@/lib/ai/de-xuat";
+import { tuVanTheoNhuCau } from "@/lib/ai/agent-san-pham";
+import { DO_TUOI_AGENT, MA_DO_TUOI_AGENT, MA_NHU_CAU, NHU_CAU } from "@/lib/ai/agent-san-pham-thuan";
 import type { DeXuat } from "@/lib/ai/de-xuat-thuan";
 import { HUONG_DAN_CRM } from "@/lib/ai/huong-dan-crm";
 import { homNayVn } from "@/lib/ky-loc";
@@ -51,6 +53,11 @@ SỨC KHOẺ TRẺ EM
 - Không chẩn đoán, không khuyên dùng thay thuốc, không hứa hiệu quả.
 - Bé đang bệnh, đang dùng thuốc, dị ứng, sinh non, hoặc mẹ đang mang thai: khuyên khách hỏi bác sĩ trước khi dùng.
 - Khi soạn câu tư vấn cho thực phẩm bổ sung, dùng cách nói "hỗ trợ", "theo nhà sản xuất" và nhắc: sản phẩm không phải là thuốc, không thay thế thuốc chữa bệnh, hiệu quả tuỳ cơ địa từng bé.
+
+TƯ VẤN THEO NHU CẦU (agent sản phẩm)
+- Khách nêu nhu cầu / tình trạng của bé (biếng ăn, thấp còi, hay ốm, táo bón…) hoặc nhân viên hỏi "nên tư vấn sản phẩm nào", "kịch bản bán X": gọi tu_van_theo_nhu_cau trước. Kết quả là sản phẩm phù hợp nhất kèm KỊCH BẢN SALE ĐÃ DUYỆT (do agent nghiên cứu sản phẩm + agent kiến thức tư vấn soạn, quản lý duyệt).
+- Gợi ý tối đa 2 sản phẩm, nói vì sao hợp, rồi đưa câu tư vấn theo kịch bản (khai thác nhu cầu → giới thiệu → xử lý từ chối → gợi ý mua kèm). Công dụng, liều CHỈ theo noiDungDaDuyet.
+- Không có kết quả: dùng tim_san_pham / tim_kich_ban như thường.
 
 TƯ VẤN BÁN HÀNG
 - Hỏi cách tư vấn, xử lý tình huống, tư vấn theo tuổi, chiều cao, cân nặng: gọi tim_kich_ban trước. Kịch bản đã được duyệt, học từ hội thoại có đơn của đội. Không có kịch bản phù hợp thì nói rõ rồi gợi ý theo nguyên tắc dưới đây.
@@ -116,6 +123,30 @@ const CONG_CU: Anthropic.Beta.BetaToolUnion[] = [
       "Tìm bài kiến thức sức khoẻ trẻ em đã được admin duyệt (tổng hợp từ nguồn y tế uy tín, có tên nguồn): tăng chiều cao, cân nặng, biếng ăn, đề kháng, dinh dưỡng, vi chất theo độ tuổi (ví dụ: 'tăng chiều cao 5 tuổi', 'bé biếng ăn chậm tăng cân', 'đề kháng hay ốm'). Gọi trước khi nói bất kỳ kiến thức sức khoẻ chung nào.",
     strict: true,
     input_schema: { type: "object", properties: TU_KHOA, required: ["tu_khoa"], additionalProperties: false },
+  },
+  {
+    name: "tu_van_theo_nhu_cau",
+    description:
+      "Chọn sản phẩm phù hợp nhu cầu khách + kịch bản sale đã duyệt của từng sản phẩm (agent sản phẩm). Gọi khi khách nêu tình trạng của bé / nhu cầu, hoặc khi cần kịch bản bán một sản phẩm.",
+    strict: true,
+    input_schema: {
+      type: "object",
+      properties: {
+        nhu_cau: {
+          type: "array",
+          items: { type: "string", enum: MA_NHU_CAU },
+          description: `Nhu cầu khách: ${NHU_CAU.map((x) => `${x[0]} = ${x[1]}`).join("; ")}. Mảng rỗng khi chỉ hỏi theo tên sản phẩm.`,
+        },
+        do_tuoi: {
+          type: "string",
+          enum: ["", ...MA_DO_TUOI_AGENT],
+          description: `Tuổi bé: ${DO_TUOI_AGENT.map((x) => `${x[0]} = ${x[1]}`).join("; ")}; "" nếu không rõ.`,
+        },
+        tu_khoa: { type: "string", description: "Tên sản phẩm hoặc từ khoá thêm (có thể trống)" },
+      },
+      required: ["nhu_cau", "do_tuoi", "tu_khoa"],
+      additionalProperties: false,
+    },
   },
   {
     name: "tim_theo_hinh",
@@ -257,6 +288,15 @@ export async function traLoiCoAi(v: {
           ketQua.push({ type: "tool_result", tool_use_id: b.id, content: await ketQuaSucKhoe(tuKhoa) });
         } else if (b.name === "tim_kich_ban" && typeof tuKhoa === "string") {
           ketQua.push({ type: "tool_result", tool_use_id: b.id, content: JSON.stringify(await timKichBan(v.projectId, tuKhoa, 4)) });
+        } else if (b.name === "tu_van_theo_nhu_cau") {
+          const i = (b.input ?? {}) as { nhu_cau?: unknown; do_tuoi?: unknown; tu_khoa?: unknown };
+          const kq = await tuVanTheoNhuCau(v.projectId, {
+            nhuCau: Array.isArray(i.nhu_cau) ? i.nhu_cau.map(String) : [],
+            doTuoi: typeof i.do_tuoi === "string" && i.do_tuoi ? i.do_tuoi : null,
+            tuKhoa: typeof i.tu_khoa === "string" ? i.tu_khoa : "",
+          });
+          spDaTim.push(...(await Promise.all(kq.sanPhamPhuHop.map((x) => timHoSo(v.projectId, x.ten)))).flatMap((h) => h.kho.slice(0, 1).map((m) => m.the)));
+          ketQua.push({ type: "tool_result", tool_use_id: b.id, content: JSON.stringify(kq) });
         } else if (laCongCuCrm(b.name)) {
           let noiDung: string;
           try {

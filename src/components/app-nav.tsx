@@ -202,6 +202,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         // 17/11/2026 — AI soạn kiến thức sức khoẻ trẻ em từ nguồn uy tín, admin duyệt, SIMI dùng (lib/ai/soan-suc-khoe.ts).
         { href: "/kien-thuc-suc-khoe", label: "Kiến thức sức khoẻ", Icon: HeartPulse },
         { href: "/kich-ban-sale", label: "Kịch bản sale AI", Icon: MessageSquareQuote },
+        { href: "/agent-san-pham", label: "Agent sản phẩm", Icon: PackageSearch },
       ],
     },
     {
@@ -299,6 +300,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/ai-tro-ly", label: "Trợ lý AI", Icon: Bot },
         { href: "/kho-kien-thuc", label: "Kho kiến thức AI", Icon: BookOpenCheck },
         { href: "/kich-ban-sale", label: "Kịch bản sale AI", Icon: MessageSquareQuote },
+        { href: "/agent-san-pham", label: "Agent sản phẩm", Icon: PackageSearch },
       ],
     },
     {
@@ -324,6 +326,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         // 01/12/2026 — bản tin SIMI: việc hôm nay + khách nên chăm để tăng doanh thu (lib/simi-goi-y.ts).
         { href: "/tang-doanh-thu", label: "Tăng doanh thu cùng SIMI", Icon: Sparkles },
         { href: "/bao-cao-simi", label: "Báo cáo SIMI", Icon: Bot },
+        { href: "/agent-san-pham", label: "Kịch bản sản phẩm", Icon: PackageSearch },
         { href: "/khach-can-cham", label: "Khách hạng cần chăm", Icon: Crown },
         { href: "/nhat-ky", label: "Nhật ký làm việc", Icon: NotebookPen },
         // 06/10/2026 — tạo đơn cho khách MỚI chưa từng mua (kiểm SĐT trước, rồi mở form lên đơn).
@@ -366,6 +369,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         // 01/12/2026 — bản tin SIMI: việc hôm nay + khách nên chăm để tăng doanh thu (lib/simi-goi-y.ts).
         { href: "/tang-doanh-thu", label: "Tăng doanh thu cùng SIMI", Icon: Sparkles },
         { href: "/bao-cao-simi", label: "Báo cáo SIMI", Icon: Bot },
+        { href: "/agent-san-pham", label: "Kịch bản sản phẩm", Icon: PackageSearch },
         // 01/12/2026 — khách nhắn page đang chờ trả lời / chưa ai nhận (lib/khach-dang-cho.ts).
         { href: "/khach-dang-cho", label: "Khách đang chờ", Icon: MessageCircleWarning },
         { href: "/bang-diem-tuan", label: "Bảng điểm tuần", Icon: Trophy },
@@ -404,6 +408,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         // 01/12/2026 — bản tin SIMI: việc hôm nay + khách nên chăm để tăng doanh thu (lib/simi-goi-y.ts).
         { href: "/tang-doanh-thu", label: "Tăng doanh thu cùng SIMI", Icon: Sparkles },
         { href: "/bao-cao-simi", label: "Báo cáo SIMI", Icon: Bot },
+        { href: "/agent-san-pham", label: "Kịch bản sản phẩm", Icon: PackageSearch },
         // 01/12/2026 — khách nhắn page đang chờ trả lời / chưa ai nhận (lib/khach-dang-cho.ts).
         { href: "/khach-dang-cho", label: "Khách đang chờ", Icon: MessageCircleWarning },
         { href: "/bang-diem-tuan", label: "Bảng điểm tuần", Icon: Trophy },
@@ -499,6 +504,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         // 01/12/2026 — bản tin SIMI: việc hôm nay + khách nên chăm để tăng doanh thu (lib/simi-goi-y.ts).
         { href: "/tang-doanh-thu", label: "Tăng doanh thu cùng SIMI", Icon: Sparkles },
         { href: "/bao-cao-simi", label: "Báo cáo SIMI", Icon: Bot },
+        { href: "/agent-san-pham", label: "Kịch bản sản phẩm", Icon: PackageSearch },
         // 01/12/2026 — khách nhắn page đang chờ trả lời / chưa ai nhận (lib/khach-dang-cho.ts).
         { href: "/khach-dang-cho", label: "Khách đang chờ", Icon: MessageCircleWarning },
         { href: "/bang-diem-tuan", label: "Bảng điểm tuần", Icon: Trophy },
