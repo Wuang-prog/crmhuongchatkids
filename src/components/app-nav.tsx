@@ -153,6 +153,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         // 04/10/2026 — Thưởng: điểm (100 điểm = 100.000₫), nhiệm vụ; admin thưởng + phân tích.
         { href: "/thuong", label: "Thưởng", Icon: Gift },
         { href: "/phat", label: "Phạt", Icon: ShieldAlert },
+        // 01/12/2026 — admin viết thông báo cho nhân viên (đẩy về máy + ghim đầu CRM).
+        { href: "/gui-thong-bao", label: "Gửi thông báo", Icon: Megaphone },
         // Hồ sơ 360 (chủ đưa mẫu 18/09/2026) — nhìn toàn cảnh một khách trước khi gọi.
         { href: "/khach-hang", label: "Thông tin khách hàng", Icon: IdCard },
         // 30/10/2026 — tra khách đã mua một sản phẩm (cũng vào được từ ô tìm trên cùng).
