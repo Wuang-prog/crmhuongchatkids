@@ -12,7 +12,7 @@ export type LoaiThongBao = "tin_moi" | "chia_khach" | "viec_hom_nay" | "hen_goi"
 export const LOAI_THONG_BAO: { khoa: LoaiThongBao; ten: string; moTa: string; chiAdmin?: boolean }[] = [
   { khoa: "tin_moi", ten: "Khách nhắn tin mới", moTa: "Hội thoại bạn phụ trách; đội Page nhận cả tin chưa ai nhận." },
   { khoa: "chia_khach", ten: "Được chia khách mới", moTa: "Khách mới cần gọi, hoặc khách được giao chăm sóc." },
-  { khoa: "viec_hom_nay", ten: "Việc chăm sóc hôm nay", moTa: "Nhắc một lần lúc 8 giờ sáng: số việc chăm D3/D7/D15/D30/D45/D60 cần làm." },
+  { khoa: "viec_hom_nay", ten: "Bản tin sáng của SIMI", moTa: "Bản tin SIMI lúc 8 giờ sáng: việc chăm, khách cần gọi và khách nên chăm để tăng doanh thu." },
   { khoa: "hen_goi", ten: "Hẹn gọi lại tới giờ", moTa: "Đúng giờ hẹn gọi lại / hẹn chăm sóc khách." },
   { khoa: "don_hoan", ten: "Đơn bị huỷ / hoàn", moTa: "Đơn bạn lên bị huỷ hoặc hoàn về." },
   // 23/11/2026 — chủ: đơn lên CRM từ tài khoản khác báo cho admin trên điện thoại + máy tính.

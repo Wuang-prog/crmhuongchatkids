@@ -25,6 +25,7 @@ import {
   LayoutGrid,
   ListChecks,
   Crown,
+  Sparkles,
   Link2,
   Lock,
   Megaphone,
@@ -118,6 +119,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         // 28/09/2026 — chăm sóc sau giao D3/D7/D15/D30/D45/D60 theo từng đơn.
         { href: "/viec-hom-nay", label: "Việc cần làm hôm nay", Icon: ListChecks },
         // 29/11/2026 — khách hạng Bạc+ lâu chưa mua / chưa chăm / sắp lên hạng (lib/nhac-cham-hang.ts).
+        // 01/12/2026 — bản tin SIMI: việc hôm nay + khách nên chăm để tăng doanh thu (lib/simi-goi-y.ts).
+        { href: "/tang-doanh-thu", label: "Tăng doanh thu cùng SIMI", Icon: Sparkles },
         { href: "/khach-can-cham", label: "Khách hạng cần chăm", Icon: Crown },
         { href: "/nhat-ky", label: "Nhật ký làm việc", Icon: NotebookPen },
         { href: "/queue", label: "Hàng chờ", Icon: Inbox },
@@ -226,6 +229,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/my", label: "Việc", Icon: PhoneCall },
         { href: "/viec-hom-nay", label: "Việc cần làm hôm nay", Icon: ListChecks },
         // 29/11/2026 — khách hạng Bạc+ lâu chưa mua / chưa chăm / sắp lên hạng (lib/nhac-cham-hang.ts).
+        // 01/12/2026 — bản tin SIMI: việc hôm nay + khách nên chăm để tăng doanh thu (lib/simi-goi-y.ts).
+        { href: "/tang-doanh-thu", label: "Tăng doanh thu cùng SIMI", Icon: Sparkles },
         { href: "/khach-can-cham", label: "Khách hạng cần chăm", Icon: Crown },
         { href: "/nhat-ky", label: "Nhật ký làm việc", Icon: NotebookPen },
         { href: "/queue", label: "Hàng chờ", Icon: Inbox },
@@ -307,6 +312,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/my", label: "Việc", Icon: PhoneCall },
         { href: "/viec-hom-nay", label: "Việc cần làm hôm nay", Icon: ListChecks },
         // 29/11/2026 — khách hạng Bạc+ lâu chưa mua / chưa chăm / sắp lên hạng (lib/nhac-cham-hang.ts).
+        // 01/12/2026 — bản tin SIMI: việc hôm nay + khách nên chăm để tăng doanh thu (lib/simi-goi-y.ts).
+        { href: "/tang-doanh-thu", label: "Tăng doanh thu cùng SIMI", Icon: Sparkles },
         { href: "/khach-can-cham", label: "Khách hạng cần chăm", Icon: Crown },
         { href: "/nhat-ky", label: "Nhật ký làm việc", Icon: NotebookPen },
         // 06/10/2026 — tạo đơn cho khách MỚI chưa từng mua (kiểm SĐT trước, rồi mở form lên đơn).
@@ -345,6 +352,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         // 05/10/2026 — job chăm chung (HC COS): CSKH làm việc D3…D60 + D0.
         { href: "/viec-hom-nay", label: "Việc cần làm hôm nay", Icon: ListChecks },
         // 29/11/2026 — khách hạng Bạc+ lâu chưa mua / chưa chăm / sắp lên hạng (lib/nhac-cham-hang.ts).
+        // 01/12/2026 — bản tin SIMI: việc hôm nay + khách nên chăm để tăng doanh thu (lib/simi-goi-y.ts).
+        { href: "/tang-doanh-thu", label: "Tăng doanh thu cùng SIMI", Icon: Sparkles },
         { href: "/khach-can-cham", label: "Khách hạng cần chăm", Icon: Crown },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
         // 28/10/2026 — chat trên huongchatkids.vn (lib/web-chat*.ts).
@@ -376,6 +385,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
     {
       items: [
         { href: "/sale-page", label: "Dashboard", Icon: Gauge },
+        // 01/12/2026 — bản tin SIMI: việc hôm nay + khách nên chăm để tăng doanh thu (lib/simi-goi-y.ts).
+        { href: "/tang-doanh-thu", label: "Tăng doanh thu cùng SIMI", Icon: Sparkles },
         { href: "/khach-can-cham", label: "Khách hạng cần chăm", Icon: Crown },
         // 29/11/2026 — số QL/admin chia từ hàng chờ (assigned_to) nằm ở màn Việc.
         { href: "/my", label: "Việc", Icon: PhoneCall },
@@ -464,6 +475,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/dashboard-cskh", label: "Dashboard", Icon: Gauge },
         { href: "/viec-hom-nay", label: "Việc cần làm hôm nay", Icon: ListChecks },
         // 29/11/2026 — khách hạng Bạc+ lâu chưa mua / chưa chăm / sắp lên hạng (lib/nhac-cham-hang.ts).
+        // 01/12/2026 — bản tin SIMI: việc hôm nay + khách nên chăm để tăng doanh thu (lib/simi-goi-y.ts).
+        { href: "/tang-doanh-thu", label: "Tăng doanh thu cùng SIMI", Icon: Sparkles },
         { href: "/khach-can-cham", label: "Khách hạng cần chăm", Icon: Crown },
         { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
         { href: "/don-hoan-huy", label: "Đơn hoàn / huỷ", Icon: PackageX },
