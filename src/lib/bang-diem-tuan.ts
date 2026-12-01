@@ -135,13 +135,14 @@ export async function bangDiemCskhTuan(projectId: number, from: Date, to: Date):
           and t.done_at >= ${from} and t.done_at <= ${to}
       ) x group by uid`),
     demHuyHoan(projectId, from, to, ds),
-    uids.length ? db.select({ id: users.id, role: users.role }).from(users).where(inArray(users.id, uids)) : Promise.resolve([]),
+    uids.length ? db.select({ id: users.id, role: users.role, active: users.active }).from(users).where(inArray(users.id, uids)) : Promise.resolve([]),
   ]);
   const viecMap = new Map(viec.rows.map((r) => [Number(r.uid), r]));
   const chamMap = new Map(cham.rows.map((r) => [Number(r.uid), Number(r.khach)]));
   const vtMap = new Map(vt.map((u) => [u.id, u.role as string]));
+  const khoa = new Set(vt.filter((u) => !u.active).map((u) => u.id));
   const soMap = new Map(so.cskh.map((s) => [s.id, s]));
-  return ds.map((d) => {
+  const dong = ds.map((d) => {
     const s = soMap.get(d.id);
     const v = d.userId != null ? viecMap.get(d.userId) : undefined;
     return {
@@ -159,4 +160,9 @@ export async function bangDiemCskhTuan(projectId: number, from: Date, to: Date):
       huyHoan: huy.get(d.id) ?? 0,
     };
   });
+  // Tài khoản đã khoá, hoặc cả tuần không có gì (không nhận, không chăm, không đơn, không việc đến hạn) → bỏ dòng:
+  // bảng nhân sự còn nhiều người cũ (đo 01/12: 9/15 dòng nhóm cskh toàn số 0).
+  return dong.filter(
+    (d) => !(d.userId != null && khoa.has(d.userId)) && d.nhan + d.khachCham + d.soDon + d.viecDenHan + d.huyHoan > 0,
+  );
 }
