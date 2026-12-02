@@ -87,7 +87,7 @@ export async function POST(req: NextRequest) {
             columns: { id: true },
           })
         : undefined;
-      const tinMoi = ht ? await keoTinZaloCuaHoiThoai(ht.id, 5) : 0;
+      const tinMoi = ht ? await keoTinZaloCuaHoiThoai(ht.id, 10) : 0;
       const daBao = tuKhach ? await guiTinMoiNgay() : 0;
       console.log(`[webhook zalo] ${tk.ten}: ${su} · ${Date.now() - t0}ms · +${tinMoi} tin · báo ${daBao} máy`);
     } catch (e) {
