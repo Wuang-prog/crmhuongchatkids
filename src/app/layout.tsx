@@ -3,6 +3,7 @@ import { Be_Vietnam_Pro, IBM_Plex_Mono, Inter } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
 import { cn } from "@/lib/utils";
+import { MA_XAC_THUC_ZALO, TEN_META_ZALO } from "@/lib/xac-thuc-zalo";
 
 // Cobalt gốc dùng Space Grotesk + JetBrains Mono — không có subset vietnamese,
 // thay bằng bộ tương đương có đủ dấu tiếng Việt.
@@ -28,6 +29,8 @@ export const metadata: Metadata = {
     icon: "/icons/icon-192.png",
     apple: "/icons/apple-touch-icon.png",
   },
+  // Xác thực tên miền với Zalo (lib/xac-thuc-zalo.ts).
+  other: { [TEN_META_ZALO]: MA_XAC_THUC_ZALO },
 };
 
 export const viewport: Viewport = {

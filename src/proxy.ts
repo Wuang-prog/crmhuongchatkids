@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { SESSION_COOKIE, verifySession } from "@/lib/session";
+import { trangGocXacThucZalo } from "@/lib/xac-thuc-zalo";
 
 /**
  * Chặn toàn bộ route trừ /login và /api/webhook/* (đã loại ở matcher).
@@ -13,6 +14,10 @@ export default async function proxy(req: NextRequest) {
   if (!session) {
     if (req.nextUrl.pathname.startsWith("/api/")) {
       return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+    }
+    // Trang gốc cho người chưa đăng nhập: trả 200 kèm thẻ xác thực tên miền Zalo (lib/xac-thuc-zalo.ts).
+    if (req.nextUrl.pathname === "/" && (req.method === "GET" || req.method === "HEAD")) {
+      return new NextResponse(trangGocXacThucZalo(), { headers: { "content-type": "text/html; charset=utf-8" } });
     }
     const loginUrl = new URL("/login", req.url);
     // Nhớ đích để login xong quay lại (deep-link Zalo). Chỉ path nội bộ.
