@@ -17,6 +17,7 @@ import {
   FileUp,
   Filter,
   HandCoins,
+  BookUser,
   HeartHandshake,
   IdCard,
   PackageSearch,
@@ -152,6 +153,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
         { href: "/don-hoan-huy", label: "Đơn hoàn / huỷ", Icon: PackageX },
         { href: "/resale", label: "Chăm sóc", Icon: HeartHandshake },
+        { href: "/khach-duoc-chia", label: "Khách được chia", Icon: BookUser },
         // 04/10/2026 — Thưởng: điểm (100 điểm = 100.000₫), nhiệm vụ; admin thưởng + phân tích.
         { href: "/thuong", label: "Thưởng", Icon: Gift },
         { href: "/phat", label: "Phạt", Icon: ShieldAlert },
@@ -269,6 +271,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
         { href: "/don-hoan-huy", label: "Đơn hoàn / huỷ", Icon: PackageX },
         { href: "/resale", label: "Chăm sóc", Icon: HeartHandshake },
+        { href: "/khach-duoc-chia", label: "Khách được chia", Icon: BookUser },
         // 04/10/2026 — Thưởng: điểm (100 điểm = 100.000₫), nhiệm vụ; admin thưởng + phân tích.
         { href: "/thuong", label: "Thưởng", Icon: Gift },
         { href: "/phat", label: "Phạt", Icon: ShieldAlert },
@@ -367,6 +370,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/dashboard-cskh", label: "Dashboard", Icon: Gauge },
         // 29/11/2026 — số QL/admin chia từ hàng chờ (assigned_to) nằm ở màn Việc.
         { href: "/my", label: "Việc", Icon: PhoneCall },
+        { href: "/khach-duoc-chia", label: "Khách được chia", Icon: BookUser },
         // 05/10/2026 — job chăm chung (HC COS): CSKH làm việc D3…D60 + D0.
         { href: "/viec-hom-nay", label: "Việc cần làm hôm nay", Icon: ListChecks },
         // 29/11/2026 — khách hạng Bạc+ lâu chưa mua / chưa chăm / sắp lên hạng (lib/nhac-cham-hang.ts).
@@ -517,6 +521,7 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/don-hoan-huy", label: "Đơn hoàn / huỷ", Icon: PackageX },
         { href: "/nhat-ky", label: "Nhật ký làm việc", Icon: NotebookPen },
         { href: "/my", label: "Chăm sóc", Icon: HeartHandshake },
+        { href: "/khach-duoc-chia", label: "Khách được chia", Icon: BookUser },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
         // 06/10/2026 — tạo đơn cho khách MỚI chưa từng mua (kiểm SĐT trước, rồi mở form lên đơn).
         { href: "/tao-don", label: "Tạo đơn hàng", Icon: FilePlus2 },
