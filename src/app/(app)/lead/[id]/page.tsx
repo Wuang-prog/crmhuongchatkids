@@ -3,6 +3,7 @@ import { SimiTuVanKhach } from "@/components/simi-tu-van-khach";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { and, desc, eq, ne, sql } from "drizzle-orm";
+import { xemZaloOA } from "@/lib/quyen-zalo-oa";
 import {
   IdCard,
   MapPin,
@@ -270,7 +271,13 @@ export default async function LeadDetailPage({
       channelAccounts,
       eq(channelAccounts.id, conversations.channelAccountId),
     )
-    .where(eq(conversations.leadId, lead.id))
+    .where(
+      and(
+        eq(conversations.leadId, lead.id),
+        // Hội thoại Zalo OA chỉ người có quyền Zalo OA thấy (02/12/2026, lib/quyen-zalo-oa.ts).
+        (await xemZaloOA(user)) ? undefined : ne(channelAccounts.kenh, "zalo_oa"),
+      ),
+    )
     .orderBy(desc(conversations.tinCuoiAt))
     .limit(10);
 

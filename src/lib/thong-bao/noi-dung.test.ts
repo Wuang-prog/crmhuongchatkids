@@ -15,6 +15,7 @@ describe("nội dung thông báo", () => {
     expect(t.tieuDe).toBe("Hoài Thu · Hương Chất Kids");
     expect(t.noiDung).toBe("mẹ ơi bé uống sao");
     expect(t.url).toBe("/hop-thu?c=7");
+    expect(tbTinMoi({ id: 7, khachTen: "A", tinCuoi: "x", page: null, zalo: true }).url).toBe("/zalo-oa?c=7");
     expect(t.tag).toBe("tin-7");
   });
   it("chia khách: 1 khách mở hồ sơ, nhiều khách gộp", () => {

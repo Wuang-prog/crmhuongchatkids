@@ -137,8 +137,21 @@ async function quetTinMoi(tuMoc: Date, den: Date) {
     page: string | null;
     nhieu_page: boolean;
     nguoi_nhan: number[] | null;
+    la_zalo: boolean;
   }>(sql`
-    with doi_page as (
+    with doi_zalo as (
+      -- Zalo OA (02/12/2026, lib/quyen-zalo-oa.ts): chỉ người admin cho xem (thành viên job) + admin.
+      select pm.project_id, u.id as user_id
+      from users u join project_members pm on pm.user_id = u.id
+      where u.active and u.xem_zalo_oa and u.role not in ('ke_toan', 'kho')
+      union
+      select p.id, u.id from users u cross join projects p where u.active and u.role = 'admin'
+    ),
+    duoc_zalo as (
+      select u.id from users u
+      where u.active and (u.role = 'admin' or (u.xem_zalo_oa and u.role not in ('ke_toan', 'kho')))
+    ),
+    doi_page as (
       select pm.project_id, u.id as user_id
       from users u
       join project_members pm on pm.user_id = u.id
@@ -152,7 +165,12 @@ async function quetTinMoi(tuMoc: Date, den: Date) {
            c.so_tin_chua_doc as so_tin, ca.ten as page,
            (select count(*) from channel_accounts x
              where x.project_id = c.project_id and x.active) > 1 as nhieu_page,
+           coalesce(ca.kenh::text = 'zalo_oa', false) as la_zalo,
            case
+             when ca.kenh::text = 'zalo_oa' and c.assigned_to is not null then
+               (select array_agg(d.id) from duoc_zalo d where d.id = c.assigned_to)
+             when ca.kenh::text = 'zalo_oa' then
+               (select array_agg(z.user_id) from doi_zalo z where z.project_id = c.project_id)
              when c.assigned_to is not null then
                (select array_agg(d.id) from duoc_vao d where d.id = c.assigned_to)
              else
@@ -188,6 +206,7 @@ async function quetTinMoi(tuMoc: Date, den: Date) {
               tinCuoi: h.tin_cuoi,
               page: h.nhieu_page ? h.page : null,
               soTin: h.so_tin,
+              zalo: h.la_zalo,
             }),
             soChuaDoc,
           },

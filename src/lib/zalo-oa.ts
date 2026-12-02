@@ -213,7 +213,8 @@ export type HoiThoaiZalo = {
 /**
  * Danh sách hội thoại gần nhất của OA.
  *
- * Zalo trả `src`: 0 = tin do NGƯỜI DÙNG gửi, 1 = tin do OA gửi. Đây chính là thứ cần để
+ * Zalo trả `src`: 1 = tin do NGƯỜI DÙNG (khách) gửi, 0 = tin do OA gửi. (Sửa 02/12/2026: bản đầu đọc ngược — tin
+ * khách "Test" hiện thành tin shop và không báo ai; đo trên OA thật.) Đây chính là thứ cần để
  * biết ai đang chờ ai (xem cột `tin_cuoi_tu_khach`).
  */
 export async function layHoiThoaiGanDay(
@@ -238,7 +239,7 @@ export async function layHoiThoaiGanDay(
         khachTen: String(c.from_display_name ?? c.display_name ?? "Khách Zalo"),
         tinCuoi: c.message ? String(c.message).slice(0, 500) : null,
         tinCuoiAt: c.time ? new Date(Number(c.time)) : null,
-        tinCuoiTuKhach: src == null ? null : Number(src) === 0,
+        tinCuoiTuKhach: src == null ? null : Number(src) === 1,
       };
     }),
   };
@@ -271,7 +272,7 @@ export async function layTinCuaKhach(
       .filter((m) => m.message_id)
       .map((m) => ({
         id: String(m.message_id),
-        tuKhach: Number(m.src ?? 0) === 0,
+        tuKhach: Number(m.src) === 1,
         noiDung: m.message ? String(m.message) : null,
         guiLuc: new Date(Number(m.time ?? Date.now())),
       })),

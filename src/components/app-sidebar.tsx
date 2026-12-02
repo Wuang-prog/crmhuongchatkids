@@ -15,6 +15,8 @@ export type SidebarUser = {
   role: string;
   /** Đội TLsale — ẩn Hộp thư page (28/09/2026, lib/pham-vi-don.ts `xemHopThu`). */
   anHopThu?: boolean;
+  /** Được vào mục Zalo OA (lib/quyen-zalo-oa.ts). */
+  xemZalo?: boolean;
   /** Chức danh NS / PS / LS tháng này (18/11/2026) — chỉ đội bán, null = không có. */
   chucDanh?: { ma: string; doanhThu: number } | null;
   /** Ảnh đại diện (18/11/2026, lib/anh-dai-dien-nv.ts) — null = chữ cái đầu. */
@@ -110,6 +112,7 @@ export function SidebarContent({
           <AppNav
             role={user.role}
             anHopThu={user.anHopThu}
+            xemZalo={user.xemZalo}
             menuAn={user.menuAn}
             badges={badges}
             onNavigate={onNavigate}

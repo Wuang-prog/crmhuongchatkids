@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { conversations, tinNhanNhanh } from "@/db/schema";
 import { jsonError, requireApiUser } from "@/lib/api";
-import { xemHopThu } from "@/lib/pham-vi-don";
+import { vaoHoiThoai, vaoHopThuNaoDo } from "@/lib/quyen-zalo-oa";
 import { getProjectRole } from "@/lib/scope";
 import { guiAnhPancake } from "@/lib/hop-thu-pancake";
 import { layAnhGanDay, quenAnhGanDay } from "@/lib/anh-gan-day";
@@ -15,10 +15,10 @@ const TOI_DA_ANH = 10;
 const TOI_DA_BYTE = 10 * 1024 * 1024;
 
 export async function POST(req: NextRequest) {
-  const { user, error } = await requireApiUser("admin", "ql", "resale", "cskh", "sale_page", "marketing");
+  const { user, error } = await requireApiUser("admin", "ql", "resale", "cskh", "sale_page", "marketing", "sale");
   if (error) return error;
   // Đội TLsale (Telesale + resale không khai nguồn CSKH) không vào hộp thư page (28/09/2026).
-  if (!(await xemHopThu(user))) return jsonError(403, "khong_du_quyen");
+  if (!(await vaoHopThuNaoDo(user))) return jsonError(403, "khong_du_quyen");
 
   const fd = await req.formData().catch(() => null);
   if (!fd) return jsonError(400, "thieu_du_lieu");
@@ -32,6 +32,8 @@ export async function POST(req: NextRequest) {
   if (tep.some((f) => !f.type.startsWith("image/"))) return jsonError(400, "chi_gui_anh");
   if (tep.some((f) => f.size > TOI_DA_BYTE)) return jsonError(400, "anh_qua_lon");
 
+  // Hội thoại Zalo OA → quyền Zalo OA; page → quyền hộp thư (lib/quyen-zalo-oa.ts).
+  if (!(await vaoHoiThoai(user, conversationId))) return jsonError(403, "khong_du_quyen");
   const ht = await db.query.conversations.findFirst({
     where: eq(conversations.id, conversationId),
   });

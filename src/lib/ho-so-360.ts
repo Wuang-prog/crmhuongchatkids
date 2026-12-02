@@ -1,5 +1,6 @@
 import "server-only";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { xemZaloOA } from "@/lib/quyen-zalo-oa";
 import { db } from "@/db";
 import {
   careTasks,
@@ -156,6 +157,8 @@ export async function docHoSo360(
   const nguoiCham = laNguoiCham(nguoiXem, l);
   // Telesale: không xem hội thoại page; khách từ page thì chỉ lấy SĐT (lib/pham-vi-don).
   const coHopThu = await xemHopThu(nguoiXem);
+  // Hội thoại Zalo OA chỉ người có quyền Zalo OA thấy (02/12/2026, lib/quyen-zalo-oa.ts).
+  const coZalo = await xemZaloOA(nguoiXem);
   const chiSdt = await chiSdtVoiKhach(nguoiXem, l);
   // MỌI HỒ SƠ CÙNG KHÁCH (07/10/2026 — chủ: "khách đã mua hàng của tôi rồi nhưng chỉ hiện địa chỉ
   // và sđt, không có lịch sử mua"): cùng 9 số cuối SĐT trong job. Đơn / tái mua / thống kê gộp hết.
@@ -192,7 +195,7 @@ export async function docHoSo360(
         })
         .from(conversations)
         .innerJoin(channelAccounts, eq(channelAccounts.id, conversations.channelAccountId))
-        .where(eq(conversations.leadId, l.id))
+        .where(and(eq(conversations.leadId, l.id), coZalo ? undefined : ne(channelAccounts.kenh, "zalo_oa")))
         .orderBy(desc(conversations.tinCuoiAt))
         .limit(10),
       // Đếm hoạt động NGƯỜI làm + mốc đầu tiên của gọi / chăm sóc.

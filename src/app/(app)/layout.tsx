@@ -15,6 +15,7 @@ import { ApDungGiaoDien } from "@/components/giao-dien-dialog";
 import { HoiAiNut } from "@/components/hoi-ai-nut";
 import { cauHinhHoiAi, duocHoiAi } from "@/lib/ai/hoi-ai";
 import { xemHopThu } from "@/lib/pham-vi-don";
+import { xemZaloOA } from "@/lib/quyen-zalo-oa";
 import { getMemberProjectIds } from "@/lib/api";
 import { getSelectedProject } from "@/lib/scope";
 import { khongTuHopThuCond } from "@/lib/nguon-inbox";
@@ -35,15 +36,16 @@ export default async function AppLayout({
   const { projects, project } = await getSelectedProject(user);
 
   // Đội TLsale (Telesale + resale không khai nguồn CSKH) không vào hộp thư page.
-  const [anHopThu, dsHangTv, chAi, chucDanh] = await Promise.all([
+  const [anHopThu, dsHangTv, chAi, chucDanh, xemZalo] = await Promise.all([
     xemHopThu(user).then((x) => !x),
     layDsHangTv(),
     cauHinhHoiAi(),
     // Chức danh NS / PS / LS theo doanh thu tháng trước (18/11/2026, lib/chuc-danh.ts) — lỗi thì thôi không hiện.
     chucDanhCuaToi(user).catch(() => null),
+    xemZaloOA(user).catch(() => false),
   ]);
   const hienHoiAi = duocHoiAi(user, chAi.nguoi) && project != null;
-  const sidebarUser = { displayName: user.displayName, role: user.role, anHopThu, chucDanh, anh: linkAnhNv(user.id, user.anhDaiDienLuc), menuAn: user.menuAn ?? [] };
+  const sidebarUser = { displayName: user.displayName, role: user.role, anHopThu, xemZalo, chucDanh, anh: linkAnhNv(user.id, user.anhDaiDienLuc), menuAn: user.menuAn ?? [] };
   const sidebarProjects = projects.map((p) => ({ id: p.id, name: p.name }));
   const selectedProjectId = project?.id ?? null;
 

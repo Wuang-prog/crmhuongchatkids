@@ -186,13 +186,16 @@ export async function keoTinZaloCuaHoiThoai(
         guiLuc: m.guiLuc,
       })),
     )
-    .onConflictDoNothing({
+    .onConflictDoUpdate({
       target: conversationMessages.externalId,
       // Chỉ số UNIQUE là PARTIAL — phải khai đúng vị ngữ, nếu không Postgres từ chối
       // CẢ MẺ (đúng lỗi đã dính bên Facebook 26/08/2026).
-      where: sql`${conversationMessages.externalId} is not null`,
+      targetWhere: sql`${conversationMessages.externalId} is not null`,
+      // Chiều tin theo Zalo là chuẩn — tự sửa tin đã lưu sai chiều (lỗi đọc `src` ngược, sửa 02/12/2026).
+      set: { tuKhach: sql`excluded.tu_khach` },
+      setWhere: sql`${conversationMessages.tuKhach} is distinct from excluded.tu_khach`,
     })
-    .returning({ id: conversationMessages.id });
+    .returning({ id: conversationMessages.id, moi: sql<boolean>`(xmax = 0)` });
 
   const moiNhat = r.ds[0];
   if (moiNhat) {
@@ -204,7 +207,7 @@ export async function keoTinZaloCuaHoiThoai(
       })
       .where(eq(conversations.id, conversationId));
   }
-  return them.length;
+  return them.filter((x) => x.moi).length;
 }
 
 /** Kéo cho mọi OA Zalo đang bật — cron gọi cùng lượt với Facebook. */

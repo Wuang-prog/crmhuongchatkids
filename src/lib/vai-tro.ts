@@ -103,6 +103,8 @@ export const TRANG_VAN_PHONG: Record<VaiTroVanPhong, string[]> = {
     "/hop-thu",
     "/api/hop-thu",
     "/api/fb/reply",
+    // 02/12/2026 — mục Zalo OA (chỉ khi admin bật quyền, lib/quyen-zalo-oa.ts).
+    "/zalo-oa",
     "/api/nhanh/locations",
     "/api/nhanh/dia-gioi-v2",
     "/api/nhanh/tai-khoan",

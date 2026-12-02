@@ -61,6 +61,7 @@ import {
   ShieldAlert,
   Wallet,
   Warehouse,
+  MessageCircle,
   MessageCircleMore,
   GitCompareArrows,
   HeartPulse,
@@ -76,6 +77,7 @@ import { cn } from "@/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 type NavItem = { href: string; label: string; Icon: LucideIcon };
+const MUC_ZALO: NavItem = { href: "/zalo-oa", label: "Zalo OA", Icon: MessageCircle };
 /** `thuGon`: nhóm gấp lại mặc định (bấm tiêu đề để mở) — cho các màn dùng thưa. */
 type NavGroup = { title?: string; items: NavItem[]; thuGon?: boolean };
 
@@ -559,6 +561,7 @@ export function navItemCount(role: string): number {
 export function AppNav({
   role,
   anHopThu = false,
+  xemZalo = false,
   menuAn,
   badges,
   onNavigate,
@@ -567,6 +570,8 @@ export function AppNav({
   role: string;
   /** Đội TLsale (Telesale + resale) không vào hộp thư page — bỏ mục Hộp thư. */
   anHopThu?: boolean;
+  /** Được vào mục Zalo OA (02/12/2026, lib/quyen-zalo-oa.ts) — thêm tab ngay sau Hộp thư. */
+  xemZalo?: boolean;
   /** Tab người này tự ẩn (24/11/2026) — chỉ giao diện, trang vẫn vào được bằng link / Ctrl+K. */
   menuAn?: string[];
   badges?: NavBadges;
@@ -583,11 +588,19 @@ export function AppNav({
   const [an, setAn] = useState<Set<string>>(() => new Set(menuAn ?? []));
   const [sua, setSua] = useState(false);
   const [dangLuu, batDauLuu] = useTransition();
-  const nhomDu = (NAV_BY_ROLE[role] ?? [])
-    .map((g) => ({
-      ...g,
-      items: anHopThu ? g.items.filter((i) => i.href !== "/hop-thu") : g.items,
-    }))
+  const nhomGoc = NAV_BY_ROLE[role] ?? [];
+  const coHopThu = nhomGoc.some((g) => g.items.some((i) => i.href === "/hop-thu"));
+  const nhomDu = nhomGoc
+    .map((g, gi) => {
+      // Tab Zalo OA: ngay sau Hộp thư; vai trò không có Hộp thư thì cuối nhóm đầu.
+      const coZalo = xemZalo && (coHopThu ? g.items.some((i) => i.href === "/hop-thu") : gi === 0);
+      const items = coZalo
+        ? coHopThu
+          ? g.items.flatMap((i) => (i.href === "/hop-thu" ? [i, MUC_ZALO] : [i]))
+          : [...g.items, MUC_ZALO]
+        : g.items;
+      return { ...g, items: anHopThu ? items.filter((i) => i.href !== "/hop-thu") : items };
+    })
     .filter((g) => g.items.length > 0);
   // Đang sửa: bày ĐỦ tab (tab ẩn mờ đi, bấm để hiện lại). Bình thường: bỏ tab đã ẩn.
   const groups = sua

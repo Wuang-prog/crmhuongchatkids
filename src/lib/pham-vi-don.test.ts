@@ -169,14 +169,18 @@ describe("tách nguồn Telesale / Page", () => {
   it("tên tài khoản chung Telesale khớp chuẩn hoá", () => {
     expect(mod.TEN_NHANH_TELESALE).toBe("telesale");
   });
-  it("mọi API hộp thư không nhận role sale", () => {
+  it("Telesale vào API hộp thư CHỈ qua quyền Zalo OA (02/12/2026)", () => {
     const goc = join(process.cwd(), "src/app/api");
     for (const p of [
       "hop-thu/anh-gan-day", "hop-thu/cap-nhat", "hop-thu/gan-lead", "hop-thu/ghi-chu",
       "hop-thu/ghim", "hop-thu/goi-y", "hop-thu/gui-anh", "hop-thu/moi", "fb/reply",
     ]) {
       const src = readFileSync(join(goc, p, "route.ts"), "utf8");
-      expect(src, p).not.toMatch(/requireApiUser\([^)]*"sale"/);
+      // Role sale qua được requireApiUser (cho người admin bật Zalo OA), cổng thật là vaoHopThuNaoDo (page: xemHopThu
+      // chặn Telesale) + vaoHoiThoai theo kênh của hội thoại (lib/quyen-zalo-oa.ts).
+      expect(src, p).toContain("vaoHopThuNaoDo(user)");
+      expect(src, p).not.toContain("xemHopThu(user)");
+      if (p !== "hop-thu/moi") expect(src, p).toContain("vaoHoiThoai(user, conversationId)");
     }
   });
   it("doanh số của tôi luôn là luật cá nhân (không cộng đơn chung Telesale)", () => {

@@ -105,6 +105,8 @@ export const users = pgTable("users", {
   anhDaiDienLuc: timestamp("anh_dai_dien_luc", { withTimezone: true }),
   /** Tab thanh bên người này tự ẩn (migration 0120, components/app-nav.tsx) — chỉ giao diện, không đổi quyền. */
   menuAn: jsonb("menu_an").$type<string[]>(),
+  /** Được xem mục Zalo OA (migration 0132, lib/quyen-zalo-oa.ts) — admin luôn xem được. */
+  xemZaloOa: boolean("xem_zalo_oa").notNull().default(false),
 });
 
 // VAI TRÒ TRONG TỪNG JOB (23/08/2026).

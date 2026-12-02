@@ -65,12 +65,14 @@ export function tbTinMoi(h: {
   tinCuoi: string | null;
   page: string | null;
   soTin?: number | null;
+  /** Hội thoại Zalo OA → mở mục /zalo-oa (02/12/2026). */
+  zalo?: boolean;
 }): NoiDungThongBao {
   const so = h.soTin && h.soTin > 1 ? `(${h.soTin > 99 ? "99+" : h.soTin}) ` : "";
   return {
     tieuDe: `${cat(h.khachTen, 40) || "Khách"}${h.page ? ` · ${cat(h.page, 28)}` : ""}`,
     noiDung: so + cat(moTaTin(h.tinCuoi), 150),
-    url: `/hop-thu?c=${h.id}`,
+    url: `${h.zalo ? "/zalo-oa" : "/hop-thu"}?c=${h.id}`,
     tag: `tin-${h.id}`,
   };
 }
