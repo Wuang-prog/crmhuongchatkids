@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { AlarmClock, ShoppingCart, StickyNote } from "lucide-react";
+import { AlarmClock, ShoppingCart } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 
@@ -79,27 +79,19 @@ export function NganKhachDienThoai({
   );
 }
 
-/** Nút đầu khung chat trên điện thoại: Lên đơn (mở ngăn ở tab Tạo đơn) + ghi chú. */
+/** Nút đầu khung chat trên điện thoại: Lên đơn (mở ngăn ở tab Tạo đơn). Ghi chú nằm trong ngăn (tab Thông tin) — bỏ
+ *  nút riêng cho tên khách đủ chỗ. */
 export function NutNganDienThoai({ coLead, className }: { coLead: boolean; className?: string }) {
   return (
     <span className={cn("flex shrink-0 items-center gap-1 md:hidden", className)}>
       <button
         type="button"
         onClick={() => moNganKhach(coLead ? { tab: "tao-don" } : { tab: "thong-tin", muc: "ho-so-khach" })}
-        className="bg-primary text-primary-foreground inline-flex h-8 items-center gap-1 rounded-md px-2.5 text-xs font-semibold"
+        className="bg-primary text-primary-foreground inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs font-semibold"
         title="Lên đơn / hẹn gọi"
       >
         <ShoppingCart className="size-4" aria-hidden />
         Lên đơn
-      </button>
-      <button
-        type="button"
-        onClick={() => moNganKhach({ tab: "thong-tin", muc: "ghi-chu" })}
-        aria-label="Ghi chú nội bộ"
-        title="Ghi chú nội bộ"
-        className="text-muted-foreground hover:text-foreground hover:bg-muted flex size-8 items-center justify-center rounded-md"
-      >
-        <StickyNote className="size-5" aria-hidden />
       </button>
     </span>
   );
