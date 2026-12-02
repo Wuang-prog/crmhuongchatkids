@@ -8,6 +8,8 @@ import { jsonError, requireApiUser } from "@/lib/api";
 import { vaoHoiThoai, vaoHopThuNaoDo } from "@/lib/quyen-zalo-oa";
 import { getProjectRole } from "@/lib/scope";
 import { guiAnhPancake } from "@/lib/hop-thu-pancake";
+import { guiAnhZalo } from "@/lib/hop-thu-zalo";
+import { laHoiThoaiZalo } from "@/lib/quyen-zalo-oa";
 import { layAnhGanDay, quenAnhGanDay } from "@/lib/anh-gan-day";
 
 // 10 ảnh — mẫu tin nhanh có tới 9 ảnh (fb.xanh), gửi một lượt như Pancake.
@@ -69,7 +71,10 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const kq = await guiAnhPancake(conversationId, tep);
+  // Zalo OA (02/12/2026): tải lên Zalo + tin tư vấn dạng ảnh (lib/hop-thu-zalo.ts).
+  const kq = (await laHoiThoaiZalo(conversationId))
+    ? await guiAnhZalo(conversationId, tep, user.id)
+    : await guiAnhPancake(conversationId, tep);
   if (!kq.ok) return jsonError(400, kq.loi);
   quenAnhGanDay(ht.projectId);
   return NextResponse.json({ ok: true });

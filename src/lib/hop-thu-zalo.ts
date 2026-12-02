@@ -8,10 +8,13 @@ import {
 } from "@/db/schema";
 import { decryptSecret, encryptSecret } from "@/lib/crypto";
 import {
+  ANH_ZALO_TOI_DA,
+  guiAnhZaloApi,
   guiTinZalo,
   lamMoiToken,
   layHoiThoaiGanDay,
   layTinCuaKhach,
+  taiAnhLenZalo,
 } from "@/lib/zalo-oa";
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -280,5 +283,63 @@ export async function traLoiZalo(
     })
     .where(eq(conversations.id, conversationId));
 
+  return { ok: true };
+}
+
+/**
+ * Gửi ảnh từ CRM cho khách Zalo (02/12/2026). Ảnh được nén về JPEG ≤ 1MB (giới hạn của Zalo), gửi lần lượt từng ảnh
+ * đúng thứ tự, rồi kéo lại 10 tin gần nhất để ảnh vừa gửi hiện trong khung chat bằng link ảnh của Zalo.
+ */
+export async function guiAnhZalo(
+  conversationId: number,
+  tep: File[],
+  userId: number,
+): Promise<{ ok: true } | { ok: false; loi: string }> {
+  const ht = await db.query.conversations.findFirst({ where: eq(conversations.id, conversationId) });
+  if (!ht?.khachExternalId) return { ok: false, loi: "khong_biet_nguoi_nhan" };
+  const tk = await db.query.channelAccounts.findFirst({ where: eq(channelAccounts.id, ht.channelAccountId) });
+  if (!tk || tk.kenh !== "zalo_oa") return { ok: false, loi: "khong_thay_oa" };
+  const t = await tokenConHan(tk);
+  if ("loi" in t) return { ok: false, loi: t.loi };
+
+  const sharp = (await import("sharp")).default;
+  for (const [i, f] of tep.entries()) {
+    let buf: Buffer | null = null;
+    // Nén dần tới khi ≤ 1MB: cạnh dài 2048 → 1600 → 1280, chất lượng 85 → 70.
+    for (const [canh, cl] of [[2048, 85], [1600, 80], [1280, 75], [1024, 70]] as const) {
+      buf = await sharp(Buffer.from(await f.arrayBuffer()))
+        .rotate()
+        .resize({ width: canh, height: canh, fit: "inside", withoutEnlargement: true })
+        .flatten({ background: "#ffffff" })
+        .jpeg({ quality: cl, mozjpeg: true })
+        .toBuffer();
+      if (buf.length <= ANH_ZALO_TOI_DA) break;
+    }
+    if (!buf || buf.length > ANH_ZALO_TOI_DA) return { ok: false, loi: "anh_qua_lon" };
+    const len = await taiAnhLenZalo(t.token, new Uint8Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer), `anh-${i + 1}.jpg`);
+    if (!len.ok) return { ok: false, loi: len.loi };
+    const kq = await guiAnhZaloApi(t.token, ht.khachExternalId, len.id);
+    if (!kq.ok) return { ok: false, loi: kq.loi };
+    await db
+      .insert(conversationMessages)
+      .values({
+        conversationId,
+        externalId: kq.messageId || null,
+        tuKhach: false,
+        noiDung: null,
+        guiBoi: userId,
+        guiLuc: new Date(),
+      })
+      .onConflictDoNothing({
+        target: conversationMessages.externalId,
+        where: sql`${conversationMessages.externalId} is not null`,
+      });
+  }
+  await db
+    .update(conversations)
+    .set({ tinCuoi: tep.length > 1 ? `[${tep.length} Photos]` : "[Photo]", tinCuoiAt: new Date(), soTinChuaDoc: 0, tinCuoiTuKhach: false })
+    .where(eq(conversations.id, conversationId));
+  // Lấy link ảnh Zalo cho tin vừa gửi (upsert bù dinh_kem theo message_id).
+  await keoTinZaloCuaHoiThoai(conversationId, 10).catch(() => 0);
   return { ok: true };
 }

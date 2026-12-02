@@ -24,7 +24,7 @@
 
 export type KhoiDinhKem =
   /** Ảnh hoặc video khách/shop gửi. */
-  | { kieu: "anh"; url: string; video: boolean }
+  | { kieu: "anh"; url: string; video: boolean; /** Link video phát được ngay (Zalo OA, 02/12/2026) — `url` là ảnh bìa. */ phat?: string }
   /** Thẻ xem trước: bài quảng cáo, bài viết chia sẻ, thiệp CTKM. */
   | {
       kieu: "the";
@@ -87,7 +87,11 @@ function docPhanTu(a: Record<string, unknown>): KhoiDinhKem | null {
   }
   if (loai === "video" || loai === "video_direct_response") {
     const url = chuoi(a.url) ?? chuoi(doc(a, "video_data", "url"));
-    return url ? { kieu: "anh", url, video: true } : null;
+    // Zalo OA (lib/zalo-tin.ts) gửi kèm ảnh bìa `thumb` → phát video ngay trong khung chat.
+    const bia = chuoi(a.thumb);
+    if (bia && url) return { kieu: "anh", url: bia, video: true, phat: url };
+    const u = url ?? bia;
+    return u ? { kieu: "anh", url: u, video: true } : null;
   }
 
   // ── Khách bấm QUẢNG CÁO rồi nhắn ─────────────────────────────────────────

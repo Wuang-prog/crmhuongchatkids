@@ -24,9 +24,11 @@ export function dinhKemZalo(m: Tin): Record<string, unknown>[] | null {
       return url || thumb ? [{ type: "photo", url: url ?? thumb }] : null;
     case "sticker":
       return url || thumb ? [{ type: "sticker", url: url ?? thumb }] : null;
-    case "video":
-      // Video nặng — hiện ảnh đại diện kèm nhãn video như bên Facebook.
-      return thumb || url ? [{ type: "video", url: thumb ?? url }] : null;
+    case "video": {
+      // Link video + ảnh bìa → khung chat phát được ngay (lib/media-tin.ts `phat`).
+      const bia = thumb ?? chuoi(m.thumbnail);
+      return url || bia ? [{ type: "video", url: url ?? bia, ...(url && bia ? { thumb: bia } : {}) }] : null;
+    }
     case "link":
       return [{ type: "link", name: chuoi(m.description) ?? chuoi(m.message), url: url ?? chuoi(m.links), description: null }];
     case "voice":

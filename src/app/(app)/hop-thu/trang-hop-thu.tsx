@@ -1059,6 +1059,20 @@ export async function TrangHopThu({
                     riêng ad_click là 107 nghìn tin bị vứt cả ảnh lẫn nội dung quảng
                     cáo mà khách vừa bấm vào. Xem lib/media-tin.ts. */}
                 {docDinhKem(m.dinhKem).map((k, i) => {
+                  if (k.kieu === "anh" && k.phat) {
+                    // Video Zalo OA: phát ngay trong khung chat (chỉ tải khi bấm phát).
+                    return (
+                      <video
+                        key={i}
+                        src={k.phat}
+                        poster={k.url}
+                        controls
+                        preload="none"
+                        playsInline
+                        className="mt-1 block max-h-72 max-w-[16rem] rounded-md bg-black"
+                      />
+                    );
+                  }
                   if (k.kieu === "anh") {
                     return (
                       <a

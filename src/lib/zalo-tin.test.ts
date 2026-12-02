@@ -23,7 +23,12 @@ describe("tin Zalo không phải chữ", () => {
   });
   it("sticker / video / thoại / tệp / vị trí có nhãn", () => {
     expect(docDinhKem(dinhKemZalo({ type: "sticker", url: "https://zdn.vn/s.png" }))).toHaveLength(1);
-    expect(docDinhKem(dinhKemZalo({ type: "video", thumb: "https://zdn.vn/v.jpg", url: "https://zdn.vn/v.mp4" }))[0]).toMatchObject({ video: true });
+    expect(docDinhKem(dinhKemZalo({ type: "video", thumb: "https://zdn.vn/v.jpg", url: "https://zdn.vn/v.mp4" }))[0]).toEqual({
+      kieu: "anh",
+      url: "https://zdn.vn/v.jpg",
+      video: true,
+      phat: "https://zdn.vn/v.mp4",
+    });
     expect(docDinhKem(dinhKemZalo({ type: "voice", url: "https://zdn.vn/a.aac" }))).toEqual([{ kieu: "chu", noiDung: "Đã gửi ghi âm" }]);
     expect(docDinhKem(dinhKemZalo({ type: "file" }))).toEqual([{ kieu: "chu", noiDung: "Đã gửi tệp" }]);
     expect(tinCuoiZalo({ type: "location" })).toBe("📍 Đã gửi vị trí");

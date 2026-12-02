@@ -25,6 +25,8 @@ const securityHeaders = [
       // fbcdn/pancake: ảnh đính kèm khách gửi trong hộp thư Facebook.
       "img-src 'self' data: blob: https://*.fbcdn.net https://*.pancake.vn https://pos.nvncdn.com https://cf.shopee.vn https://bucket.nhanh.vn https://*.ibyteimg.com https://*.zdn.vn https://*.zadn.vn",
       "font-src 'self' data:",
+      // Video khách gửi qua Zalo OA phát trong hộp thư (02/12/2026).
+      "media-src 'self' blob: https://*.zdn.vn https://*.zadn.vn",
       "connect-src 'self' https://graph.facebook.com https://connect.facebook.net",
       // Cua so bat len cua Facebook nam trong frame cua chinh no
       "frame-src https://www.facebook.com https://staticxx.facebook.com",

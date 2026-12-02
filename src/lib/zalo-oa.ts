@@ -309,3 +309,61 @@ export async function guiTinZalo(
   const d = (j.data ?? {}) as Record<string, unknown>;
   return { ok: true, messageId: String(d.message_id ?? "") };
 }
+
+/**
+ * GỬI ẢNH CHO KHÁCH QUA ZALO OA (02/12/2026 — chủ: "mình có thể gửi video hoặc ảnh cho khách").
+ * Hai bước: tải ảnh lên `/v2.0/oa/upload/image` (multipart trường `file`, JPG/PNG ≤ 1MB) → `attachment_id`, rồi gửi
+ * tin tư vấn dạng template "media". Video: API tin tư vấn của Zalo KHÔNG cho gửi (chỉ nhận) — xem CLAUDE.md.
+ */
+export const ANH_ZALO_TOI_DA = 1024 * 1024;
+
+export async function taiAnhLenZalo(
+  accessToken: string,
+  anh: Uint8Array<ArrayBuffer>,
+  ten: string,
+): Promise<{ ok: true; id: string } | { ok: false; loi: string }> {
+  const fd = new FormData();
+  fd.append("file", new Blob([anh], { type: "image/jpeg" }), ten);
+  const res = await fetch(`${API}/v2.0/oa/upload/image`, {
+    method: "POST",
+    headers: { access_token: accessToken },
+    body: fd,
+    cache: "no-store",
+    signal: AbortSignal.timeout(60_000),
+  });
+  const j = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  const d = (j.data ?? {}) as Record<string, unknown>;
+  const id = d.attachment_id ?? d.token;
+  if (Number(j.error ?? 0) !== 0 || !id) {
+    return { ok: false, loi: String(j.message ?? `zalo_loi_${j.error ?? "tai_anh"}`) };
+  }
+  return { ok: true, id: String(id) };
+}
+
+export async function guiAnhZaloApi(
+  accessToken: string,
+  khachId: string,
+  attachmentId: string,
+): Promise<{ ok: true; messageId: string } | { ok: false; loi: string }> {
+  const j = await goiApi(
+    "/v3.0/oa/message/cs",
+    accessToken,
+    {
+      recipient: { user_id: khachId },
+      message: {
+        attachment: {
+          type: "template",
+          payload: { template_type: "media", elements: [{ media_type: "image", attachment_id: attachmentId }] },
+        },
+      },
+    },
+    "POST",
+  );
+  const ma = Number(j.error ?? 0);
+  if (ma !== 0) {
+    if (ma === -32 || ma === -213) return { ok: false, loi: "qua_han_7_ngay" };
+    return { ok: false, loi: String(j.message ?? `zalo_loi_${ma}`) };
+  }
+  const d = (j.data ?? {}) as Record<string, unknown>;
+  return { ok: true, messageId: String(d.message_id ?? "") };
+}
