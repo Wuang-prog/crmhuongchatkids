@@ -14,6 +14,7 @@ import { ViecHomNayClient } from "./viec-client";
 import { MOC_CHAM } from "@/lib/viec-cham";
 import { docD0 } from "@/lib/viec-d0";
 import { KhoiD0 } from "./d0-client";
+import { docLocKhongPhanHoi } from "@/lib/khong-phan-hoi";
 
 export const metadata = { title: "Việc cần làm hôm nay · Hương Chất Kids - CRM" };
 
@@ -25,7 +26,7 @@ export const metadata = { title: "Việc cần làm hôm nay · Hương Chất K
 export default async function ViecHomNayPage({
   searchParams,
 }: {
-  searchParams: Promise<{ moc?: string }>;
+  searchParams: Promise<{ moc?: string; kph?: string }>;
 }) {
   const user = await requireUser();
   // + CSKH (05/10/2026): job chăm chung (HC COS) giao việc D cho CSKH — lib/cham-chung.ts.
@@ -37,8 +38,9 @@ export default async function ViecHomNayPage({
 
   const sp = await searchParams;
   const moc = (MOC_CHAM as readonly number[]).includes(Number(sp.moc)) ? Number(sp.moc) : null;
+  const kph = docLocKhongPhanHoi(sp.kph);
   const [vh, staff, d0] = await Promise.all([
-    docViecHomNay({ user, vaiTro, projectId: project.id, mocQuaHan: moc ?? undefined }),
+    docViecHomNay({ user, vaiTro, projectId: project.id, mocQuaHan: moc ?? undefined, kph }),
     getProjectResaleStaff(project.id),
     // D0 — data page đẩy về hôm nay, đã có lịch sử mua (05/10/2026, clone từ Phạm Mộc Trang).
     docD0({ user, vaiTro, projectId: project.id }),
@@ -70,6 +72,7 @@ export default async function ViecHomNayPage({
         laQuanLy={vh.laQuanLy}
         nhanVien={staff.map((s) => ({ id: s.id, ten: s.displayName }))}
         mocQuaHan={moc}
+        kph={kph}
       />
     </div>
   );

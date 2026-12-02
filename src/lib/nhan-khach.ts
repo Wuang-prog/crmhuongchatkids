@@ -16,6 +16,8 @@ export const NHAN_SAN = [
   "Boom hàng",
   "Khách quen",
   "Không quan tâm",
+  // 02/12/2026 — CSKH / Resale chăm nhiều lần không được (lib/khong-phan-hoi.ts).
+  "Không phản hồi",
 ] as const;
 
 /** Nhãn dài nhất cho phép — chặn dán cả đoạn văn vào ô thẻ. */

@@ -34,6 +34,7 @@ describe("hộp thư và lead dùng CHUNG một bộ nhãn", () => {
   it("bộ nhãn có 8 nhãn nghiệp vụ đã dùng từ 27/08", () => {
     expect(NHAN_SAN).toContain("Khách quen");
     expect(NHAN_SAN).toContain("Boom hàng");
-    expect(NHAN_SAN.length).toBe(8);
+    expect(NHAN_SAN).toContain("Không phản hồi"); // 02/12/2026
+    expect(NHAN_SAN.length).toBe(9);
   });
 });

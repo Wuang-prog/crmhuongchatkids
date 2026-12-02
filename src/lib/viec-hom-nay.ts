@@ -15,6 +15,7 @@ import { chonKichBan, noiDungMoc, type KichBan, type NoiDungMoc } from "@/lib/ki
 import { cheLichSuMua } from "@/lib/pham-vi-don";
 import type { VaiTroHieuDung } from "@/lib/scope";
 import { laChamChung } from "@/lib/cham-chung";
+import { coTheKhongPhanHoi, MAU_THAT_BAI, NGAY_DEM_THAT_BAI, NHAN_KHONG_PHAN_HOI, type LocKhongPhanHoi } from "@/lib/khong-phan-hoi";
 
 // ════════════════════════════════════════════════════════════════════════════
 // TAB "VIỆC CẦN LÀM HÔM NAY" (28/09/2026 — chủ đặc tả)
@@ -46,6 +47,10 @@ export type ViecCham = {
   nguoiPhuTrachId: number | null;
   trangThai: TrangThaiViec;
   phanHoi: string | null;
+  /** Khách mang thẻ "Không phản hồi" (02/12/2026). */
+  khongPhanHoi: boolean;
+  /** Số lần chăm không thành công 180 ngày (nhật ký khớp MAU_THAT_BAI). */
+  soThatBai: number;
 };
 
 export type ViecHomNay = {
@@ -83,6 +88,8 @@ type DongDb = {
   nguoi: string | null;
   shipped_at: string | null;
   sp: unknown;
+  nhan?: string[] | null;
+  so_tb?: number | null;
 };
 
 function doiViec(r: DongDb, xemSanPham: (r: DongDb) => boolean, bayGio: Date): ViecCham {
@@ -103,6 +110,8 @@ function doiViec(r: DongDb, xemSanPham: (r: DongDb) => boolean, bayGio: Date): V
     nguoiPhuTrachId: r.resale_user_id == null ? null : Number(r.resale_user_id),
     trangThai: (r.status === "da_lien_he" ? "da_lien_he" : "cho") as TrangThaiViec,
     phanHoi: r.phan_hoi,
+    khongPhanHoi: coTheKhongPhanHoi(r.nhan),
+    soThatBai: Number(r.so_tb ?? 0),
   };
 }
 
@@ -112,6 +121,8 @@ export async function docViecHomNay(opts: {
   projectId: number;
   /** Lọc quá hạn theo một mốc (tuỳ chọn). */
   mocQuaHan?: number;
+  /** Thẻ "Không phản hồi": ẩn / chỉ hiện (mọi nhóm việc). */
+  kph?: LocKhongPhanHoi;
   bayGio?: Date;
 }): Promise<ViecHomNay> {
   const bayGio = opts.bayGio ?? new Date();
@@ -142,11 +153,18 @@ export async function docViecHomNay(opts: {
     where t.project_id = ${opts.projectId}
       and t.status in ('cho', 'da_lien_he')
       and t.moc in (${sql.join(MOC_CHAM.map((m) => sql`${m}`), sql`, `)})
-      and l.wholesale = false and l.status <> 'bo'`;
+      and l.wholesale = false and l.status <> 'bo'
+      ${opts.kph === "an" ? sql`and not (coalesce(l.nhan, '{}') @> array[${NHAN_KHONG_PHAN_HOI}]::text[])` : sql``}
+      ${opts.kph === "chi" ? sql`and coalesce(l.nhan, '{}') @> array[${NHAN_KHONG_PHAN_HOI}]::text[]` : sql``}`;
   const cot = sql`t.id, t.moc, t.due_at, t.status, t.phan_hoi, l.id as lead_id, l.name, l.phone,
     l.resale_user_id, u.display_name as nguoi, s.shipped_at,
     coalesce(s.raw_response->'products', s.raw_response->'productList',
-             s.raw_request->'products', s.raw_request->'productList') as sp`;
+             s.raw_request->'products', s.raw_request->'productList') as sp,
+    l.nhan,
+    (select count(*)::int from lead_activities a
+      where a.lead_id = l.id and a.user_id is not null
+        and a.created_at > now() - make_interval(days => ${NGAY_DEM_THAT_BAI})
+        and a.content ~* ${MAU_THAT_BAI}) as so_tb`;
 
   const [homNay, quaHan, demQuaHan] = await Promise.all([
     db.execute<DongDb>(sql`select ${cot} ${coBan}

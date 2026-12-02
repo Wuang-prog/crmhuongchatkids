@@ -550,3 +550,9 @@ Phase 2: cron nhắc quá hạn (CHƯA có kênh gửi — Zalo notify vẫn Pha
 ## THÔNG BÁO TỪ ADMIN (01/12/2026, migration 0131, `lib/thong-bao-admin*.ts`, `/gui-thong-bao`)
 - Chủ: "admin viết thông báo tới các tài khoản sale… hiện ở máy nếu bật thông báo, hiển thị ngay trên đầu khi vào CRM, tồn tại khoảng 5p". CHỈ admin gửi (menu Vận hành "Gửi thông báo"; chọn người theo vai trò / job, mặc định đội bán). Đẩy về máy qua `guiThongBao(…, null)` (không tắt được, như Thưởng).
 - Dải ghim `components/thong-bao-admin-dai.tsx` (layout `(app)`, sticky đầu `<main>`): server action `layThongBaoAdmin` mỗi 60s khi tab đang hiện → lần đầu thấy ghi `thong_bao_admin_nhan.xem_luc`, hiện `phut_hien` phút (mặc định 5) từ lúc đó hoặc tới khi bấm × (`dong_luc`). Người nhận không mở CRM trong `NGAY_CON_HAN` = 3 ngày thì thôi. Lịch sử ở trang: bao nhiêu người đã thấy, ai chưa thấy, bao nhiêu máy nhận đẩy.
+
+## THẺ "KHÔNG PHẢN HỒI" (02/12/2026, `lib/khong-phan-hoi.ts`)
+- Chủ: "nhiều khách không phản hồi… tạo 1 thẻ để CSKH, Resale khi chăm sóc không thành công quá nhiều lần thì gắn thẻ để lọc khách tốt hơn". Thẻ thứ 9 trong bộ nhãn chung `NHAN_SAN` (`leads.nhan`) — có ở trang khách, hồ sơ 360, hộp thư, lọc thẻ ở tab Chăm sóc `/my` (`cnhan`).
+- NHÂN VIÊN tự gắn (máy KHÔNG tự gắn): menu Ghi nhanh có mục gắn/gỡ (`datKhongPhanHoi`, the-actions.ts); ghi một câu thất bại mà khách đã ≥ `NGUONG_KHONG_PHAN_HOI` = 3 lần → toast nhắc "Gắn thẻ" (`demKhongPhanHoi`).
+- "Lần chăm không thành công" = nhật ký do người ghi, 180 ngày, khớp regex `MAU_THAT_BAI` (knm, không nghe, thuê bao, chặn tin, chờ phản hồi…) — dùng chung Postgres `~*` và JS. Đo 02/12: đếm đúng câu mẫu ra 0 khách ≥3 lần (nhân viên gõ tắt "knm"), regex ra 256 khách ≥3 / 60 khách ≥5.
+- `/viec-hom-nay`: nhãn đỏ "Không phản hồi" / "n lần không liên lạc được" trên dòng việc; lọc `?kph=an|chi` (ẩn / chỉ nhóm này) áp cho mọi nhóm việc.

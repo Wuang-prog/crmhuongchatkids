@@ -2,7 +2,7 @@
 
 import { useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { LoaderCircle, MessageSquarePlus } from "lucide-react";
+import { LoaderCircle, MessageSquarePlus, UserX } from "lucide-react";
 import { toast } from "sonner";
 import { loiTiengViet } from "@/lib/loi-api";
 import {
@@ -10,9 +10,12 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { laCauThatBai, NGUONG_KHONG_PHAN_HOI } from "@/lib/khong-phan-hoi";
+import { datKhongPhanHoi, demKhongPhanHoi } from "@/app/(app)/lead/[id]/the-actions";
 
 /**
  * GHI CHÚ NHANH 1 CHẠM (clone từ CRM Phạm Mộc Trang 15/10/2026 — chủ HC: "Việc cần làm hôm nay
@@ -49,8 +52,11 @@ export function GhiNhanhMenu({
   ngu = "goi",
   iconOnly,
   className,
+  khongPhanHoi,
 }: {
   leadId: number;
+  /** Khách đã mang thẻ "Không phản hồi" chưa (02/12/2026) — có truyền thì menu có mục gắn / gỡ thẻ. */
+  khongPhanHoi?: boolean;
   ngu?: "goi" | "cham";
   /** Nút tròn chỉ biểu tượng — cột nút bên phải thẻ. */
   iconOnly?: boolean;
@@ -74,9 +80,28 @@ export function GhiNhanhMenu({
         }
         toast.success(`Đã ghi: ${noiDung}`);
         router.refresh();
+        // Lần chăm không thành công thứ N → nhắc gắn thẻ "Không phản hồi" (nhân viên tự quyết, máy không tự gắn).
+        if (laCauThatBai(noiDung)) {
+          const d = await demKhongPhanHoi(leadId).catch(() => null);
+          if (d && !d.daGan && d.so >= NGUONG_KHONG_PHAN_HOI)
+            toast(`Khách đã ${d.so} lần chăm không thành công`, {
+              description: 'Gắn thẻ "Không phản hồi" để lọc riêng nhóm khách này?',
+              duration: 12_000,
+              action: { label: "Gắn thẻ", onClick: () => datThe(true) },
+            });
+        }
       } catch {
         toast.error("Lỗi mạng — thử lại.");
       }
+    });
+  }
+
+  function datThe(bat: boolean) {
+    batDau(async () => {
+      const r = await datKhongPhanHoi({ leadId, bat }).catch(() => null);
+      if (!r || !r.ok) return void toast.error(r?.error ?? "Chưa lưu được thẻ.");
+      toast.success(bat ? 'Đã gắn thẻ "Không phản hồi"' : 'Đã gỡ thẻ "Không phản hồi"');
+      router.refresh();
     });
   }
 
@@ -103,6 +128,15 @@ export function GhiNhanhMenu({
             {t}
           </DropdownMenuItem>
         ))}
+        {khongPhanHoi !== undefined && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => datThe(!khongPhanHoi)} className={khongPhanHoi ? "" : "text-red-600"}>
+              <UserX className="size-4" aria-hidden />
+              {khongPhanHoi ? 'Gỡ thẻ "Không phản hồi"' : 'Gắn thẻ "Không phản hồi"'}
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

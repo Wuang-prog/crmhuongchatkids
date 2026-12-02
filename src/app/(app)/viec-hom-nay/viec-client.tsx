@@ -13,6 +13,7 @@ import {
   Phone,
   ShoppingBag,
   UserRoundPlus,
+  UserX,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -30,6 +31,7 @@ import { GhiNhanhMenu } from "@/components/ghi-nhanh-menu";
 import { NutCopySdt } from "@/components/nut-copy-sdt";
 import type { LichSuMua } from "@/lib/lich-su-mua";
 import { MOC_CHAM } from "@/lib/viec-cham";
+import { NGUONG_KHONG_PHAN_HOI, type LocKhongPhanHoi } from "@/lib/khong-phan-hoi";
 
 const TEN_TT: Record<TrangThaiViec, string> = {
   cho: "Chưa làm",
@@ -69,6 +71,17 @@ function DongViec({ v, onMo, choPhanCong }: { v: ViecCham; onMo: (id: number) =>
           <span className={cn("rounded px-1.5 py-0.5 text-[11px] font-semibold", MAU_TT[v.trangThai])}>
             {TEN_TT[v.trangThai]}
           </span>
+          {v.khongPhanHoi ? (
+            <span className="inline-flex items-center gap-0.5 rounded bg-red-100 px-1.5 py-0.5 text-[11px] font-semibold text-red-700 dark:bg-red-950/50 dark:text-red-300">
+              <UserX className="size-3" aria-hidden /> Không phản hồi
+            </span>
+          ) : (
+            v.soThatBai >= NGUONG_KHONG_PHAN_HOI && (
+              <span className="rounded border border-red-300 px-1.5 py-0.5 text-[11px] text-red-700 dark:border-red-800 dark:text-red-300">
+                {v.soThatBai} lần không liên lạc được
+              </span>
+            )
+          )}
         </div>
         <div className="text-muted-foreground mt-0.5 flex flex-wrap gap-x-3 text-xs">
           <span className={cn(v.treNgay > 0 && "font-semibold text-red-600")}>{nhanMoc(v)}</span>
@@ -86,7 +99,7 @@ function DongViec({ v, onMo, choPhanCong }: { v: ViecCham; onMo: (id: number) =>
         <CallButton leadId={v.leadId} phone={v.sdt} size="icon" className="size-10 rounded-full pointer-coarse:size-12" />
         <NutZalo phone={v.sdt} />
         <GhiChuNhanh leadId={v.leadId} iconOnly className="size-10 rounded-full pointer-coarse:size-12" />
-        <GhiNhanhMenu leadId={v.leadId} ngu="cham" iconOnly />
+        <GhiNhanhMenu leadId={v.leadId} ngu="cham" iconOnly khongPhanHoi={v.khongPhanHoi} />
       </span>
       {choPhanCong}
     </li>
@@ -165,6 +178,7 @@ export function ViecHomNayClient({
   laQuanLy,
   nhanVien,
   mocQuaHan,
+  kph = "",
 }: {
   denHan: Record<number, ViecCham[]>;
   quaHan: ViecCham[];
@@ -173,12 +187,44 @@ export function ViecHomNayClient({
   laQuanLy: boolean;
   nhanVien: { id: number; ten: string }[];
   mocQuaHan: number | null;
+  kph?: LocKhongPhanHoi;
 }) {
   const [moId, setMoId] = useState<number | null>(null);
   const dongChiTiet = useCallback(() => setMoId(null), []);
   const tongHomNay = Object.values(denHan).reduce((t, a) => t + a.length, 0);
+  const link = (m: number | null, k: LocKhongPhanHoi) => {
+    const q = new URLSearchParams();
+    if (m) q.set("moc", String(m));
+    if (k) q.set("kph", k);
+    const s = q.toString();
+    return s ? `/viec-hom-nay?${s}` : "/viec-hom-nay";
+  };
   return (
     <div className="space-y-5">
+      {/* Thẻ "Không phản hồi" (02/12/2026): khách chăm nhiều lần không được — ẩn đi để tập trung khách còn tương tác. */}
+      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+        <span className="text-muted-foreground inline-flex items-center gap-1">
+          <UserX className="size-3.5" aria-hidden /> Khách &ldquo;Không phản hồi&rdquo;:
+        </span>
+        {(
+          [
+            ["", "Hiện tất cả"],
+            ["an", "Ẩn đi"],
+            ["chi", "Chỉ xem nhóm này"],
+          ] as const
+        ).map(([k, nhan]) => (
+          <Link
+            key={k}
+            href={link(mocQuaHan, k)}
+            className={cn(
+              "rounded-md border px-2 py-1 font-medium pointer-coarse:py-2",
+              kph === k ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground",
+            )}
+          >
+            {nhan}
+          </Link>
+        ))}
+      </div>
       <div>
         <h2 className="font-heading mb-2 flex items-center gap-2 text-base font-semibold">
           <CalendarClock className="text-primary size-4" aria-hidden /> Đến hạn hôm nay ({tongHomNay})
@@ -198,7 +244,7 @@ export function ViecHomNayClient({
           {[null, ...MOC_CHAM].map((m) => (
             <Link
               key={String(m)}
-              href={m ? `/viec-hom-nay?moc=${m}` : "/viec-hom-nay"}
+              href={link(m, kph)}
               className={cn(
                 "rounded-md border px-2 py-1 font-medium",
                 mocQuaHan === m ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground",
