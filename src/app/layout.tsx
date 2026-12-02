@@ -3,6 +3,7 @@ import { Be_Vietnam_Pro, IBM_Plex_Mono, Inter } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
 import { cn } from "@/lib/utils";
+import { SCRIPT_BAT_CAI } from "@/lib/cai-app";
 import { MA_XAC_THUC_ZALO, TEN_META_ZALO } from "@/lib/xac-thuc-zalo";
 
 // Cobalt gốc dùng Space Grotesk + JetBrains Mono — không có subset vietnamese,
@@ -49,6 +50,10 @@ export default function RootLayout({
       suppressHydrationWarning
       className={cn(display.variable, body.variable, mono.variable)}
     >
+      <head>
+        {/* Giữ sự kiện cài app của trình duyệt trước khi React dựng (02/12/2026, lib/cai-app.ts). */}
+        <script dangerouslySetInnerHTML={{ __html: SCRIPT_BAT_CAI }} />
+      </head>
       <body className="min-h-dvh">
         {children}
         <Toaster position="top-center" richColors />

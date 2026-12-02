@@ -6,7 +6,10 @@ export default function manifest(): MetadataRoute.Manifest {
     // Tên dưới biểu tượng điện thoại: hiện được khoảng 12 ký tự.
     short_name: "HC Kids CRM",
     description: "Phần mềm quản lý khách hàng chuyên nghiệp",
+    id: "/",
     start_url: "/",
+    scope: "/",
+    lang: "vi",
     display: "standalone",
     background_color: "#f8fafd",
     theme_color: "#0076ed",

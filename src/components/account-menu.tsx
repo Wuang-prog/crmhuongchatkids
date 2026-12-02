@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { BellRing, ChevronDown, IdCard, KeyRound, LogOut, Palette } from "lucide-react";
+import { BellRing, ChevronDown, Download, IdCard, KeyRound, LogOut, Palette } from "lucide-react";
 import { logout } from "@/app/login/actions";
 import { ChangePasswordDialog } from "@/components/change-password-dialog";
 import { HoSoCaNhanDialog } from "@/components/ho-so-ca-nhan-dialog";
@@ -84,6 +84,13 @@ export function AccountMenu({
             <Link href="/thong-bao">
               <BellRing />
               Thông báo trên điện thoại
+            </Link>
+          </DropdownMenuItem>
+          {/* Cài CRM thành app (02/12/2026) — trang /cai-app: nút cài + hướng dẫn iPhone + mã QR. */}
+          <DropdownMenuItem asChild>
+            <Link href="/cai-app">
+              <Download />
+              Cài app CRM
             </Link>
           </DropdownMenuItem>
           {/* Hồ sơ cá nhân (23/10/2026) — ngày sinh, địa chỉ, CCCD; chỉ mình + admin xem. */}

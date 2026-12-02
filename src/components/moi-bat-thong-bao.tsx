@@ -26,6 +26,8 @@ export function MoiBatThongBao() {
         window.matchMedia("(display-mode: standalone)").matches ||
         (navigator as Navigator & { standalone?: boolean }).standalone === true;
       if (laIphone && !laApp) return; // Safari thường: trang Thông báo sẽ hướng dẫn riêng
+      // Điện thoại / máy tính bảng chưa cài app: dải "Cài app" (cai-app.tsx) mời trước, đỡ hai dải chồng nhau.
+      if (!laApp && window.matchMedia("(pointer: coarse)").matches && localStorage.getItem("hc-da-cai-app") !== "1") return;
       const an = Number(localStorage.getItem(KHOA_AN) ?? 0);
       if (Date.now() - an < 7 * 86_400_000) return;
       // Hiện sau 1 giây — trang đã ổn định, dải nhắc không làm giật bố cục lúc tải.

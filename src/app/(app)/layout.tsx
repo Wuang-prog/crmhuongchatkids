@@ -7,6 +7,7 @@ import { Topbar } from "@/components/topbar";
 import { MobileTabbar } from "@/components/mobile-tabbar";
 import { HuyHieuApp } from "@/components/huy-hieu-app";
 import { MoiBatThongBao } from "@/components/moi-bat-thong-bao";
+import { MoiCaiApp } from "@/components/cai-app";
 import { ThongBaoAdminDai } from "@/components/thong-bao-admin-dai";
 import { PageTransition } from "@/components/page-transition";
 import { requireUser } from "@/lib/auth";
@@ -127,6 +128,7 @@ export default async function AppLayout({
           <div className="mx-auto w-full max-w-[1720px]">
             {/* Thông báo admin gửi (01/12/2026): ghim trên đầu vài phút kể từ lúc mở CRM. */}
             <ThongBaoAdminDai />
+            <MoiCaiApp />
             <MoiBatThongBao />
             <PageTransition>{children}</PageTransition>
           </div>

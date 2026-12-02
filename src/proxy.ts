@@ -50,6 +50,6 @@ export const config = {
      * - /sw.js (service worker thông báo đẩy, 28/09/2026 — trình duyệt tự tải lại để cập
      *   nhật, không phải lúc nào cũng kèm cookie; bị đá về /login là máy mất thông báo)
      */
-    "/((?!login(?:/|$)|privacy(?:/|$)|terms(?:/|$)|data-deletion(?:/|$)|api/webhook/|api/cron/|_next/static|_next/image|favicon\\.ico|manifest\\.webmanifest|sw\\.js$|icons/|brand/).*)",
+    "/((?!login(?:/|$)|cai-app(?:/|$)|privacy(?:/|$)|terms(?:/|$)|data-deletion(?:/|$)|api/webhook/|api/cron/|_next/static|_next/image|favicon\\.ico|manifest\\.webmanifest|sw\\.js$|icons/|brand/).*)",
   ],
 };
