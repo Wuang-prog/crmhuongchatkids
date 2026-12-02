@@ -183,6 +183,7 @@ export async function keoTinZaloCuaHoiThoai(
         externalId: m.id,
         tuKhach: m.tuKhach,
         noiDung: m.noiDung,
+        dinhKem: m.dinhKem,
         guiLuc: m.guiLuc,
       })),
     )
@@ -192,8 +193,9 @@ export async function keoTinZaloCuaHoiThoai(
       // CẢ MẺ (đúng lỗi đã dính bên Facebook 26/08/2026).
       targetWhere: sql`${conversationMessages.externalId} is not null`,
       // Chiều tin theo Zalo là chuẩn — tự sửa tin đã lưu sai chiều (lỗi đọc `src` ngược, sửa 02/12/2026).
-      set: { tuKhach: sql`excluded.tu_khach` },
-      setWhere: sql`${conversationMessages.tuKhach} is distinct from excluded.tu_khach`,
+      // + đính kèm (ảnh khách gửi trước 02/12/2026 lưu thành tin trống — tự bù khi kéo lại).
+      set: { tuKhach: sql`excluded.tu_khach`, dinhKem: sql`excluded.dinh_kem`, noiDung: sql`excluded.noi_dung` },
+      setWhere: sql`${conversationMessages.tuKhach} is distinct from excluded.tu_khach or (${conversationMessages.dinhKem} is null and excluded.dinh_kem is not null)`,
     })
     .returning({ id: conversationMessages.id, moi: sql<boolean>`(xmax = 0)` });
 

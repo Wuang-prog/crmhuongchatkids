@@ -1,5 +1,6 @@
 import "server-only";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { dinhKemZalo, noiDungZalo, tinCuoiZalo } from "@/lib/zalo-tin";
 
 // ════════════════════════════════════════════════════════════════════════════
 // ZALO OFFICIAL ACCOUNT — nối OA vào job, đọc và trả lời tin khách NGAY TRONG CRM.
@@ -237,7 +238,7 @@ export async function layHoiThoaiGanDay(
       return {
         khachId: String(c.from_id ?? c.user_id ?? ""),
         khachTen: String(c.from_display_name ?? c.display_name ?? "Khách Zalo"),
-        tinCuoi: c.message ? String(c.message).slice(0, 500) : null,
+        tinCuoi: tinCuoiZalo(c)?.slice(0, 500) ?? null,
         tinCuoiAt: c.time ? new Date(Number(c.time)) : null,
         tinCuoiTuKhach: src == null ? null : Number(src) === 1,
       };
@@ -249,6 +250,8 @@ export type TinZalo = {
   id: string;
   tuKhach: boolean;
   noiDung: string | null;
+  /** Ảnh / sticker / tệp… dạng mảng kiểu Pancake (lib/zalo-tin.ts) — null nếu tin chữ. */
+  dinhKem: Record<string, unknown>[] | null;
   guiLuc: Date;
 };
 
@@ -273,7 +276,8 @@ export async function layTinCuaKhach(
       .map((m) => ({
         id: String(m.message_id),
         tuKhach: Number(m.src) === 1,
-        noiDung: m.message ? String(m.message) : null,
+        noiDung: noiDungZalo(m),
+        dinhKem: dinhKemZalo(m),
         guiLuc: new Date(Number(m.time ?? Date.now())),
       })),
   };
