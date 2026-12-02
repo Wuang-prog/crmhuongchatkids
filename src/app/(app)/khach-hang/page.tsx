@@ -21,7 +21,8 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { CreateLeadDialog } from "@/app/(app)/leads/create-lead-dialog";
 import { HangThanhVienBadge } from "@/components/hang-thanh-vien-badge";
-import { Download, Gem, UserRoundCheck } from "lucide-react";
+import { Clock, Crown, Download, Filter, Gem, Sprout, UserRoundCheck, UserX } from "lucide-react";
+import { dkLocNhanh, docLocNhanh, NGAY_LAU_CHAM, type LocNhanh } from "@/lib/loc-nhanh-khach";
 import { s9KhachCuaToi, S9_LEADS } from "@/lib/khach-cua-toi";
 import { hangHieuLuc, khoangHangTv, timHangTv, type HangTv } from "@/lib/hang-thanh-vien";
 import { layDsHangTv, tongHieuLucSql } from "@/lib/hang-thanh-vien-db";
@@ -42,7 +43,7 @@ const PAGE_SIZE = 30;
 export default async function KhachHangListPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; hang?: string; tv?: string; page?: string; an?: string; kho?: string; xep?: string; cua?: string }>;
+  searchParams: Promise<{ q?: string; hang?: string; tv?: string; page?: string; an?: string; kho?: string; xep?: string; cua?: string; loc?: string }>;
 }) {
   const user = await requireUser();
   const sp = await searchParams;
@@ -60,6 +61,8 @@ export default async function KhachHangListPage({
   const tvHang = timHangTv(sp.tv, dsHangTv);
   const tv = tvHang?.khoa ?? "";
   const page = Math.max(1, Number(sp.page) || 1);
+  // LỌC NHANH (02/12/2026, lib/loc-nhanh-khach.ts): lâu chưa được chăm / không phản hồi.
+  const loc = docLocNhanh(sp.loc);
 
   const { project } = await getSelectedProject(user);
   if (!project) return <NoProject coTheTao={user.role === "admin"} />;
@@ -100,10 +103,12 @@ export default async function KhachHangListPage({
       : eq(leads.hangKhach, hang)
     : null;
   const dieuKienTv: SQL | null = tvHang ? dkHangTv(tvHang, dsHangTv) : null;
+  const dieuKienLoc: SQL | null = loc ? dkLocNhanh(loc) : null;
   const where = and(
     ...conds,
     ...(dieuKienHang ? [dieuKienHang] : []),
     ...(dieuKienTv ? [dieuKienTv] : []),
+    ...(dieuKienLoc ? [dieuKienLoc] : []),
   );
 
   // Xếp theo hạng (VIP → thân thiết → mới → rủi ro → tiềm năng) rồi mới nhất trước.
@@ -122,7 +127,7 @@ export default async function KhachHangListPage({
         : tv
           ? "tong"
           : "moi";
-  const [rows, [{ total }], demHang, staff, demTv] = await Promise.all([
+  const [rows, [{ total }], demHang, staff, demTv, demLauCham, demKph] = await Promise.all([
     db.query.leads.findMany({
       where,
       orderBy:
@@ -169,6 +174,9 @@ export default async function KhachHangListPage({
         }
         return dem;
       }),
+    // Số trên chip Lọc nhanh — trong phạm vi đang xem (Khách của tôi / tìm), không tính hạng đang chọn.
+    db.select({ n: count() }).from(leads).where(and(...conds, dkLocNhanh("lau_cham"))).then((r) => Number(r[0]?.n ?? 0)),
+    db.select({ n: count() }).from(leads).where(and(...conds, dkLocNhanh("kph"))).then((r) => Number(r[0]?.n ?? 0)),
   ]);
   // Tra cứu = thấy trọn lịch sử mua trên thẻ khách (lib/scope.ts nguoiXemTraCuu).
   // 07/10/2026: gộp theo SĐT — khách có nhiều hồ sơ (page chat + đơn Nhanh) thẻ nào cũng đủ lịch sử.
@@ -177,7 +185,7 @@ export default async function KhachHangListPage({
   const soTheoHang = new Map<string, number>();
   for (const d of demHang) soTheoHang.set(d.hang ?? "tiem_nang", Number(d.n));
   const totalPages = Math.max(1, Math.ceil(Number(total) / PAGE_SIZE));
-  const href = (over: { q?: string; hang?: string; tv?: string; page?: number; xep?: string; cua?: string }) => {
+  const href = (over: { q?: string; hang?: string; tv?: string; page?: number; xep?: string; cua?: string; loc?: LocNhanh | "" }) => {
     const p = new URLSearchParams();
     const qq = over.q ?? q;
     const hh = over.hang ?? hang;
@@ -187,6 +195,8 @@ export default async function KhachHangListPage({
     if (cc) p.set("cua", cc);
     if (qq) p.set("q", qq);
     if (hh) p.set("hang", hh);
+    const ll = over.loc ?? loc;
+    if (ll) p.set("loc", ll);
     if (tt) p.set("tv", tt);
     if (xx) p.set("xep", xx);
     if (xemAn) p.set("an", "1");
@@ -202,7 +212,7 @@ export default async function KhachHangListPage({
         className="mb-3 lg:flex-none"
         icon={IdCard}
         title={cuaToi ? "Khách của tôi" : "Thông tin khách hàng"}
-        description={`${project.name} · ${Number(total).toLocaleString("vi-VN")} khách${cuaToi ? " bạn phụ trách / từng bán / chat page" : ""}${hang ? ` · ${HANG_META[hang as HangKhach].label}` : ""}${tvHang ? ` · ${tvHang.ten}` : ""}`}
+        description={`${project.name} · ${Number(total).toLocaleString("vi-VN")} khách${cuaToi ? " bạn phụ trách / từng bán / chat page" : ""}${hang ? ` · ${HANG_META[hang as HangKhach].label}` : ""}${tvHang ? ` · ${tvHang.ten}` : ""}${loc === "lau_cham" ? ` · lâu chưa được chăm (> ${NGAY_LAU_CHAM} ngày)` : loc === "kph" ? " · không phản hồi" : ""}`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button asChild variant="outline" size="sm" className="h-9 pointer-coarse:min-h-11">
@@ -239,10 +249,59 @@ export default async function KhachHangListPage({
         </div>
       )}
 
+      {/* LỌC NHANH (02/12/2026 — chủ: "bộ lọc khách VIP, tiềm năng, lâu không được chăm sóc, không phản hồi"). Chọn một
+          nhóm là bỏ nhóm kia; vẫn trong phạm vi Khách của tôi / Tất cả + ô tìm. */}
+      {!xemAn && (
+        <div className="hc-panel mb-2 flex flex-wrap items-center gap-1.5 p-2 lg:flex-none">
+          <span className="text-muted-foreground mr-0.5 inline-flex items-center gap-1 text-xs font-medium">
+            <Filter className="size-3.5" aria-hidden /> Lọc nhanh
+          </span>
+          <Link href={href({ hang: "", loc: "", page: 1 })} className={chipCls(!loc && !hang)} aria-current={!loc && !hang ? "page" : undefined}>
+            Tất cả
+          </Link>
+          {xemHang && (
+            <>
+              <Link href={href({ hang: "vip", loc: "", page: 1 })} className={chipCls(hang === "vip" && !loc)} aria-current={hang === "vip" ? "page" : undefined}>
+                <Crown className="size-3.5" aria-hidden /> Khách VIP
+                <span className="tabular-nums opacity-80">{(soTheoHang.get("vip") ?? 0).toLocaleString("vi-VN")}</span>
+              </Link>
+              <Link
+                href={href({ hang: "tiem_nang", loc: "", page: 1 })}
+                className={chipCls(hang === "tiem_nang" && !loc)}
+                aria-current={hang === "tiem_nang" ? "page" : undefined}
+                title="Khách chưa mua đơn nào"
+              >
+                <Sprout className="size-3.5" aria-hidden /> Khách tiềm năng
+                <span className="tabular-nums opacity-80">{(soTheoHang.get("tiem_nang") ?? 0).toLocaleString("vi-VN")}</span>
+              </Link>
+            </>
+          )}
+          <Link
+            href={href({ loc: "lau_cham", hang: "", page: 1 })}
+            className={chipCls(loc === "lau_cham")}
+            aria-current={loc === "lau_cham" ? "page" : undefined}
+            title={`Khách đã mua, hơn ${NGAY_LAU_CHAM} ngày không ai gọi / ghi chú / chăm (tính cả các hồ sơ cùng SĐT); không gồm khách "Không phản hồi"`}
+          >
+            <Clock className="size-3.5" aria-hidden /> Lâu không được chăm (&gt;{NGAY_LAU_CHAM} ngày)
+            <span className="tabular-nums opacity-80">{demLauCham.toLocaleString("vi-VN")}</span>
+          </Link>
+          <Link
+            href={href({ loc: "kph", hang: "", page: 1 })}
+            className={chipCls(loc === "kph")}
+            aria-current={loc === "kph" ? "page" : undefined}
+            title='Khách đã được gắn thẻ "Không phản hồi"'
+          >
+            <UserX className="size-3.5" aria-hidden /> Không phản hồi
+            <span className="tabular-nums opacity-80">{demKph.toLocaleString("vi-VN")}</span>
+          </Link>
+        </div>
+      )}
+
       <form method="GET" className="hc-panel mb-3 flex flex-wrap items-center gap-2 p-2.5 lg:flex-none">
         {cuaToi && <input type="hidden" name="cua" value="toi" />}
         {hang && <input type="hidden" name="hang" value={hang} />}
         {tv && <input type="hidden" name="tv" value={tv} />}
+        {loc && <input type="hidden" name="loc" value={loc} />}
         <Input
           name="q"
           defaultValue={q}
@@ -252,7 +311,7 @@ export default async function KhachHangListPage({
         <Button type="submit" size="sm" className="pointer-coarse:h-11">
           <Search className="size-4" /> Tìm
         </Button>
-        {(q || hang || tv) && (
+        {(q || hang || tv || loc) && (
           <Button asChild variant="ghost" size="sm" className="pointer-coarse:h-11">
             <Link href="/khach-hang">Xóa lọc</Link>
           </Button>
