@@ -34,6 +34,7 @@ import { dieuKienDonCuaToi, xemTienLead } from "@/lib/pham-vi-don";
 import { TuDongMoi } from "./tu-dong-moi";
 import { KhoiLoc, KhungHopThu, NutMoLoc } from "./khung-gon";
 import { DangMo } from "./dang-mo";
+import { NganKhachDienThoai, NutNganDienThoai } from "./ngan-khach";
 import { UserAvatar } from "@/components/user-avatar";
 import { getNhanhCarriers, isNhanhMock } from "@/lib/nhanh";
 import { getNhanhProductPicks } from "@/lib/nhanh-catalog";
@@ -689,6 +690,51 @@ export async function TrangHopThu({
       : Promise.resolve([]),
   ]);
 
+  // Bảng Thông tin | Tạo đơn — dùng 2 chỗ: cột/ô dưới trên màn lớn, ngăn "Lên đơn / Hẹn gọi" trên điện thoại.
+  const banPanel = (lop?: string) => (
+    <CustomerPanel
+      key={chon.id}
+      className={lop}
+      conversationId={chon.id}
+      leadId={chon.leadId}
+      nhan={chon.nhan}
+      danhGia={chon.danhGia}
+      coQuyen={Boolean(vaiTro)}
+      goiY={goiYLead.map((g) => ({
+        id: g.id,
+        name: g.name,
+        phone: g.phone,
+        nguon: g.nguon,
+        soDonGiao: g.soDonGiao,
+        tongTien: g.tongTien,
+        hang: g.hang?.hang ?? null,
+      }))}
+      don={donTrongChat}
+      notes={ghiChu.map((g) => ({
+        id: g.id,
+        noiDung: g.noiDung,
+        tacGia: g.tacGia,
+        luc: formatDateTime(g.createdAt),
+      }))}
+    />
+  );
+  const thanhSale = !vaiTro ? null : saleTheo.length > 0 ? (
+    <ThanhTheSale
+      key={`sale-${chon.id}`}
+      conversationId={chon.id}
+      nhan={chon.nhan}
+      ds={saleTheo}
+      mauThe={mauThe}
+    />
+  ) : (
+    <ThanhSale
+      conversationId={chon.id}
+      assignedTo={chon.assignedTo}
+      staff={nhanSuJob}
+      laQuanLy={laQuanLy}
+      toiLaAi={user.id}
+    />
+  );
   return (
     // Từ md: cả màn cao ĐÚNG bằng vùng nội dung (100dvh − topbar 64px − lề trên/dưới
     // 20px, xl 24px) rồi để lưới ăn phần còn lại bằng flex-1. Trước đây lưới đặt cứng
@@ -894,9 +940,11 @@ export async function TrangHopThu({
             // ở chế độ gọn, xem khung-gon.tsx) để TIN NHẮN cuộn bên trong và ô trả lời
             // luôn nằm trong tầm mắt — để cao tự do thì tin dài đẩy ô trả lời xuống tận
             // cuối trang, sale phải cuộn cả trang mới nhắn được.
-            "hc-panel relative flex h-[calc(100dvh-4.125rem-env(safe-area-inset-bottom))] min-h-[22rem] min-w-0 flex-col md:col-start-2 md:row-start-1 md:h-auto",
+            // 02/12/2026: đang mở hội thoại trên điện thoại thì thanh tab dưới ẩn (data-chat-mo) → khung chat cao trọn màn.
+            "hc-panel relative flex h-[calc(100dvh-1.25rem-env(safe-area-inset-bottom))] min-h-[22rem] min-w-0 flex-col md:col-start-2 md:row-start-1 md:h-auto",
             !daChon && "hidden md:flex",
           )}
+          data-chat-mo={daChon ? "" : undefined}
         >
           {/* ĐẦU KHUNG CHAT KIỂU PANCAKE (28/09/2026 — chủ gửi ảnh Pancake):
               [<] ảnh · tên + page  ……  [thẻ] [ghi chú] [≡]. Điện thoại gọn MỘT dòng: chip
@@ -963,14 +1011,8 @@ export async function TrangHopThu({
               anThe={saleTheo.length > 0 && vaiTro ? saleTheo.flatMap((s) => s.cacThe.map(khoaThe)) : []}
               lopThe="max-md:hidden md:overflow-hidden"
             />
-            <a
-              href="#ghi-chu"
-              aria-label="Ghi chú nội bộ"
-              title="Ghi chú nội bộ"
-              className="text-muted-foreground hover:text-foreground hover:bg-muted flex size-8 shrink-0 items-center justify-center rounded-md md:hidden"
-            >
-              <StickyNote className="size-5" aria-hidden />
-            </a>
+            {/* Điện thoại: Lên đơn + ghi chú mở ngăn "Lên đơn / Hẹn gọi" (ngan-khach.tsx). */}
+            <NutNganDienThoai coLead={Boolean(chon.leadId)} />
             {/* 19/10/2026 — laptop 1366px: nhóm này không co nên đẩy nút ≡ (Menu hội thoại) chui
                 dưới cột "Thông tin", bấm không được. Cho co + chip page chỉ hiện từ 2xl. */}
             <span className="ml-auto flex min-w-0 shrink items-center gap-2 max-md:hidden">
@@ -1222,57 +1264,23 @@ export async function TrangHopThu({
           {/* THANH SALE — tên THEO THẺ PANCAKE (đội Sale chat không có tài khoản CRM),
               bấm là gắn/gỡ thẻ. Job chưa khai đội Sale ở trang Sale & CSKH thì giữ thanh
               cũ (giao cho tài khoản CRM). */}
-          {vaiTro && saleTheo.length > 0 && (
-            <ThanhTheSale
-              key={`sale-${chon.id}`}
-              conversationId={chon.id}
-              nhan={chon.nhan}
-              ds={saleTheo}
-              mauThe={mauThe}
-            />
-          )}
-          {vaiTro && saleTheo.length === 0 && (
-            <ThanhSale
-              conversationId={chon.id}
-              assignedTo={chon.assignedTo}
-              staff={nhanSuJob}
-              laQuanLy={laQuanLy}
-              toiLaAi={user.id}
-            />
-          )}
+          {/* Điện thoại: thanh SALE nằm trong ngăn "Lên đơn / Hẹn gọi" (nhường chỗ cho tin nhắn). */}
+          {thanhSale && <div className="max-md:hidden">{thanhSale}</div>}
         </div>
 
         {/* Thông tin khách: nhãn, đánh giá, ghi chú, lên đơn */}
-        <CustomerPanel
-          key={chon.id}
-          className={cn(
-            // md (máy tính bảng dọc): nằm dưới khung chat, cao tối đa 288px — màn dọc
-            // dư chiều cao, 208px cũ phải cuộn cả tab Tạo đơn. lg+: thành cột phải.
-            "md:col-start-2 md:row-start-2 md:max-h-72 lg:col-start-3 lg:row-start-1 lg:max-h-none",
-            !daChon && "hidden md:block",
-          )}
-          conversationId={chon.id}
-          leadId={chon.leadId}
-          nhan={chon.nhan}
-          danhGia={chon.danhGia}
-          coQuyen={Boolean(vaiTro)}
-          goiY={goiYLead.map((g) => ({
-            id: g.id,
-            name: g.name,
-            phone: g.phone,
-            nguon: g.nguon,
-            soDonGiao: g.soDonGiao,
-            tongTien: g.tongTien,
-            hang: g.hang?.hang ?? null,
-          }))}
-          don={donTrongChat}
-          notes={ghiChu.map((g) => ({
-            id: g.id,
-            noiDung: g.noiDung,
-            tacGia: g.tacGia,
-            luc: formatDateTime(g.createdAt),
-          }))}
-        />
+        {banPanel(
+          cn(
+            // md (máy tính bảng dọc): nằm dưới khung chat, cao tối đa 288px. lg+: thành cột phải.
+            // Điện thoại: KHÔNG xếp dưới khung chat nữa (02/12/2026) — nằm trong ngăn "Lên đơn / Hẹn gọi".
+            "max-md:hidden md:col-start-2 md:row-start-2 md:max-h-72 lg:col-start-3 lg:row-start-1 lg:max-h-none",
+          ),
+        )}
+        {daChon && (
+          <NganKhachDienThoai key={`ngan-${chon.id}`} leadId={chon.leadId} thanh={thanhSale}>
+            {banPanel("border-0 shadow-none")}
+          </NganKhachDienThoai>
+        )}
       </div>
     </KhungHopThu>
   );

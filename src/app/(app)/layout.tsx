@@ -122,7 +122,8 @@ export default async function AppLayout({
           selectedProjectId={selectedProjectId}
           badges={badges}
         />
-        <main className="flex-1 overflow-y-auto p-2.5 pb-24 md:p-5 md:pb-5 xl:p-6">
+        {/* Đang mở hội thoại trên điện thoại (hộp thư / Zalo OA): thanh tab dưới ẩn → bỏ phần chừa đáy (02/12/2026). */}
+        <main className="flex-1 overflow-y-auto p-2.5 pb-24 max-md:has-[[data-chat-mo]]:pb-2.5 md:p-5 md:pb-5 xl:p-6">
           <div className="mx-auto w-full max-w-[1720px]">
             {/* Thông báo admin gửi (01/12/2026): ghim trên đầu vài phút kể từ lúc mở CRM. */}
             <ThongBaoAdminDai />

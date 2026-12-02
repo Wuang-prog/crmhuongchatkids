@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { laDienThoai, moNganKhach } from "./ngan-khach";
 import { UserAvatar } from "@/components/user-avatar";
 import { loiTiengViet } from "@/lib/loi-api";
 import { cn } from "@/lib/utils";
@@ -102,8 +103,10 @@ export function MenuHoiThoai({
     setMo(false);
     setXem("menu");
   };
-  const toiPanel = (id: string) => {
+  const toiPanel = (id: string, tab?: "thong-tin" | "tao-don") => {
     dong();
+    // Điện thoại: bảng khách nằm trong ngăn "Lên đơn / Hẹn gọi" (ngan-khach.tsx, 02/12/2026).
+    if (moNganKhach({ tab: tab ?? "thong-tin", muc: id === "ho-so-khach" || id === "ghi-chu" ? id : undefined })) return;
     setTimeout(
       () => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }),
       250,
@@ -257,7 +260,17 @@ export function MenuHoiThoai({
                     <Link href={`/lead/${leadId}`} className={muc} onClick={dong}>
                       <AlarmClock className={bieuTuong} aria-hidden /> Hẹn gọi nhắc nhở
                     </Link>
-                    <Link href={`/lead/${leadId}?lenDon=1`} className={muc} onClick={dong}>
+                    {/* Điện thoại: lên đơn NGAY trong ngăn (tab Tạo đơn); màn lớn: sang trang khách như cũ. */}
+                    <Link
+                      href={`/lead/${leadId}?lenDon=1`}
+                      className={muc}
+                      onClick={(e) => {
+                        if (laDienThoai()) {
+                          e.preventDefault();
+                          toiPanel("tao-don", "tao-don");
+                        } else dong();
+                      }}
+                    >
                       <ShoppingCart className={bieuTuong} aria-hidden /> Lên đơn
                     </Link>
                   </>

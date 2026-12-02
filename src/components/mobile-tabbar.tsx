@@ -120,7 +120,7 @@ export function MobileTabbar({
   return (
     <nav
       aria-label="Điều hướng nhanh"
-      className="border-border/80 bg-card/96 fixed inset-x-0 bottom-0 z-30 grid border-t pb-[env(safe-area-inset-bottom)] shadow-[0_-16px_36px_-28px_oklch(0.23_0.02_252/0.45)] backdrop-blur-xl md:hidden"
+      className="border-border/80 bg-card/96 fixed inset-x-0 bottom-0 z-30 grid border-t pb-[env(safe-area-inset-bottom)] [body:has([data-chat-mo])_&]:hidden shadow-[0_-16px_36px_-28px_oklch(0.23_0.02_252/0.45)] backdrop-blur-xl md:hidden"
       style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}
     >
       {tabs.map(({ href, label, Icon, badge }) => {

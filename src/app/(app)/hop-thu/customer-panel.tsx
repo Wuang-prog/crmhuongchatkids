@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { SU_KIEN_TAB } from "./ngan-khach";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Star, ShoppingCart, UserSearch } from "lucide-react";
@@ -97,6 +98,15 @@ export function CustomerPanel({
    * SĐT sang — vừa chậm vừa dễ lên nhầm người.
    */
   const [tab, setTab] = useState<"thong-tin" | "tao-don">("thong-tin");
+  // Ngăn "Lên đơn / Hẹn gọi" trên điện thoại (ngan-khach.tsx) chọn sẵn tab khi mở.
+  useEffect(() => {
+    const nghe = (e: Event) => {
+      const t = (e as CustomEvent<string>).detail;
+      if (t === "thong-tin" || t === "tao-don") setTab(t);
+    };
+    window.addEventListener(SU_KIEN_TAB, nghe);
+    return () => window.removeEventListener(SU_KIEN_TAB, nghe);
+  }, []);
   // Biến thể nguồn page nhân viên chọn (null = dùng nguồn tự chọn).
   const [nguonPageId, setNguonPageId] = useState<number | null>(null);
   const router = useRouter();

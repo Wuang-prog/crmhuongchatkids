@@ -146,7 +146,7 @@ export function HoiAiNut() {
         <button
           type="button"
           onClick={() => setMo(true)}
-          className="bg-primary text-primary-foreground hc-press fixed right-3 bottom-[5.5rem] z-40 flex h-11 items-center gap-1.5 rounded-full px-4 text-sm font-semibold shadow-lg md:right-5 md:bottom-5"
+          className="bg-primary text-primary-foreground hc-press fixed right-3 bottom-[5.5rem] z-40 flex max-md:[body:has([data-chat-mo])_&]:hidden h-11 items-center gap-1.5 rounded-full px-4 text-sm font-semibold shadow-lg md:right-5 md:bottom-5"
         >
           <Sparkles className="size-4" aria-hidden /> SIMI AI
         </button>
