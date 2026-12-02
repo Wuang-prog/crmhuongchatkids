@@ -31,7 +31,7 @@ import { suaDonHang } from "./sua-don-action";
 import type { BatDauSuaDon } from "@/lib/bat-dau-sua-don";
 import { ChonSanPham } from "./chon-san-pham";
 import { ChonTaiKhoanNhan } from "./chon-tai-khoan-nhan";
-import { ChonDiaChi2Cap, CongTacDiaChi, taiCayV2 } from "./dia-chi-2-cap";
+import { ChonDiaChi2Cap, taiCayV2 } from "./dia-chi-2-cap";
 import { doDiaGioiV2, type TinhV2 } from "@/lib/do-dia-gioi-v2";
 import { hangHieuLuc } from "@/lib/hang-thanh-vien";
 import { useDsHangTv } from "@/components/hang-tv-context";
@@ -243,18 +243,20 @@ export function ShipOrderDialog({
   const useAddr = locs.length > 0;
   const doLanDau = doDiaGioi(defaultAddress, locations);
   // Sửa đơn: lấy đúng ID đã gửi Nhanh, KHÔNG dò lại từ chữ (dò có thể ra quận khác).
+  // Đơn cũ gửi bằng mã 2 cấp (v2): mã đó không dùng được cho 3 cấp → dò lại từ địa chỉ.
+  const bdV1 = bd?.locationVersion === "v2" ? null : bd;
   const [cityId, setCityId] = useState(
-    bd?.cityId || (doLanDau.cityId ? String(doLanDau.cityId) : ""),
+    bdV1?.cityId || (doLanDau.cityId ? String(doLanDau.cityId) : ""),
   );
   const [districtId, setDistrictId] = useState(
-    bd?.districtId || (doLanDau.districtId ? String(doLanDau.districtId) : ""),
+    bdV1?.districtId || (doLanDau.districtId ? String(doLanDau.districtId) : ""),
   );
   const [wardId, setWardId] = useState(
-    bd?.wardId || (doLanDau.wardId ? String(doLanDau.wardId) : ""),
+    bdV1?.wardId || (doLanDau.wardId ? String(doLanDau.wardId) : ""),
   );
-  // ĐỊA CHỈ 2 CẤP (02/10/2026 — như Nhanh): công tắc gạt phải = 2 cấp (Tỉnh/TP → Phường/Xã,
-  // bộ mã "v2"); gạt về = 3 cấp như cũ. Sửa đơn: theo bộ mã đơn đã gửi.
-  const [la2Cap, setLa2Cap] = useState(bd?.locationVersion === "v2");
+  // CHỈ ĐỊA CHỈ 3 CẤP (02/12/2026 — chủ: "lên đơn trên CRM dùng địa chỉ 3 cấp, không dùng 2 cấp").
+  // Bỏ công tắc 2 cấp (02/10/2026); phần dưới giữ để khỏi xé lớn, la2Cap luôn false.
+  const la2Cap = false as boolean;
   const [cay2, setCay2] = useState<TinhV2[]>([]);
   const [city2Id, setCity2Id] = useState(bd?.locationVersion === "v2" ? bd.cityId : "");
   const [ward2Id, setWard2Id] = useState(bd?.locationVersion === "v2" ? bd.wardId : "");
@@ -300,7 +302,7 @@ export function ShipOrderDialog({
       .then((cay) => {
         if (huy || cay.length === 0) return;
         setLocs(cay);
-        if (bd?.wardId) return; // sửa đơn: giữ ID đã gửi Nhanh
+        if (bdV1?.wardId) return; // sửa đơn: giữ ID đã gửi Nhanh
         const r = doDiaGioi(address, cay);
         if (r.cityId) {
           setCityId(String(r.cityId));
@@ -883,7 +885,6 @@ export function ShipOrderDialog({
               </p>
             )}
           </div>
-          <CongTacDiaChi la2Cap={la2Cap} onDoi={setLa2Cap} />
           {!la2Cap && goiYMoi && (
             <div className="border-primary/25 bg-primary/5 space-y-1.5 rounded-lg border p-2 text-xs">
               <p>

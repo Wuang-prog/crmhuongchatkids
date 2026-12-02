@@ -141,7 +141,11 @@ export async function suaDonHang(input: SuaDonInput): Promise<SuaDonResult> {
   if (!mobile) return fail("no_mobile", "Thiếu số điện thoại giao hàng.");
   // ĐỊA CHỈ 2 CẤP (02/10/2026): Tỉnh/TP + Phường/Xã theo bộ mã Nhanh "v2" — không có
   // Quận/Huyện. Kiểm phường thuộc đúng tỉnh ngay ở máy chủ.
-  const laV2 = input.locationVersion === "v2";
+  // 02/12/2026 — chủ: CRM chỉ lên đơn bằng địa chỉ 3 cấp (sửa đơn cũ 2 cấp cũng chọn lại 3 cấp).
+  if (input.locationVersion === "v2") {
+    return fail("missing_location", "CRM chỉ lên đơn bằng địa chỉ 3 cấp (Tỉnh/TP · Quận/Huyện · Phường/Xã).");
+  }
+  const laV2 = false as boolean;
   if (laV2) {
     if (!input.cityId || !input.wardId || !(await xaV2HopLe(input.cityId, input.wardId))) {
       return fail("missing_location", "Chọn đủ Tỉnh/TP · Phường/Xã (địa chỉ 2 cấp).");
