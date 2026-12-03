@@ -23,6 +23,17 @@ export type LienKetNgoai = { label: string; href: string };
 const hopLe = (s: string | null | undefined): s is string =>
   typeof s === "string" && /^[A-Za-z0-9_.-]{3,64}$/.test(s);
 
+/**
+ * Link mở ĐÚNG cuộc trò chuyện trong Hộp thư Meta Business Suite (03/12/2026 — chủ: nút chuyển
+ * từ hội thoại CRM sang Facebook để nhắn khi CRM/Pancake không nhắn được nữa). null nếu không phải
+ * kênh Facebook/Instagram hoặc thiếu id.
+ */
+export function linkHopThuFacebook(kenh: string | null | undefined, pageExternalId: string | null | undefined, khachExternalId: string | null | undefined): string | null {
+  if ((kenh !== "facebook" && kenh !== "instagram") || !hopLe(pageExternalId) || !hopLe(khachExternalId)) return null;
+  const page = encodeURIComponent(pageExternalId);
+  return `https://business.facebook.com/latest/inbox/all/?asset_id=${page}&mailbox_id=${page}&selected_item_id=${encodeURIComponent(khachExternalId)}`;
+}
+
 export function lienKetNgoai(h: NguonHoiThoai): LienKetNgoai[] {
   const ra: LienKetNgoai[] = [];
   if (!hopLe(h.pageExternalId)) return ra;
@@ -34,14 +45,7 @@ export function lienKetNgoai(h: NguonHoiThoai): LienKetNgoai[] {
       href: `https://pancake.vn/${page}?c_id=${encodeURIComponent(h.externalId)}`,
     });
   }
-  if (
-    (h.kenh === "facebook" || h.kenh === "instagram") &&
-    hopLe(h.khachExternalId)
-  ) {
-    ra.push({
-      label: "Hộp thư Facebook",
-      href: `https://business.facebook.com/latest/inbox/all/?asset_id=${page}&selected_item_id=${encodeURIComponent(h.khachExternalId)}`,
-    });
-  }
+  const fb = linkHopThuFacebook(h.kenh, h.pageExternalId, h.khachExternalId);
+  if (fb) ra.push({ label: "Hộp thư Facebook", href: fb });
   return ra;
 }

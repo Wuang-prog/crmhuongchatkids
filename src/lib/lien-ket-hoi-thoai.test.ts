@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lienKetNgoai } from "./lien-ket-hoi-thoai";
+import { lienKetNgoai, linkHopThuFacebook } from "./lien-ket-hoi-thoai";
 
 describe("lienKetNgoai", () => {
   it("Pancake + Facebook: ra 2 link đúng id", () => {
@@ -60,5 +60,17 @@ describe("lienKetNgoai", () => {
         externalId: "123_456",
       }).map((x) => x.label),
     ).toEqual(["Pancake"]);
+  });
+});
+
+describe("linkHopThuFacebook", () => {
+  it("mở đúng hội thoại trên Business Suite; Zalo / thiếu id thì null", () => {
+    const l = linkHopThuFacebook("facebook", "123456789", "987654321");
+    expect(l).toContain("business.facebook.com/latest/inbox/all/");
+    expect(l).toContain("asset_id=123456789");
+    expect(l).toContain("selected_item_id=987654321");
+    expect(linkHopThuFacebook("zalo_oa", "123456789", "987654321")).toBeNull();
+    expect(linkHopThuFacebook("facebook", "123456789", null)).toBeNull();
+    expect(linkHopThuFacebook("facebook", "12 3", "987654321")).toBeNull();
   });
 });

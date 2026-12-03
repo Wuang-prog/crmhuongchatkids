@@ -54,6 +54,7 @@ export function ReplyBox({
   toiLaAi,
   laQuanLy,
   cuaSo,
+  linkFacebook,
 }: {
   conversationId: number;
   projectId: number;
@@ -63,6 +64,8 @@ export function ReplyBox({
   laQuanLy: boolean;
   /** Khung còn nhắn lại được, tính từ tin cuối của khách (03/12/2026, lib/inbox-tiem-nang-thuan.ts). */
   cuaSo?: CuaSoNhan | null;
+  /** Link mở hội thoại trên Hộp thư Facebook — hiện kèm dòng nhắc khi khách im quá 24 giờ. */
+  linkFacebook?: string | null;
 }) {
   const router = useRouter();
   const [text, setText] = useState("");
@@ -235,7 +238,17 @@ export function ReplyBox({
         <p className={cn("mb-1 text-[11px]", cuaSo.loai === "het" ? "text-rose-600 dark:text-rose-300" : "text-amber-700 dark:text-amber-300")}>
           {cuaSo.loai === "nhan_vien"
             ? `Khách im quá 24 giờ — ${chuConLai(cuaSo.gioCon!)} để nhắn lại: chỉ trả lời 1-1 nối tiếp câu khách hỏi, không gửi tin quảng cáo.`
-            : "Khách im quá 7 ngày — page có thể không gửi được nữa. Gọi / Zalo theo SĐT hoặc chờ khách nhắn lại."}
+            : linkFacebook
+              ? "Khách im quá 7 ngày — CRM không gửi được nữa. Mở trên Facebook để nhắn, hoặc gọi / Zalo theo SĐT."
+              : "Khách im quá 7 ngày — page có thể không gửi được nữa. Gọi / Zalo theo SĐT hoặc chờ khách nhắn lại."}
+          {linkFacebook && (
+            <>
+              {" "}
+              <a href={linkFacebook} target="_blank" rel="noopener noreferrer" className="font-semibold underline">
+                Mở trên Facebook ↗
+              </a>
+            </>
+          )}
         </p>
       )}
       {goiY && goiY.length > 0 && (

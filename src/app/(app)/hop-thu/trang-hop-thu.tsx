@@ -1,5 +1,5 @@
 import { and, count, desc, eq, ilike, inArray, isNull, ne, or, sql } from "drizzle-orm";
-import { ChevronLeft, MessageCircle, MessagesSquare, Pin, Search, ShieldCheck, StickyNote } from "lucide-react";
+import { ChevronLeft, ExternalLink, MessageCircle, MessagesSquare, Pin, Search, ShieldCheck, StickyNote } from "lucide-react";
 import Link from "next/link";
 import { db } from "@/db";
 import {
@@ -24,6 +24,7 @@ import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/page-header";
 import { ReplyBox } from "./reply-box";
+import { linkHopThuFacebook } from "@/lib/lien-ket-hoi-thoai";
 import { CustomerPanel, type DonTrongChat } from "./customer-panel";
 import { ThanhSale } from "./thanh-sale";
 import { ThanhTheSale, type SaleTheo } from "./thanh-the-sale";
@@ -573,6 +574,8 @@ export async function TrangHopThu({
   // Khung còn nhắn lại được (03/12/2026): 24 giờ tự do → 7 ngày chỉ nhân viên trả lời 1-1 → hết.
   const tinKhachCuoi = tin.find((m) => m.tuKhach)?.guiLuc;
   const cuaSoChon = tinKhachCuoi ? cuaSoNhan(new Date(tinKhachCuoi)) : null;
+  // Nút mở đúng cuộc trò chuyện trên Hộp thư Facebook (Meta Business Suite) — 03/12/2026.
+  const linkFbChon = linkHopThuFacebook(chon.kenh, chon.pageExternalId, chon.khachExternalId);
   // KHÔNG đảo mảng ở đây: giữ thứ tự MỚI→CŨ rồi để CSS flex-col-reverse lo phần hiển
   // thị (xem khung tin nhắn bên dưới) — nhờ vậy trình duyệt TỰ NEO thanh cuộn ở tin mới
   // nhất, không cần thêm dòng mã client nào.
@@ -1015,6 +1018,19 @@ export async function TrangHopThu({
               anThe={saleTheo.length > 0 && vaiTro ? saleTheo.flatMap((s) => s.cacThe.map(khoaThe)) : []}
               lopThe="max-md:hidden md:overflow-hidden"
             />
+            {linkFbChon && (
+              <a
+                href={linkFbChon}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-primary hover:bg-accent inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium"
+                title="Mở cuộc trò chuyện này trên Hộp thư Facebook (Meta Business Suite)"
+              >
+                <ExternalLink className="size-3.5" aria-hidden />
+                <span className="max-md:hidden">Mở trên Facebook</span>
+                <span className="md:hidden">FB</span>
+              </a>
+            )}
             {/* Điện thoại: Lên đơn + ghi chú mở ngăn "Lên đơn / Hẹn gọi" (ngan-khach.tsx). */}
             <NutNganDienThoai coLead={Boolean(chon.leadId)} />
             {/* 19/10/2026 — laptop 1366px: nhóm này không co nên đẩy nút ≡ (Menu hội thoại) chui
@@ -1259,6 +1275,7 @@ export async function TrangHopThu({
               toiLaAi={user.id}
               laQuanLy={laQuanLy}
               cuaSo={cuaSoChon}
+              linkFacebook={linkFbChon}
             />
           ) : (
             <p className="border-border text-muted-foreground border-t p-3 text-xs">

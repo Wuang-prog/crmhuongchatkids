@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Flame, MessageCircleMore, MessagesSquare } from "lucide-react";
+import { ExternalLink, Flame, MessageCircleMore, MessagesSquare } from "lucide-react";
 import type { User } from "@/db/schema";
 import { bangInboxTheoNguoi, dsKhachInbox, type KhachInbox } from "@/lib/ai/inbox-tiem-nang";
 import { chuConLai, NGUONG_CAO, NHAN_TINH_TRANG, type TinhTrang } from "@/lib/inbox-tiem-nang-thuan";
@@ -156,9 +156,19 @@ function TheKhachInbox({ k, hienNguoi }: { k: KhachInbox; hienNguoi: boolean }) 
           : cs.loai === "nhan_vien"
             ? `Nhắn lại được (${chuConLai(cs.gioCon!)}): chỉ nhân viên trả lời 1-1 nối tiếp câu khách hỏi — không gửi tin quảng cáo.`
             : k.sdt || k.coSdt
-              ? "Quá 7 ngày — page không nhắn được nữa, gọi / Zalo theo SĐT khách."
-              : "Quá 7 ngày — page không nhắn được nữa, chờ khách nhắn lại."}
+              ? k.linkFacebook ? "Quá 7 ngày — CRM không nhắn được nữa: mở trên Facebook, hoặc gọi / Zalo theo SĐT." : "Quá 7 ngày — page không nhắn được nữa, gọi / Zalo theo SĐT khách."
+              : k.linkFacebook ? "Quá 7 ngày — CRM không nhắn được nữa: mở trên Facebook để nhắn." : "Quá 7 ngày — page không nhắn được nữa, chờ khách nhắn lại."}
       </p>
+      {k.linkFacebook && cs.loai !== "tu_do" && (
+        <a
+          href={k.linkFacebook}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-primary inline-flex w-fit items-center gap-1 text-xs font-medium hover:underline"
+        >
+          <ExternalLink className="size-3.5" aria-hidden /> Mở trên Facebook để nhắn
+        </a>
+      )}
       {k.tinGoiY && (
         <div className="bg-muted/40 space-y-2 rounded-lg p-2.5">
           <p className="text-sm italic">“{k.tinGoiY}”</p>

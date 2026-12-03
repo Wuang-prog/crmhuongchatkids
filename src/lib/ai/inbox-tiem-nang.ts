@@ -1,5 +1,6 @@
 import "server-only";
 import { sql, type SQL } from "drizzle-orm";
+import { linkHopThuFacebook } from "@/lib/lien-ket-hoi-thoai";
 import { db } from "@/db";
 import type { User } from "@/db/schema";
 import { aiTamTat, chuCua, clientClaude, laLoiHetCredit } from "@/lib/ai/claude";
@@ -331,6 +332,8 @@ export type KhachInbox = {
   chuUid: number | null;
   chuTen: string | null;
   trangThai: string;
+  /** Link mở hội thoại trên Hộp thư Facebook (null với Zalo). */
+  linkFacebook: string | null;
 };
 
 /** Mọi khách tiềm năng còn trong 30 ngày của job, kèm người phụ trách (giao → thẻ tên → người giữ khách). */
@@ -338,7 +341,7 @@ async function tatCaTiemNang(projectId: number, chiCho: boolean): Promise<KhachI
   const ns = (await docNhanSuBanHang(projectId)).filter((d) => d.dangLam);
   const r = await db.execute<Record<string, unknown>>(sql`
     with ${cteMapThe(ns)}
-    select c.id, ca.kenh::text as kenh, coalesce(nullif(btrim(c.khach_ten), ''), l.name, 'Khách') as khach, ca.ten as page,
+    select c.id, ca.kenh::text as kenh, ca.external_id as page_ext, c.khach_external_id as khach_ext, coalesce(nullif(btrim(c.khach_ten), ''), l.name, 'Khách') as khach, ca.ten as page,
            c.lead_id, l.phone as sdt, t.diem, t.tinh_trang, t.san_pham, t.ly_do, t.tin_goi_y, t.co_sdt, c.tin_cuoi,
            t.tin_khach_cuoi_at, t.trang_thai,
            coalesce(c.assigned_to,
@@ -367,6 +370,7 @@ async function tatCaTiemNang(projectId: number, chiCho: boolean): Promise<KhachI
     return {
       id: Number(x.id),
       kenh: String(x.kenh),
+      linkFacebook: linkHopThuFacebook(String(x.kenh), x.page_ext as string | null, x.khach_ext as string | null),
       khach: String(x.khach),
       page: (x.page as string | null) ?? null,
       leadId: x.lead_id == null ? null : Number(x.lead_id),
