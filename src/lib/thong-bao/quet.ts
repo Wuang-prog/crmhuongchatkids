@@ -32,6 +32,8 @@ import {
 } from "@/lib/simi-bao-cao";
 import { thongBaoSangBaoCao, thongBaoTuan, type DuLieuSang, type DuLieuTuan } from "@/lib/simi-bao-cao-thuan";
 import { tuanCua, tuanTruoc } from "@/lib/bang-diem-tuan-thuan";
+import { capNhatChoLenDon, danhDauDaBao as danhDauDaBaoCld, luotCanBao, phatHienChoLenDon } from "@/lib/cho-len-don";
+import { PHUT_BAO_NGUOI, PHUT_BAO_QL, tbChoLenDon, tbChoLenDonGop } from "@/lib/cho-len-don-thuan";
 
 /**
  * QUÉT & GỬI THÔNG BÁO (28/09/2026) — cron mỗi phút (/api/cron/thong-bao). Mỗi loại một
@@ -557,6 +559,46 @@ async function quetKhachCho(bayGio: Date) {
   return guiThongBao(ds, "tin_moi");
 }
 
+// ── KHÁCH ĐÃ CHỐT MÀ CHƯA LÊN ĐƠN (04/12/2026, lib/cho-len-don.ts) ─────────────────
+/**
+ * Mỗi phút: dò tin chốt mới + cập nhật lượt đã có đơn (mọi giờ). Báo 7:00–22:59:
+ *  · chờ ≥ 5 phút → người phụ trách (không có tài khoản / chưa rõ → QL job);
+ *  · chờ ≥ 30 phút → QL job + admin.
+ * Một người > 3 lượt trong một lần quét → gộp. Loại null = KHÔNG tắt được (việc bắt buộc, như Thưởng).
+ */
+async function quetChoLenDon(bayGio: Date) {
+  const moi = await phatHienChoLenDon();
+  const cn = await capNhatChoLenDon();
+  const { gio } = ngayGioVn(bayGio);
+  if (gio < 7 || gio >= 23) return moi + cn.daLen;
+  const [muc5, muc30] = await Promise.all([luotCanBao("nguoi", PHUT_BAO_NGUOI), luotCanBao("ql", PHUT_BAO_QL)]);
+  if (muc5.length === 0 && muc30.length === 0) return moi + cn.daLen;
+  const nguoiDung = await db.execute<{ id: number; role: string; jobs: number[] | null }>(sql`
+    select u.id, u.role::text as role, array_agg(pm.project_id) filter (where pm.project_id is not null) as jobs
+    from users u left join project_members pm on pm.user_id = u.id
+    where u.active and (u.role in ('admin', 'ql') or u.id in (select nguoi_uid from cho_len_don where trang_thai = 'cho' and nguoi_uid is not null))
+    group by u.id, u.role`);
+  const conLam = new Map(nguoiDung.rows.map((u) => [Number(u.id), u]));
+  const qlJob = (pid: number) =>
+    nguoiDung.rows.filter((u) => u.role === "ql" && (u.jobs ?? []).map(Number).includes(pid)).map((u) => Number(u.id));
+  const admin = nguoiDung.rows.filter((u) => u.role === "admin").map((u) => Number(u.id));
+  const nhan = new Map<number, NoiDungThongBao[]>();
+  const them = (uid: number, nd: NoiDungThongBao) => nhan.set(uid, [...(nhan.get(uid) ?? []), nd]);
+  for (const h of muc5) {
+    const ai = h.nguoiUid != null && conLam.has(h.nguoiUid) ? [h.nguoiUid] : qlJob(h.projectId);
+    for (const uid of ai) them(uid, h.nguoiUid != null && ai[0] === h.nguoiUid ? tbChoLenDon("nguoi", h) : tbChoLenDon("ql", h));
+  }
+  for (const h of muc30) for (const uid of new Set([...qlJob(h.projectId), ...admin])) them(uid, tbChoLenDon("ql", h));
+  const ds: { userId: number; noiDung: NoiDungThongBao }[] = [];
+  for (const [userId, cua] of nhan) {
+    if (cua.length > 3) ds.push({ userId, noiDung: tbChoLenDonGop(cua.length) });
+    else for (const noiDung of cua) ds.push({ userId, noiDung });
+  }
+  await danhDauDaBaoCld(muc5.map((h) => h.id), "nguoi");
+  await danhDauDaBaoCld(muc30.map((h) => h.id), "ql");
+  return guiThongBao(ds, null);
+}
+
 // ── 6. PAGE NGỪNG ĐỒNG BỘ (báo admin + QL của job) ─────────────────────────────────
 /**
  * Sự cố 28/09: Pancake làm mới khoá page Kids 15:08, CRM im lặng 2 tiếng — không ai biết
@@ -630,6 +672,7 @@ export async function quetThongBao(bayGio = new Date()) {
   await chay("page_hong", () => quetPageHong(bayGio));
   await chay("tu_vc_ton", () => quetTuVcTon(bayGio));
   await chay("khach_cho", () => quetKhachCho(bayGio));
+  await chay("cho_len_don", () => quetChoLenDon(bayGio));
   await chay("simi_bao_cao", () => quetSimiBaoCaoSang(bayGio));
   await chay("simi_sang", () => quetSimiSang(bayGio));
   await chay("simi_tuan", () => quetSimiTuan(bayGio));

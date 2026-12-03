@@ -128,6 +128,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/bao-cao-simi", label: "Báo cáo SIMI", Icon: Bot },
         // 01/12/2026 — khách nhắn page đang chờ trả lời / chưa ai nhận (lib/khach-dang-cho.ts).
         { href: "/khach-dang-cho", label: "Khách đang chờ", Icon: MessageCircleWarning },
+        // 04/12/2026 — khách đã chốt trong chat mà chưa lên đơn (lib/cho-len-don.ts).
+        { href: "/cho-len-don", label: "Chốt chưa lên đơn", Icon: Timer },
         { href: "/bang-diem-tuan", label: "Bảng điểm tuần", Icon: Trophy },
         { href: "/khach-can-cham", label: "Khách hạng cần chăm", Icon: Crown },
         { href: "/nhat-ky", label: "Nhật ký làm việc", Icon: NotebookPen },
@@ -246,6 +248,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/bao-cao-simi", label: "Báo cáo SIMI", Icon: Bot },
         // 01/12/2026 — khách nhắn page đang chờ trả lời / chưa ai nhận (lib/khach-dang-cho.ts).
         { href: "/khach-dang-cho", label: "Khách đang chờ", Icon: MessageCircleWarning },
+        // 04/12/2026 — khách đã chốt trong chat mà chưa lên đơn (lib/cho-len-don.ts).
+        { href: "/cho-len-don", label: "Chốt chưa lên đơn", Icon: Timer },
         { href: "/bang-diem-tuan", label: "Bảng điểm tuần", Icon: Trophy },
         { href: "/khach-can-cham", label: "Khách hạng cần chăm", Icon: Crown },
         { href: "/nhat-ky", label: "Nhật ký làm việc", Icon: NotebookPen },
@@ -380,6 +384,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/agent-san-pham", label: "Kịch bản sản phẩm", Icon: PackageSearch },
         // 01/12/2026 — khách nhắn page đang chờ trả lời / chưa ai nhận (lib/khach-dang-cho.ts).
         { href: "/khach-dang-cho", label: "Khách đang chờ", Icon: MessageCircleWarning },
+        // 04/12/2026 — khách đã chốt trong chat mà chưa lên đơn (lib/cho-len-don.ts).
+        { href: "/cho-len-don", label: "Chốt chưa lên đơn", Icon: Timer },
         { href: "/bang-diem-tuan", label: "Bảng điểm tuần", Icon: Trophy },
         { href: "/khach-can-cham", label: "Khách hạng cần chăm", Icon: Crown },
         { href: "/hop-thu", label: "Hộp thư", Icon: MessagesSquare },
@@ -419,6 +425,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/agent-san-pham", label: "Kịch bản sản phẩm", Icon: PackageSearch },
         // 01/12/2026 — khách nhắn page đang chờ trả lời / chưa ai nhận (lib/khach-dang-cho.ts).
         { href: "/khach-dang-cho", label: "Khách đang chờ", Icon: MessageCircleWarning },
+        // 04/12/2026 — khách đã chốt trong chat mà chưa lên đơn (lib/cho-len-don.ts).
+        { href: "/cho-len-don", label: "Chốt chưa lên đơn", Icon: Timer },
         { href: "/bang-diem-tuan", label: "Bảng điểm tuần", Icon: Trophy },
         { href: "/khach-can-cham", label: "Khách hạng cần chăm", Icon: Crown },
         // 29/11/2026 — số QL/admin chia từ hàng chờ (assigned_to) nằm ở màn Việc.
@@ -515,6 +523,8 @@ const NAV_BY_ROLE: Record<string, NavGroup[]> = {
         { href: "/agent-san-pham", label: "Kịch bản sản phẩm", Icon: PackageSearch },
         // 01/12/2026 — khách nhắn page đang chờ trả lời / chưa ai nhận (lib/khach-dang-cho.ts).
         { href: "/khach-dang-cho", label: "Khách đang chờ", Icon: MessageCircleWarning },
+        // 04/12/2026 — khách đã chốt trong chat mà chưa lên đơn (lib/cho-len-don.ts).
+        { href: "/cho-len-don", label: "Chốt chưa lên đơn", Icon: Timer },
         { href: "/bang-diem-tuan", label: "Bảng điểm tuần", Icon: Trophy },
         { href: "/khach-can-cham", label: "Khách hạng cần chăm", Icon: Crown },
         { href: "/tinh-trang-don", label: "Tình trạng đơn", Icon: Truck },
