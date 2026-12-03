@@ -15,6 +15,7 @@ import { nhanLoaiChiPhi } from "@/lib/tai-chinh";
 import { tienHangDonSql } from "@/lib/tien-hang-don";
 import { canSeeWholesale } from "@/lib/wholesale";
 import { taoExcelNhieuSheet, type SheetExcel } from "@/lib/xuat-excel";
+import { chuoiTiLeCuMoi, donMoiKhach } from "@/lib/khach-moi-cu-thuan";
 
 /** Giới hạn sheet "Đơn hàng" — một năm HCMAB ~ vài nghìn đơn, dư sức. */
 const TOI_DA_DON = 30_000;
@@ -121,6 +122,38 @@ export async function GET(req: NextRequest) {
           ...bc.theoMoc.map((m) => [m.nhan, m.soDon, m.doanhThu, m.soDon ? Math.round(m.doanhThu / m.soDon) : null]),
           ["TỔNG", bc.doanhThu.soDon, bc.doanhThu.doanhThu, bc.doanhThu.giaTriTb],
         ],
+      },
+      {
+        // 03/12/2026 — doanh thu khách mới / tái mua, tần suất tái mua, tỉ lệ DT cũ / mới.
+        ten: "Khách mới - tái mua",
+        tieuDe: dau("KHÁCH MỚI / KHÁCH TÁI MUA"),
+        header: ["Chỉ số", "Kỳ này", "Kỳ trước", "Thay đổi (%)", "Đơn vị"],
+        kieuCot: ["chu", "so", "so", "pt", "chu"],
+        rows: (() => {
+          const k = bc.khachChiTiet;
+          const kT = bc.khachChiTietTruoc;
+          const tl = (a: number, b: number) => tiLe(a, b);
+          return [
+            dong("Khách mới — số khách", k.moi.soKhach, kT.moi.soKhach, false),
+            dong("Khách mới — số đơn", k.moi.soDon, kT.moi.soDon, false),
+            dong("Khách mới — doanh thu", k.moi.doanhThu, kT.moi.doanhThu),
+            dong("Khách tái mua — số khách", k.cu.soKhach, kT.cu.soKhach, false),
+            dong("Khách tái mua — số đơn", k.cu.soDon, kT.cu.soDon, false),
+            dong("Khách tái mua — doanh thu", k.cu.doanhThu, kT.cu.doanhThu),
+            dong("Đơn không rõ SĐT — doanh thu", k.khongRo.doanhThu, kT.khongRo.doanhThu),
+            ["Tỷ trọng doanh thu khách tái mua (%)", tl(k.cu.doanhThu, k.cu.doanhThu + k.moi.doanhThu), tl(kT.cu.doanhThu, kT.cu.doanhThu + kT.moi.doanhThu), null, "%"],
+            ["Tỉ lệ doanh thu cũ : mới", chuoiTiLeCuMoi(k), chuoiTiLeCuMoi(kT), null, ""],
+            ["Tỷ lệ khách tái mua (%)", tl(k.cu.soKhach, k.cu.soKhach + k.moi.soKhach), tl(kT.cu.soKhach, kT.cu.soKhach + kT.moi.soKhach), null, "%"],
+            ["Đơn / khách tái mua", donMoiKhach(k.cu)?.toLocaleString("vi-VN") ?? "—", donMoiKhach(kT.cu)?.toLocaleString("vi-VN") ?? "—", null, "đơn"],
+            ["Chu kỳ mua lại — trung vị", k.chuKyTrungVi, kT.chuKyTrungVi, null, "ngày"],
+            ["Chu kỳ mua lại — trung bình", k.chuKyTrungBinh, kT.chuKyTrungBinh, null, "ngày"],
+            dong("Khách mới mua ≥2 đơn trong kỳ", k.moiMuaLaiTrongKy, kT.moiMuaLaiTrongKy, false),
+            dong("Khách tái mua lần 2", k.phanBoLanMua.lan2, kT.phanBoLanMua.lan2, false),
+            dong("Khách tái mua lần 3", k.phanBoLanMua.lan3, kT.phanBoLanMua.lan3, false),
+            dong("Khách tái mua lần 4–5", k.phanBoLanMua.lan4_5, kT.phanBoLanMua.lan4_5, false),
+            dong("Khách tái mua từ lần 6", k.phanBoLanMua.lan6, kT.phanBoLanMua.lan6, false),
+          ];
+        })(),
       },
       {
         ten: "Nhân viên",

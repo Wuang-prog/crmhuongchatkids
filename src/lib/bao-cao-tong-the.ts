@@ -14,6 +14,8 @@ import { soLieuMoiNguoi, type SoNguoi } from "@/lib/doanh-thu-team";
 import { dongSpSql, donTinhDoanhThuSql, maDongSql, slDongSql, tienHangDonSql } from "@/lib/tien-hang-don";
 import { kyTruocCua, nhanXetBaoCao, tiLe, type NhanXet } from "@/lib/bao-cao-nhan-xet";
 import { coDonSan, tongDoanhThuSan, type TongSan } from "@/lib/doanh-thu-san";
+import { khachMoiCuKy } from "@/lib/khach-moi-cu";
+import type { KhachMoiCuKy } from "@/lib/khach-moi-cu-thuan";
 
 // ════════════════════════════════════════════════════════════════════════════
 // BÁO CÁO TỔNG THỂ CHO CHỦ (02/10/2026). Trang /bao-cao-tong-the + file Excel
@@ -222,6 +224,9 @@ export type BaoCaoTongThe = {
   lead: Awaited<ReturnType<typeof phieuLead>>;
   leadTruoc: Awaited<ReturnType<typeof phieuLead>>;
   khach: { moi: number; cu: number };
+  /** Doanh thu khách mới / quay lại + tần suất tái mua (03/12/2026). */
+  khachChiTiet: KhachMoiCuKy;
+  khachChiTietTruoc: KhachMoiCuKy;
   theoMoc: DongThoiGian[];
   taiChinh: KetQuaTaiChinh;
   taiChinhTruoc: KetQuaTaiChinh;
@@ -244,13 +249,14 @@ export async function baoCaoTongThe(projectId: number, ky: Ky, user: Pick<User, 
   const n = kyThanhNgay(ky.from, ky.to);
   const nT = kyThanhNgay(kyTruoc.from, kyTruoc.to);
 
-  const [dt, dtT, trangThai, lead, leadT, khach, theoMoc, cp, cpT, soChiPhi, giaVonPt, sp, banCham, mn, goi] = await Promise.all([
+  const [dt, dtT, trangThai, lead, leadT, kct, kctT, theoMoc, cp, cpT, soChiPhi, giaVonPt, sp, banCham, mn, goi] = await Promise.all([
     doanhThuDonNhanh(projectId, ky.from, ky.to, user),
     doanhThuDonNhanh(projectId, kyTruoc.from, kyTruoc.to, user),
     donTheoTrangThai(projectId, ky, user),
     phieuLead(projectId, ky, user),
     phieuLead(projectId, kyTruoc, user),
-    khachMoiCu(projectId, ky, user),
+    khachMoiCuKy(projectId, ky, user),
+    khachMoiCuKy(projectId, kyTruoc, user),
     doanhThuTheoMoc(projectId, ky, user),
     tongChiPhiKy(projectId, n.tu, n.den),
     tongChiPhiKy(projectId, nT.tu, nT.den),
@@ -268,6 +274,7 @@ export async function baoCaoTongThe(projectId: number, ky: Ky, user: Pick<User, 
       }
     : null;
 
+  const khach = { moi: kct.moi.soKhach, cu: kct.cu.soKhach };
   const taiChinh = tinhTaiChinh({ doanhThu: dt.doanhThu, giaVonPhanTram: giaVonPt, chiPhi: cp.tong });
   const taiChinhTruoc = tinhTaiChinh({ doanhThu: dtT.doanhThu, giaVonPhanTram: giaVonPt, chiPhi: cpT.tong });
   const chiPhiTheoLoai = [
@@ -335,6 +342,8 @@ export async function baoCaoTongThe(projectId: number, ky: Ky, user: Pick<User, 
     lead,
     leadTruoc: leadT,
     khach,
+    khachChiTiet: kct,
+    khachChiTietTruoc: kctT,
     theoMoc,
     taiChinh,
     taiChinhTruoc,

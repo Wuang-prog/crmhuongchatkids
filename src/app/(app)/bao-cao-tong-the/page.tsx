@@ -1,6 +1,7 @@
 import Link from "next/link";
 import {
   BadgeDollarSign,
+  CalendarClock,
   CircleAlert,
   CircleCheck,
   ClipboardList,
@@ -10,6 +11,7 @@ import {
   Percent,
   PiggyBank,
   Receipt,
+  Repeat,
   ShoppingBag,
   TrendingDown,
   TrendingUp,
@@ -30,6 +32,14 @@ import { MonthlyRevenueChart } from "@/components/charts-lazy";
 import { pct, TheSo, ThanhDat } from "@/components/sale-page-ui";
 import { cn } from "@/lib/utils";
 import { BangNguonDon } from "@/components/bang-nguon-don";
+import {
+  chuoiTiLeCuMoi,
+  doanhThuMoiKhach,
+  donMoiKhach,
+  tongNhom,
+  type KhachMoiCuKy,
+  type NhomKhach,
+} from "@/lib/khach-moi-cu-thuan";
 
 export const metadata = { title: "Báo cáo tổng thể · Hương Chất Kids - CRM" };
 
@@ -194,6 +204,9 @@ export default async function BaoCaoTongThePage({
       {/* 14/10/2026 — chủ: "chia rõ tất cả nguồn đơn ra, chia doanh thu" (lib/doanh-thu-nguon.ts). */}
       <BangNguonDon projectId={project.id} ky={ky} kyTruoc={bc.kyTruoc} nhanKy={ky.nhan} nhanKyTruoc={bc.kyTruoc.nhan} user={user} san={bc.san} />
 
+      {/* 03/12/2026 — chủ: doanh thu khách mới / khách tái mua, tần suất tái mua, tỉ lệ DT cũ / mới. */}
+      <KhachMoiCu k={bc.khachChiTiet} kT={bc.khachChiTietTruoc} nhanKyTruoc={bc.kyTruoc.nhan} />
+
       <section className="hc-panel p-3">
         <h2 className="font-heading mb-2 text-sm">Doanh thu theo {ky.kieu === "nam" ? "tháng" : "ngày"}</h2>
         <MonthlyRevenueChart
@@ -305,6 +318,120 @@ export default async function BaoCaoTongThePage({
         .
       </p>
     </div>
+  );
+}
+
+function KhachMoiCu({ k, kT, nhanKyTruoc }: { k: KhachMoiCuKy; kT: KhachMoiCuKy; nhanKyTruoc: string }) {
+  const tong = tongNhom(k.moi, k.cu, k.khongRo);
+  const tongT = tongNhom(kT.moi, kT.cu, kT.khongRo);
+  const dongNhom = (ten: React.ReactNode, n: NhomKhach, nT: NhomKhach, dam = false) => {
+    const o = (x: React.ReactNode) => (dam ? <b>{x}</b> : x);
+    return [
+      o(ten),
+      o(n.soKhach ? n.soKhach.toLocaleString("vi-VN") : "—"),
+      o(n.soDon.toLocaleString("vi-VN")),
+      donMoiKhach(n)?.toLocaleString("vi-VN") ?? "—",
+      o(formatMoney(n.doanhThu)),
+      pct(tiLe(n.doanhThu, tong.doanhThu)),
+      formatMoneyCompact(doanhThuMoiKhach(n)),
+      formatMoney(nT.doanhThu),
+      <SoSanh key="ss" nay={n.doanhThu} truoc={nT.doanhThu} />,
+    ];
+  };
+  const tongKhach = k.moi.soKhach + k.cu.soKhach;
+  const tongKhachT = kT.moi.soKhach + kT.cu.soKhach;
+  const tlQuayLai = tiLe(k.cu.soKhach, tongKhach);
+  const tlQuayLaiT = tiLe(kT.cu.soKhach, tongKhachT);
+  const phanCu = tiLe(k.cu.doanhThu, k.cu.doanhThu + k.moi.doanhThu);
+  const pb = k.phanBoLanMua;
+  return (
+    <>
+      <Bang
+        tieuDe="Doanh thu khách mới / khách tái mua"
+        ghiChu="Khách mới = SĐT chưa có đơn nào (trừ huỷ/hoàn) trước kỳ; khách tái mua = đã từng mua trước kỳ. Mới + tái mua + không rõ SĐT = doanh thu báo cáo."
+        cot={["Nhóm", "Số khách", "Số đơn", "Đơn/khách", "Doanh thu", "Tỷ trọng", "DT/khách", "Kỳ trước", "±"]}
+        canPhai={[1, 2, 3, 4, 5, 6, 7, 8]}
+        dong={[
+          dongNhom("Khách mới", k.moi, kT.moi),
+          dongNhom("Khách tái mua (cũ)", k.cu, kT.cu),
+          ...(k.khongRo.soDon > 0 || kT.khongRo.soDon > 0 ? [dongNhom("Đơn không rõ SĐT", k.khongRo, kT.khongRo)] : []),
+          dongNhom("Tổng", { ...tong, soKhach: tongKhach }, { ...tongT, soKhach: tongKhachT }, true),
+        ]}
+      />
+      <section className="hc-panel p-3">
+        <h2 className="font-heading mb-2 text-sm">Tần suất tái mua · tỉ lệ doanh thu khách cũ / khách mới</h2>
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <TheSo
+            Icon={Repeat}
+            nhan="Doanh thu cũ : mới"
+            giaTri={chuoiTiLeCuMoi(k)}
+            phu={
+              <>
+                Cũ {pct(phanCu)} · mới {pct(phanCu == null ? null : 100 - phanCu)} · {nhanKyTruoc}: {chuoiTiLeCuMoi(kT)}
+              </>
+            }
+          />
+          <TheSo
+            Icon={UsersRound}
+            nhan="Tỷ lệ khách tái mua"
+            giaTri={pct(tlQuayLai)}
+            phu={`${k.cu.soKhach.toLocaleString("vi-VN")}/${tongKhach.toLocaleString("vi-VN")} khách · kỳ trước ${pct(tlQuayLaiT)}`}
+          />
+          <TheSo
+            Icon={CalendarClock}
+            nhan="Chu kỳ mua lại"
+            giaTri={k.chuKyTrungVi == null ? "—" : `${k.chuKyTrungVi} ngày`}
+            phu={`Trung vị từ đơn trước tới đơn này · TB ${k.chuKyTrungBinh ?? "—"} ngày · kỳ trước ${kT.chuKyTrungVi ?? "—"} ngày`}
+          />
+          <TheSo
+            Icon={ShoppingBag}
+            nhan="Đơn / khách tái mua"
+            giaTri={donMoiKhach(k.cu)?.toLocaleString("vi-VN") ?? "—"}
+            phu={`Khách mới mua ≥2 đơn trong kỳ: ${k.moiMuaLaiTrongKy.toLocaleString("vi-VN")}`}
+          />
+        </div>
+        {phanCu != null && (
+          <div className="mt-3 flex h-2.5 overflow-hidden rounded-full" role="img" aria-label={`Doanh thu khách cũ ${pct(phanCu)}`}>
+            <div className="bg-primary" style={{ width: `${phanCu}%` }} />
+            <div className="bg-emerald-500" style={{ width: `${100 - phanCu}%` }} />
+          </div>
+        )}
+        {k.cu.soKhach > 0 && (
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-muted-foreground border-b text-left text-xs">
+                <tr>
+                  <th className="py-1.5 pr-3 font-medium">Khách tái mua theo số lần đã mua (tính tới hết kỳ)</th>
+                  {["Lần 2", "Lần 3", "Lần 4–5", "Từ lần 6"].map((c) => (
+                    <th key={c} className="px-3 py-1.5 text-right font-medium whitespace-nowrap">
+                      {c}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="tabular-nums">
+                <tr className="border-b">
+                  <td className="py-1.5 pr-3">Số khách</td>
+                  {[pb.lan2, pb.lan3, pb.lan4_5, pb.lan6].map((v, i) => (
+                    <td key={i} className="px-3 py-1.5 text-right">
+                      {v.toLocaleString("vi-VN")}
+                    </td>
+                  ))}
+                </tr>
+                <tr>
+                  <td className="text-muted-foreground py-1.5 pr-3">Tỷ lệ</td>
+                  {[pb.lan2, pb.lan3, pb.lan4_5, pb.lan6].map((v, i) => (
+                    <td key={i} className="text-muted-foreground px-3 py-1.5 text-right">
+                      {pct(tiLe(v, k.cu.soKhach))}
+                    </td>
+                  ))}
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </>
   );
 }
 
