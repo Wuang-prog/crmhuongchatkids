@@ -370,7 +370,9 @@ async function tatCaTiemNang(projectId: number, chiCho: boolean): Promise<KhachI
     return {
       id: Number(x.id),
       kenh: String(x.kenh),
-      linkFacebook: linkHopThuFacebook(String(x.kenh), x.page_ext as string | null, x.khach_ext as string | null),
+      linkFacebook: linkHopThuFacebook(String(x.kenh), x.page_ext as string | null, x.khach_ext as string | null)
+        ? `/api/hop-thu/mo-facebook?c=${Number(x.id)}`
+        : null,
       khach: String(x.khach),
       page: (x.page as string | null) ?? null,
       leadId: x.lead_id == null ? null : Number(x.lead_id),

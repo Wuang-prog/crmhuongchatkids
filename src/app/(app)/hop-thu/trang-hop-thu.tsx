@@ -576,7 +576,10 @@ export async function TrangHopThu({
   const tinKhachCuoi = tin.find((m) => m.tuKhach)?.guiLuc;
   const cuaSoChon = tinKhachCuoi ? cuaSoNhan(new Date(tinKhachCuoi)) : null;
   // Nút mở đúng cuộc trò chuyện trên Hộp thư Facebook (Meta Business Suite) — 03/12/2026.
-  const linkFbChon = linkHopThuFacebook(chon.kenh, chon.pageExternalId, chon.khachExternalId);
+  // Hỏi Facebook mã cuộc trò chuyện lúc bấm (lib/mo-facebook.ts) — PSID thẳng chỉ mở hộp thư chung.
+  const linkFbChon = linkHopThuFacebook(chon.kenh, chon.pageExternalId, chon.khachExternalId)
+    ? `/api/hop-thu/mo-facebook?c=${chon.id}`
+    : null;
   // KHÔNG đảo mảng ở đây: giữ thứ tự MỚI→CŨ rồi để CSS flex-col-reverse lo phần hiển
   // thị (xem khung tin nhắn bên dưới) — nhờ vậy trình duyệt TỰ NEO thanh cuộn ở tin mới
   // nhất, không cần thêm dòng mã client nào.
