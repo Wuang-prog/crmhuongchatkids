@@ -13,7 +13,7 @@ import { cteMapThe, THE_CHUAN } from "@/lib/the-pancake-nguoi";
 import { guiThongBao } from "@/lib/thong-bao/gui";
 import { xemZaloOA } from "@/lib/quyen-zalo-oa";
 import { homNayVn } from "@/lib/ky-loc";
-import { docKetQuaAi, gioConNhanPage, laTiemNang, NGUONG_CAO, NGUONG_TIEM_NANG, thongBaoTiemNang, TINH_TRANG } from "@/lib/inbox-tiem-nang-thuan";
+import { cuaSoNhan, docKetQuaAi, laTiemNang, NGUONG_CAO, NGUONG_TIEM_NANG, thongBaoTiemNang, TINH_TRANG, type CuaSoNhan } from "@/lib/inbox-tiem-nang-thuan";
 
 // ════════════════════════════════════════════════════════════════════════════
 // KHÁCH INBOX CÓ KHẢ NĂNG RA ĐƠN (03/12/2026 — chủ: "rà soát lại tất cả những inbox trên hộp thư xem khách
@@ -325,9 +325,9 @@ export type KhachInbox = {
   coSdt: boolean;
   tinCuoi: string | null;
   tinKhachCuoiAt: string;
-  /** Tính lúc đọc (máy chủ): số ngày từ tin khách cuối, giờ còn nhắn được page (null = quá 24h). */
+  /** Tính lúc đọc (máy chủ): số ngày từ tin khách cuối, khung còn nhắn lại được (lib/inbox-tiem-nang-thuan.ts). */
   soNgay: number;
-  gioConPage: number | null;
+  cuaSo: CuaSoNhan;
   chuUid: number | null;
   chuTen: string | null;
   trangThai: string;
@@ -380,7 +380,7 @@ async function tatCaTiemNang(projectId: number, chiCho: boolean): Promise<KhachI
       tinCuoi: ((x.tin_cuoi as string | null) ?? "").replace(/\s+/g, " ").slice(0, 160) || null,
       tinKhachCuoiAt: new Date(x.tin_khach_cuoi_at as string).toISOString(),
       soNgay: Math.floor((bayGio - new Date(x.tin_khach_cuoi_at as string).getTime()) / 86_400_000),
-      gioConPage: gioConNhanPage(new Date(x.tin_khach_cuoi_at as string), bayGio),
+      cuaSo: cuaSoNhan(new Date(x.tin_khach_cuoi_at as string), bayGio),
       chuUid: conLam,
       chuTen: conLam != null ? nguoi!.ten : null,
       trangThai: String(x.trang_thai),

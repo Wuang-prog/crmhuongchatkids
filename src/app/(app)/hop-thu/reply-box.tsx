@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { loiTiengViet } from "@/lib/loi-api";
 import { goiYKyTuTat, thayBienTinNhan, type BienTinNhan } from "@/lib/tin-nhan-nhanh";
 import { cn } from "@/lib/utils";
+import { chuConLai, type CuaSoNhan } from "@/lib/inbox-tiem-nang-thuan";
 import { demLuotDung } from "./tin-nhan-nhanh-actions";
 import { TinNhanNhanh, type MauNhanh } from "./tin-nhan-nhanh";
 import { ThuVienAnh } from "./thu-vien-anh";
@@ -52,6 +53,7 @@ export function ReplyBox({
   bien,
   toiLaAi,
   laQuanLy,
+  cuaSo,
 }: {
   conversationId: number;
   projectId: number;
@@ -59,6 +61,8 @@ export function ReplyBox({
   bien: BienTinNhan;
   toiLaAi: number;
   laQuanLy: boolean;
+  /** Khung còn nhắn lại được, tính từ tin cuối của khách (03/12/2026, lib/inbox-tiem-nang-thuan.ts). */
+  cuaSo?: CuaSoNhan | null;
 }) {
   const router = useRouter();
   const [text, setText] = useState("");
@@ -141,7 +145,7 @@ export function ReplyBox({
   function cauLoi(loi: string) {
     // Lỗi từ Pancake/Facebook là mã kỹ thuật — dịch sang việc sale làm được tiếp.
     return loi === "qua_24h"
-      ? "Ngoài cửa sổ 24 giờ — Facebook không cho gửi tin thường. Chờ khách nhắn lại trước."
+      ? "Ngoài khung cho phép nhắn lại — Facebook không cho gửi. Gọi / Zalo theo SĐT hoặc chờ khách nhắn lại."
       : /pancake_http_5|pancake_han_che|timeout|aborted/i.test(loi)
         ? "Pancake đang lỗi hoặc quá tải — tin CHƯA gửi. Chờ 1–2 phút rồi bấm gửi lại."
         : /not found|khong_thay/i.test(loi)
@@ -227,6 +231,13 @@ export function ReplyBox({
 
   return (
     <div className="border-border/75 bg-card/90 border-t px-2 py-1.5">
+      {cuaSo && cuaSo.loai !== "tu_do" && (
+        <p className={cn("mb-1 text-[11px]", cuaSo.loai === "het" ? "text-rose-600 dark:text-rose-300" : "text-amber-700 dark:text-amber-300")}>
+          {cuaSo.loai === "nhan_vien"
+            ? `Khách im quá 24 giờ — ${chuConLai(cuaSo.gioCon!)} để nhắn lại: chỉ trả lời 1-1 nối tiếp câu khách hỏi, không gửi tin quảng cáo.`
+            : "Khách im quá 7 ngày — page có thể không gửi được nữa. Gọi / Zalo theo SĐT hoặc chờ khách nhắn lại."}
+        </p>
+      )}
       {goiY && goiY.length > 0 && (
         <div className="mb-1.5 space-y-1">
           <div className="text-muted-foreground flex items-center justify-between text-[11px] font-semibold">

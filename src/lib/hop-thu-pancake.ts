@@ -821,7 +821,15 @@ export async function traLoiPancake(
   );
 
   const kq = await guiTin(token, tk.externalId, idPancake, text);
-  if (!kq.ok) return { ok: false, loi: kq.loi };
+  if (!kq.ok) {
+    // 03/12/2026 — mở khung nhắn lại 7 ngày (thẻ nhân viên của Pancake): ghi lỗi KÈM số giờ khách đã im để biết
+    // Pancake / Facebook từ chối ở mốc nào. Không ghi nội dung tin.
+    const r = await db.execute<{ gio: number | null }>(sql`
+      select round(extract(epoch from now() - max(gui_luc)) / 3600)::int as gio
+      from conversation_messages where conversation_id = ${conversationId} and tu_khach`);
+    console.error(`[pancake-gui] hội thoại ${conversationId} lỗi sau ${r.rows[0]?.gio ?? "?"} giờ khách im: ${kq.loi.slice(0, 200)}`);
+    return { ok: false, loi: kq.loi };
+  }
 
   await db
     .insert(conversationMessages)

@@ -51,6 +51,7 @@ import { goiYLeadTheoTen } from "@/lib/goi-y-ghep-lead";
 import { docNguonNhanSu } from "@/lib/nhanh-nguon-nhan-su";
 import { layCauHinhNhanh } from "@/lib/nhanh-cred";
 import { nguonHopThuCuaKhach } from "@/lib/nguon-page-db";
+import { cuaSoNhan } from "@/lib/inbox-tiem-nang-thuan";
 
 
 /** Số tin nhắn MỚI NHẤT nạp cho một hội thoại. Đủ cho ngữ cảnh trả lời, không kéo cả
@@ -569,6 +570,9 @@ export async function TrangHopThu({
       // Facebook lỗi / token hết hạn: vẫn hiện khung hội thoại, không làm sập trang.
     }
   }
+  // Khung còn nhắn lại được (03/12/2026): 24 giờ tự do → 7 ngày chỉ nhân viên trả lời 1-1 → hết.
+  const tinKhachCuoi = tin.find((m) => m.tuKhach)?.guiLuc;
+  const cuaSoChon = tinKhachCuoi ? cuaSoNhan(new Date(tinKhachCuoi)) : null;
   // KHÔNG đảo mảng ở đây: giữ thứ tự MỚI→CŨ rồi để CSS flex-col-reverse lo phần hiển
   // thị (xem khung tin nhắn bên dưới) — nhờ vậy trình duyệt TỰ NEO thanh cuộn ở tin mới
   // nhất, không cần thêm dòng mã client nào.
@@ -1254,6 +1258,7 @@ export async function TrangHopThu({
               }}
               toiLaAi={user.id}
               laQuanLy={laQuanLy}
+              cuaSo={cuaSoChon}
             />
           ) : (
             <p className="border-border text-muted-foreground border-t p-3 text-xs">

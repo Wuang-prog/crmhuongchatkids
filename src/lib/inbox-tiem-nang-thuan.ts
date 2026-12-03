@@ -8,8 +8,17 @@
 
 export const NGUONG_TIEM_NANG = 60;
 export const NGUONG_CAO = 80;
-/** Facebook chỉ cho page nhắn trong 24 giờ kể từ tin cuối của khách. */
+/**
+ * CỬA SỔ NHẮN LẠI (03/12/2026 — chủ: "nhắn tin từ CRM cho khách trong thời gian lâu hơn"):
+ * · < 24 giờ kể từ tin cuối của khách: nhắn tự do.
+ * · 24 giờ – 7 ngày: CHỈ tin nhân viên trả lời 1-1 nối tiếp việc khách hỏi (thẻ "Human Agent" của Facebook;
+ *   Zalo OA tin tư vấn cũng 7 ngày). Đo 03/12: tin nhân viên gửi trên Pancake sau 1,8–5,2 ngày vẫn tới khách.
+ *   KHÔNG dùng để gửi tin quảng cáo / mời mua hàng loạt (Facebook hạn chế page) — Chiến dịch resale vẫn 24 giờ.
+ * · > 7 ngày: page không nhắn được — gọi / Zalo theo SĐT, hoặc chờ khách nhắn lại.
+ */
 export const GIO_CUA_SO_PAGE = 24;
+export const NGAY_CUA_SO_NHAN_VIEN = 7;
+export type CuaSoNhan = { loai: "tu_do" | "nhan_vien" | "het"; gioCon: number | null };
 
 export const TINH_TRANG = ["dang_can_tu_van", "cho_chot", "da_mua", "tu_choi", "khong_lien_quan"] as const;
 export type TinhTrang = (typeof TINH_TRANG)[number];
@@ -67,10 +76,18 @@ export function laTiemNang(k: { diem: number; tinhTrang: string }): boolean {
   return k.diem >= NGUONG_TIEM_NANG && (k.tinhTrang === "dang_can_tu_van" || k.tinhTrang === "cho_chot");
 }
 
-/** Còn bao nhiêu giờ nhắn page được (null = đã quá 24 giờ). */
-export function gioConNhanPage(tinKhachCuoi: Date, bayGio = Date.now()): number | null {
-  const con = GIO_CUA_SO_PAGE - (bayGio - tinKhachCuoi.getTime()) / 3_600_000;
-  return con > 0 ? Math.max(1, Math.floor(con)) : null;
+/** Đang ở khung nào, còn bao nhiêu giờ trong khung đó (null = hết). */
+export function cuaSoNhan(tinKhachCuoi: Date, bayGio = Date.now()): CuaSoNhan {
+  const qua = (bayGio - tinKhachCuoi.getTime()) / 3_600_000;
+  if (qua < GIO_CUA_SO_PAGE) return { loai: "tu_do", gioCon: Math.max(1, Math.floor(GIO_CUA_SO_PAGE - qua)) };
+  const het = NGAY_CUA_SO_NHAN_VIEN * 24;
+  if (qua < het) return { loai: "nhan_vien", gioCon: Math.max(1, Math.floor(het - qua)) };
+  return { loai: "het", gioCon: null };
+}
+
+/** "còn 5 giờ" / "còn 3 ngày". */
+export function chuConLai(gio: number): string {
+  return gio < 24 ? `còn ${gio} giờ` : `còn ${Math.floor(gio / 24)} ngày`;
 }
 
 /** Thông báo đẩy — không tên khách, không SĐT, không tiền. */

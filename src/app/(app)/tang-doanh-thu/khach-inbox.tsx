@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Flame, MessageCircleMore, MessagesSquare } from "lucide-react";
 import type { User } from "@/db/schema";
 import { bangInboxTheoNguoi, dsKhachInbox, type KhachInbox } from "@/lib/ai/inbox-tiem-nang";
-import { NGUONG_CAO, NHAN_TINH_TRANG, type TinhTrang } from "@/lib/inbox-tiem-nang-thuan";
+import { chuConLai, NGUONG_CAO, NHAN_TINH_TRANG, type TinhTrang } from "@/lib/inbox-tiem-nang-thuan";
 import { EmptyState } from "@/components/empty-state";
 import { CallButton } from "@/components/call-button";
 import { NutZalo } from "@/components/nut-zalo";
@@ -103,9 +103,8 @@ export async function KhachInbox({
 }
 
 function TheKhachInbox({ k, hienNguoi }: { k: KhachInbox; hienNguoi: boolean }) {
-
   const soNgay = k.soNgay;
-  const conGio = k.gioConPage;
+  const cs = k.cuaSo;
   const link = `${k.kenh === "zalo_oa" ? "/zalo-oa" : "/hop-thu"}?c=${k.id}`;
   const cao = k.diem >= NGUONG_CAO;
   return (
@@ -146,12 +145,19 @@ function TheKhachInbox({ k, hienNguoi }: { k: KhachInbox; hienNguoi: boolean }) 
         Khách nhắn lần cuối {soNgay === 0 ? "hôm nay" : `${soNgay} ngày trước`}
         {k.tinCuoi && <> · tin cuối: “{k.tinCuoi}”</>}
       </p>
-      <p className={cn("text-xs", conGio ? "text-emerald-600 dark:text-emerald-300" : "text-muted-foreground")}>
-        {conGio
-          ? `Còn khoảng ${conGio} giờ để nhắn lại qua page.`
-          : k.sdt || k.coSdt
-            ? "Đã quá 24 giờ — page có thể không gửi được, ưu tiên gọi / Zalo theo SĐT khách."
-            : "Đã quá 24 giờ — nhắn thử trong hộp thư; nếu không gửi được thì chờ khách nhắn lại."}
+      <p
+        className={cn(
+          "text-xs",
+          cs.loai === "tu_do" ? "text-emerald-600 dark:text-emerald-300" : cs.loai === "nhan_vien" ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground",
+        )}
+      >
+        {cs.loai === "tu_do"
+          ? `Nhắn lại được: ${chuConLai(cs.gioCon!)} nhắn tự do.`
+          : cs.loai === "nhan_vien"
+            ? `Nhắn lại được (${chuConLai(cs.gioCon!)}): chỉ nhân viên trả lời 1-1 nối tiếp câu khách hỏi — không gửi tin quảng cáo.`
+            : k.sdt || k.coSdt
+              ? "Quá 7 ngày — page không nhắn được nữa, gọi / Zalo theo SĐT khách."
+              : "Quá 7 ngày — page không nhắn được nữa, chờ khách nhắn lại."}
       </p>
       {k.tinGoiY && (
         <div className="bg-muted/40 space-y-2 rounded-lg p-2.5">

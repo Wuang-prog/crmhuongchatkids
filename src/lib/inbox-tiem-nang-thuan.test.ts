@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { docKetQuaAi, gioConNhanPage, laTiemNang, NGUONG_TIEM_NANG, thongBaoTiemNang } from "@/lib/inbox-tiem-nang-thuan";
+import { chuConLai, cuaSoNhan, docKetQuaAi, laTiemNang, NGUONG_TIEM_NANG, thongBaoTiemNang } from "@/lib/inbox-tiem-nang-thuan";
 
 describe("khách inbox tiềm năng", () => {
   it("đọc kết quả AI: bỏ mã lạ / trùng, kẹp điểm", () => {
@@ -25,10 +25,13 @@ describe("khách inbox tiềm năng", () => {
     expect(laTiemNang({ diem: 60, tinhTrang: "dang_can_tu_van" })).toBe(true);
     expect(laTiemNang({ diem: 59, tinhTrang: "cho_chot" })).toBe(false);
   });
-  it("cửa sổ 24 giờ nhắn page", () => {
+  it("khung nhắn lại: 24 giờ tự do → 7 ngày nhân viên trả lời → hết", () => {
     const bay = Date.UTC(2026, 11, 3, 10);
-    expect(gioConNhanPage(new Date(bay - 3 * 3600_000), bay)).toBe(21);
-    expect(gioConNhanPage(new Date(bay - 25 * 3600_000), bay)).toBeNull();
+    expect(cuaSoNhan(new Date(bay - 3 * 3600_000), bay)).toEqual({ loai: "tu_do", gioCon: 21 });
+    expect(cuaSoNhan(new Date(bay - 25 * 3600_000), bay)).toEqual({ loai: "nhan_vien", gioCon: 143 });
+    expect(cuaSoNhan(new Date(bay - 8 * 86_400_000), bay)).toEqual({ loai: "het", gioCon: null });
+    expect(chuConLai(5)).toBe("còn 5 giờ");
+    expect(chuConLai(143)).toBe("còn 5 ngày");
   });
   it("thông báo không có tên khách / SĐT / tiền", () => {
     const t = thongBaoTiemNang(12, 4, false, "HCMAB");
