@@ -25,6 +25,7 @@ import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/page-header";
 import { ReplyBox } from "./reply-box";
 import { linkHopThuFacebook } from "@/lib/lien-ket-hoi-thoai";
+import { NutMessenger } from "@/components/nut-messenger";
 import { CustomerPanel, type DonTrongChat } from "./customer-panel";
 import { ThanhSale } from "./thanh-sale";
 import { ThanhTheSale, type SaleTheo } from "./thanh-the-sale";
@@ -1031,6 +1032,7 @@ export async function TrangHopThu({
                 <span className="md:hidden">FB</span>
               </a>
             )}
+            {linkFbChon && <NutMessenger ten={chon.khachTen ?? "Khách"} page={chon.page} gon />}
             {/* Điện thoại: Lên đơn + ghi chú mở ngăn "Lên đơn / Hẹn gọi" (ngan-khach.tsx). */}
             <NutNganDienThoai coLead={Boolean(chon.leadId)} />
             {/* 19/10/2026 — laptop 1366px: nhóm này không co nên đẩy nút ≡ (Menu hội thoại) chui
