@@ -12,6 +12,7 @@ import { HangThanhVienBadge } from "@/components/hang-thanh-vien-badge";
 import { CallButton } from "@/components/call-button";
 import { NutZalo } from "@/components/nut-zalo";
 import { CopyMoLoi } from "./copy-mo-loi";
+import { KhachInbox } from "./khach-inbox";
 import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Tăng doanh thu cùng SIMI · Hương Chất Kids - CRM" };
@@ -22,8 +23,10 @@ export const metadata = { title: "Tăng doanh thu cùng SIMI · Hương Chất K
  * Bản tin sinh 8h sáng (kèm báo đẩy) hoặc lần đầu mở trang trong ngày. Máy chọn khách, SIMI viết lời.
  * Quản lý: tình hình cả đội + khách giá trị chưa ai phụ trách nên giao.
  */
-export default async function TangDoanhThuPage() {
+export default async function TangDoanhThuPage({ searchParams }: { searchParams: Promise<{ inbox?: string }> }) {
   const user = await requireUser();
+  const sp = await searchParams;
+  const locInbox = sp.inbox === "chua" ? ("chua" as const) : Number.isInteger(Number(sp.inbox)) && sp.inbox ? Number(sp.inbox) : undefined;
   requireRolePage(user, [...VAI_TRO_SIMI]);
   const { project } = await getSelectedProject(user);
   if (!project) return <NoProject coTheTao={user.role === "admin"} />;
@@ -77,6 +80,9 @@ export default async function TangDoanhThuPage() {
           </ol>
         )}
       </section>
+
+      {/* 03/12/2026 — chủ: khách inbox có khả năng ra đơn, nhắc sale chăm lại. */}
+      <KhachInbox projectId={project.id} user={user} nguoi={locInbox} />
 
       {quanLy && doi.length > 0 && (
         <section className="space-y-2">

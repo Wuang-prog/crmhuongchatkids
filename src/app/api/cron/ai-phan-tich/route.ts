@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { dayCacDotPhanTich } from "@/lib/ai/phan-tich";
 import { dayCacDotKichBan } from "@/lib/ai/kich-ban-sale";
 import { dayAgentSanPham } from "@/lib/ai/agent-san-pham";
+import { dayInboxTiemNang } from "@/lib/ai/inbox-tiem-nang";
 
 export const maxDuration = 1200;
 
@@ -15,5 +16,7 @@ export async function GET(req: NextRequest) {
   const kichBan = await dayCacDotKichBan();
   // 01/12/2026: agent sản phẩm (nghiên cứu SP + kiến thức tư vấn → kịch bản sale), lib/ai/agent-san-pham.ts.
   const agent = await dayAgentSanPham();
-  return NextResponse.json({ ok: true, ketQua, kichBan, agent });
+  // 03/12/2026: SIMI đọc inbox tìm khách có khả năng ra đơn + nhắc người phụ trách, lib/ai/inbox-tiem-nang.ts.
+  const inbox = await dayInboxTiemNang().catch((e) => ({ loi: e instanceof Error ? e.message.slice(0, 200) : String(e) }));
+  return NextResponse.json({ ok: true, ketQua, kichBan, agent, inbox });
 }
