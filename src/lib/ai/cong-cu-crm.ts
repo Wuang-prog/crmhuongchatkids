@@ -18,6 +18,8 @@ import { docNhatKy, tongTheoNhanVien, type LocNhatKy } from "@/lib/nhat-ky-lam-v
 import { donLaCuaToi } from "@/lib/pham-vi-don";
 import { tienHangDonSql } from "@/lib/tien-hang-don";
 import { vanChuyenCua } from "@/lib/web-ket-noi";
+import { bamMucTieu, moTaMucTieuChoAi } from "@/lib/simi-muc-tieu";
+import { homNayVn } from "@/lib/ky-loc";
 
 // ════════════════════════════════════════════════════════════════════════════
 // SIMI ĐỌC DỮ LIỆU CRM — giai đoạn 1 agent (01/12/2026, chủ: "làm cho anh giai đoạn 1 trước").
@@ -123,6 +125,13 @@ const TAT_CA: Record<string, Anthropic.Beta.BetaTool> = {
       additionalProperties: false,
     },
   },
+  bam_muc_tieu: {
+    name: "bam_muc_tieu",
+    description:
+      "Bám mục tiêu doanh thu của job (quản lý): mục tiêu tháng, đã đạt tới hết hôm qua, % so với mức lẽ ra phải đạt, nhịp thực tế, dự kiến cuối tháng, chỉ tiêu HÔM NAY, mục tiêu năm (cộng các tháng đã đặt), chỉ tiêu đề xuất + cần mỗi ngày của từng bộ phận (Website, Resale, CSKH, Sale Page, Shopee), và số việc đang chờ có thể ra tiền (khách chốt chưa lên đơn, inbox tiềm năng, hàng chờ, việc chăm...). Dùng khi được hỏi về mục tiêu, tiến độ, kế hoạch tăng doanh thu.",
+    strict: true,
+    input_schema: { type: "object", properties: {}, required: [], additionalProperties: false },
+  },
   don_tu_vc_ton: {
     name: "don_tu_vc_ton",
     description: "Đơn hãng Tự vận chuyển đứng ở Đã đóng gói / Đang chuyển quá 3 ngày, chưa ai bấm Thành công trên Nhanh (như trang Đơn tự VC chưa bấm).",
@@ -139,6 +148,7 @@ export function congCuChoVaiTro(role: string): Anthropic.Beta.BetaTool[] {
   if (v.traDon) ten.push("tinh_trang_don");
   if (v.doanhThu) ten.push("doanh_thu");
   if (v.bangNhanVien) ten.push("doanh_so_nhan_vien");
+  if (v.bangNhanVien) ten.push("bam_muc_tieu");
   if (v.donTuVc) ten.push("don_tu_vc_ton");
   return ten.map((t) => TAT_CA[t]);
 }
@@ -174,6 +184,10 @@ export async function chayCongCuCrm(
       return v.traKhach ? khachCanCham(input, ctx, v) : khongQuyen("xem khách cần chăm");
     case "nhat_ky_lam_viec":
       return v.traKhach ? nhatKy(input, ctx, v) : khongQuyen("xem nhật ký làm việc");
+    case "bam_muc_tieu":
+      return v.bangNhanVien
+        ? JSON.stringify(moTaMucTieuChoAi(await bamMucTieu(ctx.projectId, homNayVn())))
+        : khongQuyen("xem mục tiêu cả job");
     case "don_tu_vc_ton":
       return v.donTuVc ? donTuVc(ctx) : khongQuyen("xem đơn tự vận chuyển tồn");
     default:

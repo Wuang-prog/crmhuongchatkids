@@ -26,6 +26,8 @@ import {
   type SoNgay,
 } from "@/lib/simi-bao-cao-thuan";
 import { docNhanSuBanHang, soLieuBanHang } from "@/lib/so-lieu-ban-hang";
+import { bamMucTieu, moTaMucTieuChoAi } from "@/lib/simi-muc-tieu";
+import { keHoachMau } from "@/lib/simi-muc-tieu-thuan";
 import { cteMapThe, THE_CHUAN } from "@/lib/the-pancake-nguoi";
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -48,7 +50,15 @@ export type BaoCao = {
   duLieu: DuLieuSang | DuLieuTuan;
   batThuong: MucBatThuong[];
   loiNhan: string;
-  nhanXet: { nhanXet?: string[]; viecNenLam?: string[]; lamTot?: string[]; canCaiThien?: string[] };
+  nhanXet: {
+    nhanXet?: string[];
+    viecNenLam?: string[];
+    lamTot?: string[];
+    canCaiThien?: string[];
+    /** Bám mục tiêu (04/12/2026). */
+    mucTieu?: string;
+    keHoach?: { boPhan: string; viec: string[] }[];
+  };
   coAi: boolean;
   taoLuc: string;
 };
@@ -191,8 +201,18 @@ const SCHEMA_SANG = {
     loiNhan: { type: "string" },
     nhanXet: { type: "array", items: { type: "string" } },
     viecNenLam: { type: "array", items: { type: "string" } },
+    mucTieu: { type: "string" },
+    keHoach: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: { boPhan: { type: "string" }, viec: { type: "array", items: { type: "string" } } },
+        required: ["boPhan", "viec"],
+        additionalProperties: false,
+      },
+    },
   },
-  required: ["loiNhan", "nhanXet", "viecNenLam"],
+  required: ["loiNhan", "nhanXet", "viecNenLam", "mucTieu", "keHoach"],
   additionalProperties: false,
 } as const;
 
@@ -205,7 +225,12 @@ Viết:
 
 QUY TẮC: Chỉ dựa trên số được đưa, không bịa số, không đoán lý do ngoài dữ liệu (nói "cần kiểm tra" nếu chưa rõ). Tiền viết dạng 1.234.000đ. Không markdown.
 - Thẻ Pancake trạng thái (đã lên đơn, đang tư vấn, chưa vào đơn…) KHÔNG phải người: đừng bảo nối vào bảng nhân sự, chỉ nhắc đội gắn thêm thẻ tên người nhận.
-- Hàng chờ lớn có thể gồm khách nhắn page cũ chưa từng chia: gợi ý chia phần mới nhất trước, không bảo chia hết.`;
+- Hàng chờ lớn có thể gồm khách nhắn page cũ chưa từng chia: gợi ý chia phần mới nhất trước, không bảo chia hết.
+
+BÁM MỤC TIÊU (có khi dữ liệu có "mucTieu"; không có thì mucTieu = "" và keHoach = []):
+- mucTieu: 2–3 câu: tháng đã đạt bao nhiêu % mục tiêu so với mức lẽ ra phải đạt tới hôm qua, giữ nhịp hiện tại thì cuối tháng về đâu (thiếu/vượt bao nhiêu), chỉ tiêu HÔM NAY là bao nhiêu, hôm qua đạt bao nhiêu % bình quân ngày; một câu về năm nếu có mục tiêu năm.
+- keHoach: mỗi bộ phận ĐANG THIẾU chỉ tiêu (boPhan đúng tên trong dữ liệu: Website, Resale, CSKH, Sale Page, Shopee, Khác) một mục, 2–4 việc cụ thể để kéo doanh thu HÔM NAY và tuần này. Việc đầu tiên luôn nêu số cần mỗi ngày của bộ phận đó. Các việc sau dựa vào "donBay" (số khách/việc đang chờ = tiền đang nằm sẵn): Sale Page ← khách chốt chưa lên đơn, khách inbox tiềm năng, khách đang chờ trả lời; Resale ← hàng chờ chia, khách có hạng lâu chưa mua; CSKH ← việc chăm đến hạn/quá hạn, khách sắp lên hạng; Website ← đơn web chưa lên; thêm "Kho" nếu có mã bán chạy sắp hết. Bộ phận đã đủ hoặc vượt chỉ tiêu thì bỏ qua. Chỉ tiêu bộ phận là đề xuất của máy theo tỉ trọng 3 tháng trước — gọi là "chỉ tiêu đề xuất".
+- Không bịa chương trình khuyến mãi, giá, sản phẩm không có trong dữ liệu; có thể gợi ý dạng việc ("gọi lại", "nhắn lại", "lên đơn ngay", "mời mua thêm để lên hạng").`;
 
 export async function docBaoCaoSang(projectId: number, ngay: string): Promise<BaoCao | null> {
   const r = await db.execute(sql`select * from simi_bao_cao where project_id = ${projectId} and user_id is null and loai = 'sang' and ky = ${ngay}::date`);
@@ -216,7 +241,17 @@ export async function docBaoCaoSang(projectId: number, ngay: string): Promise<Ba
 export async function taoBaoCaoSang(projectId: number, ngay: string): Promise<{ bc: BaoCao; moi: boolean }> {
   const cu = await docBaoCaoSang(projectId, ngay);
   if (cu) return { bc: cu, moi: false };
-  const d = await duLieuSang(projectId, ngay);
+  const d0 = await duLieuSang(projectId, ngay);
+  // Bám mục tiêu (04/12/2026): số tới hết `ngay` (hôm qua) → chỉ tiêu cho ngày sau đó (hôm nay).
+  const mt = await bamMucTieu(projectId, ngayTruoc(ngay, -1), {
+    hangCho: d0.hangCho,
+    viecQuaHan: d0.viecQuaHan,
+    khoSapHet: d0.khoSapHet.length,
+  }).catch((e) => {
+    console.error("simi báo cáo: bám mục tiêu lỗi:", e instanceof Error ? e.message.slice(0, 200) : e);
+    return null;
+  });
+  const d: DuLieuSang = { ...d0, mucTieu: mt };
   const bt = batThuong(d);
   const ra = canRa(d);
   const ai = await goiAi(
@@ -230,11 +265,21 @@ export async function taoBaoCaoSang(projectId: number, ngay: string): Promise<{ 
       viecChamQuaHan: d.viecQuaHan,
       batThuong: bt.map((b) => b.noiDung),
       duLieuCanRa: ra,
+      ...(mt?.mucTieu ? { mucTieu: moTaMucTieuChoAi(mt) } : {}),
     },
     SCHEMA_SANG,
   );
   const loiNhan = (ai ? String(ai.j.loiNhan ?? "").replaceAll("**", "").trim() : "") || loiSangMau(d, bt);
-  const nhanXet = { nhanXet: mangChu(ai?.j.nhanXet, 4), viecNenLam: mangChu(ai?.j.viecNenLam, 4) };
+  const keHoachAi = (Array.isArray(ai?.j.keHoach) ? (ai.j.keHoach as { boPhan?: unknown; viec?: unknown }[]) : [])
+    .map((k) => ({ boPhan: String(k.boPhan ?? "").trim(), viec: mangChu(k.viec, 4) }))
+    .filter((k) => k.boPhan && k.viec.length)
+    .slice(0, 7);
+  const nhanXet = {
+    nhanXet: mangChu(ai?.j.nhanXet, 4),
+    viecNenLam: mangChu(ai?.j.viecNenLam, 4),
+    mucTieu: mt?.mucTieu ? String(ai?.j.mucTieu ?? "").replaceAll("**", "").trim() : "",
+    keHoach: mt?.mucTieu ? (keHoachAi.length ? keHoachAi : keHoachMau(mt)) : [],
+  };
   const r = await db.execute(sql`
     insert into simi_bao_cao (project_id, user_id, loai, ky, du_lieu, bat_thuong, loi_nhan, nhan_xet, co_ai, model, chi_phi_usd)
     values (${projectId}, null, 'sang', ${ngay}::date, ${JSON.stringify({ ...d, canRa: ra })}::jsonb, ${JSON.stringify(bt)}::jsonb,

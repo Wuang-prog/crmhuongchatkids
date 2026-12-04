@@ -11,6 +11,9 @@ import { PageHeader } from "@/components/page-header";
 import { NoProject } from "@/components/no-project";
 import { EmptyState } from "@/components/empty-state";
 import { cn } from "@/lib/utils";
+import { bamMucTieu } from "@/lib/simi-muc-tieu";
+import { keHoachMau } from "@/lib/simi-muc-tieu-thuan";
+import { KhoiBamMucTieu } from "./bam-muc-tieu";
 
 export const metadata = { title: "Báo cáo SIMI · Hương Chất Kids - CRM" };
 
@@ -34,9 +37,21 @@ export default async function BaoCaoSimiPage() {
     await taoBaoCaoSang(project.id, homQua);
     const [sang, tuan] = await Promise.all([dsBaoCaoSang(project.id, 7), dsBaoCaoTuan(project.id, null, 40)]);
     const tuanMoi = tuan.filter((t) => t.ky === tuan[0]?.ky);
+    // Bám mục tiêu (04/12/2026): báo cáo sáng hôm nay có sẵn thì dùng; chưa có (báo cáo lập trước khi có tính năng) → tính ngay.
+    const dSang = sang[0]?.ky === homQua ? (sang[0].duLieu as DuLieuSang) : null;
+    const mtLuu = dSang?.mucTieu ?? null;
+    const mt = mtLuu ?? (await bamMucTieu(project.id, homNay).catch(() => null));
     return (
       <div className="space-y-3">
         <PageHeader icon={Bot} title="Báo cáo SIMI" description={`${project.name} · SIMI đọc số mỗi sáng và tổng kết tuần cho từng nhân viên`} />
+        {mt && (
+          <KhoiBamMucTieu
+            b={mt}
+            loi={mtLuu ? sang[0].nhanXet.mucTieu : undefined}
+            keHoach={mtLuu && sang[0].nhanXet.keHoach?.length ? sang[0].nhanXet.keHoach : keHoachMau(mt)}
+            tamTinh={!mtLuu}
+          />
+        )}
         {sang[0] && <BaoCaoSang bc={sang[0]} />}
         {sang.length > 1 && (
           <details className="hc-panel border p-3 text-sm">

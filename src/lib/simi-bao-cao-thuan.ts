@@ -5,6 +5,8 @@
  * MÁY phát hiện bất thường theo ngưỡng dưới đây; Claude chỉ viết lời nhận xét. AI lỗi → lời mẫu.
  */
 
+import { dongMucTieuThongBao, type BamMucTieu } from "@/lib/simi-muc-tieu-thuan";
+
 export type SoNgay = { soDon: number; doanhThu: number; huyHoan: number };
 
 export type DuLieuSang = {
@@ -28,6 +30,8 @@ export type DuLieuSang = {
     tenNhanhChuaNoi: { ten: string; soDon: number }[];
     theChuaNoi: { ten: string; soHoiThoai: number }[];
   };
+  /** Bám mục tiêu (04/12/2026) — báo cáo cũ không có. */
+  mucTieu?: BamMucTieu | null;
 };
 
 export type MucBatThuong = { muc: "do" | "vang"; noiDung: string };
@@ -104,7 +108,7 @@ export function thongBaoSangBaoCao(d: DuLieuSang, bt: MucBatThuong[], job?: stri
     tieuDe: `SIMI báo cáo sáng${job ? ` · ${job}` : ""}`,
     noiDung: `Hôm qua ${d.homQua.soDon} đơn${d.homQua.huyHoan ? `, ${d.homQua.huyHoan} huỷ/hoàn` : ""}. ${
       bt.length ? `${bt.length} việc cần chú ý.` : "Không có gì bất thường."
-    } Bấm để xem.`,
+    }${d.mucTieu ? ` ${dongMucTieuThongBao(d.mucTieu)}` : ""} Bấm để xem.`,
     url: "/bao-cao-simi",
   };
 }
