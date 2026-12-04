@@ -222,6 +222,7 @@ export async function layHoiThoaiGanDay(
   accessToken: string,
   offset = 0,
   count = 10,
+  oaId?: string | null,
 ): Promise<{ ds: HoiThoaiZalo[] } | { loi: string }> {
   const j = await goiApi("/v2.0/oa/listrecentchat", accessToken, {
     offset,
@@ -236,8 +237,11 @@ export async function layHoiThoaiGanDay(
     ds: raw.map((c) => {
       const src = c.src;
       return {
-        khachId: String(c.from_id ?? c.user_id ?? ""),
-        khachTen: String(c.from_display_name ?? c.display_name ?? "Khách Zalo"),
+        // Tin do OA gửi thì "from" là CHÍNH OA → khách nằm ở "to" (04/12/2026: có hội thoại rác mang mã OA).
+        khachId: laOA(c.from_id, oaId) ? String(c.to_id ?? "") : String(c.from_id ?? c.user_id ?? ""),
+        khachTen: String(
+          (laOA(c.from_id, oaId) ? c.to_display_name : c.from_display_name) ?? c.display_name ?? "Khách Zalo",
+        ),
         tinCuoi: tinCuoiZalo(c)?.slice(0, 500) ?? null,
         tinCuoiAt: c.time ? new Date(Number(c.time)) : null,
         tinCuoiTuKhach: src == null ? null : Number(src) === 1,
@@ -245,6 +249,8 @@ export async function layHoiThoaiGanDay(
     }),
   };
 }
+
+const laOA = (id: unknown, oaId?: string | null) => !!oaId && id != null && String(id) === oaId;
 
 export type TinZalo = {
   id: string;

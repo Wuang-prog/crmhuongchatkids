@@ -117,12 +117,12 @@ export async function keoZaloMotOA(
 
   const kq = rong(tk.ten);
   for (let offset = 0; offset < soHoiThoai; offset += 10) {
-    const r = await layHoiThoaiGanDay(t.token, offset, 10);
+    const r = await layHoiThoaiGanDay(t.token, offset, 10, tk.externalId);
     if ("loi" in r) return { ...kq, ok: false, loi: r.loi };
     if (r.ds.length === 0) break;
 
     for (const c of r.ds) {
-      if (!c.khachId) continue;
+      if (!c.khachId || c.khachId === tk.externalId) continue;
       const capNhat = {
         khachExternalId: c.khachId,
         khachTen: c.khachTen,
@@ -149,6 +149,26 @@ export async function keoZaloMotOA(
       else kq.hoiThoaiCapNhat++;
     }
     if (r.ds.length < 10) break;
+  }
+
+  // LƯỚI ĐỠ (04/12/2026): webhook là đường DUY NHẤT nạp tin — hụt một lần (CRM đang khởi động lại khi deploy, Zalo
+  // không gửi lại) là tin nằm im tới khi có người mở hội thoại. Hội thoại có tin cuối MỚI HƠN tin đã lưu → kéo ngay.
+  const thieu = await db.execute<{ id: number }>(sql`
+    select c.id from conversations c
+    where c.channel_account_id = ${tk.id} and c.tin_cuoi_at > now() - interval '3 days'
+      and c.tin_cuoi_at > coalesce(
+        (select max(m.gui_luc) from conversation_messages m where m.conversation_id = c.id),
+        'epoch'::timestamptz
+      ) + interval '1 second'
+    order by c.tin_cuoi_at desc
+    limit 5
+  `);
+  for (const h of thieu.rows) {
+    try {
+      kq.tinMoi += await keoTinZaloCuaHoiThoai(h.id, 10);
+    } catch (e) {
+      console.error(`[keo zalo] bù tin hội thoại ${h.id}:`, e instanceof Error ? e.message : e);
+    }
   }
 
   await db
