@@ -142,35 +142,7 @@ export async function docLichSuMua(leadId: number): Promise<LichSuMua | null> {
     };
   });
 
-  const donNhanh: DonLichSu[] = donR.rows.map((d) => {
-    const rr = (d.raw_response ?? {}) as Record<string, unknown>;
-    const rq = (d.raw_request ?? {}) as Record<string, unknown>;
-    const info = (rr.info ?? {}) as Record<string, unknown>;
-    const pay = (rr.payment ?? {}) as Record<string, { amount?: unknown }>;
-    const carrier = ((rr.data as Record<string, unknown> | undefined)?.carrier ?? rr.carrier ?? {}) as Record<string, unknown>;
-    const hang = dongSanPhamCuaDon({ rawRequest: d.raw_request, rawResponse: d.raw_response });
-    const tienHang = so(d.tien_hang);
-    // Chiết khấu: Nhanh ghi ở payment.discount; đơn CRM tự lên = tổng nguyên giá − tiền hàng.
-    const nguyenGia = hang.reduce((t, x) => t + x.thanhTien, 0);
-    const chietKhau = so(pay.discount?.amount) || Math.max(0, nguyenGia - tienHang);
-    return {
-      id: d.id,
-      leadId: d.lead_id,
-      ma: d.ma,
-      luc: new Date(d.luc).toISOString(),
-      guiLuc: d.gui_luc ? new Date(d.gui_luc).toISOString() : null,
-      trangThai: d.status,
-      hang,
-      tienHang,
-      chietKhau,
-      phiShip: so(d.ship_fee) || so(carrier.customerShipFee) || so((rq.carrier as Record<string, unknown> | undefined)?.customerShipFee),
-      cod: so(d.cod),
-      nguoiBan: chuoi(info.saleName) ?? d.nguoi_tao,
-      hangVc: chuoi(carrier.name),
-      vanDon: chuoi(carrier.carrierCode),
-      theoDoi: chuoi(info.trackingUrl),
-    };
-  });
+  const donNhanh: DonLichSu[] = donR.rows.map(chiTietDonNhanh);
 
   const don = [...donNhanh, ...donCu].sort((a, b) => (a.luc < b.luc ? 1 : a.luc > b.luc ? -1 : 0));
   const giao = don.filter((x) => x.trangThai === "da_giao");
@@ -211,6 +183,53 @@ export async function docLichSuMua(leadId: number): Promise<LichSuMua | null> {
       tien: so(t.tien),
       boi: t.boi,
     })),
+  };
+}
+
+/** Dòng shipping_orders đọc kèm tiền hàng — đầu vào của `chiTietDonNhanh`. */
+export type DongDonNhanh = {
+  id: number;
+  lead_id: number;
+  ma: string | null;
+  luc: string;
+  gui_luc: string | null;
+  status: ShippingStatusValue;
+  raw_request: unknown;
+  raw_response: unknown;
+  tien_hang: string;
+  cod: string | null;
+  ship_fee: string | null;
+  nguoi_tao: string | null;
+};
+
+/** Một đơn Nhanh → chi tiết (SP, CK, ship, COD, NV bán, vận đơn). Dùng chung với lib/don-doanh-thu.ts. */
+export function chiTietDonNhanh(d: DongDonNhanh): DonLichSu {
+  const rr = (d.raw_response ?? {}) as Record<string, unknown>;
+  const rq = (d.raw_request ?? {}) as Record<string, unknown>;
+  const info = (rr.info ?? {}) as Record<string, unknown>;
+  const pay = (rr.payment ?? {}) as Record<string, { amount?: unknown }>;
+  const carrier = ((rr.data as Record<string, unknown> | undefined)?.carrier ?? rr.carrier ?? {}) as Record<string, unknown>;
+  const hang = dongSanPhamCuaDon({ rawRequest: d.raw_request, rawResponse: d.raw_response });
+  const tienHang = so(d.tien_hang);
+  // Chiết khấu: Nhanh ghi ở payment.discount; đơn CRM tự lên = tổng nguyên giá − tiền hàng.
+  const nguyenGia = hang.reduce((t, x) => t + x.thanhTien, 0);
+  const chietKhau = so(pay.discount?.amount) || Math.max(0, nguyenGia - tienHang);
+  return {
+    id: d.id,
+    leadId: d.lead_id,
+    ma: d.ma,
+    luc: new Date(d.luc).toISOString(),
+    guiLuc: d.gui_luc ? new Date(d.gui_luc).toISOString() : null,
+    trangThai: d.status,
+    hang,
+    tienHang,
+    chietKhau,
+    phiShip: so(d.ship_fee) || so(carrier.customerShipFee) || so((rq.carrier as Record<string, unknown> | undefined)?.customerShipFee),
+    cod: so(d.cod),
+    nguoiBan: chuoi(info.saleName) ?? d.nguoi_tao,
+    hangVc: chuoi(carrier.name),
+    vanDon: chuoi(carrier.carrierCode),
+    theoDoi: chuoi(info.trackingUrl),
   };
 }
 

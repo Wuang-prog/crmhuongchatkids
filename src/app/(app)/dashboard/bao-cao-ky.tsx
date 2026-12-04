@@ -42,6 +42,7 @@ export async function BaoCaoKy({ projectId, ky, user }: { projectId: number; ky:
   return (
     <div className="space-y-2">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Link href={`/doanh-thu-don?${q}`} className="block [&>div]:h-full" title="Xem từng đơn tạo ra doanh số">
         <TheSo
           Icon={BadgeDollarSign}
           nhan={`Tổng doanh số · ${ky.nhan}`}
@@ -56,6 +57,7 @@ export async function BaoCaoKy({ projectId, ky, user }: { projectId: number; ky:
             </span>
           }
         />
+        </Link>
         <TheSo
           Icon={ShoppingBag}
           nhan="Đơn thành công (tất cả nguồn)"
@@ -93,9 +95,9 @@ export async function BaoCaoKy({ projectId, ky, user }: { projectId: number; ky:
               {the}
             </Link>
           ) : (
-            <div key={d.nhom} className="[&>div]:h-full">
+            <Link key={d.nhom} href={`/doanh-thu-don?${q}&nhom=${d.nhom}`} className="block [&>div]:h-full" title="Xem các đơn tạo ra doanh số này">
               {the}
-            </div>
+            </Link>
           );
         })}
         {/* 3 thẻ chủ chọn 04/11/2026 — chỗ khác trên Dashboard chưa có các số này. */}

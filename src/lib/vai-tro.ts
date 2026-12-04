@@ -68,6 +68,8 @@ export const TRANG_VAN_PHONG: Record<VaiTroVanPhong, string[]> = {
     "/api/export/bao-cao-tong-the",
     // 05/10/2026 — doanh thu Shopee (lib/don-san.ts).
     "/doanh-thu-shopee",
+    // 04/12/2026 — từng đơn tạo ra doanh thu Dashboard (lib/don-doanh-thu.ts).
+    "/doanh-thu-don",
     // 10/11/2026 — doanh thu CTV tính lương (lib/doanh-thu-ctv.ts).
     "/doanh-thu-ctv",
     "/api/export/doanh-thu-ctv",
