@@ -199,11 +199,14 @@ export default async function LeadDetailPage({
   // SIMI tư vấn khách (agent giai đoạn 2, 01/12/2026): người đang gọi / chăm khách này.
   const coSimi =
     (canWork || lead.resaleUserId === user.id) && duocHoiAi(user, (await cauHinhHoiAi()).nguoi);
+  // 04/12/2026: người ĐƯỢC GIAO CHĂM (resale_user_id) thấy khối chăm ở MỌI trạng thái — 341 khách giao chăm
+  // đang "mới / chờ chia / bỏ" (khách page có đơn Nhanh nhưng lead chưa qua bước chốt), trước đây mở ra trống trơn
+  // (chủ báo: Bùi Thương Huyền mở khách Le May không có phần xử lý). Quản lý giữ luật cũ (chỉ chốt / lên đơn).
+  const daChot = lead.status === "chot" || lead.status === "len_don";
   const canCare =
-    (lead.status === "chot" || lead.status === "len_don") &&
-    (isManager ||
-      ((user.role === "sale" || user.role === "resale") &&
-        lead.resaleUserId === user.id));
+    (daChot && isManager) ||
+    // + CSKH page / Sale page: 1.198 khách đang giao chăm cho tài khoản `cskh` mà trước đây không ghi chăm được.
+    ((laDoiBan(user.role) || isManager) && lead.resaleUserId === user.id);
   // Ghi/sửa đơn tái mua: admin, hoặc chính người chăm (đơn ghi nhận cho người đó).
   // Admin + QL (xem full, 28/09/2026) ghi được cho mọi khách trong job.
   const canWriteResaleOrder =
@@ -1015,7 +1018,7 @@ export default async function LeadDetailPage({
               />
             )}
 
-            {canCare && (
+            {canCare && daChot && (
               <ResaleOrderPanel
                 leadId={lead.id}
                 orders={resaleOrderRows}

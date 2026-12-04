@@ -10,6 +10,7 @@ import {
   requireApiUser,
 } from "@/lib/api";
 import { blockedWholesale } from "@/lib/wholesale";
+import { laDoiBan } from "@/lib/vai-tro";
 
 /**
  * Resale cập nhật chăm sóc sau bán. Body: { deliveredAt?, resaleNote?, resaleNextAt? }
@@ -21,7 +22,8 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const { user, error } = await requireApiUser("admin", "ql", "sale", "resale");
+    // 04/12/2026: + CSKH page / Sale page — khách được giao chăm (resale_user_id) cho họ.
+    const { user, error } = await requireApiUser("admin", "ql", "sale", "resale", "cskh", "sale_page");
     if (error) return error;
 
     const { id } = await params;
@@ -37,7 +39,7 @@ export async function PATCH(
 
     // resale/sale chỉ chăm được lead resale_user_id là mình (resale = chủ lực chăm sóc)
     if (
-      (user.role === "sale" || user.role === "resale") &&
+      laDoiBan(user.role) &&
       lead.resaleUserId !== user.id
     ) {
       return jsonError(403, "not_your_lead");
