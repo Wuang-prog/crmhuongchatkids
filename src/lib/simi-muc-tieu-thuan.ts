@@ -251,7 +251,8 @@ export function keHoachMau(b: BamMucTieu): { boPhan: string; viec: string[] }[] 
     khac: [],
   };
   return b.boPhan
-    .filter((p) => p.daDat < p.chiTieu)
+    // Chỉ bộ phận đang CHẬM hơn mức lẽ ra phải đạt tới hôm qua — đầu tháng ai cũng "chưa đủ chỉ tiêu".
+    .filter((p) => p.daDat < p.chiTieu && p.phanTram < p.phanTramLeRa)
     .map((p) => ({
       boPhan: p.ten,
       viec: [

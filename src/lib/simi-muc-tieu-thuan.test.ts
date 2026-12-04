@@ -96,3 +96,25 @@ describe("trangThaiMucTieu", () => {
     expect(trangThaiMucTieu(100, 50, 80)).toBe("nguy");
   });
 });
+
+describe("keHoachMau chỉ bộ phận chậm nhịp", () => {
+  it("bỏ bộ phận đang vượt mức lẽ ra", () => {
+    const b = tinhBamMucTieu({
+      homNay: "2026-12-11",
+      mucTieuThang: 1_000,
+      nhomThang: [
+        { nhom: "web", ten: "Website", daDat: 300 },
+        { nhom: "sale_page", ten: "Sale Page", daDat: 10 },
+      ],
+      nhom3Thang: [
+        { nhom: "web", doanhThu: 1 },
+        { nhom: "sale_page", doanhThu: 1 },
+      ],
+      homQua: 0,
+      mucTieuNam: {},
+      daDatNam: 0,
+      donBay: DB,
+    });
+    expect(keHoachMau(b).map((k) => k.boPhan)).toEqual(["Sale Page"]);
+  });
+});
