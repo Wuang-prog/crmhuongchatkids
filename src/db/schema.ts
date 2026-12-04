@@ -1174,6 +1174,9 @@ export const conversations = pgTable(
      * hỏng đi hỏng lại). Xem `lib/capi-inbox.ts`.
      */
     nhanCapiHong: integer("nhan_capi_hong"),
+    /** KHÁCH SPAM (04/12/2026, migration 0135): bỏ khỏi Khách đang chờ, thông báo tin mới, số đỏ. */
+    spamLuc: timestamp("spam_luc", { withTimezone: true }),
+    spamBoi: integer("spam_boi").references(() => users.id),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

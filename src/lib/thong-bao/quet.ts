@@ -98,10 +98,10 @@ export async function demChoTraLoi(userIds: number[]): Promise<Map<number, numbe
   const r = await db.execute<{ id: number; so: number }>(sql`
     select u.id,
       (select count(*)::int from conversations c
-        where c.tin_cuoi_tu_khach and c.assigned_to = u.id)
+        where c.tin_cuoi_tu_khach and c.spam_luc is null and c.assigned_to = u.id)
       + case when ${SQL_DOI_PAGE} then
           (select count(*)::int from conversations c
-            where c.tin_cuoi_tu_khach and c.assigned_to is null
+            where c.tin_cuoi_tu_khach and c.spam_luc is null and c.assigned_to is null
               and c.tin_cuoi_at > now() - interval '7 days'
               and c.project_id in (select pm.project_id from project_members pm where pm.user_id = u.id))
         else 0 end as so
@@ -181,7 +181,7 @@ async function quetTinMoi(tuMoc: Date, den: Date) {
     from conversations c
     left join channel_accounts ca on ca.id = c.channel_account_id
     where c.tin_cuoi_at > ${tu} and c.tin_cuoi_at <= ${den}
-      and c.tin_cuoi_tu_khach = true
+      and c.tin_cuoi_tu_khach = true and c.spam_luc is null
     order by c.tin_cuoi_at desc
     limit 1000`);
 

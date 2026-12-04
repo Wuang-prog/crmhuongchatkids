@@ -2,7 +2,9 @@ import Link from "next/link";
 import { Clock, Hourglass, MessageCircleWarning, UserRoundX } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { getSelectedProject, requireRolePage } from "@/lib/scope";
-import { dsKhachDangCho, type HoiThoaiCho } from "@/lib/khach-dang-cho";
+import { dsKhachDangCho, dsKhachSpam, type HoiThoaiCho } from "@/lib/khach-dang-cho";
+import { formatDateTime } from "@/lib/format";
+import { NutSpam } from "./nut-spam";
 import { PageHeader } from "@/components/page-header";
 import { NoProject } from "@/components/no-project";
 import { EmptyState } from "@/components/empty-state";
@@ -29,7 +31,7 @@ export default async function KhachDangChoPage({ searchParams }: { searchParams:
   const { project } = await getSelectedProject(user);
   if (!project) return <NoProject coTheTao={user.role === "admin"} />;
   const loc = (await searchParams).loc ?? "";
-  const tatCa = await dsKhachDangCho(project.id, { tuPhut: 5, toiDaGio: 24 });
+  const [tatCa, spam] = await Promise.all([dsKhachDangCho(project.id, { tuPhut: 5, toiDaGio: 24 }), dsKhachSpam(project.id)]);
   const ds = tatCa.filter((h) => (loc === "chua" ? h.chuaAiNhan : loc === "toi" ? h.chuUid === user.id : true));
   const dem = {
     chua: tatCa.filter((h) => h.chuaAiNhan).length,
@@ -75,6 +77,28 @@ export default async function KhachDangChoPage({ searchParams }: { searchParams:
           ))}
         </ul>
       )}
+      {spam.length > 0 && (
+        <details className="hc-panel border p-3">
+          <summary className="text-muted-foreground cursor-pointer text-sm font-medium">
+            Khách đã loại (spam) — {spam.length} · không hiện ở trên, không báo tin nhắn
+          </summary>
+          <ul className="mt-2 grid gap-1.5">
+            {spam.map((s) => (
+              <li key={s.id} className="flex items-center gap-2 text-sm">
+                <Link href={`/hop-thu?c=${s.id}`} className="min-w-0 flex-1 truncate hover:underline">
+                  <span className="font-medium">{s.khach}</span>
+                  {s.page && <span className="text-muted-foreground ml-2 text-xs">{s.page}</span>}
+                  <span className="text-muted-foreground ml-2 text-xs">
+                    loại {formatDateTime(s.spamLuc)}
+                    {s.boiTen ? ` · ${s.boiTen}` : ""}
+                  </span>
+                </Link>
+                <NutSpam id={s.id} spam={false} />
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </div>
   );
 }
@@ -87,10 +111,10 @@ function choBaoLau(phut: number): string {
 
 function Dong({ h }: { h: HoiThoaiCho }) {
   return (
-    <li>
+    <li className="flex items-start gap-2">
       <Link
         href={`/hop-thu?c=${h.id}`}
-        className="hc-panel hover:border-primary/40 flex flex-wrap items-start gap-x-3 gap-y-1 border p-3 transition-colors"
+        className="hc-panel hover:border-primary/40 flex min-w-0 flex-1 flex-wrap items-start gap-x-3 gap-y-1 border p-3 transition-colors"
       >
         <span
           className={cn(
@@ -111,6 +135,9 @@ function Dong({ h }: { h: HoiThoaiCho }) {
         </span>
         {h.tinCuoi && <p className="text-muted-foreground w-full truncate text-sm">{h.tinCuoi}</p>}
       </Link>
+      <div className="pt-3">
+        <NutSpam id={h.id} spam />
+      </div>
     </li>
   );
 }
