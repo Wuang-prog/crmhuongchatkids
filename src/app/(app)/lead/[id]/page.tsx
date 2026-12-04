@@ -22,8 +22,6 @@ import {
 import { requireUser } from "@/lib/auth";
 import { getMemberProjectIds } from "@/lib/api";
 import { canViewLead, getProjectStaff, laKhachNhanPage, nguoiXemTraCuu } from "@/lib/scope";
-import { docLichSuMua } from "@/lib/lich-su-mua";
-import { LichSuMuaView } from "@/components/lich-su-mua-view";
 import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
 import { BangKhoLoai, NutChuyenKhoLoai } from "./kho-loai-nut";
 import { stripPhoneFromAddress } from "@/lib/resale-queue";
@@ -296,9 +294,8 @@ export default async function LeadDetailPage({
    * chỉ tra khi có cờ `returning` (landing đặt); khách nạp từ Nhanh/page không có cờ mà
    * vẫn có thể có lead cũ → giờ LUÔN tra (index leads_phone_idx, rẻ).
    */
-  const [thongKeMap, lichSuMua, danhTinh, priorLeads] = await Promise.all([
+  const [thongKeMap, danhTinh, priorLeads] = await Promise.all([
     thongKeMuaTheoLead([lead.id], xemMua ? nguoiXemTraCuu(user) : user),
-    user.role === "kho" || (!xemToanBoDon(user) && !xemMua) ? Promise.resolve(null) : docLichSuMua(lead.id),
     danhTinhKhac(lead),
     db.query.leads.findMany({
       where: and(
@@ -757,20 +754,6 @@ export default async function LeadDetailPage({
             thongKe={thongKe}
             danhTinh={danhTinh}
           />
-          {/* LỊCH SỬ MUA ĐẦY ĐỦ (04/12/2026): từng đơn, SP, tiền, NV bán, vận đơn — mọi hồ sơ cùng SĐT trong job. */}
-          {lichSuMua && (lichSuMua.tong.soDon > 0 || lichSuMua.taiMua.length > 0) && (
-            <Card className="hc-panel" id="lich-su-mua">
-              <CardContent className="pt-0">
-                <details open className="group">
-                  <summary className="font-heading mb-3 cursor-pointer list-none text-sm font-semibold">
-                    Lịch sử mua hàng ({lichSuMua.tong.soDon} đơn)
-                    <span className="text-muted-foreground ml-2 text-xs font-normal group-open:hidden">bấm để mở</span>
-                  </summary>
-                  <LichSuMuaView ls={lichSuMua} now={Date.now()} />
-                </details>
-              </CardContent>
-            </Card>
-          )}
           <Card className="hc-panel">
             <CardContent className="space-y-2.5 pt-0">
               <PhoneChip
