@@ -21,7 +21,9 @@ import {
 } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getMemberProjectIds } from "@/lib/api";
-import { canViewLead, getProjectStaff, laKhachNhanPage } from "@/lib/scope";
+import { canViewLead, getProjectStaff, laKhachNhanPage, nguoiXemTraCuu } from "@/lib/scope";
+import { docLichSuMua } from "@/lib/lich-su-mua";
+import { LichSuMuaView } from "@/components/lich-su-mua-view";
 import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
 import { BangKhoLoai, NutChuyenKhoLoai } from "./kho-loai-nut";
 import { stripPhoneFromAddress } from "@/lib/resale-queue";
@@ -171,7 +173,11 @@ export default async function LeadDetailPage({
   // 29/09/2026 (QL Thanh Mai): NGƯỜI ĐƯỢC GIAO CHĂM khách này thấy TOÀN BỘ lịch sử mua —
   // cần biết khách đã mua gì, bao nhiêu để gọi chăm. Doanh số vẫn tính theo người bán.
   const nguoiCham = laNguoiCham(user, lead);
-  if (!xemToanBoDon(user) && !nguoiCham) {
+  // 04/12/2026 (chủ: "hiển thị cả lịch sử mua hàng cho các bạn sale nắm được"): ĐỘI BÁN (sale, resale, CSKH page,
+  // Sale page) mở được khách là thấy TRỌN lịch sử mua như người được giao chăm — cùng luật tra cứu ở /khach-hang.
+  // Doanh số vẫn tính theo người bán (dieuKienDonCuaToi), không đổi.
+  const xemMua = nguoiCham || laDoiBan(user.role);
+  if (!xemToanBoDon(user) && !xemMua) {
     const giu = await Promise.all(lead.shippingOrders.map((d) => donLaCuaToi(user, d)));
     lead.shippingOrders = lead.shippingOrders.filter((_, i) => giu[i]);
     lead.resaleOrders = lead.resaleOrders.filter((o) => o.resaleUserId === user.id);
@@ -188,7 +194,7 @@ export default async function LeadDetailPage({
     nhatKyGoc,
     lead.shippingOrders.map((d) => d.nhanhOrderId),
     chiSdt,
-    nguoiCham,
+    xemMua,
   );
 
   const isManager = user.role === "admin" || user.role === "ql";
@@ -290,8 +296,9 @@ export default async function LeadDetailPage({
    * chỉ tra khi có cờ `returning` (landing đặt); khách nạp từ Nhanh/page không có cờ mà
    * vẫn có thể có lead cũ → giờ LUÔN tra (index leads_phone_idx, rẻ).
    */
-  const [thongKeMap, danhTinh, priorLeads] = await Promise.all([
-    thongKeMuaTheoLead([lead.id], user),
+  const [thongKeMap, lichSuMua, danhTinh, priorLeads] = await Promise.all([
+    thongKeMuaTheoLead([lead.id], xemMua ? nguoiXemTraCuu(user) : user),
+    user.role === "kho" || (!xemToanBoDon(user) && !xemMua) ? Promise.resolve(null) : docLichSuMua(lead.id),
     danhTinhKhac(lead),
     db.query.leads.findMany({
       where: and(
@@ -750,6 +757,20 @@ export default async function LeadDetailPage({
             thongKe={thongKe}
             danhTinh={danhTinh}
           />
+          {/* LỊCH SỬ MUA ĐẦY ĐỦ (04/12/2026): từng đơn, SP, tiền, NV bán, vận đơn — mọi hồ sơ cùng SĐT trong job. */}
+          {lichSuMua && (lichSuMua.tong.soDon > 0 || lichSuMua.taiMua.length > 0) && (
+            <Card className="hc-panel" id="lich-su-mua">
+              <CardContent className="pt-0">
+                <details open className="group">
+                  <summary className="font-heading mb-3 cursor-pointer list-none text-sm font-semibold">
+                    Lịch sử mua hàng ({lichSuMua.tong.soDon} đơn)
+                    <span className="text-muted-foreground ml-2 text-xs font-normal group-open:hidden">bấm để mở</span>
+                  </summary>
+                  <LichSuMuaView ls={lichSuMua} now={Date.now()} />
+                </details>
+              </CardContent>
+            </Card>
+          )}
           <Card className="hc-panel">
             <CardContent className="space-y-2.5 pt-0">
               <PhoneChip
