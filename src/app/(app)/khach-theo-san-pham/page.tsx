@@ -14,6 +14,8 @@ import { NutZalo } from "@/components/nut-zalo";
 import { GhiChuNhanh } from "@/components/ghi-chu-nhanh";
 import { cn } from "@/lib/utils";
 import { ChonSanPham } from "./chon-san-pham";
+import { NutFacebookKhach } from "./nut-facebook";
+import { duoi9, hoiThoaiFbDaNoi } from "@/lib/khach-facebook";
 
 export const metadata = { title: "Khách theo sản phẩm · Hương Chất Kids - CRM" };
 
@@ -44,6 +46,9 @@ export default async function KhachTheoSanPhamPage({ searchParams }: { searchPar
   const qs = (them: Record<string, string> = {}) => `/khach-theo-san-pham?${chuoiBoLoc(b, them)}`;
   const hrefVoi = Object.fromEntries(new URLSearchParams(chuoiBoLoc(b)));
   const tongSl = ds.reduce((t, x) => t + x.soLuong, 0);
+  // Nút Facebook: hội thoại đã nối hồ sơ cùng SĐT, chỉ cho các dòng đang hiện (lib/khach-facebook.ts).
+  const hien = ds.slice(0, soHien);
+  const fbDaNoi = await hoiThoaiFbDaNoi(project.id, hien.map((k) => duoi9(k.sdt)).filter((d): d is string => Boolean(d)));
 
   return (
     <div className="space-y-3">
@@ -53,12 +58,23 @@ export default async function KhachTheoSanPhamPage({ searchParams }: { searchPar
         description={`${project.name} · khách đã mua sản phẩm (đơn Nhanh, gộp theo SĐT)${tatCa ? "" : " · chỉ khách bạn phụ trách"}`}
         actions={
           ds.length > 0 ? (
-            <a
-              href={`/api/export/khach-theo-sp?${new URLSearchParams({ ...hrefVoi, project: String(project.id) })}`}
-              className="border-border bg-card hover:bg-muted inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium pointer-coarse:min-h-11"
-            >
-              <Download className="size-4" aria-hidden /> Xuất Excel
-            </a>
+            <div className="flex flex-wrap gap-2">
+              <a
+                href={`/api/export/khach-theo-sp?${new URLSearchParams({ ...hrefVoi, project: String(project.id) })}`}
+                className="border-border bg-card hover:bg-muted inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium pointer-coarse:min-h-11"
+              >
+                <Download className="size-4" aria-hidden /> Xuất Excel
+              </a>
+              {(user.role === "admin" || user.role === "ql") && (
+                <a
+                  href={`/api/export/khach-theo-sp?${new URLSearchParams({ ...hrefVoi, project: String(project.id), meta: "1" })}`}
+                  title="Tệp SĐT cho Meta Ads Manager → Đối tượng tuỳ chỉnh → Danh sách khách hàng (Meta tự khớp, không cho biết là ai)"
+                  className="border-border bg-card hover:bg-muted inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium pointer-coarse:min-h-11"
+                >
+                  <Download className="size-4" aria-hidden /> Tệp quảng cáo Meta
+                </a>
+              )}
+            </div>
           ) : null
         }
       />
@@ -119,7 +135,7 @@ export default async function KhachTheoSanPhamPage({ searchParams }: { searchPar
             {ds.length >= 5000 ? " (hiện tối đa 5.000 khách — thu hẹp bộ lọc)" : ""}
           </p>
           <ul className="hc-panel divide-y">
-            {ds.slice(0, soHien).map((k) => (
+            {hien.map((k) => (
               <li key={k.leadId} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5 md:flex-nowrap">
                 <div className="min-w-0 flex-1 basis-full md:basis-auto">
                   <Link href={`/lead/${k.leadId}`} className="font-medium hover:underline">
@@ -158,6 +174,7 @@ export default async function KhachTheoSanPhamPage({ searchParams }: { searchPar
                 <div className="ml-auto flex shrink-0 items-center gap-1.5">
                   {k.sdt && <CallButton leadId={k.leadId} phone={k.sdt} size="icon" className="size-9 rounded-full pointer-coarse:size-11" />}
                   {k.sdt && <NutZalo phone={k.sdt} />}
+                  {duoi9(k.sdt) && <NutFacebookKhach leadId={k.leadId} daNoi={fbDaNoi.has(duoi9(k.sdt)!)} />}
                   <GhiChuNhanh leadId={k.leadId} iconOnly className="size-9 rounded-full pointer-coarse:size-11" />
                 </div>
               </li>
