@@ -45,7 +45,8 @@ export default async function KhachCanChamPage({
   if (!project) return <NoProject coTheTao={user.role === "admin"} />;
   const sp = await searchParams;
   const nguong = docNguong(sp);
-  const quanLy = user.role === "admin" || user.role === "ql";
+  // + tài khoản bật "xem tất cả khách" (users.xem_tat_ca_khach, 06/12/2026) xem cả job như quản lý.
+  const quanLy = user.role === "admin" || user.role === "ql" || user.xemTatCaKhach;
   const chung = await laChamChung(project.id);
 
   const [tatCa, nhanVien] = await Promise.all([
@@ -162,7 +163,7 @@ export default async function KhachCanChamPage({
               </thead>
               <tbody className="tabular-nums">
                 {ds.slice(0, soHien).map((k) => (
-                  <Dong key={k.leadId} k={k} quanLy={quanLy} cuaToi={quanLy || k.nguoiPhuTrach === user.id} nguong={nguong} />
+                  <Dong key={k.leadId} k={k} quanLy={quanLy} cuaToi={user.role === "admin" || user.role === "ql" || k.nguoiPhuTrach === user.id} nguong={nguong} />
                 ))}
               </tbody>
             </table>

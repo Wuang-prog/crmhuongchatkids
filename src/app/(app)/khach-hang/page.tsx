@@ -90,7 +90,7 @@ export default async function KhachHangListPage({
   // (gõ số là muốn ra khách, kể cả khách chưa thuộc ai) trừ khi chủ động chọn ?cua=toi.
   const coCuaToi = laDoiBan(user.role) || user.role === "ql";
   const cuaToi =
-    coCuaToi && !xemAn && (sp.cua === "toi" || (laDoiBan(user.role) && sp.cua !== "tat" && q.length < 2));
+    coCuaToi && !xemAn && (sp.cua === "toi" || (laDoiBan(user.role) && !user.xemTatCaKhach && sp.cua !== "tat" && q.length < 2));
   if (cuaToi) conds.push(sql`${S9_LEADS} in (${await s9KhachCuaToi(project.id, user.id)})`);
   if (q.length >= 2) {
     const t = `%${q}%`;

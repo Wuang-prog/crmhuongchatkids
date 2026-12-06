@@ -107,6 +107,8 @@ export const users = pgTable("users", {
   menuAn: jsonb("menu_an").$type<string[]>(),
   /** Được xem mục Zalo OA (migration 0132, lib/quyen-zalo-oa.ts) — admin luôn xem được. */
   xemZaloOa: boolean("xem_zalo_oa").notNull().default(false),
+  /** Xem MỌI khách của job ở các danh sách (06/12/2026, migration 0136) — chỉ xem, không mở quyền làm việc. */
+  xemTatCaKhach: boolean("xem_tat_ca_khach").notNull().default(false),
 });
 
 // VAI TRÒ TRONG TỪNG JOB (23/08/2026).

@@ -19,7 +19,9 @@ export type SpDanhMuc = { nhanhId: number; ten: string; ma: string | null };
 export type PhamVi = { tatCa: boolean; user: Pick<User, "id" | "role"> };
 
 /** Vai trò xem toàn bộ khách của job ở tính năng này. */
-export function laXemTatCa(user: Pick<User, "role">): boolean {
+export function laXemTatCa(user: Pick<User, "role"> & { xemTatCaKhach?: boolean }): boolean {
+  // 06/12/2026 — cờ theo tài khoản (users.xem_tat_ca_khach, vd Như Quỳnh Sale): xem mọi khách của job.
+  if (user.xemTatCaKhach) return true;
   // 03/11/2026 — chủ: "tài khoản Quỳnh HC COS phần khách theo sản phẩm không dùng được như tài khoản Tâm".
   // CSKH chăm cả tệp khách của job (HC COS không giao khách theo người → trước đây trang luôn trống),
   // và trang Thông tin khách hàng vốn đã cho CSKH xem mọi khách của job.
